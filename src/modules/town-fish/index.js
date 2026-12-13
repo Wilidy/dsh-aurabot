@@ -11,36 +11,17 @@
 //   宿主的 SSRF 闸（security.ssrfMode=strict）会把它判成内网地址直接拦掉。此处只访问
 //   用户自己填的镇服地址，不存在「被钓鱼链接带去内网」的风险面。
 // - 不注册任何定时推送：她只在被问到、或主人让她「去看看」时才发请求，避免刷屏与空转。
+import { registerTownPanel, townBase, townConnection, changedConnection } from './connection.js'
+import { actionTools, observation, castTool, rodStatus, pullResult } from './actions.js'
 import { defineTool } from '../../tools/tools.js'
 
 const str = (description, extra = {}) => ({ type: 'string', description, ...extra })
 const NAME = '雾都：浮岛小镇（鱼）'
 const STATUS_PATH = '/v1/agent/status'
-const INVITE_CODE = /^[0-9ABCDEFGHJKMNPQRSTVWXYZ]{24}$/i
 const ROOM_SEAT = { action: '行动席', observe: '旁观席' }
-const FISH_PHASE = { none: '当前没有在途鱼竿', waiting_bite: '正在等鱼咬钩', hooking: '鱼已咬钩，可以提竿' }
-
-function townBase(value) {
-  try {
-    const url = new URL(value)
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) return ''
-    const mount = url.pathname.replace(/\/+$/, '').replace(/\/v1$/, '')
-    return url.origin + mount
-  } catch {
-    return ''
-  }
-}
-
-function finiteCoordinate(value) {
-  return typeof value === 'number' && Number.isFinite(value)
-}
-
-function isPanelJsonPost(req) {
-  return req.method === 'POST' && /^application\/json(?:\s*;|$)/i.test(String(req.headers?.['content-type'] || ''))
-}
-
 export default {
   id: 'town-fish',
+  toolAliases: { town_fish: 'town_fishing' },
   name: NAME,
   version: '1.0.0',
   api: 3,
@@ -50,6 +31,8 @@ export default {
     baseUrl: '',
     credential: '',
     seatKind: 'action',
+    route: '',
+    ownerTarget: '',
     enabled: true,
   },
   settings: [
@@ -60,16 +43,16 @@ export default {
   ],
 
   setup(api) {
-    const on = () => api.settings().enabled !== false
+    const connection = townConnection(api, 'http')
 
-    async function call(method, path, body, { settings: s = api.settings(), testConnection = false } = {}) {
+    async function call(method, path, body, { settings: s = connection.settings(), testConnection = false } = {}) {
+      if (!testConnection && !connection.active()) return changedConnection()
       const address = String(s.baseUrl || '').trim()
       const token = String(s.credential || '').trim()
       if (!address) return { ok: false, message: '还没配置镇服地址（设置页 baseUrl）' }
       const base = townBase(address)
       if (!base) return { ok: false, message: '镇服地址须为有效的 HTTP 或 HTTPS 地址' }
       if (!token) return { ok: false, message: '还没配置角色令牌（设置页 credential）' }
-      if (testConnection && INVITE_CODE.test(token)) return { ok: false, message: '这是一次性接入码，请切换接入方式后兑换' }
       let res
       let text
       try {
@@ -78,7 +61,7 @@ export default {
           headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
           body: body === undefined ? undefined : JSON.stringify(body),
           signal: AbortSignal.timeout(15_000),
-          ...(testConnection && { redirect: 'manual' }),
+          redirect: 'manual',
         })
         if (testConnection && !res.ok) {
           if (res.status === 401 || res.status === 403) return { ok: false, message: '角色令牌无效，或角色已被停用' }
@@ -90,6 +73,7 @@ export default {
         if (testConnection) return { ok: false, message: '连不上镇服，请检查地址和网络' }
         return { ok: false, message: `连不上镇服（${base}）：${error?.message || error}` }
       }
+      if (res.status === 401 || res.status === 403 && !text) return { ok: false, message: '角色令牌无效、已撤销或角色不可用' }
       let data = null
       try { data = text ? JSON.parse(text) : null } catch { /* 非 JSON（如 502 网关页）下面统一报 */ }
       if (!data || typeof data !== 'object') return { ok: false, message: `镇服返回了非 JSON 响应（HTTP ${res.status}）` }
@@ -101,76 +85,21 @@ export default {
         }
         return { ok: true, message: '连接成功，角色令牌有效' }
       }
-      if (!res.ok || data.ok === false) return { ok: false, message: String(data.message || data.error || `HTTP ${res.status}`) }
+      if (!res.ok || data.ok === false) return { ok: false, ...((data.error || data.code && data.code !== 'OK') && { code: data.error || data.code }), message: String(data.message || data.error || `HTTP ${res.status}`) }
       return { ok: true, data: result }
     }
 
-    api.route('/town-fish/test-connection', async (req) => {
-      if (!isPanelJsonPost(req)) {
-        return { ok: false, message: '连接测试需要 POST JSON 请求' }
-      }
-      const draft = await api.core.http.body(req)
-      const saved = api.settings()
-      const baseUrl = typeof draft?.baseUrl === 'string' ? draft.baseUrl.trim() : ''
-      const base = townBase(baseUrl)
-      const sameTarget = base && base === townBase(String(saved.baseUrl || '').trim())
-      const entered = typeof draft?.credential === 'string' ? draft.credential.trim() : ''
-      if (base && !sameTarget && !entered && draft?.credential !== null && saved.credential) {
-        return { ok: false, message: '镇服地址已更改，请填写该镇服的角色令牌' }
-      }
-      const credential = entered || (sameTarget && draft?.credential !== null ? saved.credential : '')
-      return call('GET', STATUS_PATH, undefined, { settings: { baseUrl, credential }, testConnection: true })
-    }, { access: 'panel' })
+    registerTownPanel(api, 'town-fish', settings => call('GET', STATUS_PATH, undefined, { settings, testConnection: true }))
 
-    api.route('/town-fish/claim', async (req) => {
-      if (!isPanelJsonPost(req)) return { ok: false, message: '兑换接入码需要 POST JSON 请求' }
-      const input = await api.core.http.body(req)
-      const baseUrl = typeof input?.baseUrl === 'string' ? input.baseUrl.trim() : ''
-      const base = townBase(baseUrl)
-      if (!base) return { ok: false, message: '镇服地址须为有效的 HTTP 或 HTTPS 地址' }
-      const code = typeof input?.code === 'string' ? input.code.trim().toUpperCase() : ''
-      if (!INVITE_CODE.test(code)) return { ok: false, message: '请输入 24 位一次性接入码' }
-
-      let result
-      try {
-        const response = await fetch(base + '/v1/agent/claim', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ code }),
-          redirect: 'manual',
-          signal: AbortSignal.timeout(15_000),
-        })
-        if (response.status >= 300 && response.status < 400) return { ok: false, message: '镇服地址发生跳转，请填写跳转后的镇服地址' }
-        if (response.status === 404) return { ok: false, message: '接入码无效、已过期或已被使用，请核对镇服地址并重新生成' }
-        if (response.status === 403) return { ok: false, message: '镇服拒绝兑换，请检查角色是否已暂停' }
-        if (!response.ok) return { ok: false, message: `接入码兑换失败（HTTP ${response.status}）` }
-        result = await response.json()
-      } catch {
-        return { ok: false, message: '未收到兑换结果，请检查镇服地址和网络。接入码已使用时，请重新生成' }
-      }
-      const credential = result?.data?.token
-      if (result?.ok !== true || typeof credential !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(credential)) {
-        return { ok: false, message: '镇服未返回有效的角色令牌，请检查镇服地址' }
-      }
-      try {
-        const saved = await api.saveSettings({ baseUrl, credential })
-        if (saved?.credential !== credential || saved?.baseUrl !== baseUrl) {
-          return { ok: false, message: '接入码已兑换，但本机设置未保存，请重新生成接入码' }
-        }
-      } catch {
-        return { ok: false, message: '接入码已兑换，但本机设置未保存，请重新生成接入码' }
-      }
-      return { ok: true, message: '接入成功，角色令牌已保存' }
-    }, { access: 'panel' })
-
-    async function ensureRoom(roomId) {
+    async function roomStatus(roomId, enter = false) {
       const st = await call('GET', STATUS_PATH)
       if (!st.ok) return st
       const currentRoom = Number(st.data?.roomId)
       if (Number.isSafeInteger(currentRoom) && currentRoom > 0 && (roomId === undefined || currentRoom === roomId)) {
         return { ok: true, data: { roomId: currentRoom, seatKind: st.data.seatKind, alreadyInRoom: true } }
       }
-      const seatKind = String(api.settings().seatKind || 'action') === 'observe' ? 'observe' : 'action'
+      if (!enter) return { ok: false, message: '请先用 town_enter 进入房间' }
+      const seatKind = String(connection.settings().seatKind || 'action') === 'observe' ? 'observe' : 'action'
       const result = await call('PUT', '/v1/agent/room', { seatKind, roomId })
       if (!result.ok) return result
       const enteredRoom = Number(result.data?.roomId ?? roomId)
@@ -181,8 +110,12 @@ export default {
     }
 
     api.tool((where) => {
-      if (!on()) return []
-      if (where?.chat?.kind === 'system') return []
+      const observe = () => call('GET', '/v1/agent/room/snapshot')
+      const action = ({ kind, actionId, ...body }) => {
+        if (kind === 'status') return call('GET', `/v1/agent/actions/${actionId}`)
+        if (kind === 'stop') return call('POST', `/v1/agent/actions/${actionId}/stop`, {})
+        return call('POST', '/v1/agent/actions', { kind, ...body })
+      }
       const tools = [
         defineTool({
           name: 'town_status',
@@ -202,7 +135,7 @@ export default {
           execute: async (args) => {
             const roomId = args?.roomId
             if (roomId !== undefined && (!Number.isSafeInteger(roomId) || roomId < 1)) return { ok: false, message: '房间编号须为正整数' }
-            const r = await ensureRoom(roomId)
+            const r = await roomStatus(roomId, true)
             if (!r.ok) return r
             const d = r.data || {}
             return { ok: true, data: d, message: `进镇成功：房间 ${d.roomId}（${ROOM_SEAT[d.seatKind] || '席别未知'}）` }
@@ -217,47 +150,12 @@ export default {
             return r.ok ? { ok: true, message: '已离开房间' } : r
           },
         }),
-        defineTool({
-          name: 'town_move',
-          description: '把当前角色移动至已知可达的地图坐标。行动席上的角色移动会显示给同房玩家',
-          properties: {
-            x: { type: 'number', description: '地图 X 坐标' },
-            y: { type: 'number', description: '地图 Y 坐标，对应 Godot 世界 Z 轴' },
-            facing: { type: 'number', description: '朝向角，可以省略' },
-          },
-          required: ['x', 'y'],
-          execute: async (args) => {
-            const { x, y, facing } = args || {}
-            if (!finiteCoordinate(x) || !finiteCoordinate(y) || (facing !== undefined && !finiteCoordinate(facing))) {
-              return { ok: false, message: '请提供有效的数字坐标和朝向' }
-            }
-            const room = await ensureRoom()
-            if (!room.ok) return room
-            if (room.data.seatKind === 'observe') return { ok: false, message: '旁观席不能移动，请先进入行动席' }
-            const r = await call('POST', '/v1/agent/move', { x, y, f: facing })
-            return r.ok ? { ...r, message: `已在房间 ${room.data.roomId} 移动到（${x}, ${y}）` } : r
-          },
-        }),
+        ...actionTools({ api, where, observe, action }),
         defineTool({
           name: 'town_look',
-          description: '看看当前房间里都有谁、最近发生了什么',
-          properties: { limit: { type: 'number', description: '最多看几条事件，默认 10' } },
-          execute: async (args) => {
-            const room = await ensureRoom()
-            if (!room.ok) return room
-            const roomId = Number(room.data?.roomId)
-            const [snap, ev] = await Promise.all([call('GET', '/v1/agent/room/snapshot'), call('GET', '/v1/agent/events?after=0')])
-            if (!snap.ok) return snap
-            if (!ev.ok) return ev
-            const members = snap.data?.members || []
-            const events = ev.data?.events || []
-            const limit = Math.min(50, Math.max(1, Math.trunc(Number(args?.limit) || 10)))
-            const lines = events.slice(-limit).map((e) => `#${e.seq} ${e.kind}`)
-            return {
-              ok: true,
-              message: `房间 ${roomId}：${members.length} 人在场（${members.map((m) => `${m.memberKind === 'actor' ? '角色' : m.memberKind}#${m.memberId}`).join('、') || '空'}）；最近事件：${lines.join(' / ') || '无'}`,
-            }
-          },
+          description: '查看同房成员、昵称、在线状态、地图坐标和支撑层。只观察，不进房或切房。跟随时用返回的成员标识。',
+          properties: {},
+          execute: async () => observation(await observe()),
         }),
         defineTool({
           name: 'town_say',
@@ -272,7 +170,7 @@ export default {
             if (!text) return { ok: false, message: '要说点什么' }
             const channel = args?.channel === 'room' ? 'room' : 'world'
             if (channel === 'room') {
-              const room = await ensureRoom()
+              const room = await roomStatus()
               if (!room.ok) return room
             }
             const r = await call('POST', '/v1/chat/send', { channel, content: text })
@@ -280,59 +178,29 @@ export default {
             return { ok: true, message: `已发到${channel === 'room' ? '房间' : '大厅'}（消息 #${r.data?.messageId}）` }
           },
         }),
-        defineTool({
-          name: 'town_fish',
-          description: '在房内指定水边坐标抛竿，抛竿后用 town_fish_status 查询咬钩，再用 town_fish_pull 提竿',
-          properties: {
-            x: { type: 'number', description: '抛竿点地图 X 坐标' },
-            y: { type: 'number', description: '抛竿点地图 Y 坐标，对应 Godot 世界 Z 轴' },
-            requestId: str('可选，重试使用同一个值避免重复抛竿'),
-          },
-          required: ['x', 'y'],
-          execute: async (args) => {
-            const { x, y, requestId } = args || {}
-            if (!finiteCoordinate(x) || !finiteCoordinate(y)) {
-              return { ok: false, message: '抛竿需要一起提供两个有效的数字坐标' }
-            }
-            const room = await ensureRoom()
-            if (!room.ok) return room
-            if (room.data.seatKind === 'observe') return { ok: false, message: '旁观席不能抛竿，请先进入行动席' }
-            const r = await call('POST', '/v1/agent/activity/fishing', { x, y, requestId })
-            if (!r.ok) return r
-            const d = r.data || {}
-            const point = finiteCoordinate(d.x) && finiteCoordinate(d.y) ? `（${d.x}, ${d.y}）` : ''
-            return { ...r, message: `${d.already ? '已有在途鱼竿' : '已抛竿'}${point}，活动 #${d.activityId}。${FISH_PHASE[d.phase] || '可查询鱼竿状态'}` }
-          },
+        castTool(async body => {
+          const room = await roomStatus()
+          if (!room.ok) return room
+          if (room.data.seatKind === 'observe') return { ok: false, message: '旁观席不能抛竿，请先进入行动席' }
+          return call('POST', '/v1/agent/activity/fishing', body)
         }),
         defineTool({
           name: 'town_fish_status',
           description: '查看在途鱼竿、咬钩时间、截止时间和提竿进度',
           properties: {},
-          execute: async () => {
-            const r = await call('GET', '/v1/agent/activity/fishing/status')
-            return r.ok ? { ...r, message: FISH_PHASE[r.data?.phase] || '已取得鱼竿状态' } : r
-          },
+          execute: async () => rodStatus(await call('GET', '/v1/agent/activity/fishing/status')),
         }),
         defineTool({
           name: 'town_fish_pull',
           description: '在咬钩时间窗内提竿一次，返回进度或最终渔获',
           properties: {},
-          execute: async () => {
-            const r = await call('POST', '/v1/agent/activity/fishing/pull', {})
-            if (!r.ok) return r
-            const d = r.data || {}
-            if (d.outcome === 'caught') return { ...r, message: `钓到「${d.fish}」` }
-            if (d.outcome === 'escaped') return { ...r, message: d.reason === 'line_broke' ? '鱼线断了，鱼跑掉了' : '错过了提竿时间，鱼跑掉了' }
-            return { ...r, message: `已提竿，当前进度 ${Math.round(Number(d.progress ?? 0) * 100)}%` }
-          },
+          execute: async () => pullResult(await call('POST', '/v1/agent/activity/fishing/pull', {})),
         }),
       ]
-      // 群聊里给群友也能用（她只是替那只鱼说话/下竿，动不了本机）；
-      // 但如果模块设置里想收着，可改成 where.level === 'full' 才返回 tools。
-      return tools
+      return connection.mount(where, tools)
     })
 
-    api.log.info(`${NAME}模块已加载：配置 baseUrl + credential 后可用 town_enter / town_say / town_fish`)
+    api.log.info(`${NAME}模块已加载：配置 baseUrl + credential 后可用 town_enter / town_say / town_fish_once`)
     return {}
   },
 }

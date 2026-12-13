@@ -1,9 +1,6 @@
 // 内置模块：浮岛小镇（镇服）的 MCP 面接入。
 //
-// 与 town-fish（HTTP Agent 面 /v1/agent/*）并列的第三条通道：走镇服的 MCP server
-// （POST /v1/mcp，Streamable HTTP 单端点，JSON-RPC 2.0）。MCP 面与 HTTP 面玩法能力
-// 对等（2026-12-06 起各 21 个 town_* 工具），且 town_reply 多一层「回合→邀请」粘合。
-//
+// 同一轮对话只启用一条线路。面板明确选中 MCP 后，镇内动作全部走该会话。
 // 为什么在模块里自实现一个最小 MCP 客户端：
 // - 仓库没有 MCP 客户端依赖，也不该为一个端点引 SDK（镇服协议就是一个 POST）；
 // - 宿主的 fetchGuarded 在 security.ssrfMode=strict 下会拦内网/回环地址，而镇服常在
@@ -17,6 +14,8 @@
 //   是一段 JSON 字符串，要再 parse 一次；异常走 {error:{code:-32000,...}}。
 // - 凭据用长期角色令牌（actor_credentials），MCP 入口双凭据都认，不用每小时换 OAuth 令牌。
 // - 契约坑：roomId / turnId 必须 JSON number（传字符串服务端会炸），本模块统一强转。
+import { registerTownPanel, townBase, townConnection, changedConnection } from '../town-fish/connection.js'
+import { actionTools, castTool, observation, rodStatus, pullResult } from '../town-fish/actions.js'
 import { defineTool } from '../../tools/tools.js'
 
 const MCP_PROTOCOL_VERSION = '2025-06-18'
@@ -52,6 +51,7 @@ export default {
     baseUrl: '',
     credential: '',
     mcpPath: '/v1/mcp',
+    ownerTarget: '',
   },
   settings: [
     { key: 'enabled', label: '启用', type: 'switch', hint: '关掉后不再注册这些工具' },
@@ -61,7 +61,7 @@ export default {
   ],
 
   setup(api) {
-    const on = () => api.settings().enabled !== false
+    const connection = townConnection(api, 'mcp')
     // 主人校验用（town_claim 是换身份凭据的敏感操作）：API.md 的现成机制，
     // 本轮说话的人全是主人才放行，主人私聊 level='full' 自动放行
     const hub = api.core?.hub || null
@@ -72,22 +72,42 @@ export default {
     // 不再写回，避免把过期会话「复活」。
     const session = { initialized: false, sessionId: null, gen: 0, initPromise: null }
 
-    const endpointBase = () => String(api.settings().baseUrl || '').trim().replace(/\/+$/, '')
-    const endpoint = () => {
-      const path = String(api.settings().mcpPath || '/v1/mcp').trim() || '/v1/mcp'
-      return endpointBase() + (path.startsWith('/') ? path : `/${path}`)
+    const endpointBase = () => townBase(connection.settings().baseUrl)
+    const endpoint = (s = connection.settings()) => {
+      const path = String(s.mcpPath || '/v1/mcp').trim() || '/v1/mcp'
+      return townBase(s.baseUrl) + (path.startsWith('/') ? path : `/${path}`)
     }
 
+    registerTownPanel(api, 'town-mcp', async draft => {
+      if (!townBase(draft.baseUrl)) return { ok: false, message: '请填写有效的镇服地址' }
+      if (!draft.credential) return { ok: false, message: '还没配置角色令牌' }
+      try {
+        const r = await fetch(endpoint(draft), {
+          method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          headers: { authorization: `Bearer ${draft.credential}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+        })
+        if (r.status === 401 || r.status === 403) return { ok: false, message: '角色令牌无效，或角色已被停用' }
+        if (!r.ok) return { ok: false, message: `镇服 MCP 连接失败（HTTP ${r.status}）` }
+        const raw = await r.text()
+        const result = r.headers.get('content-type')?.includes('text/event-stream') ? parseSseResponse(raw, 1) : JSON.parse(raw)
+        if (!result?.result?.tools?.some(t => t.name === 'town_observe')) return { ok: false, message: '该地址未提供镇服 MCP 工具' }
+        return { ok: true, message: '连接成功，镇服 MCP 已授权' }
+      } catch {
+        return { ok: false, message: '未收到镇服 MCP 工具清单，请检查地址和网络' }
+      }
+    })
+
     function configCheck() {
-      const s = api.settings()
-      if (!String(s.baseUrl || '').trim()) return { ok: false, message: '还没配置镇服地址（设置页 baseUrl）' }
+      const s = connection.settings()
+      if (!endpointBase()) return { ok: false, message: '还没配置镇服地址（设置页 baseUrl）' }
       if (!String(s.credential || '').trim()) return { ok: false, message: '还没配置镇服角色令牌（设置页 credential）' }
       return null
     }
 
     const headers = () => {
       const h = {
-        authorization: `Bearer ${String(api.settings().credential || '').trim()}`,
+        authorization: `Bearer ${String(connection.settings().credential || '').trim()}`,
         'content-type': 'application/json',
         accept: 'application/json, text/event-stream',
       }
@@ -116,6 +136,7 @@ export default {
     // 发一次 JSON-RPC。网络错/HTTP 错/解析错都摊平成 {ok:false, message, kind}，
     // 让上层能区分「不该重试」(auth=401/403) 和「其余可重连」。
     async function rpc(method, params, { notify = false, gen = session.gen } = {}) {
+      if (!connection.active()) return changedConnection()
       const body = { jsonrpc: '2.0', method }
       if (!notify) body.id = session.nextId = (session.nextId || 0) + 1
       if (params !== undefined) body.params = params
@@ -126,6 +147,7 @@ export default {
           headers: headers(),
           body: JSON.stringify(body),
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          redirect: 'manual',
         })
       } catch (error) {
         return { ok: false, kind: 'net', message: `连不上镇服（${endpoint()}）：${error?.message || error}` }
@@ -177,7 +199,10 @@ export default {
     async function ensureInitialized() {
       if (session.initialized) return { ok: true }
       if (!session.initPromise) {
-        session.initPromise = initSession().finally(() => { session.initPromise = null })
+        const pending = initSession().finally(() => {
+          if (session.initPromise === pending) session.initPromise = null
+        })
+        session.initPromise = pending
       }
       return session.initPromise
     }
@@ -191,11 +216,11 @@ export default {
       try { data = block.text ? JSON.parse(block.text) : null } catch { data = null }
       if (data && typeof data === 'object') {
         if (data.ok === false) {
-          return { ok: false, message: String(data.message || data.error || block.text) }
+          return { ok: false, code: data.code || data.error, message: String(data.message || data.error || block.text) }
         }
         // 镇服的信封形状是 {ok:true, data:{...}}，解开内层再给工具用；
         // 没带 data 字段时按「无数据」处理（给 null，不把信封本身当数据）
-        if (data.ok === true) return { ok: true, data: data.data === undefined ? null : data.data }
+        if (data.ok === true) return { ok: true, data: data.data === undefined ? (Array.isArray(data.members) ? data : null) : data.data }
       }
       return { ok: true, data: data === null ? block.text : data }
     }
@@ -204,9 +229,18 @@ export default {
     // 如网关 502/504）也重试——镇服前面的网关抖动时后端会话多半已丢，重连能自愈；
     // 令牌问题（auth）重试也不会好，直接把人话交出去。
     async function callTool(name, args = {}, retried = false) {
+      if (!connection.active()) return changedConnection()
       const bad = configCheck()
       if (bad) return bad
+      const { credential } = connection.settings()
+      if (session.endpoint !== endpoint() || session.credential !== credential) {
+        resetSession()
+        session.initPromise = null
+        session.endpoint = endpoint()
+        session.credential = credential
+      }
       const init = await ensureInitialized()
+      if (!connection.active()) return changedConnection()
       if (!init.ok) {
         if (init.kind === 'auth' || retried) return init
         resetSession()
@@ -214,7 +248,9 @@ export default {
       }
       const r = await rpc('tools/call', { name, arguments: args })
       if (!r.ok) {
-        if (r.kind === 'auth') return r
+        // 手动提竿和聊天没有可重放回执，断线后不能多提一次或发出重复消息。
+        if (r.kind === 'auth' || r.kind === 'rpc' || name === 'town_pull' || name === 'town_chat'
+          || (name === 'town_action' && args.kind === 'stop' && args.actionId === 'current')) return r
         if (retried) return r
         resetSession()
         return callTool(name, args, true)
@@ -222,7 +258,8 @@ export default {
       return unfold(r.result)
     }
 
-    // ---- 工具：名字对齐镇服 MCP 原生工具名（与 town-fish 的 town_status/enter/look/say/fish 零重叠）----
+    const observe = () => callTool('town_observe')
+    const action = body => callTool('town_action', body)
     const seat = (v) => (v === 'observe' ? 'observe' : 'action')
 
     // claim：凭一次性接入码换长期角色令牌。REST 端点（免鉴权、非 JSON-RPC），
@@ -238,6 +275,7 @@ export default {
           headers: { 'content-type': 'application/json', accept: 'application/json' },
           body: JSON.stringify({ code }),
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          redirect: 'manual',
         })
       } catch (error) {
         return { ok: false, message: `连不上镇服（${base}${CLAIM_PATH}）：${error?.message || error}` }
@@ -319,20 +357,9 @@ export default {
       }),
       defineTool({
         name: 'town_observe',
-        description: '看看当前房间里都有谁、各自坐在什么席位',
+        description: '查看同房成员、在线状态、地图坐标与支撑层。跟随时按成员标识选择。',
         properties: {},
-        execute: async () => {
-          const r = await callTool('town_observe', {})
-          if (!r.ok) return r
-          const d = r.data || {}
-          const members = Array.isArray(d.members) ? d.members : []
-          const names = members.map((m) => {
-            const kind = m.memberKind === 'actor' ? '角色' : (m.memberKind || '成员')
-            const seatNote = m.seatKind === 'observe' ? '（旁观）' : ''
-            return `${kind}#${m.memberId ?? '?'}${seatNote}`
-          })
-          return { ok: true, message: `房间 ${d.roomId ?? '?'}：${members.length} 人在场（${names.join('、') || '空'}）` }
-        },
+        execute: async () => observation(await observe()),
       }),
       defineTool({
         name: 'town_events',
@@ -350,18 +377,16 @@ export default {
           return { ok: true, message: `房间 ${d.roomId ?? '?'} 最近事件：${lines.join(' / ')}` }
         },
       }),
+      castTool(body => callTool('town_fishing', body), 'town_fishing_status', 'town_pull'),
       defineTool({
-        name: 'town_fishing',
-        description: '在当前房间的钓位下竿垂钓（要先进房）',
-        properties: { requestId: str('幂等键，可选；重试用同一个值不会重复下竿') },
-        execute: async (args) => {
-          const body = {}
-          if (args?.requestId) body.requestId = String(args.requestId)
-          const r = await callTool('town_fishing', body)
-          if (!r.ok) return r
-          const d = r.data || {}
-          return { ok: true, message: `下竿了：钓位 ${d.spotNo ?? '?'}（活动 #${d.activityId ?? '?'}），到点会自动结算` }
-        },
+        name: 'town_fishing_status',
+        description: '查看在途鱼竿、咬钩时间、截止时间和提竿进度',
+        execute: async () => rodStatus(await callTool('town_fishing_status')),
+      }),
+      defineTool({
+        name: 'town_pull',
+        description: '仅在已咬钩且窗口未结束时手动提竿一次',
+        execute: async () => pullResult(await callTool('town_pull')),
       }),
       defineTool({
         name: 'town_journal',
@@ -452,6 +477,9 @@ export default {
         execute: async (args) => {
           const name = String(args?.tool || '').trim()
           if (!name.startsWith('town_')) return { ok: false, message: '只能调用镇服的 town_ 开头的工具' }
+          if (['town_move', 'town_action', 'town_fishing', 'town_pull'].includes(name)) {
+            return { ok: false, message: '请直接使用行走、跟随、抛竿或提竿工具，完整钓一竿用 town_fish_once' }
+          }
           let callArgs = args?.args
           if (typeof callArgs === 'string' && callArgs.trim()) {
             try { callArgs = JSON.parse(callArgs) } catch { return { ok: false, message: 'args 要是 JSON 对象' } }
@@ -481,6 +509,7 @@ export default {
         }
         const r = await claimToken(code)
         if (!r.ok) return r
+        if (!connection.active()) return changedConnection()
         api.setConfig((cfg) => ({
           ...cfg,
           ext: { ...(cfg.ext || {}), [api.id]: { ...(cfg.ext?.[api.id] || {}), credential: r.token } },
@@ -494,9 +523,7 @@ export default {
     })
 
     api.tool((where) => {
-      if (!on()) return []
-      if (where?.chat?.kind === 'system') return []
-      return [...tools, claimTool(where)]
+      return connection.mount(where, [...tools, ...actionTools({ api, where, observe, action })], claimTool(where))
     })
 
     api.log.info('浮岛小镇（MCP）模块已加载：配置 baseUrl + credential 后可用 town_list_rooms / town_chat / town_fishing 等工具')

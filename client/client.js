@@ -13016,11 +13016,19 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
      */
     function TownFishSettings({ st, draft, setDraft, toast, reload }) {
       const f = useField(draft, setDraft)
-      const saved = (st.config && st.config.ext && st.config.ext['town-fish']) || {}
-      const editing = (draft.ext && draft.ext['town-fish']) || {}
+      const ext = st.config?.ext || {}
+      const http = ext['town-fish'] || {}
+      const mcp = ext['town-mcp'] || {}
+      const hasHttp = http.enabled !== false && st.config?.modules?.['town-fish']?.enabled !== false && http.baseUrl && http.credentialSet
+      const selected = http.route || (!hasHttp && mcp.baseUrl ? 'mcp' : 'http')
+      const route = draft.ext?.['town-fish']?.route || selected
+      const moduleId = route === 'mcp' ? 'town-mcp' : 'town-fish'
+      const field = key => 'ext.' + moduleId + '.' + key
+      const saved = ext[moduleId] || {}
+      const editing = draft.ext?.[moduleId] || {}
       const enabled = editing.enabled !== undefined ? editing.enabled !== false : saved.enabled !== false
       const seatKind = editing.seatKind || saved.seatKind || 'action'
-      const mod = (st.modules || []).find((m) => m && m.id === 'town-fish')
+      const mod = (st.modules || []).find((m) => m && m.id === moduleId)
       const baseUrl = String(editing.baseUrl ?? saved.baseUrl ?? '').trim()
       const [mode, setMode] = useState('credential')
       const [code, setCode] = useState('')
@@ -13033,18 +13041,18 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
         setBusy(true)
         try {
           const r = usingCode
-            ? await post('/town-fish/claim', { baseUrl, code: code.trim() })
-            : await post('/town-fish/test-connection', { baseUrl, credential: editing.credential })
+            ? await post('/' + moduleId + '/claim', { baseUrl, code: code.trim() })
+            : await post('/' + moduleId + '/test-connection', { baseUrl, credential: editing.credential, mcpPath: editing.mcpPath })
           toast(r?.message || '连接测试没有返回结果', r?.ok === true ? 'ok' : 'err')
           if (usingCode && r?.ok === true) {
             setCode('')
             setMode('credential')
             setDraft((current) => {
               const ext = current.ext || {}
-              const next = { ...ext['town-fish'], credentialSet: true }
+              const next = { ...ext[moduleId], credentialSet: true }
               if (next.credential === editing.credential) delete next.credential
               if (next.baseUrl === editing.baseUrl) next.baseUrl = baseUrl
-              return { ...current, ext: { ...ext, 'town-fish': next } }
+              return { ...current, ext: { ...ext, [moduleId]: next } }
             })
             await reload?.()
           }
@@ -13057,15 +13065,26 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
         title: '雾都：浮岛小镇（鱼）',
         right: h(Btn, { small: true, disabled: busy || !baseUrl || (usingCode && !code.trim()), onClick: testConnection },
           usingCode ? '兑换并保存' : '测试连接'),
-        desc: '接入雾都角色后，鱼可以在镇里移动、聊天和钓鱼。',
+        desc: '接入雾都角色后，鱼可以观察同房玩家、步行、跟随、聊天和钓鱼。',
       },
+        h(Row, { label: '接入线路', hint: '当前使用 ' + selected.toUpperCase() + '。每次只使用一条线路，地址和令牌分别保存，切换后请点页面保存。' },
+          h(Select, { value: route, options: [
+            { value: 'http', label: 'HTTP 接鱼卡片' },
+            { value: 'mcp', label: 'MCP 独立配置' },
+          ], onChange: value => {
+            if (connectionInFlight.current) return
+            setCode('')
+            setMode('credential')
+            setDraft(setPath(draft, 'ext.town-fish.route', value))
+          } })),
         h(Row, { label: '启用', hint: '关掉后不再向她注册镇服工具' },
           h(Switch, {
             on: enabled,
-            onChange: (v) => setDraft(setPath(draft, 'ext.town-fish.enabled', v)),
+            onChange: (v) => setDraft(setPath(setPath(draft, 'ext.town-fish.route', route), field('enabled'), v)),
           })),
         h(Row, { label: '镇服地址', hint: '例如 https://town.example.com；本地开发可填 http://127.0.0.1:2567' },
-          f.text('ext.town-fish.baseUrl', { size: 'wide', placeholder: 'https://town.example.com' })),
+          f.text(field('baseUrl'), { size: 'wide', placeholder: 'https://town.example.com' })),
+        route === 'mcp' && h(Row, { label: 'MCP 端点路径' }, f.text(field('mcpPath'), { placeholder: '/v1/mcp' })),
         h(Row, { label: '接入方式' },
           h(Select, { value: mode, options: [
             { value: 'credential', label: '长期角色令牌' },
@@ -13076,15 +13095,17 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
               h('input', { name: 'town-fish-invite-code', type: 'password', className: 'ab-input wide', autoComplete: 'off',
                 spellCheck: false, disabled: busy, placeholder: '粘贴 24 位接入码', value: code, onChange: (e) => setCode(e.target.value) }))
           : h(Row, { label: '角色令牌', hint: '可以先测试连接，用页面的「保存」保留修改。' },
-              f.secret('ext.town-fish.credential', { size: 'wide', placeholder: editing.credentialSet || saved.credentialSet ? '已保存（不改就留空）' : '粘贴角色令牌' })),
-        h(Row, { label: '进房席别', hint: '行动席能说话/垂钓；旁观席只能看' },
+              f.secret(field('credential'), { size: 'wide', placeholder: editing.credentialSet || saved.credentialSet ? '已保存（不改就留空）' : '粘贴角色令牌' })),
+        h(Row, { label: '主人游戏身份', hint: '可选。填同房角色标识，如 actor#12 或 player#完整编号。主人说「跟着我」或「来我这边钓」时按这个标识定位。' },
+          f.text(field('ownerTarget'), { size: 'wide', placeholder: 'actor#12' })),
+        route === 'http' && h(Row, { label: '进房席别', hint: '行动席能说话/垂钓；旁观席只能看' },
           h(Select, {
             value: seatKind,
             options: [
               { value: 'action', label: '行动席（可说话/垂钓）' },
               { value: 'observe', label: '旁观席（只看）' },
             ],
-            onChange: (v) => setDraft(setPath(draft, 'ext.town-fish.seatKind', v)),
+            onChange: (v) => setDraft(setPath(draft, field('seatKind'), v)),
           })),
         mod && !mod.running ? h('div', { className: 'ab-note warn' }, '这个模块当前没有运行，填好保存后到「模块 → 已安装」确认它已启用。') : null,
       )
@@ -14881,7 +14902,7 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
         // 「聊天」页的旁听名单存于 memory，也需要显示未保存标记。
         if (id === 'group' && (JSON.stringify(draft.memory?.groupExtraction) !== JSON.stringify(base.memory?.groupExtraction) || JSON.stringify(draft.memory?.passiveGroups) !== JSON.stringify(base.memory?.passiveGroups) || JSON.stringify(draft.allow?.groups) !== JSON.stringify(base.allow?.groups))) return true
         // 「更多设置」里的浮岛小镇模块设置（baseUrl / 角色令牌 / 席别）也走统一保存。
-        if (id === 'more-settings' && JSON.stringify((draft.ext || {})['town-fish']) !== JSON.stringify((base.ext || {})['town-fish'])) return true
+        if (id === 'more-settings' && ['town-fish', 'town-mcp'].some(k => JSON.stringify(draft.ext?.[k]) !== JSON.stringify(base.ext?.[k]))) return true
         // 「生图」页也管着 dsh-image 模块的设置。
         if (id === 'imagegen' && JSON.stringify((draft.ext || {})['dsh-image']) !== JSON.stringify((base.ext || {})['dsh-image'])) return true
         if (id === 'model' && ['nativeEnabled', 'maxDurationSec'].some((k) => draft.ext?.['video-understand']?.[k] !== base.ext?.['video-understand']?.[k])) return true
