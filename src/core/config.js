@@ -1672,8 +1672,9 @@ export function publicConfig(cfg) {
     p[k] = ''
   }
   for (const e of c.imageGen.fallbacks || []) { e.apiKeySet = Boolean(e.apiKey); e.apiKey = '' }
-  for (const platObj of Object.values(c.platforms || {})) {
+  for (const [k, platObj] of Object.entries(c.platforms || {})) {
     if (!isObj(platObj)) continue
+    if (k === 'wudu' || k.startsWith('wudu#')) delete platObj.routePin
     for (const k of PANEL_PLATFORM_SECRET_KEYS) {
       if (!Object.hasOwn(platObj, k)) continue
       platObj[`${k}Set`] = Boolean(platObj[k])
@@ -1743,6 +1744,11 @@ export function mergeFromPanel(current, incoming) {
   else delete next.legacyQqConnectionEnabled
   next.legacyQqPairReviewBot = current.legacyQqPairReviewBot
   // 共享会话由通讯平台专用接口校验宿主能力后写入。
+  // 雾都好友私聊绑定（platforms.wudu）只能由专用 /panel/wudu/* 接口校验写入，面板通用保存原样保留。
+  if (isObj(next.platforms)) {
+    if (isObj(current.platforms?.wudu)) next.platforms.wudu = structuredClone(current.platforms.wudu)
+    else delete next.platforms.wudu
+  }
   next.multiPlatformPrivateSession = current.multiPlatformPrivateSession === true
   next.sharedSteerEnabled = current.sharedSteerEnabled
   next.sharedSteerMaxPerTurn = current.sharedSteerMaxPerTurn

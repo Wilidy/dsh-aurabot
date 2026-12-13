@@ -27,6 +27,10 @@ const PLATFORM_ALIASES = new Map([
   ['wework', 'wecom'],
   ['通用接入端', 'bridge'],
   ['桥接', 'bridge'],
+  ['雾都', 'wudu'],
+  ['雾都游戏', 'wudu'],
+  ['雾都私聊', 'wudu'],
+  ['雾都好友私聊', 'wudu'],
 ])
 
 const failure = error => ({ ok: false, error })

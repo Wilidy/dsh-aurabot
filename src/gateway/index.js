@@ -78,6 +78,7 @@ export function createGateway({ config, dataDir, http, identity, log, now = Date
   const leaseBuffers = new Map() // 实例名 → held 期间磁盘缓冲接收器
   const idle = new Map() // 实例名 → { state, detail }（配置了但没跑起来的状态记录）
   const msgSubs = new Set()
+  let verifiedHandler = null
   const evtSubs = new Set()
   const stateSubs = new Set()
   const capsChangedSubs = new Set()
@@ -141,17 +142,11 @@ export function createGateway({ config, dataDir, http, identity, log, now = Date
     }
   }
 
-  function materializeInbound(run, message) {
-    // 去重：实例 + messageId（CONTRACTS §六.3）
-    if (!dedupe.seen(run.instance, message.messageId)) return null
-    recordArrival(run.instance, message.messageId, message.at)
+  function buildInbound(run, message) {
     const chatId = formatChatId({ instance: run.instance, platform: run.platform, kind: message.chat.kind, id: message.chat.id })
     if (!chatId) {
       logger.warn(`实例 ${run.instance} 推来的消息拼不出地址（chat=${JSON.stringify(message.chat)}），已丢弃`)
       return null
-    }
-    if (message.chat?.kind === 'private' && message.sender?.account) {
-      router.noteAccountInstance(run.instance, run.platform, message.sender.account, message.at)
     }
     const person = identity.resolve(run.platform, message.sender.account, message.sender.alt ? { alt: message.sender.alt } : undefined)
     const { text, wakeText } = renderParts(message.parts)
@@ -177,6 +172,18 @@ export function createGateway({ config, dataDir, http, identity, log, now = Date
     }
   }
 
+  function materializeInbound(run, message) {
+    // 去重：实例 + messageId（CONTRACTS §六.3）
+    if (!dedupe.seen(run.instance, message.messageId)) return null
+    const inbound = buildInbound(run, message)
+    if (!inbound) return null
+    recordArrival(run.instance, message.messageId, message.at)
+    if (message.chat?.kind === 'private' && message.sender?.account) {
+      router.noteAccountInstance(run.instance, run.platform, message.sender.account, message.at)
+    }
+    return inbound
+  }
+
   function materializeEvent(run, event) {
     const chatId = event?.chat ? formatChatId({ instance: run.instance, platform: run.platform, kind: event.chat.kind, id: event.chat.id }) : undefined
     return { ...event, instance: run.instance, platform: run.platform, chatId }
@@ -199,6 +206,30 @@ export function createGateway({ config, dataDir, http, identity, log, now = Date
     if (!inbound) return
     for (const fn of msgSubs) {
       try { fn(inbound) } catch (error) { logger.warn('onMessage 订阅者出错：', error?.message || error) }
+    }
+  }
+
+  async function handleVerifiedInbound(run, message, options = {}) {
+    if (!isCurrentRun(run) || isHeld(run.instance) || isPausedOwned(run.instance)) return 'pending'
+    if (typeof options?.isCurrent === 'function' && options.isCurrent() !== true) return 'pending'
+    if (typeof verifiedHandler !== 'function') return 'pending'
+    if (dedupe.has(run.instance, message.messageId)) return 'acknowledged'
+    const inbound = buildInbound(run, message)
+    if (!inbound) return 'pending'
+    if (message.chat?.kind === 'private' && message.sender?.account) {
+      router.noteAccountInstance(run.instance, run.platform, message.sender.account, message.at)
+    }
+    try {
+      const outcome = await verifiedHandler(inbound, options)
+      if (outcome === 'acknowledged') {
+        dedupe.seen(run.instance, message.messageId)
+        recordArrival(run.instance, message.messageId, message.at)
+        return 'acknowledged'
+      }
+      return outcome === 'pending' ? 'pending' : 'uncertain'
+    } catch (error) {
+      logger.warn('setVerifiedMessageHandler 处理出错：', error?.message || error)
+      return 'uncertain'
     }
   }
 
@@ -394,6 +425,7 @@ export function createGateway({ config, dataDir, http, identity, log, now = Date
         return rest
       },
       emit: (message) => handleInbound(run, message),
+      emitVerified: (message, options) => handleVerifiedInbound(run, message, options),
       emitEvent: (event) => handleEvent(run, event),
       state: (state, detail) => handleState(run, state, detail),
       capsChanged: () => {
@@ -1052,6 +1084,10 @@ export function createGateway({ config, dataDir, http, identity, log, now = Date
     onMessage(fn) {
       msgSubs.add(fn)
       return () => msgSubs.delete(fn)
+    },
+    setVerifiedMessageHandler(fn) {
+      verifiedHandler = typeof fn === 'function' ? fn : null
+      return () => { if (verifiedHandler === fn) verifiedHandler = null }
     },
     onEvent(fn) {
       evtSubs.add(fn)
