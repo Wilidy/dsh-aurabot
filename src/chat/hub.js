@@ -2007,6 +2007,7 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
       && task.scope.ownerAuthorizationRevision === ownerAuthorizationRevision(getConfig())
       && identity?.lookup(task.ingress.platform, task.ingress.account) === task.scope.ownerPersonId
       && task.sourceRevision === (sharedSourceRevisions.get(task.sourceKey) || 0)
+      && (typeof task.verifiedIsCurrent !== 'function' || task.verifiedIsCurrent() === true)
   }
 
   function invalidateSharedSource(platform, account) {
@@ -2317,8 +2318,26 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
     return { ...current, recoverable: !reason, recoverReason: reason }
   }
 
+  async function confirmSharedDelivery(agent, message, sessionId, baselineSeq) {
+    if (!dsh?.sessions || typeof dsh.sessions.flush !== 'function') return 'acknowledged'
+    try {
+      const flushed = await dsh.sessions.flush(agent.session)
+      if (flushed === false) return 'uncertain'
+    } catch {
+      return 'uncertain'
+    }
+    const proof = await verifyPersistedInboxMessage(dsh, { sessionId, baselineSeq, messageId: message.id })
+    if (proof.ok || proof.reason === 'missing-session-persistence') return 'acknowledged'
+    return 'uncertain'
+  }
+
   function queueShared(task) {
-    if (!sharedDedupe.seen(task.ingress.instance, task.ingress.messageId)) return
+    if (task.verifiedReceipt) {
+      if (sharedDedupe.has(task.ingress.instance, task.ingress.messageId)) {
+        task.verifiedReceipt.settle('acknowledged')
+        return Promise.resolve('acknowledged')
+      }
+    } else if (!sharedDedupe.seen(task.ingress.instance, task.ingress.messageId)) return
     task.sourceKey = JSON.stringify([task.ingress.platform, task.ingress.account])
     task.sourceRevision = sharedSourceRevisions.get(task.sourceKey) || 0
     task.laneKey = JSON.stringify([task.ingress.instance, task.ingress.platform, task.ingress.account, task.chat.chatId])
@@ -2326,8 +2345,19 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
     task.generation = state.sessions[task.scope.mode].generation
     task.routingRevision = state.routingRevision
     return enqueueSharedTask(task, async () => {
-      if (await runShared(task) === 'ordinary') return task.fallback(() => !disposed && sharedSenderCurrent(task)
-        && sharedSessions.read().sessions[task.scope.mode].generation === task.generation)
+      try {
+        const outcome = await runShared(task)
+        if (outcome === 'ordinary') {
+          if (task.verifiedReceipt) {
+            task.verifiedReceipt.settle('pending')
+            return 'pending'
+          }
+          return task.fallback(() => !disposed && sharedSenderCurrent(task)
+            && sharedSessions.read().sessions[task.scope.mode].generation === task.generation)
+        }
+      } finally {
+        task.verifiedReceipt?.settle(task.started ? 'uncertain' : 'pending')
+      }
     })
   }
 
@@ -2335,13 +2365,17 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
     const deferred = () => task.proactive
       ? deferredProactive('shared-queue-busy', '共享会话正在处理其他消息，本次主动搭话已暂缓')
       : { ok: false, status: 'deferred', reason: 'shared-queue-busy' }
-    if (sharedPending.length >= SHARED_PENDING_LIMIT) return Promise.resolve(deferred())
+    if (sharedPending.length >= SHARED_PENDING_LIMIT) {
+      task.verifiedReceipt?.settle('pending')
+      return Promise.resolve(deferred())
+    }
     return new Promise((resolve, reject) => {
       const entry = { task, run, resolve, reject, timer: null }
       entry.timer = setTimeout(() => {
         const index = sharedPending.indexOf(entry)
         if (index < 0) return
         sharedPending.splice(index, 1)
+        task.verifiedReceipt?.settle('pending')
         resolve(deferred())
       }, SHARED_PENDING_TTL_MS)
       entry.timer.unref?.()
@@ -2394,12 +2428,22 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
           if (!canSteerShared(turn, entry.task)) return
           const index = sharedPending.indexOf(entry)
           if (index < 0) return
+          const baselineSeq = Number.isInteger(turn.agent?.session?.seq) && turn.agent.session.seq >= 0 ? turn.agent.session.seq : 0
           if (prepared && !submitSharedSteer(turn, entry.task, prepared)) {
             turn.rejectedEntry = entry
             return
           }
           sharedPending.splice(index, 1)
           clearTimeout(entry.timer)
+          if (entry.task.verifiedReceipt) {
+            if (entry.task.ingress?.instance && entry.task.ingress?.messageId) {
+              sharedDedupe.seen(entry.task.ingress.instance, entry.task.ingress.messageId)
+            }
+            const verifiedStatus = prepared
+              ? await confirmSharedDelivery(turn.agent, prepared.message, turn.branch.sessionId, baselineSeq)
+              : 'acknowledged'
+            entry.task.verifiedReceipt.settle(verifiedStatus)
+          }
           entry.resolve()
         } catch (error) {
           turn.rejectedEntry = entry
@@ -2880,8 +2924,20 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
         timer.unref?.()
       }
       await withPromptCapture(sources, async () => {
+        if (task.verifiedIsCurrent && task.verifiedIsCurrent() !== true) {
+          task.verifiedReceipt?.settle('pending')
+          return
+        }
+        const baselineSeq = Number.isInteger(agent?.session?.seq) && agent.session.seq >= 0 ? agent.session.seq : 0
         task.started = true
         agent.followup(message)
+        if (task.verifiedReceipt) {
+          if (task.ingress?.instance && task.ingress?.messageId) {
+            sharedDedupe.seen(task.ingress.instance, task.ingress.messageId)
+          }
+          const verifiedStatus = await confirmSharedDelivery(agent, message, branch.sessionId, baselineSeq)
+          task.verifiedReceipt.settle(verifiedStatus)
+        }
         await agent.whenIdle()
       })
       clearTimeout(timer)
@@ -3365,13 +3421,15 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
   function mount(agent, chat, level, shared = null) {
     assertActive()
     const sid = sessionKey(agent.session?.id ?? agent.id)
-    const tools = level !== 'chat' && typeof buildTools === 'function' ? buildTools({ chat, level, sessionId: sid }) : []
+    const sourceChatId = shared?.task?.chat?.chatId || chat?.chatId || ''
+    const sourcePlatform = shared?.task?.ingress?.platform || parseChatId(sourceChatId)?.platform || ''
+    const tools = level !== 'chat' && typeof buildTools === 'function' ? buildTools({ chat, level, sessionId: sid, sourceChatId, sourcePlatform }) : []
     const denied = (() => { try { return hooks?.deniedTools?.() || [] } catch (error) { return [] } })()
     // 模块（重）启动代际也进 key：热重载后工具名通常不变，但工具对象是旧实例的闭包（issue #73），
     // 只比名字会一直 return，会话里永远用旧实现/旧状态；带上代际就整套重挂。
     let gen = 0
     try { gen = typeof toolsGeneration === 'function' ? Number(toolsGeneration()) || 0 : 0 } catch (error) { gen = 0 }
-    const toolsKey = tools.map((t) => t.name).sort().join(',') + '|' + denied.join(',') + '|gen:' + gen
+    const toolsKey = tools.map((t) => t.name).sort().join(',') + '|' + denied.join(',') + '|gen:' + gen + '|wudu:' + (sourcePlatform === 'wudu' ? sourceChatId : '')
     const prev = mounted.get(sid)
     // 工具清单变了（比如面板里开了生图）就整套重挂；同一个 agent 且没变就别动（改工具会让前缀缓存失效）
     if (prev && prev.agent === agent && prev.chatId === chat.chatId && prev.toolsKey === toolsKey) return
@@ -3711,9 +3769,14 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
       } catch (error) {
         if (attempted) recordTurnDelivery(chatId, null, error)
         // 入队/补发已经由网关负责，这里不再自己入队（避免重复补发）
-        bump('errors')
-        const detail = (sharedReply && opts.onSharedDeliveryError?.(error)) || (sensitive ? '敏感命令回执发送失败' : error.message)
-        log.warn(`发到 ${chatId} 失败（网关）：`, detail)
+        const skippedUnsupportedMedia = error?.code === 'nothing-to-send'
+        if (skippedUnsupportedMedia) {
+          log.info(`目标平台不支持该段媒体，已跳过 → ${chatId}`)
+        } else {
+          bump('errors')
+          const detail = (sharedReply && opts.onSharedDeliveryError?.(error)) || (sensitive ? '敏感命令回执发送失败' : error.message)
+          log.warn(`发到 ${chatId} 失败（网关）：`, detail)
+        }
         settleOutbound(verdict, opts.textOnly && error?.certainty === 'unknown' ? 'uncertain' : 'failed')
         if (throwOnError || !quiet) throw error
         return null
@@ -4040,9 +4103,14 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
       return { messageId: sent?.messageId ?? '', message_id: sent?.messageId ?? '', degraded: sent?.degraded }
     } catch (error) {
       if (attempted) recordTurnDelivery(normId, null, error)
-      bump('errors')
-      const detail = (sharedReply && opts.onSharedDeliveryError?.(error)) || (sensitive ? '敏感命令回执发送失败' : error.message)
-      log.warn(`发到 ${normId} 失败（网关）：`, detail)
+      const skippedUnsupportedMedia = error?.code === 'nothing-to-send'
+      if (skippedUnsupportedMedia) {
+        log.info(`目标平台不支持该段媒体，已跳过 → ${normId}`)
+      } else {
+        bump('errors')
+        const detail = (sharedReply && opts.onSharedDeliveryError?.(error)) || (sensitive ? '敏感命令回执发送失败' : error.message)
+        log.warn(`发到 ${normId} 失败（网关）：`, detail)
+      }
       settleOutbound(verdict, 'failed')
       if (throwOnError || !quiet) throw error
       return null
@@ -4430,7 +4498,8 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
       const buf = await fetchImage(s, { maxBytes: MAX_IMAGE_BYTES })
       return sendSegments(chatId, [...head, { type: 'image', data: { file: 'base64://' + buf.toString('base64') } }], `[图片] ${s.slice(-40)}`, opts)
     } catch (error) {
-      log.warn('图片发不出去：', error.message)
+      if (error?.code === 'nothing-to-send') log.debug('图片因目标平台不支持被跳过：', error.message)
+      else log.warn('图片发不出去：', error.message)
       failStore.getStore()?.push(error.message)
       return null
     }
@@ -4980,7 +5049,11 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
     // 部分失败要留痕：主人只看到「话说了一半」时，至少能在日志里看到少了几段。
     const unattempted = items.length - sentItems.length
     if (failures.length && unattempted > 0) {
-      log.warn(`${chatId}：这一轮有 ${unattempted}/${items.length} 段没发出去（${failures[0]}），流水只记了实际发出的 ${sentItems.length} 段`)
+      if (failures.every((f) => f === '降级后没有可发送的内容')) {
+        log.info(`${chatId}：已跳过 ${unattempted}/${items.length} 段目标平台不支持的媒体，其余 ${sentItems.length} 段已正常送达`)
+      } else {
+        log.warn(`${chatId}：这一轮有 ${unattempted}/${items.length} 段没发出去（${failures[0]}），流水只记了实际发出的 ${sentItems.length} 段`)
+      }
     }
     // 不是这个聊天自己那一轮发的（主人在私聊里让她去群里说、扩展模块代发）：记下来，下次这个聊天交给她时告诉她自己说过什么。
     // 只记实际发出去的文本（sentTexts），且试运行（dryRun）没真发也不记——她没说出口的话不能算说过（#211 review）。
@@ -6132,10 +6205,11 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
   }
 
   /** F2：/bind-code 必须在主人/白名单检查之前处理，否则新平台账号还没绑定就被当成陌生人。 */
-  async function handleBindCodeCommand(msg) {
+  async function handleBindCodeCommand(msg, { replyOpts = null } = {}) {
     if (!identity) return false
     const m = /^\s*[/／]\s*bind-code(?:\s+([\s\S]*))?$/i.exec(String(msg.text || ''))
     if (!m) return false
+    const sendOpts = { force: true, ...(replyOpts || {}) }
     const code = String(m[1] || '').trim()
     if (msg.kind === 'group') {
       // 群里泄露的口令当场作废：给当前主人重签一个（旧口令会被 issueCode 清掉），
@@ -6146,12 +6220,12 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
         const ownerChat = resolveOwnerChat()
         if (ownerChat) sendText(ownerChat, '有人在群里发了绑定口令，口令已作废；要绑定请在私聊里重新发 /bind。', undefined, [], undefined, { force: true }).catch(() => {})
       }
-      await sendText(msg.chatId, '绑定口令只能在私聊里用，刚才的口令已经作废。', undefined, [], undefined, { force: true }).catch(() => {})
+      await sendText(msg.chatId, '绑定口令只能在私聊里用，刚才的口令已经作废。', undefined, [], undefined, sendOpts).catch(() => {})
       return true
     }
     if (msg.kind !== 'private') return false
     if (!/^\d{6}$/.test(code)) {
-      await sendText(msg.chatId, '用法：/bind-code 六位口令', undefined, [], undefined, { force: true }).catch(() => {})
+      await sendText(msg.chatId, '用法：/bind-code 六位口令', undefined, [], undefined, sendOpts).catch(() => {})
       return true
     }
     const prevOwner = identity.owner?.() || ''
@@ -6182,7 +6256,7 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
     await sendText(
       msg.chatId,
       person ? '绑定好了，这个账号现在也是主人。' : '口令不对、过期或已经用过了。',
-      undefined, [], undefined, { force: true },
+      undefined, [], undefined, sendOpts,
     ).catch(() => {})
     return true
   }
@@ -6281,8 +6355,13 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
     const ingress = m.sender?.account && m.messageId && m.sender?.isOwner ? {
       chatId: m.chatId, platform: m.platform, instance: m.instance, account: String(m.sender.account), messageId: String(m.messageId),
     } : null
-    if (sharedRouting({ chatId: m.chatId }, ingress)) {
+    const allowVerifiedCommand = Boolean(opts.verifiedReceipt && m.sender?.isOwner && /^\s*[/／]/.test(String(m.text || '')))
+    if (sharedRouting({ chatId: m.chatId }, ingress) || allowVerifiedCommand) {
       return onMessage(event, { ingress, deferredHandover: true, ...opts })
+    }
+    if (opts.verifiedReceipt) {
+      opts.verifiedReceipt.settle('pending')
+      return
     }
     // F2：新平台第一次私聊，带一段从别处来的交接摘要（只对主人、只做一次）。
     if (handover && m.chat?.kind === 'private' && m.platform && m.platform !== defaultPlatform()) {
@@ -6312,8 +6391,68 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
     return personaScope.run(pnow(), () => onPersonaMessage(event, opts))
   }
 
-  async function onPersonaMessage(event, { ingress = null, deferredHandover = false, migrationReceipt = null, allowPausedReplay = false } = {}) {
+  async function deliverVerifiedInbound(m, { isCurrent } = {}) {
+    if (disposed || !m || (typeof isCurrent === 'function' && isCurrent() !== true)) return 'pending'
+    if (m.chat?.kind !== 'private' || !m.sender?.account || !m.messageId) return 'pending'
+    const text = String(m.text || '')
+    const msgId = String(m.messageId)
+    const replyOpts = { force: true, sharedReply: true, isCurrent, inResponseTo: msgId }
+    if (/^\s*[/／]\s*bind-code(?:\s+[\s\S]*)?$/i.test(text)) {
+      if (sharedDedupe.has(m.instance, msgId)) return 'acknowledged'
+      const bindMsg = {
+        kind: 'private',
+        chatId: m.chatId,
+        platform: m.platform,
+        instance: m.instance,
+        userId: String(m.sender.account),
+        text,
+      }
+      await handleBindCodeCommand(bindMsg, { replyOpts })
+      sharedDedupe.seen(m.instance, msgId)
+      return 'acknowledged'
+    }
+    if (m.sender?.isOwner !== true) {
+      log.info(`收到未认主账号的私聊消息（${m.chatId}），引导使用 /bind + /bind-code 绑定`)
+      if (typeof isCurrent !== 'function' || isCurrent() === true) {
+        await sendText(
+          m.chatId,
+          '这个游戏账号还没绑定为主人。请先在已绑定私聊发 /bind 获取 6 位口令，再在这里发 /bind-code 六位口令。',
+          undefined, [], undefined, replyOpts,
+        ).catch(() => {})
+      }
+      return 'acknowledged'
+    }
+    const ingress = {
+      chatId: m.chatId,
+      platform: m.platform,
+      instance: m.instance,
+      account: String(m.sender.account),
+      messageId: msgId,
+    }
+    const isSlash = /^\s*[/／]/.test(text)
+    if (!sharedRouting({ chatId: m.chatId }, ingress) && !isSlash) return 'pending'
+    if (sharedDedupe.has(ingress.instance, ingress.messageId)) return 'acknowledged'
+    let resolveReceipt
+    const receiptPromise = new Promise((resolve) => { resolveReceipt = resolve })
+    let settled = false
+    const settle = (status) => {
+      if (settled) return
+      settled = true
+      resolveReceipt(status)
+    }
+    Promise.resolve()
+      .then(() => onGatewayMessage(m, { verifiedReceipt: { settle }, verifiedIsCurrent: isCurrent }))
+      .then(() => settle('pending'))
+      .catch((error) => {
+        settle('uncertain')
+        log.warn('可信私聊入站投递出错：', error?.message || error)
+      })
+    return receiptPromise
+  }
+
+  async function onPersonaMessage(event, { ingress = null, deferredHandover = false, migrationReceipt = null, allowPausedReplay = false, verifiedReceipt = null, verifiedIsCurrent = null } = {}) {
     const settleFiltered = async (reason) => {
+      if (verifiedReceipt) verifiedReceipt.settle('pending')
       if (migrationReceipt?.onVerified) {
         await migrationReceipt.onVerified({ status: 'filtered', reason })
       }
@@ -6441,10 +6580,10 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
     if (isDefaultInstanceChat(msg.chatId, msg.platform) && (!gateway || gateway.caps?.(msg.chatId) === null)) {
       await refreshFriends()
     }
-    if (disposed) return
+    if (disposed) return settleFiltered('disposed')
     // 静默分支也保存直接互动证据，引用识别沿用现有缓存。
     const quotedBot = msg.kind === 'group' && msg.replyId ? await repliedToBot(msg.replyId, msg) : false
-    if (disposed || wasCleared()) return
+    if (disposed || wasCleared()) return settleFiltered('disposed-or-cleared')
     const interaction = msg.kind === 'private' || msg.mentioned || quotedBot ? [msg.userId] : []
     const originId = chatMessageOrigin(msg.chatId, msg.messageId, 'in', cfg.botQQ)?.originId
     const logIncoming = (text = msg.text) => logChat(msg.chatId, msg.nickname, text, msg.userId, { interaction, at: now, originId, images: msg.images, mid: msg.messageId })
@@ -6452,7 +6591,7 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
     // 默认关：开着就是每来一条转发多调一次 get_forward_msg，接口慢的时候会拖慢这一轮。
     if (cfg.forward?.expandEarly && msg.forwards?.length) {
       msg.text = await expandForwards(msg, msg.text, { timeoutMs: 5000 })
-      if (disposed || wasCleared()) return
+      if (disposed || wasCleared()) return settleFiltered('disposed-or-cleared')
       msg.forwardExpanded = true
       if (groupEntry) {
         groupEntry.text = msg.text || groupEntry.text
@@ -6468,6 +6607,15 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
         const current = getConfig()
         return fromOwner && isOwner(ownerRef(), msg) && revisionOf(current) === ownerRevision
       }
+      const verifiedCommandCurrent = verifiedReceipt
+        ? (sensitive) => () => (typeof verifiedIsCurrent !== 'function' || verifiedIsCurrent() === true) && (!sensitive || ownerStillCurrent())
+        : null
+      const settleCommand = () => {
+        if (verifiedReceipt) {
+          if (ingress?.instance && ingress?.messageId) sharedDedupe.seen(ingress.instance, ingress.messageId)
+          verifiedReceipt.settle('acknowledged')
+        }
+      }
       try {
         const reply = await onCommand(msg, (name) => {
           sensitiveCommand = '主人命令 /' + name
@@ -6478,20 +6626,31 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
         if (reply) {
           log.info(sensitiveCommand || `QQ 命令 ${msg.text.trim().slice(0, 30)} → ${reply.split('\n')[0]}`)
           await sendSegments(msg.chatId, [{ type: 'text', data: { text: reply } }], sensitiveCommand || reply.slice(0, 60), {
-            force: true, sensitive: Boolean(sensitiveCommand), isCurrent: sensitiveCommand ? ownerStillCurrent : null,
+            force: true,
+            sensitive: Boolean(sensitiveCommand),
+            isCurrent: verifiedCommandCurrent ? verifiedCommandCurrent(Boolean(sensitiveCommand)) : (sensitiveCommand ? ownerStillCurrent : null),
+            ...(verifiedReceipt ? { sharedReply: true, inResponseTo: msg.messageId } : {}),
           })
-          return settleFiltered('owner-command')
+          settleCommand()
+          return
         }
-        if (sensitiveCommand || reply === '') return settleFiltered('owner-command')
+        if (sensitiveCommand || reply === '') {
+          settleCommand()
+          return
+        }
       } catch (error) {
         if (disposed || (sensitiveCommand && !ownerStillCurrent())) return settleFiltered('disposed-or-unauthorized')
         const detail = sensitiveCommand || error.message
         log.warn('执行命令出错：', detail)
         const text = '命令没执行成功，请先查看当前状态再决定是否重试；详细原因请主人查看本机日志。'
         await sendSegments(msg.chatId, [{ type: 'text', data: { text } }], '命令出错', {
-          force: true, sensitive: Boolean(sensitiveCommand), isCurrent: sensitiveCommand ? ownerStillCurrent : null,
+          force: true,
+          sensitive: Boolean(sensitiveCommand),
+          isCurrent: verifiedCommandCurrent ? verifiedCommandCurrent(Boolean(sensitiveCommand)) : (sensitiveCommand ? ownerStillCurrent : null),
+          ...(verifiedReceipt ? { sharedReply: true, inResponseTo: msg.messageId } : {}),
         })
-        return settleFiltered('owner-command-error')
+        settleCommand()
+        return
       }
     }
     if (wasCleared()) return settleFiltered('cleared')
@@ -6550,7 +6709,16 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
     if (disposed || wasCleared()) return settleFiltered('disposed-or-cleared')
     if ((msg.kind === 'private' || msg.mentioned || msgIsOwner) && isSlashCommand(msg.text)) {
       if (groupEntry) groupBuf.set(groupKey, (groupBuf.get(groupKey) || []).filter((entry) => entry !== groupEntry))
-      await sendSegments(msg.chatId, [{ type: 'text', data: { text: '没有识别到这个聊天命令，没有执行任何操作。' } }], '未识别的聊天命令')
+      await sendSegments(msg.chatId, [{ type: 'text', data: { text: '没有识别到这个聊天命令，没有执行任何操作。' } }], '未识别的聊天命令', verifiedReceipt ? {
+        sharedReply: true,
+        inResponseTo: msg.messageId,
+        isCurrent: typeof verifiedIsCurrent === 'function' ? verifiedIsCurrent : (() => !disposed),
+      } : {})
+      if (verifiedReceipt) {
+        if (ingress?.instance && ingress?.messageId) sharedDedupe.seen(ingress.instance, ingress.messageId)
+        verifiedReceipt.settle('acknowledged')
+        return
+      }
       return settleFiltered('unknown-command')
     }
 
@@ -6690,7 +6858,7 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
     // 引用里的图 / 表情包也给她看（最多 2 张，总数不超过 4；看不了图的模型靠上面的文字说明）
     if (hasQuotePics) {
       const qImgs = await quoteImages(quoted, Math.min(2, 4 - imgs.length), route)
-      if (disposed) return
+      if (disposed) return settleFiltered('disposed')
       for (const c of qImgs) {
         content.push(c)
         if (c.type === 'text') notes.push(c.text)
@@ -6728,6 +6896,12 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
       return settleFiltered('cancelled')
     }
     const scope = (!gw || deferredHandover) && sharedRouting(chat, ingress)
+    if (verifiedReceipt) {
+      if (!scope || (typeof verifiedIsCurrent === 'function' && verifiedIsCurrent() !== true)) {
+        return settleFiltered('shared-unavailable')
+      }
+      return queueShared({ scope, chat, ingress, wantVoice, content, userText: text, stickerPick, verifiedReceipt, verifiedIsCurrent, fallback: ordinary })
+    }
     // 共享会话绕过了 enqueue/flush，必须在 task 里带上「她挑」提示；否则
     // collect_sticker 工具仍可见，但模型收不到“这轮有表情、可以收”的轻提示。
     if (scope) return queueShared({ scope, chat, ingress, wantVoice, content, userText: text, stickerPick, fallback: ordinary })
@@ -8861,6 +9035,7 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
     onMessage: trackQqEvent(onMessage),
     /** G3：网关入站入口。收到 InboundMessage 走这条；未装网关时等价于不接线，行为不变。 */
     onGatewayMessage: trackQqEvent(onGatewayMessage),
+    deliverVerifiedInbound,
     onGatewaySelfSent,
     /** 迁移期专用回放入口：即使默认 QQ 仍处于迁移暂停期，也仅允许由迁移事务按序回放缓冲消息并拿回持久化回执。 */
     deliverMigrationInbound: (m, migrationReceipt) => onGatewayMessage(m, { migrationReceipt, allowPausedReplay: true }),

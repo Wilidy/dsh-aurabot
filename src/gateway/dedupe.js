@@ -20,9 +20,13 @@ export function createDedupe({ max = 2000, log } = {}) {
     return true
   }
 
+  function has(instance, messageId) {
+    return set.has(`${String(instance)}\u0000${String(messageId)}`)
+  }
+
   function size() {
     return order.length
   }
 
-  return { seen, size }
+  return { has, seen, size }
 }

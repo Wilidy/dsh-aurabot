@@ -298,6 +298,8 @@ export interface Caps {
 
 export type ConnState = 'unconfigured' | 'connecting' | 'connected' | 'disconnected' | 'stopped'
 
+export type VerifiedDeliveryStatus = 'acknowledged' | 'pending' | 'uncertain'
+
 export interface AdapterContext {
   instance: Instance
   /** 实例由迁移租约启动，完成迁移验号前禁止业务。 */
@@ -305,6 +307,7 @@ export interface AdapterContext {
   /** 这个实例在 config.platforms 里的那一段（已去掉 enabled） */
   config(): Record<string, any>
   emit(message: AdapterInbound): void
+  emitVerified?(message: AdapterInbound, options?: { isCurrent?: () => boolean }): Promise<VerifiedDeliveryStatus> | VerifiedDeliveryStatus
   emitEvent(event: AdapterEvent): void
   state(state: ConnState, detail?: string): void
   /** 探测后能力变了（如换了一个 OneBot 网关）就调它，网关重新读 caps */
@@ -462,6 +465,7 @@ export interface Gateway {
   instances(): InstanceStatus[]
 
   onMessage(fn: (message: InboundMessage) => void): () => void
+  setVerifiedMessageHandler?(fn: (message: InboundMessage, options?: { isCurrent?: () => boolean }) => Promise<VerifiedDeliveryStatus> | VerifiedDeliveryStatus): () => void
   onEvent(fn: (event: AdapterEvent & { instance: Instance; platform: Platform; chatId?: ChatId }) => void): () => void
   /** 只负责实例连接状态变化（unconfigured / connecting / connected / disconnected / stopped）；宿主不得拿它替代 onCapsChanged 驱动会话工具重挂 */
   onState(fn: (status: InstanceStatus) => void): () => void
