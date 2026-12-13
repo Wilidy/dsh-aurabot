@@ -1794,6 +1794,18 @@ export function mergeFromPanel(current, incoming) {
     }
   }
   const normalized = normalize(next)
+  // 接鱼卡片的地址和身份按线路分开。换站时不能把旧站令牌或主人身份传给新站。
+  for (const id of ['town-fish', 'town-mcp']) {
+    const patch = incoming?.ext?.[id]
+    const old = current.ext?.[id]
+    const target = normalized.ext?.[id]
+    if (!patch || !old || !target) continue
+    const base = value => String(value || '').trim().replace(/\/+$/, '').replace(/\/v1$/, '')
+    if (base(old.baseUrl) !== base(target.baseUrl)) {
+      if (typeof patch.credential !== 'string' || !patch.credential.trim()) target.credential = ''
+      if (old.ownerTarget === target.ownerTarget) target.ownerTarget = ''
+    }
+  }
   // A blank panel secret means “keep” only for the same destination and Bot identity.
   // This merge is also used for draft tests and OpenID binding; never forward an inherited secret to a new destination.
   for (const [name, secret, identity] of [

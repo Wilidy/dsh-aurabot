@@ -79,13 +79,14 @@ function loadModule({ settings, mcp, core, mount } = {}) {
   }
 }
 
-test('十四个工具齐备，名字对齐镇服 MCP 原生工具且符合命名规范', (t) => {
+test('镇服 MCP 工具与共用动作齐备且符合命名规范', (t) => {
   const m = loadModule()
   t.after(m.restore)
   assert.deepEqual(m.tools.map((x) => x.name), [
     'town_list_rooms', 'town_auto_assign', 'town_join_room', 'town_leave_room', 'town_observe',
-    'town_events', 'town_fishing', 'town_journal', 'town_chat', 'town_next_turn',
-    'town_request_turn', 'town_reply', 'town_call', 'town_claim',
+    'town_events', 'town_fishing', 'town_fishing_status', 'town_pull', 'town_journal', 'town_chat', 'town_next_turn',
+    'town_request_turn', 'town_reply', 'town_call', 'town_move', 'town_follow', 'town_fish_once',
+    'town_action_status', 'town_stop', 'town_claim',
   ])
   for (const def of m.tools) {
     assert.match(def.name, /^[a-z][a-z0-9_]*$/)
@@ -94,19 +95,14 @@ test('十四个工具齐备，名字对齐镇服 MCP 原生工具且符合命名
   }
 })
 
-test('未配置 baseUrl / credential 时给的是人话，且不发请求', async (t) => {
+test('MCP 缺地址时不提供工具，仅填地址时仅开放接入码兑换', t => {
   const m = loadModule({ settings: { baseUrl: '' } })
   t.after(m.restore)
-  const r = await m.tool('town_list_rooms').execute({})
-  assert.equal(r.ok, false)
-  assert.match(r.message, /镇服地址/)
+  assert.deepEqual(m.tools, [])
   assert.equal(m.calls.length, 0)
-
   const m2 = loadModule({ settings: { credential: '' } })
   t.after(m2.restore)
-  const r2 = await m2.tool('town_list_rooms').execute({})
-  assert.equal(r2.ok, false)
-  assert.match(r2.message, /角色令牌/)
+  assert.deepEqual(m2.tools.map(t => t.name), ['town_claim'])
   assert.equal(m2.calls.length, 0)
 })
 
@@ -131,7 +127,7 @@ test('首次调用先 initialize 再 tools/call；头里带令牌与 Accept，�
   const r = await m.tool('town_observe').execute({})
   assert.equal(r.ok, true)
   assert.match(r.message, /房间 4005/)
-  assert.match(r.message, /角色#5151/)
+  assert.match(r.message, /actor#5151/)
   assert.deepEqual(m.calls.map((c) => c.body.method), ['initialize', 'notifications/initialized', 'tools/call'])
   const init = m.calls[0]
   assert.equal(init.body.params.protocolVersion, '2025-06-18')
@@ -193,15 +189,15 @@ test('SSE 响应也能吃：从 data: 行里找 JSON-RPC 响应', async (t) => {
   const m = loadModule({
     mcp: {
       rawToolsCall: (body) => new Response(
-        `: ping\n\nevent: message\ndata: {"jsonrpc":"2.0","id":999,"result":{"content":[{"type":"text","text":"wrong id"}]}}\n\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { content: [{ type: 'text', text: JSON.stringify({ ok: true, data: { spotNo: 1 } }) }] } })}\n\n`,
+        `: ping\n\nevent: message\ndata: {"jsonrpc":"2.0","id":999,"result":{"content":[{"type":"text","text":"wrong id"}]}}\n\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { content: [{ type: 'text', text: JSON.stringify({ ok: true, data: { activityId: 1, phase: 'waiting_bite' } }) }] } })}\n\n`,
         { status: 200, headers: { 'content-type': 'text/event-stream' } },
       ),
     },
   })
   t.after(m.restore)
-  const r = await m.tool('town_fishing').execute({ requestId: 's-1' })
+  const r = await m.tool('town_fishing').execute({ requestId: 's-1', x: 1, y: 2 })
   assert.equal(r.ok, true)
-  assert.match(r.message, /钓位 1/)
+  assert.match(r.message, /活动 #1.*等鱼咬钩/)
 })
 
 test('断线重连：网络错误后重置会话、重新握手并成功', async (t) => {
@@ -531,9 +527,9 @@ test('town_claim 输入校验：非 24 位 / 含 Crockford 排除字母（大小
   assert.equal(m.calls.length, 0, '输入校验不过不该发出任何请求')
 })
 
-test('town_claim 预检：baseUrl 没配时给人话，不发请求也不写设置', async (t) => {
+test('town_claim 预检：非法地址时给人话，不发请求也不写设置', async (t) => {
   const m = loadModule({
-    settings: { baseUrl: '' },
+    settings: { baseUrl: 'invalid' },
     mcp: { claim: () => jsonResponse(CLAIM_OK) },
   })
   t.after(m.restore)
@@ -565,4 +561,78 @@ test('town_claim 主人校验：非主人轮次拒绝且不发请求；主人轮
   t.after(owner.restore)
   const ok = await owner.tool('town_claim').execute({ code: CLAIM_CODE })
   assert.equal(ok.ok, true, '群聊里这一轮全是主人在说话，也放行')
+})
+
+test('MCP 钓鱼使用当前线路和水边坐标，旧空参数及透传调用不会默认下竿', async t => {
+  const m = loadModule({ settings: { baseUrl: 'http://town.test/mount/v1/' }, mcp: { handlers: {
+    town_fishing: { ok: true, data: { activityId: 12, phase: 'waiting_bite' } },
+    town_fishing_status: { ok: true, data: { phase: 'hooking' } },
+    town_pull: { ok: true, data: { outcome: 'caught', fish: '小银鱼' } },
+  } } })
+  t.after(m.restore)
+  assert.match((await m.tool('town_fishing').execute({})).message, /合法钓点/)
+  assert.equal((await m.tool('town_call').execute({ tool: 'town_fishing' })).ok, false)
+  assert.equal(m.calls.length, 0)
+  const cast = await m.tool('town_fishing').execute({ x: 0, y: 2, requestId: 'one' })
+  assert.match(cast.message, /活动 #12.*等鱼咬钩/)
+  assert.deepEqual(m.calls.at(-1).body.params.arguments, { x: 0, y: 2, requestId: 'one' })
+  assert.match((await m.tool('town_fishing_status').execute({})).message, /已咬钩/)
+  assert.match((await m.tool('town_pull').execute({})).message, /小银鱼/)
+  assert.ok(m.calls.every(c => c.url === 'http://town.test/mount/v1/mcp'))
+})
+
+test('MCP 自动一竿断线重连复用原请求标识，手动提竿失败不盲重试', async t => {
+  let sendCount = 0
+  const m = loadModule({ mcp: { rawToolsCall: body => {
+    const { name } = body.params
+    if (name === 'town_pull' || (name === 'town_action' && ++sendCount === 1)) throw new Error('timeout')
+    const data = name === 'town_observe'
+      ? { roomId: 3, actionsEnabled: true, nearbyFishingVersion: 1, members: [] }
+      : { actionId: 'one', status: 'fishing', phase: 'hooking', progress: 0.68 }
+    return jsonResponse({ id: body.id, result: { content: [{ type: 'text', text: JSON.stringify({ ok: true, data }) }] } })
+  } } })
+  t.after(m.restore)
+  const r = await m.tool('town_fish_once').execute({})
+  assert.match(r.message, /提竿 68%/)
+  const requests = m.calls.filter(c => c.body.params?.name === 'town_action')
+  assert.equal(requests.length, 2)
+  assert.deepEqual(requests[0].body.params.arguments, requests[1].body.params.arguments)
+  assert.equal(requests[0].body.params.arguments.requestId, r.requestId)
+  assert.equal((await m.tool('town_pull').execute({})).ok, false)
+  assert.equal(m.calls.filter(c => c.body.params?.name === 'town_pull').length, 1)
+})
+
+test('MCP 一竿与 HTTP 同样区分附近、主人和地标，旧站仅保留显式地标', async t => {
+  const member = { memberKind: 'actor', memberId: '9', positionState: 'known', online: true, position: { x: 0, y: 0, z: 2 } }
+  const snapshot = { roomId: 1, actorId: 2, members: [member], actionsEnabled: true, nearbyFishingVersion: 1 }
+  let owner = false
+  const m = loadModule({
+    settings: { ownerTarget: 'actor#9' },
+    core: { hub: { turnSendersAllOwner: () => owner } },
+    mcp: { handlers: {
+      town_observe: { ok: true, data: snapshot },
+      town_action: { ok: true, data: { actionId: 'a1', status: 'fishing', phase: 'waiting_bite' } },
+    } },
+  })
+  t.after(m.restore)
+  const fish = m.tool('town_fish_once')
+  assert.equal((await fish.execute({ nearOwner: true })).ok, false)
+  assert.equal(m.calls.length, 0)
+  owner = true
+  assert.equal((await m.tool('town_observe').execute({})).data.nearbyFishingVersion, 1)
+  assert.equal((await fish.execute({ requestId: 'local' })).ok, true)
+  assert.equal((await fish.execute({ requestId: 'owner', nearOwner: true })).ok, true)
+  assert.equal((await fish.execute({ requestId: 'place', placeId: 'spring-fishing-deck' })).ok, true)
+  assert.equal((await fish.execute({ requestId: 'point', x: 0, y: 2, height: 0, surface: 'ground' })).ok, true)
+  delete snapshot.nearbyFishingVersion
+  assert.match((await fish.execute({})).message, /升级镇服/)
+  assert.match((await fish.execute({ target: 'actor#9' })).message, /升级镇服/)
+  assert.equal((await fish.execute({ requestId: 'old', placeId: 'spring-fishing-deck' })).ok, true)
+  assert.deepEqual(m.calls.filter(c => c.body.params?.name === 'town_action').map(c => c.body.params.arguments), [
+    { kind: 'fish_once', requestId: 'local', shoreMode: 'nearby' },
+    { kind: 'fish_once', requestId: 'owner', shoreMode: 'nearby', target: { memberKind: 'actor', memberId: '9' } },
+    { kind: 'fish_once', requestId: 'place', shoreMode: 'nearby', placeId: 'spring-fishing-deck' },
+    { kind: 'fish_once', requestId: 'point', shoreMode: 'nearby', x: 0, y: 2, height: 0, surface: 'ground' },
+    { kind: 'fish_once', requestId: 'old', placeId: 'spring-fishing-deck' },
+  ])
 })

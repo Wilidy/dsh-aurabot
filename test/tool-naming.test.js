@@ -391,6 +391,7 @@ test('静态工具清单：格式合法、全局唯一、跨平台模块无新�
     const rel = MODULE_FILES.get(mod.id)
     assert.ok(rel, `模块 ${mod.id} 应在 MODULE_FILES 中登记`)
     const defined = extractDefinedToolNames(rel)
+    if (mod.id === 'town-fish') defined.push(...extractDefinedToolNames('src/modules/town-fish/actions.js'))
     const plats = Array.isArray(mod.platforms) && mod.platforms.length ? mod.platforms : ['qq']
     const isShared = plats.includes('*') || plats.length > 1
     const singlePlatform = !isShared ? plats[0] : null

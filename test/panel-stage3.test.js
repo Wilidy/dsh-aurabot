@@ -173,6 +173,27 @@ test('雾都卡片兑换一次性接入码，保留其他设置草稿并重新�
   assert.ok(find(render().tree, node => node.type === 'button' && text(node) === '测试连接'))
 })
 
+test('接鱼卡片只显示所选线路的设置，切换不会复制另一站的地址和令牌', async () => {
+  const p = loadPanel()
+  const ext = {
+    'town-fish': { baseUrl: 'https://http.test', credentialSet: true },
+    'town-mcp': { baseUrl: 'https://mcp.test', credentialSet: true, mcpPath: '/rpc' },
+  }
+  let draft = { ext }
+  const render = () => p.render('TownFishSettings', {
+    st: { config: { ext } }, draft, setDraft: next => { draft = next }, toast: () => {},
+  })
+  const route = find(render().raw, node => node.props?.options?.some(item => item.value === 'mcp'))
+  assert.equal(route.props.value, 'http')
+  route.props.onChange('mcp')
+  assert.equal(draft.ext['town-fish'].route, 'mcp')
+  const { tree } = render()
+  assert.ok(find(tree, n => n.type === 'input' && n.props.name === 'ext.town-mcp.ownerTarget'))
+  assert.equal(find(tree, n => n.type === 'input' && n.props.name === 'ext.town-fish.baseUrl'), null)
+  await find(tree, n => n.type === 'button' && text(n) === '测试连接').props.onClick()
+  assert.deepEqual(p.calls, [{ url: '/aurabot/api/town-mcp/test-connection', method: 'POST', body: { baseUrl: 'https://mcp.test', mcpPath: '/rpc' } }])
+})
+
 // 迁移块提取：扫所有「哨兵 if 块」（哨兵名含数字，如 -v1/-v2），按块体特征挑出目标块再沙箱执行
 function findMigrationBlocks(keyword) {
   const src = CLIENT()

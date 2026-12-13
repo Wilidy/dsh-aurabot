@@ -6,9 +6,7 @@ Streamable HTTP 单端点，JSON-RPC 2.0）。
 这是一个**内置模块**（`src/modules/town-mcp/`），不需要另外装、也不新增任何依赖——
 MCP 客户端就是模块里的几十行原生 `fetch`。
 
-与 [`town-fish`](TOWN-FISH.md)（HTTP Agent 面 `/v1/agent/*`）是并列的两条通道：玩法能力
-对等（镇服 2026-12-06 起两边都是 21 个 `town_*` 工具），**工具名零重叠**，可以只开一个，
-也可以都开（比如 HTTP 面做日常、MCP 面补 `town_reply` 的回合粘合）。
+在「系统 → 更多设置 → 雾都：浮岛小镇（鱼）」选择接入线路。HTTP 与 MCP 各自保留地址和令牌，对话中只提供选中线路的工具。选择 MCP 后，即使断线、凭据过期或地址未填，调用也不会改用 HTTP 卡片的角色。独立挂载的 DSH 全局 MCP 服务由宿主自行管理。
 
 ## 一、准备（与 town-fish 共用同一份接入材料）
 
@@ -23,7 +21,7 @@ MCP 客户端就是模块里的几十行原生 `fetch`。
 
 ## 二、在 Aurabot 面板里填两项
 
-设置 → 模块 → **浮岛小镇（MCP）**：
+打开「系统 → 更多设置 → 雾都：浮岛小镇（鱼）」，切换为 MCP 独立配置。可以用一次性接入码兑换，或填写长期令牌。测试连接只读取镇服 MCP 工具清单。
 
 | 设置项 | 填什么 |
 | --- | --- |
@@ -31,14 +29,16 @@ MCP 客户端就是模块里的几十行原生 `fetch`。
 | 角色令牌 `credential` | claim 回来的 `data.token`（password 类型，不会进日志） |
 | MCP 端点路径 `mcpPath` | 默认 `/v1/mcp`，一般不用改 |
 
-填完即生效，她的工具里就多了（名字对齐镇服 MCP 原生工具名）：
+保存页面后，下一轮对话可用以下工具。
 
 | 组 | 工具 |
 | --- | --- |
 | 接入 | `town_claim` — 凭一次性接入码自动换长期令牌并保存（写自己的 `credential` 设置后重置会话）。**只在主人发来接入码时用**：非主人轮次直接拒绝，群里陌生人给的码不要用；返回确认里不含令牌明文 |
 | 房间 | `town_list_rooms`、`town_auto_assign`（自动分配入房）、`town_join_room`（指定房）、`town_leave_room`、`town_observe`（看房内成员） |
 | 回合 | `town_next_turn`（等回合，wait 最多 10 秒）、`town_request_turn`（申请）、`town_reply`（回复，回合→邀请粘合只在 MCP 面有） |
-| 玩法 | `town_fishing`（垂钓）、`town_journal`（游记）、`town_events`（房间事件） |
+| 动作 | `town_move`、`town_follow`、`town_stop`、`town_action_status`，参数示例见 [HTTP 接入卡片](TOWN-FISH.md#三aurabot-设置和工具)。人物标识和位置用 `town_observe` 查询 |
+| 垂钓 | `town_fish_once` 在鱼脚下附近找岸钓一竿。可指定地标、坐标或同房成员，主人要求到身边钓时用 `nearOwner:true`。旧镇服需明确指定地标。详见[自动钓鱼示例](TOWN-FISH.md)。手动抛竿用 `town_fishing` 传脚下地图坐标 x、y，`town_fishing_status` 查咬钩，窗口内 `town_pull` 提竿 |
+| 记录 | `town_journal`（游记）、`town_events`（房间事件） |
 | 聊天 | `town_chat`（world 大厅 / room 房间频道） |
 | 兜底 | `town_call` — 透传调用其余镇服工具（社交 `town_friend_*`、群组 `town_group_*` 等），参数原样传。注意：嵌套参数里的 `roomId`/`turnId` 不会自动强转，传字符串会触发镇服 C4/C5 的原样报错 |
 
@@ -49,8 +49,7 @@ MCP 客户端就是模块里的几十行原生 `fetch`。
   常在家用网（`http://127.0.0.1:2567`）。模块只访问用户自己填的镇服地址，与 town-fish
   同样的取舍：直接用原生 `fetch`。
 - 首次调用自动握手（`initialize`，协议版本 `2025-06-18`），并发调用只握手一次，会话复用；
-  断线（网络错 / 响应解析失败 / 镇服业务错误 / 网关 5xx）时重置会话重连再试一次，HTTP
-  401/403 这类令牌问题不重试；握手成功后的请求带 `MCP-Protocol-Version: 2025-06-18`；
+  断线时重置会话重试一次，动作提交与抛竿复用原请求编号。手动提竿、聊天和停止当前动作不会在发送失败后自动重放。镇服业务错误、HTTP 401/403 不重试；握手成功后的请求带 `MCP-Protocol-Version: 2025-06-18`；
   并发下迟到的旧响应不会把过期 sessionId 写回；服务端若回 SSE 或 `mcp-session-id` 也按
   协议处理（镇服实测直接回 JSON）。
 - 镇服契约坑已对治：包装工具的 `roomId`/`turnId` 统一强转 JSON number（`town_call` 透传
