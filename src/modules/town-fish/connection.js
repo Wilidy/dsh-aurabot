@@ -1,4 +1,6 @@
+import { isOwnerPrivateChat } from '../../chat/access.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { parseChatId } from '../../gateway/address.js'
 
 const INVITE_CODE = /^[0-9ABCDEFGHJKMNPQRSTVWXYZ]{24}$/i
 
@@ -48,11 +50,30 @@ export function townConnection(api, transport) {
     if (where?.chat?.kind === 'system' || !active()) return []
     const { baseUrl, credential } = settings()
     if (!String(baseUrl || '').trim()) return []
+    const originChatId = where?.sourceChatId || where?.chat?.chatId || ''
+    const fromWudu = where?.sourcePlatform === 'wudu' || parseChatId(originChatId)?.platform === 'wudu'
+    if (fromWudu && where?.chat?.kind === 'private') {
+      const isOwnerPriv = where?.level === 'full'
+        || api.core?.hub?.isSharedSession?.(where?.sessionId) === true
+        || isOwnerPrivateChat(api.core?.identity, originChatId)
+        || isOwnerPrivateChat(api.core?.identity, where?.chat)
+      if (!isOwnerPriv) return []
+    }
     const list = String(credential || '').trim() ? tools : []
     return [...list, ...(claim ? [claim] : [])].map(tool => ({
       ...tool,
-      execute(...args) {
-        if (!active()) return Promise.resolve(changedConnection())
+      async execute(...args) {
+        if (!active()) return changedConnection()
+        if (fromWudu) {
+          const allOwner = where?.level === 'full' || api.core?.hub?.turnSendersAllOwner?.(where?.sessionId) === true
+          if (!allOwner) {
+            return { ok: false, message: '只有主人才能在雾都频道指挥我行动' }
+          }
+          if (typeof api.core?.verifyWuduToolScope === 'function') {
+            const valid = await api.core.verifyWuduToolScope(originChatId)
+            if (valid !== true) return changedConnection()
+          }
+        }
         return scope.run({ ...api.settings() }, () => tool.execute(...args))
       },
     }))
