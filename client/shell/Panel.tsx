@@ -16,6 +16,7 @@ import { useState, useEffect, useRef, useCallback, useMemo, Fragment } from '../
 import { WelcomeAppearance } from './WelcomeAppearance.tsx'
 import { WelcomeMigration } from './WelcomeMigration.tsx'
 import { openV1 } from './V1Rollback.tsx'
+import { StartupFailure } from './StartupFailure.tsx'
 import { LayoutTour, tourSection } from './LayoutTour.tsx'
 import { RuntimeStatus } from './runtime-status.ts'
 import { LivingEyes } from '../core/ui/brand-mark.ts'
@@ -581,7 +582,7 @@ function AurabotPage() {
     let stopped = false
     let timer = null
     let delay = 400
-    const started = Date.now()
+    let started = Date.now()
     const clear = () => {
       if (timer) {
         clearTimeout(timer)
@@ -595,6 +596,15 @@ function AurabotPage() {
         registry: readRegistry.current,
       })
       if (stopped) return
+      if (r?.code === 'STARTUP_FAILED') {
+        setBootErr({
+          code: 'STARTUP_FAILED',
+          message: r.reason?.message || r.message,
+          hint: r.reason?.hint || '',
+          rollback: r.rollback || null,
+        })
+        return
+      }
       if (!r || r.ok === false) {
         if (r?.code === 'AUTH' || Date.now() - started >= 12000)
           setBootErr({
@@ -631,6 +641,7 @@ function AurabotPage() {
     retryRef.current = () => {
       clear()
       delay = 400
+      started = Date.now()
       attempt()
     }
     attempt()
@@ -1148,7 +1159,12 @@ function AurabotPage() {
             </div>
           </section>
           <div className="ab-boot-note">
-            {bootErr ? (
+            {bootErr?.code === 'STARTUP_FAILED' ? (
+              <StartupFailure
+                failure={bootErr}
+                retry={() => retryRef.current && retryRef.current()}
+              />
+            ) : bootErr ? (
               <Fragment>
                 <b>{hint}</b>
                 <div className="ab-spacer" />

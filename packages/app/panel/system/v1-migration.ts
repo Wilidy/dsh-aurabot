@@ -9,7 +9,7 @@ import {
 import { importCards, scanV1 } from '../../../../src/core/store/migrations/v1.ts'
 import { applyServices } from '../../../../src/core/store/migrations/v1-services.ts'
 import { importHistory } from '../../../../src/core/store/migrations/v1-history.ts'
-import { rollbackV1, V1Unavailable } from './v1-rollback.ts'
+import { rollbackFailure, rollbackV1 } from './v1-rollback.ts'
 import {
   legacyRoot,
   v1Inventory,
@@ -32,6 +32,7 @@ export function registerV1Migration({
   hub,
   bridge,
   database,
+  databaseHint = () => '',
   local,
 }) {
   function targets() {
@@ -79,8 +80,13 @@ export function registerV1Migration({
       }
       const revision = createHash('sha256').update(JSON.stringify(source)).digest('hex')
       return { ...source, revision }
-    } catch {
-      throw Error('无法读取 V1 数据，请关闭 V1 并检查配置、人格卡和记忆库后重试。')
+    } catch (error) {
+      const reason = String(error?.message || error || '').trim()
+      throw Error(
+        '无法读取 V1 数据' +
+          (reason ? '：' + reason : '') +
+          '。请关闭 V1 并检查配置、人格卡和记忆库后重试。',
+      )
     }
   }
 
@@ -107,6 +113,8 @@ export function registerV1Migration({
       count: inventory.count,
       backupCount: inventory.backupCount,
       bytes: inventory.bytes,
+      skipped: inventory.skipped.length,
+      skippedSample: inventory.skipped.slice(0, 5),
       roots: inventory.names,
       rollback,
       works: { imagegen: works.imagegen.length, 'video-out': works['video-out'].length },
@@ -180,18 +188,8 @@ export function registerV1Migration({
 
     void rollbackV1(ctx, getConfig().github, report, prepareV1).then(
       ({ restart }) => report({ phase: 'reload', busy: !restart, restart }),
-      (error) => {
-        let message = '未能确认 V1 安装成功，请检查 DSH 插件管理。'
-        if (error instanceof V1Unavailable)
-          message = '镜像暂未提供支持再次升级的 V1 正式版（至少 1.3.3）。已保留 V2，请稍后重试。'
-        else if (rollback.phase === 'resolve' || rollback.phase === 'metadata')
-          message = '无法获取 V1 最新正式发布包，请检查 GitHub 镜像或稍后重试。'
-        else if (rollback.phase === 'download')
-          message = '无法通过 GitHub 镜像下载并校验 V1，请检查镜像设置后重试。'
-        else if (rollback.phase === 'check')
-          message = '无法确认 DSH 安装位置。源码启动时请关闭 V2 并启动原 V1。'
-        report({ busy: false, phase: 'failed', message })
-      },
+      (error) =>
+        report({ busy: false, phase: 'failed', message: rollbackFailure(error, rollback.phase) }),
     )
     return { ok: true, rollback }
   }
@@ -298,7 +296,7 @@ export function registerV1Migration({
       let history = { messages: 0, duplicates: 0, invalid: 0 }
       let store, bot
       const db = days ? database() : null
-      if (days && !db) throw Error('请先启动数据库插件')
+      if (days && !db) throw Error(databaseHint() || '请先启动数据库插件')
       if (total || days || reminders.length) {
         bot = targets().find((row) => row.id === body.botId)
         if (!bot) throw Error('请重新选择目标 QQ 机器人')

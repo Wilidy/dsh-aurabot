@@ -14,7 +14,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { acquireConfigLock } from './sqlite-lock.ts'
 
-import { storageRoot } from './version-root.ts'
+import { followLinks, storageRoot } from './version-root.ts'
 import { importPreviousV2 } from './import-version.ts'
 
 const hostRoot = () => resolve(process.env.DSH_HOME || join(homedir(), '.dsh'))
@@ -126,7 +126,9 @@ function migratePluginData(root: string) {
 
 export function prepareStorage() {
   const root = storageRoot()
-  for (const protectedPath of [homedir(), hostRoot(), tmpdir(), process.cwd()]) {
+  for (const protectedPath of [homedir(), hostRoot(), tmpdir(), process.cwd()].map(
+    (path) => followLinks(resolve(path)),
+  )) {
     const child = relative(root, protectedPath)
     if (!child || (!isAbsolute(child) && child.split(/[\\/]/)[0] !== '..')) {
       throw Error('不能将宿主、系统或项目目录作为 AuraBot 数据目录')

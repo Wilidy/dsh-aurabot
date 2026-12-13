@@ -1,7 +1,17 @@
 import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { copyFile, mkdir, mkdtemp, lstat, readdir, rename, rm, realpath } from 'node:fs/promises'
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  lstat,
+  readdir,
+  readlink,
+  rename,
+  rm,
+  realpath,
+} from 'node:fs/promises'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dshHome } from '../index.ts'
@@ -24,7 +34,15 @@ export const legacyRoot = () => dirname(storageRoot())
 export async function v1Inventory() {
   const root = legacyRoot()
   if (!existsSync(root))
-    return { names: [], backupNames: [], revision: '', count: 0, bytes: 0, backupCount: 0 }
+    return {
+      names: [],
+      backupNames: [],
+      revision: '',
+      count: 0,
+      bytes: 0,
+      backupCount: 0,
+      skipped: [] as string[],
+    }
   for (const protectedDir of [parse(root).root, homedir(), tmpdir(), dshHome(), process.cwd()]) {
     const child = relative(root, protectedDir)
     if (!child || (!isAbsolute(child) && child.split(/[\\/]/)[0] !== '..'))
@@ -44,16 +62,26 @@ export async function v1Inventory() {
   const hash = createHash('sha256')
   let count = 0,
     bytes = 0
+  // 自建模块里常见 node_modules/.bin 等软链接，它们不是 V1 数据：
+  // 不跟随、不备份、不导入，只记进版本指纹并告诉用户跳过了哪些。
+  const skipped: string[] = []
   async function walk(path: string) {
     const file = join(root, path)
     const s = await lstat(file)
+    if (s.isSymbolicLink() || (!s.isDirectory() && !s.isFile())) {
+      let target = ''
+      if (s.isSymbolicLink()) target = await readlink(file).catch(() => '')
+      hash.update(JSON.stringify([path, 'skip', target, s.ino, s.mtimeMs]))
+      skipped.push(path)
+      return
+    }
     hash.update(JSON.stringify([path, s.ino, s.size, s.mtimeMs, s.ctimeMs]))
     if (s.isDirectory()) {
       for (const name of (await readdir(file)).sort()) await walk(join(path, name))
-    } else if (s.isFile()) {
+    } else {
       count++
       bytes += s.size
-    } else throw Error('旧数据中含链接或特殊文件，请先检查')
+    }
   }
 
   if (
@@ -84,6 +112,7 @@ export async function v1Inventory() {
     count: recognized,
     backupCount: count,
     bytes,
+    skipped,
   }
 }
 type Inventory = Awaited<ReturnType<typeof v1Inventory>>
@@ -105,11 +134,11 @@ export async function backupV1(expected: Inventory) {
     const from = join(root, path),
       to = join(dest, 'v1', path)
     const stat = await lstat(from)
+    if (stat.isSymbolicLink()) return
     if (stat.isDirectory()) {
       await mkdir(to, { mode: 0o700 })
       for (const name of await readdir(from)) await copy(join(path, name))
     } else if (stat.isFile()) await copyFile(from, to)
-    else throw Error('备份路径含链接或特殊文件')
   }
   try {
     await mkdir(join(dest, 'v1'), { mode: 0o700 })

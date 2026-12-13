@@ -33,6 +33,7 @@ import { registerConfigRoutes } from './panel/system/config.ts'
 import { registerPermissionRoutes } from './panel/system/permissions.ts'
 import { registerPersonaRoutes } from './panel/agent/personas.ts'
 import { registerV1Migration } from './panel/system/v1-migration.ts'
+import { databaseMissing } from './panel/system/database-hint.ts'
 import { registerModuleRoutes } from './panel/system/modules.ts'
 import { registerContributors } from './panel/system/contributors.ts'
 import { registerBridgeRoutes } from './panel/platform/open-api.ts'
@@ -111,6 +112,7 @@ import { setDownloadLimit, setLanFileDirectory, setSsrpMode } from '../../src/co
 import { BUILTINS } from '../index.ts'
 import { ensureDevBuild } from './support.ts'
 import { createHttp } from './http.ts'
+import { mountStartupFailure } from './startup-failure.ts'
 
 export const name = 'aurabot'
 export const inject = [
@@ -137,15 +139,34 @@ const STARTED_AT = Date.now()
 const PREFIX = '/aurabot/api'
 
 export function apply(ctx) {
-  const release = acquireInstance()
+  let release
+  try {
+    release = acquireInstance()
+  } catch (error) {
+    return mountStartupFailure(ctx, {
+      kind: /正在运行的 AuraBot 实例/.test(String(error?.message)) ? 'INSTANCE_LOCKED' : 'STORAGE',
+      error,
+      version: VERSION,
+      prefix: PREFIX,
+    })
+  }
   try {
     ctx.effect(() => release, 'aurabot: 运行实例')
     return startAuraBot(ctx)
   } catch (error) {
+    if (error instanceof StorageUnavailable)
+      return mountStartupFailure(ctx, {
+        kind: 'STORAGE',
+        error: error.cause,
+        version: VERSION,
+        prefix: PREFIX,
+      })
     release()
     throw error
   }
 }
+
+class StorageUnavailable extends Error {}
 
 function startAuraBot(ctx) {
   let previousData: string | undefined
@@ -158,7 +179,11 @@ function startAuraBot(ctx) {
     resetError = error instanceof Error ? error.message : String(error)
   }
   if (!resetError) {
-    prepareStorage()
+    try {
+      prepareStorage()
+    } catch (cause) {
+      throw new StorageUnavailable(String(cause?.message || cause), { cause })
+    }
     resumeSessionOpening(ctx)
   }
   const debugSwitch = { on: false }
@@ -1233,6 +1258,7 @@ function startAuraBot(ctx) {
     http,
     ctx,
     database: () => mods?.services.get('database'),
+    databaseHint: () => databaseMissing(mods?.status?.() || []),
     local,
     use,
     connections: configuredConnections,

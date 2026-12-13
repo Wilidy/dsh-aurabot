@@ -328,6 +328,8 @@ export function WelcomeMigration({ visible, next, refresh }) {
               <div className="ab-v1-warning">
                 请先关闭 V1。共备份 {preview.backupCount} 个文件，保存到与 v2 平级的 v1-backups
                 目录，包含未勾选项和私密配置。请预留约两倍空间。备份失败会停止导入。
+                {preview.skipped > 0 &&
+                  ` 另有 ${preview.skipped} 个软链接或特殊文件（多为模块依赖）不备份也不导入。`}
               </div>
             )}
             <small>
