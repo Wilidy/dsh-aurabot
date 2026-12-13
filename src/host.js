@@ -11,7 +11,8 @@ import { validMemberFilter } from './chat/member-filter.js'
 // ⚠ 安全默认：总开关关、试运行开。不手动打开，一句都不会真的发到 QQ。
 
 import { randomUUID } from 'node:crypto'
-import { readFileSync, readdirSync, existsSync, writeFileSync, unlinkSync, statSync, mkdirSync, rmSync } from 'node:fs'
+import { readFileSync, readdirSync, existsSync, writeFileSync, unlinkSync, statSync, mkdirSync, rmSync, renameSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
@@ -50,7 +51,7 @@ import { createUsageFx } from './core/usage-fx.js'
 import { initUsage, usageReportAsync, closeUsage } from './core/usage.js'
 import { createUpdateChecker, changelogSection, hostEnv, updatePlan, updateAttempts, runUpdateAttempts, linkInstallOf, resolveMirror, mirrorLabel, MIRROR_PRESETS, repoOf } from './core/update.js'
 import { parseCommand, runCommand, createMutes, commandList } from './chat/commands.js'
-import { ownerPrivateChatIds, groupResponseMode } from './chat/access.js'
+import { ownerPrivateChatIds, groupResponseMode, allowMatches } from './chat/access.js'
 import { changePermissions, changePrivateWhitelist, privatePermissionCatalog } from './chat/permission-policy.js'
 import { canUseDelegatedCommand, delegatedCommandKey, runPersonalModelCommand } from './chat/delegated-commands.js'
 import { listPersonas, readPersona, savePersona, deletePersona, currentPersonaText, resolvePersonaId, rulesText, qqSessionRulesText, QQ_POKE_RULE, seedPersonas, safeId, dataOwner, claimPending, hasRootData, personaDataDir, personaNow } from './persona/personas.js'
@@ -110,6 +111,9 @@ import { createWechatClawbotAdapter, createWechatClawbotAuthDriver } from './ada
 import { createDingtalkAdapter, createDingtalkAuthDriver } from './adapters/dingtalk/index.js'
 import { createWecomAdapter, createWecomAuthDriver } from './adapters/wecom/index.js'
 import { createBridgeAdapter } from './adapters/bridge/index.js'
+import { createWuduAdapter, wuduAccount } from './adapters/wudu/index.js'
+import { createWuduOwnerBinding } from './adapters/wudu/owner-binding.js'
+import { revokePrivateBridge } from './adapters/wudu/private-bridge.js'
 import { ensureUpgradedStorage } from './features/import-qq.js'
 import { clearToolsCache, listTools, probeTool } from './core/tools.js'
 import { installDshCookieCleanup, findPython, isDshCookieCleanupManaged } from './core/dsh-cookies.js'
@@ -918,6 +922,59 @@ export function apply(ctx, opts = {}) {
     if (!isDeepStrictEqual(qqConfigFields(before), qqConfigFields(cfg))) qqOwnershipRevision++
     return before
   }
+  const wuduLegacyDataDir = dataDir('gateway', 'instances', 'wudu')
+  const wuduDataDir = dataDir('gateway', 'gateway', 'instances', 'wudu')
+  const wuduDbFile = join(wuduDataDir, 'private-bridge.sqlite')
+  const wuduLegacyDbFile = join(wuduLegacyDataDir, 'private-bridge.sqlite')
+  const hasWuduBridgeRow = (file) => {
+    if (!existsSync(file) || statSync(file).size === 0) return false
+    const db = new DatabaseSync(file)
+    try {
+      const hasTable = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bridge'").get()
+      return Boolean(hasTable && db.prepare('SELECT 1 FROM bridge LIMIT 1').get())
+    } catch {
+      return false
+    } finally {
+      try { db.close() } catch {}
+    }
+  }
+  if (!hasWuduBridgeRow(wuduDbFile) && hasWuduBridgeRow(wuduLegacyDbFile)) {
+    try {
+      mkdirSync(wuduDataDir, { recursive: true, mode: 0o700 })
+      for (const suffix of ['', '-wal', '-shm']) {
+        const dst = wuduDbFile + suffix
+        if (existsSync(dst)) try { unlinkSync(dst) } catch {}
+        const src = wuduLegacyDbFile + suffix
+        if (existsSync(src)) renameSync(src, dst)
+      }
+    } catch (error) {
+      log.warn('迁移雾都私聊本地库失败：', error?.message || error)
+    }
+  }
+  let revokingWudu = false
+  let wuduBinding = null
+  const cleanupStaleWuduBinding = () => {
+    const saved = cfg.platforms?.wudu
+    if (revokingWudu || !wuduBinding) return
+    if (saved?.mode === 'actor-chat') {
+      revokingWudu = true
+      try {
+        wuduBinding.syncStaleChat()
+      } finally {
+        revokingWudu = false
+      }
+      return
+    }
+    if (!saved?.binding) return
+    if (wuduBinding.isChannelCurrent(saved.binding)) return
+    revokingWudu = true
+    try {
+      try { revokePrivateBridge({ dataDir: wuduDataDir, binding: saved.binding }) } catch {}
+      wuduBinding.revoke()
+    } finally {
+      revokingWudu = false
+    }
+  }
   const publishConfig = (before) => {
     const ownershipChanged = before.legacyQqEnabled !== cfg.legacyQqEnabled
     // 已验号的证据与当时的连接配置和主人绑定。配置改回原值也要重新验号。
@@ -932,6 +989,7 @@ export function apply(ctx, opts = {}) {
       }
     }
     secrets()
+    cleanupStaleWuduBinding()
     if (before.persona.current !== cfg.persona.current || before.persona.dataOwner !== cfg.persona.dataOwner) {
       hub?.invalidateSessionIndex?.()
     }
@@ -975,6 +1033,15 @@ export function apply(ctx, opts = {}) {
     }
     return ownerNow
   }
+  wuduBinding = createWuduOwnerBinding({
+    getConfig,
+    setConfig,
+    identity,
+    dataDir: wuduDataDir,
+    invalidateSource: (platform, account) => hub?.invalidateSharedSource?.(platform, account),
+    allowMatches,
+  })
+  cleanupStaleWuduBinding()
   const syncOwnerFallbackOnAccountChange = ({
     prevOwner = '',
     prevAccounts = [],
@@ -1195,7 +1262,7 @@ export function apply(ctx, opts = {}) {
   let platformGateway = null
   const platformCandidates = new Map() // 私聊里最近发话的人：首次向导用它认主
   const defaultPlatform = parseChatId('private:0')?.platform || ''
-  const platformLabel = (platform) => ({ qq: 'QQ', feishu: '飞书', qqbot: 'QQ 官方机器人', 'wechat-clawbot': '微信 ClawBot', dingtalk: '钉钉', wecom: '企业微信', bridge: '通用桥' })[platform] || platform
+  const platformLabel = (platform) => ({ qq: 'QQ', feishu: '飞书', qqbot: 'QQ 官方机器人', 'wechat-clawbot': '微信 ClawBot', dingtalk: '钉钉', wecom: '企业微信', bridge: '通用桥', wudu: '雾都游戏' })[platform] || platform
   const gatewayPlatforms = () => {
     const platforms = cfg.platforms || {}
     const qq = platforms[defaultPlatform]
@@ -1776,6 +1843,12 @@ export function apply(ctx, opts = {}) {
           allowedLocalDirs: adapterLocalDirs,
         }), 'wecom'],
         [createBridgeAdapter, 'bridge'],
+        [() => createWuduAdapter({
+          getBinding: () => wuduBinding.getChannelBinding(),
+          isCurrent: (binding) => wuduBinding.isChannelCurrent(binding),
+          getActorChat: () => wuduBinding.getActorChatConfig(),
+          isActorChatCurrent: (scope) => wuduBinding.isActorChatCurrent(scope),
+        }), 'wudu'],
       ]) {
         try { platformGateway.register(() => factory()) } catch (error) { logger.child('gateway').warn(`注册平台端 ${id} 失败：`, error?.message || error) }
       }
@@ -3227,6 +3300,7 @@ export function apply(ctx, opts = {}) {
   // 网关建好之后再接线（惰性创建，见上面 ensureGateway 的说明）
   gatewayReady = (gw) => {
     hub?.setGateway?.(gw)
+    const offVerified = gw.setVerifiedMessageHandler?.((m, opts) => (hub ? hub.deliverVerifiedInbound(m, opts) : Promise.resolve('pending')))
     const offMsg = gw.onMessage((m) => {
       if (qqOwnershipTransfer && m?.instance === defaultPlatform) return
       if (m && m.kind === 'private' && m.sender?.account) {
@@ -3270,7 +3344,7 @@ export function apply(ctx, opts = {}) {
     gw.sync().catch((error) => logger.child('gateway').warn('网关首次同步失败：', error?.message || error))
     return () => {
       if (capsRemountTimer) { clearTimeout(capsRemountTimer); capsRemountTimer = null }
-      offCapsChanged?.(); offEvent?.(); offMsg?.(); offFlushed?.(); offState?.()
+      offCapsChanged?.(); offEvent?.(); offVerified?.(); offMsg?.(); offFlushed?.(); offState?.()
     }
   }
   let gatewayOff = null
@@ -3648,6 +3722,18 @@ export function apply(ctx, opts = {}) {
         const references = id ? lookReferences(id, { lazy: true }) : []
         return { get image() { return references[0]?.image || null }, references, appearance: id ? readLook(id).appearance : '' }
       },
+    },
+    verifyWuduToolScope: async (originChatId) => {
+      if (getConfig().platforms?.wudu?.mode === 'actor-chat') {
+        return wuduBinding.verifyActorChatToolScope(originChatId)
+      }
+      const saved = wuduBinding.getBinding()
+      if (!saved?.binding) return false
+      if (originChatId) {
+        const addr = parseChatId(originChatId)
+        if (!addr || addr.platform !== 'wudu' || addr.id !== wuduAccount(saved.binding)) return false
+      }
+      return wuduBinding.verifyToolScope(saved.binding)
     },
     getConfig,
   }
@@ -4268,6 +4354,7 @@ export function apply(ctx, opts = {}) {
     Promise.resolve(platformAuth?.dispose?.()).catch(() => {})
     onebot.stop()
     qqBindingManager.dispose()
+    wuduBinding.stopPending()
     snowluma.dispose()
   }, 'aurabot: 收尾')
 
@@ -4896,6 +4983,85 @@ export function apply(ctx, opts = {}) {
   route('/panel/qq-bind/cancel', async (req) => {
     const body = await readBody(req)
     return qqBindingManager.cancel(body.id)
+  }, { method: 'POST' })
+
+  route('/panel/wudu/status', async () => {
+    const gatewayState = platformGateway?.instances?.()?.find?.((x) => x.instance === 'wudu')?.state || 'stopped'
+    return { ...wuduBinding.presentChat(), gatewayState }
+  }, { method: 'GET' })
+
+  route('/panel/wudu/targets', async () => {
+    return wuduBinding.fetchTargets()
+  }, { method: 'GET' })
+
+  route('/panel/wudu/enable', async () => {
+    const result = await wuduBinding.enableChat()
+    if (result?.ok) {
+      ensureGateway()
+      await platformGateway?.sync?.()
+    }
+    return { ...result, gatewayState: platformGateway?.instances?.()?.find?.((x) => x.instance === 'wudu')?.state || 'stopped' }
+  }, { method: 'POST' })
+
+  route('/panel/wudu/disable', async () => {
+    const result = wuduBinding.disableChat()
+    await platformGateway?.sync?.()
+    return { ...result, gatewayState: platformGateway?.instances?.()?.find?.((x) => x.instance === 'wudu')?.state || 'stopped' }
+  }, { method: 'POST' })
+
+  route('/panel/wudu/connect', async (req) => {
+    const body = await readBody(req)
+    const token = String(body.token || '').trim()
+    if (token) registerSecret(token)
+    const result = await wuduBinding.connect(token)
+    if (result?.ok) {
+      ensureGateway()
+      await platformGateway?.sync?.()
+    }
+    return { ...result, gatewayState: platformGateway?.instances?.()?.find?.((x) => x.instance === 'wudu')?.state || 'stopped' }
+  }, { method: 'POST' })
+
+  route('/panel/wudu/prepare', async (req) => {
+    const body = await readBody(req)
+    const token = String(body.token || '').trim()
+    if (token) registerSecret(token)
+    return wuduBinding.prepare(token)
+  }, { method: 'POST' })
+
+  route('/panel/wudu/confirm', async () => {
+    const result = await wuduBinding.confirm()
+    if (result?.ok) {
+      ensureGateway()
+      await platformGateway?.sync?.()
+    }
+    return { ...result, gatewayState: platformGateway?.instances?.()?.find?.((x) => x.instance === 'wudu')?.state || 'stopped' }
+  }, { method: 'POST' })
+
+  route('/panel/wudu/rotate', async (req) => {
+    const body = await readBody(req)
+    const token = String(body.token || '').trim()
+    if (token) registerSecret(token)
+    const result = await wuduBinding.rotate(token)
+    if (result?.ok) {
+      ensureGateway()
+      await platformGateway?.sync?.()
+    }
+    return { ...result, gatewayState: platformGateway?.instances?.()?.find?.((x) => x.instance === 'wudu')?.state || 'stopped' }
+  }, { method: 'POST' })
+
+  route('/panel/wudu/revoke', async () => {
+    const prevBinding = getConfig().platforms?.wudu?.binding
+    revokingWudu = true
+    try {
+      if (prevBinding) {
+        try { revokePrivateBridge({ dataDir: wuduDataDir, binding: prevBinding }) } catch {}
+      }
+      const result = wuduBinding.revoke()
+      await platformGateway?.sync?.()
+      return { ...result, gatewayState: platformGateway?.instances?.()?.find?.((x) => x.instance === 'wudu')?.state || 'stopped' }
+    } finally {
+      revokingWudu = false
+    }
   }, { method: 'POST' })
 
   route('/debug/session', async () => {
@@ -7241,6 +7407,9 @@ export function apply(ctx, opts = {}) {
         }
         map.set(row.chatId, old)
       }
+    }
+    for (const item of (wuduBinding?.cachedTargets?.() || [])) {
+      if (item?.chatId && !map.has(item.chatId)) map.set(item.chatId, item)
     }
     return { ok: true, list: [...map.values()].sort((a, b) => b.last - a.last).slice(0, 100) }
   })

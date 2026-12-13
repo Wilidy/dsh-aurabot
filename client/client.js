@@ -2341,7 +2341,7 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
           common('qqbot'), saveRow()) : null)
     }
 
-    const PLATFORM_NAMES = { qq: 'QQ', feishu: '飞书', qqbot: 'QQ 官方机器人', 'wechat-clawbot': '微信 ClawBot', dingtalk: '钉钉', wecom: '企业微信', bridge: '通用桥' }
+    const PLATFORM_NAMES = { qq: 'QQ', feishu: '飞书', qqbot: 'QQ 官方机器人', 'wechat-clawbot': '微信 ClawBot', dingtalk: '钉钉', wecom: '企业微信', bridge: '通用桥', wudu: '雾都游戏' }
     const platformLabel = (name) => PLATFORM_NAMES[name] || name || '平台'
     const ownerTargetText = (t) => {
       if (!t) return ''
@@ -13034,6 +13034,60 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
       const [code, setCode] = useState('')
       const [busy, setBusy] = useState(false)
       const connectionInFlight = useRef(false)
+      const [wuduStatus, setWuduStatus] = useState(null)
+      const [wuduTargets, setWuduTargets] = useState(null)
+      const [wuduBusy, setWuduBusy] = useState(false)
+      const wuduSavedCfg = st?.config?.platforms?.wudu || {}
+      const wuduEnabledInCfg = Boolean(wuduSavedCfg.enabled && (wuduSavedCfg.mode === 'actor-chat' || wuduSavedCfg.binding))
+      const loadWuduState = async () => {
+        try {
+          const [sRes, tRes] = await Promise.all([
+            get('/panel/wudu/status'),
+            get('/panel/wudu/targets').catch(() => null),
+          ])
+          if (sRes && typeof sRes === 'object') setWuduStatus(sRes)
+          if (tRes && tRes.ok === true) setWuduTargets(tRes)
+          else if (tRes && tRes.ok === false) setWuduTargets(null)
+        } catch {}
+      }
+      useEffect(() => {
+        if (wuduEnabledInCfg) loadWuduState()
+        else {
+          setWuduStatus(null)
+          setWuduTargets(null)
+        }
+      }, [wuduEnabledInCfg, st?.config?.platforms?.wudu?.routePin, st?.config?.ownerPersonId, route])
+      const callWudu = async (path, body) => {
+        if (wuduBusy) return
+        setWuduBusy(true)
+        try {
+          const r = await post(path, body || {})
+          toast?.(r?.message || (r?.ok ? '操作完成' : '操作失败'), r?.ok === true ? 'ok' : 'err')
+          if (r && typeof r === 'object') setWuduStatus((prev) => ({ ...(prev || {}), ...r }))
+          if (r?.ok === true) {
+            await loadWuduState()
+            await reload?.()
+          }
+        } finally {
+          setWuduBusy(false)
+        }
+      }
+      const toggleWuduAllow = async (id, kind, currentlyAllowed) => {
+        if (wuduBusy || !id) return
+        setWuduBusy(true)
+        try {
+          const r = await post('/permissions/subject', { id, kind, changes: { chat: !currentlyAllowed } })
+          if (!r?.ok) {
+            toast?.(r?.message || '更新白名单失败', 'err')
+            return
+          }
+          toast?.(r.message || '白名单已更新', 'ok')
+          await loadWuduState()
+          await reload?.()
+        } finally {
+          setWuduBusy(false)
+        }
+      }
       const usingCode = mode === 'code'
       const testConnection = async () => {
         if (!baseUrl || (usingCode && !code.trim()) || connectionInFlight.current) return
@@ -13098,6 +13152,58 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
               f.secret(field('credential'), { size: 'wide', placeholder: editing.credentialSet || saved.credentialSet ? '已保存（不改就留空）' : '粘贴角色令牌' })),
         h(Row, { label: '主人游戏身份', hint: '可选。填同房角色标识，如 actor#12 或 player#完整编号。主人说「跟着我」或「来我这边钓」时按这个标识定位。' },
           f.text(field('ownerTarget'), { size: 'wide', placeholder: 'actor#12' })),
+        h(Row, {
+          label: '游戏聊天接入',
+          hint: '复用上面的镇服地址与鱼角色令牌，接收雾都好友私聊、房间聊天和全服聊天。默认仅允许已绑定主人私聊；其他好友、房间或全服按白名单控制。',
+        },
+          h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+            h('div', { className: 'ab-muted ab-small' },
+              wuduStatus?.enabled
+                ? `已启用（${wuduStatus.actorName || '鱼'} #${wuduStatus.actorId || '?'}，网关状态：${wuduStatus.gatewayState || 'connecting'}）· ${wuduStatus.ownerBound ? `主人账号 actor#${wuduStatus.ownerActorId || '?'} 已绑定` : '待绑定主人账号'}`
+                : (hasHttp || mcp.baseUrl)
+                  ? '未启用：点右侧「启用雾都聊天」直接复用当前接鱼角色令牌，无需额外凭据'
+                  : '未就绪：请先填写并保存有效的镇服地址和角色令牌'),
+            h('div', { className: 'ab-flex', style: { flexWrap: 'wrap', gap: 8 } },
+              wuduEnabledInCfg
+                ? h(Btn, { small: true, kind: 'ghost', disabled: wuduBusy, onClick: () => callWudu('/panel/wudu/disable', {}) }, '停用接入')
+                : h(Btn, { small: true, disabled: wuduBusy || (!hasHttp && !mcp.baseUrl), onClick: () => callWudu('/panel/wudu/enable', {}) }, '启用雾都聊天'),
+              wuduEnabledInCfg
+                ? h(Btn, { small: true, disabled: wuduBusy, onClick: loadWuduState }, '刷新状态')
+                : null,
+              wuduStatus?.ownerBound
+                ? h(Btn, { small: true, kind: 'ghost', disabled: wuduBusy, onClick: () => callWudu('/panel/wudu/revoke', {}) }, '解绑主人')
+                : null,
+            ),
+            wuduEnabledInCfg && !wuduStatus?.ownerBound
+              ? h('div', { className: 'ab-note' },
+                  '认主流程：先在 QQ 等已绑定私聊发 ',
+                  h('code', null, '/bind'),
+                  ' 获取 6 位口令，再到雾都游戏内用你的主人角色向鱼发好友私聊 ',
+                  h('code', null, '/bind-code 口令'),
+                  '（非主人好友、房间与全服聊天默认受白名单拦截）。')
+              : null,
+            wuduTargets
+              ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4, padding: '8px 10px', borderRadius: 8, background: 'rgba(255,255,255,.04)' } },
+                  h('div', { className: 'ab-small ab-muted' }, '快捷白名单开关（实时生效，也可在「权限」页细调）：'),
+                  h('div', { className: 'ab-flex', style: { justifyContent: 'space-between', alignItems: 'center' } },
+                    h('span', { className: 'ab-small' }, '全服聊天（world）'),
+                    h(Switch, { on: Boolean(wuduTargets.world?.allowed), disabled: wuduBusy, onChange: () => toggleWuduAllow(wuduTargets.world.chatId, 'group', Boolean(wuduTargets.world?.allowed)) })),
+                  wuduTargets.room
+                    ? h('div', { className: 'ab-flex', style: { justifyContent: 'space-between', alignItems: 'center' } },
+                        h('span', { className: 'ab-small' }, `当前房间（#${wuduTargets.room.roomId}）`),
+                        h(Switch, { on: Boolean(wuduTargets.room.allowed), disabled: wuduBusy, onChange: () => toggleWuduAllow(wuduTargets.room.chatId, 'group', Boolean(wuduTargets.room.allowed)) }))
+                    : h('div', { className: 'ab-small ab-muted' }, '当前房间：鱼尚未进入任何房间'),
+                  (wuduTargets.friends || []).map((friend) => h('div', {
+                    key: friend.chatId,
+                    className: 'ab-flex',
+                    style: { justifyContent: 'space-between', alignItems: 'center' },
+                  },
+                    h('span', { className: 'ab-small' }, `${friend.name}（actor#${friend.actorId}）`),
+                    friend.isOwner
+                      ? h('span', { className: 'ab-badge' }, '主人（自动放行）')
+                      : h(Switch, { on: Boolean(friend.allowed), disabled: wuduBusy, onChange: () => toggleWuduAllow(friend.chatId, 'private', Boolean(friend.allowed)) }))))
+              : null,
+          )),
         route === 'http' && h(Row, { label: '进房席别', hint: '行动席能说话/垂钓；旁观席只能看' },
           h(Select, {
             value: seatKind,
