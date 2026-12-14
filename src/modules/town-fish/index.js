@@ -12,7 +12,7 @@
 //   用户自己填的镇服地址，不存在「被钓鱼链接带去内网」的风险面。
 // - 不注册任何定时推送：她只在被问到、或主人让她「去看看」时才发请求，避免刷屏与空转。
 import { registerTownPanel, townBase, townConnection, changedConnection } from './connection.js'
-import { actionTools, observation, castTool, rodStatus, pullResult } from './actions.js'
+import { actionTools, gardenTools, rideTools, observation, castTool, rodStatus, pullResult } from './actions.js'
 import { defineTool } from '../../tools/tools.js'
 
 const str = (description, extra = {}) => ({ type: 'string', description, ...extra })
@@ -116,6 +116,26 @@ export default {
         if (kind === 'stop') return call('POST', `/v1/agent/actions/${actionId}/stop`, {})
         return call('POST', '/v1/agent/actions', { kind, ...body })
       }
+      const travel = body => call('POST', '/v1/agent/world/travel', body)
+      const invite = body => call('POST', '/v1/agent/garden/invite', body)
+      const inspect = ({ scope, page, species }) => {
+        const q = new URLSearchParams()
+        if (scope) q.set('scope', scope)
+        if (page != null) q.set('page', String(page))
+        if (species) q.set('species', species)
+        const qs = q.toString()
+        return call('GET', `/v1/agent/garden/inspect${qs ? `?${qs}` : ''}`)
+      }
+      const work = body => call('POST', '/v1/agent/actions', { kind: 'garden_act', ...body })
+      const worldEdit = ({ kind: furnitureKind, ...rest }) =>
+        call('POST', '/v1/agent/actions', { kind: 'world_edit', ...(furnitureKind !== undefined ? { furnitureKind } : {}), ...rest })
+      const ride = ({ action: act, vehicle, requestId }) =>
+        call('POST', '/v1/agent/actions', {
+          kind: act === 'leave' ? 'dismount' : 'ride',
+          ...(vehicle !== undefined ? { vehicle } : {}),
+          requestId,
+        })
+      const recheck = () => connection.verifyExecution()
       const tools = [
         defineTool({
           name: 'town_status',
@@ -150,7 +170,7 @@ export default {
             return r.ok ? { ok: true, message: '已离开房间' } : r
           },
         }),
-        ...actionTools({ api, where, observe, action }),
+        ...actionTools({ api, where, observe, action, recheck }),
         defineTool({
           name: 'town_look',
           description: '查看同房成员、昵称、在线状态、地图坐标和支撑层。只观察，不进房或切房。跟随时用返回的成员标识。',
@@ -196,6 +216,8 @@ export default {
           properties: {},
           execute: async () => pullResult(await call('POST', '/v1/agent/activity/fishing/pull', {})),
         }),
+        ...gardenTools({ api, where, observe, travel, invite, inspect, work, worldEdit, recheck }),
+        ...rideTools({ api, where, observe, ride, recheck }),
       ]
       return connection.mount(where, tools)
     })

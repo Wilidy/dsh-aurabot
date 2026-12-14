@@ -14,8 +14,8 @@
 //   是一段 JSON 字符串，要再 parse 一次；异常走 {error:{code:-32000,...}}。
 // - 凭据用长期角色令牌（actor_credentials），MCP 入口双凭据都认，不用每小时换 OAuth 令牌。
 // - 契约坑：roomId / turnId 必须 JSON number（传字符串服务端会炸），本模块统一强转。
-import { registerTownPanel, townBase, townConnection, changedConnection } from '../town-fish/connection.js'
-import { actionTools, castTool, observation, rodStatus, pullResult } from '../town-fish/actions.js'
+import { registerTownPanel, townBase, townConnection, changedConnection, isVerifiedOwnerTurn } from '../town-fish/connection.js'
+import { actionTools, gardenTools, rideTools, castTool, observation, rodStatus, pullResult } from '../town-fish/actions.js'
 import { defineTool } from '../../tools/tools.js'
 
 const MCP_PROTOCOL_VERSION = '2025-06-18'
@@ -248,8 +248,9 @@ export default {
       }
       const r = await rpc('tools/call', { name, arguments: args })
       if (!r.ok) {
-        // 手动提竿和聊天没有可重放回执，断线后不能多提一次或发出重复消息。
+        // 手动提竿、聊天和无幂等键的切房不能在断线后盲目重放。
         if (r.kind === 'auth' || r.kind === 'rpc' || name === 'town_pull' || name === 'town_chat'
+          || name === 'town_world_travel'
           || (name === 'town_action' && args.kind === 'stop' && args.actionId === 'current')) return r
         if (retried) return r
         resetSession()
@@ -477,8 +478,8 @@ export default {
         execute: async (args) => {
           const name = String(args?.tool || '').trim()
           if (!name.startsWith('town_')) return { ok: false, message: '只能调用镇服的 town_ 开头的工具' }
-          if (['town_move', 'town_action', 'town_fishing', 'town_pull'].includes(name)) {
-            return { ok: false, message: '请直接使用行走、跟随、抛竿或提竿工具，完整钓一竿用 town_fish_once' }
+          if (['town_move', 'town_action', 'town_fishing', 'town_pull', 'town_world_travel', 'town_garden_inspect', 'town_garden_work', 'town_world_edit', 'town_ride'].includes(name)) {
+            return { ok: false, message: '请直接使用行走、跟随、垂钓、试坐、世界切换或庭院工具，勿通过 town_call 透传' }
           }
           let callArgs = args?.args
           if (typeof callArgs === 'string' && callArgs.trim()) {
@@ -501,7 +502,8 @@ export default {
       },
       required: ['code'],
       execute: async (args) => {
-        const ownerTurn = where?.level === 'full' || Boolean(hub?.turnSendersAllOwner?.(where?.sessionId))
+        const originChatId = where?.sourceChatId || where?.chat?.chatId || ''
+        const ownerTurn = isVerifiedOwnerTurn(api, where, originChatId)
         if (!ownerTurn) return { ok: false, message: '接入要主人发话：把一次性接入码私聊发给我，群里陌生人给的码我不认' }
         const code = String(args?.code || '').trim()
         if (!CLAIM_CODE_RE.test(code)) {
@@ -509,7 +511,8 @@ export default {
         }
         const r = await claimToken(code)
         if (!r.ok) return r
-        if (!connection.active()) return changedConnection()
+        const afterDenied = await connection.verifyExecution()
+        if (afterDenied) return afterDenied
         api.setConfig((cfg) => ({
           ...cfg,
           ext: { ...(cfg.ext || {}), [api.id]: { ...(cfg.ext?.[api.id] || {}), credential: r.token } },
@@ -522,8 +525,20 @@ export default {
       },
     })
 
+    const travel = body => callTool('town_world_travel', body)
+    const invite = body => callTool('town_world_travel', { ...body, mode: body?.revoke ? 'revoke' : 'invite' })
+    const inspect = body => callTool('town_garden_inspect', body)
+    const work = body => callTool('town_garden_work', body)
+    const worldEdit = body => callTool('town_world_edit', body)
+    const ride = body => callTool('town_ride', body)
+
+    const recheck = () => connection.verifyExecution()
     api.tool((where) => {
-      return connection.mount(where, [...tools, ...actionTools({ api, where, observe, action })], claimTool(where))
+      return connection.mount(
+        where,
+        [...tools, ...actionTools({ api, where, observe, action, recheck }), ...gardenTools({ api, where, observe, travel, invite, inspect, work, worldEdit, recheck }), ...rideTools({ api, where, observe, ride, recheck })],
+        claimTool(where),
+      )
     })
 
     api.log.info('浮岛小镇（MCP）模块已加载：配置 baseUrl + credential 后可用 town_list_rooms / town_chat / town_fishing 等工具')

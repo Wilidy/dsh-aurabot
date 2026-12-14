@@ -45,7 +45,9 @@ function makeUnifiedTownHarness({
   actorId = 2,
   actorName = '大肥鱼',
   roomId = 1,
+  onActionStatus = null,
 } = {}) {
+  const opts = { onActionStatus }
   const base = baseUrl.replace(/\/+$/, '').replace(/\/v1$/, '')
   let credential = actorToken()
   let currentRoomId = roomId
@@ -155,13 +157,28 @@ function makeUnifiedTownHarness({
     if (path === '/v1/agent/room/snapshot') {
       return Response.json({
         ok: true, roomId: currentRoomId, actorId, seatKind: 'action', actionsEnabled: true,
+        garden: true, gardenAgentVersion: 1, worldAgentVersion: 1, nearbyFishingVersion: 1,
         members: [{ memberKind: 'actor', memberId: String(actorId), nickname: actorName, online: true, positionState: 'known', position: { x: 1, y: 0, z: 2 } }],
       })
     }
     if (path === '/v1/agent/actions') {
       const body = JSON.parse(String(init.body || '{}'))
       roomActions.push(body)
-      return Response.json({ ok: true, data: { actionId: body.requestId || 'act-1', status: 'moving' } })
+      return Response.json({ ok: true, data: { actionId: body.requestId || 'act-1', kind: body.kind, status: 'moving', remaining: 5 } })
+    }
+    if (path.startsWith('/v1/agent/actions/') && !path.endsWith('/stop')) {
+      const id = path.slice('/v1/agent/actions/'.length)
+      const hit = typeof opts?.onActionStatus === 'function' ? opts.onActionStatus(id) : null
+      if (hit) return Response.json(hit)
+      return Response.json({ ok: true, data: { actionId: id, kind: 'fish_once', status: 'completed', result: { outcome: 'caught', fish: '青鳞' } } })
+    }
+    if (path === '/v1/agent/world/travel') {
+      const body = JSON.parse(String(init.body || '{}'))
+      roomActions.push({ kind: 'world_travel', ...body })
+      return Response.json({ ok: true, data: { mode: body.mode, roomId: 99, garden: body.mode !== 'return' } })
+    }
+    if (path.startsWith('/v1/agent/garden/inspect')) {
+      return Response.json({ ok: true, data: { roomId: currentRoomId, actorId: String(actorId), inGarden: true } })
     }
     throw new Error(`未实现的测试接口：${path}`)
   }
@@ -611,4 +628,82 @@ test('断线重连通过 /v1/chat/inbox 补收离线好友私聊，跨服切换�
   assert.equal(h.wuduBinding.presentChat().ownerBound, false, '跨服后旧服务器绑定必须自动解除')
   assert.equal(h.wuduBinding.presentChat().enabled, false)
   assert.equal(await h.wuduBinding.verifyActorChatToolScope(`wudu:private:${ownerAccA}`), false)
+})
+
+test('真实宿主回归：[缺陷#4,#5] 跨轮次 town_action_status 不误命中节流、共享会话与非主人雾都/绑定撤销门禁完整生效', async (t) => {
+  const statusCalls = []
+  let pollSeq = 0
+  const turnLogs = []
+  const h = createUnifiedHarness(t, {
+    onGenerate: async ({ msg, callTool }) => {
+      const text = (msg.content || []).map((c) => c.text || '').join('')
+      if (text.includes('第一轮查两次')) {
+        await callTool('town_fish_once', { requestId: 'host-f1' })
+        const r1 = await callTool('town_action_status', {})
+        const r2 = await callTool('town_action_status', { actionId: 'host-f1' })
+        turnLogs.push({ turn: 1, r1, r2 })
+        return `第一轮:${r1.throttled ? 'T' : 'H'}/${r2.throttled ? 'T' : 'H'}`
+      }
+      if (text.includes('第二轮马上查终态')) {
+        const r3 = await callTool('town_action_status', {})
+        turnLogs.push({ turn: 2, r3 })
+        return `第二轮:${r3.throttled ? 'T' : 'H'}:${r3.message}`
+      }
+      if (text.includes('主人去庭院')) {
+        const tr = await callTool('town_world_travel', { mode: 'open' })
+        const we = await callTool('town_world_edit', { op: 'roof', roof: 'jade', requestId: 'host-w1' })
+        return `庭院:${tr.ok}/${we.ok}`
+      }
+      return `收到:${text}`
+    },
+  })
+
+  const town = makeUnifiedTownHarness({
+    actorId: 2,
+    actorName: '大肥鱼',
+    roomId: 10,
+    onActionStatus: (id) => {
+      statusCalls.push(id)
+      pollSeq++
+      if (pollSeq === 1) {
+        return { ok: true, data: { actionId: 'host-f1', kind: 'fish_once', status: 'fishing', phase: 'waiting_bite' } }
+      }
+      return { ok: true, data: { actionId: 'host-f1', kind: 'fish_once', status: 'completed', result: { outcome: 'caught', fish: '白玉鲢' } } }
+    },
+  })
+  h.setTown(town)
+  await h.mods.boot()
+  await h.wuduBinding.enableChat()
+  await h.gateway.sync()
+  await until(() => h.gateway.instances().find((x) => x.instance === 'wudu')?.state === 'connected', 'wudu connected')
+
+  // 1) 主人 QQ 发起第 1 轮（连续查两次 status -> 第 1 次真实请求，第 2 次在同轮合并节流）
+  h.qq.pushInbound({ chat: { kind: 'private', id: '10001' }, sender: { account: '10001', name: '主人' }, messageId: 'm-t1', at: Date.now(), mentionedMe: false, parts: [{ type: 'text', text: '第一轮查两次' }] })
+  await until(() => h.qq.sent.some((s) => /第一轮:H\/T/.test(s.message?.parts?.[0]?.text || '')), '第一轮同轮节流生效')
+  assert.equal(statusCalls.length, 1)
+
+  // 2) 1 秒以内紧接着由主人发起第 2 轮（跨轮次！）-> 绝不能吃第 1 轮节流缓存，立刻命中镇服终态
+  h.qq.pushInbound({ chat: { kind: 'private', id: '10001' }, sender: { account: '10001', name: '主人' }, messageId: 'm-t2', at: Date.now(), mentionedMe: false, parts: [{ type: 'text', text: '第二轮马上查终态' }] })
+  await until(() => h.qq.sent.some((s) => /第二轮:H:.*白玉鲢/.test(s.message?.parts?.[0]?.text || '')), '第二轮跨轮首查直击终态')
+  assert.equal(statusCalls.length, 2)
+
+  // 3) 绑定雾都主人账号 (actor#7) 并验证 QQ 共享会话与雾都私聊都可调高权工具，随后房间内陌生人被阻断
+  const ownerAcc = wuduActorAccount(town.ns, 7)
+  h.identity.link('wudu', ownerAcc, h.identity.owner(), 'test')
+  h.qq.pushInbound({ chat: { kind: 'private', id: '10001' }, sender: { account: '10001', name: '主人' }, messageId: 'm-t3', at: Date.now(), mentionedMe: false, parts: [{ type: 'text', text: '主人去庭院' }] })
+  await until(() => h.qq.sent.some((s) => /庭院:true\/true/.test(s.message?.parts?.[0]?.text || '')), 'QQ 主人共享会话可执行庭院/世界工具')
+
+  const roomGroupChatId = `wudu:group:${wuduRoomGroupId(town.ns, 10)}`
+  h.setConfig({ ...h.cfg(), allow: { ...h.cfg().allow, groups: [roomGroupChatId] } })
+  town.pushIncoming({ channel: 'room', fromActorId: 8, fromName: '好友小白', content: '@大肥鱼 主人去庭院', roomId: 10 })
+  await until(() => town.sentChats.some((s) => s.channel === 'room' && /庭院:false\/false/.test(s.content)), '非主人房间发言拦截高权工具')
+
+  // 原先绑定为主人的 actor#7 在房间里说话可操作庭院；撤销绑定后同一角色再说话立刻失去高权工具许可
+  town.pushIncoming({ channel: 'room', fromActorId: 7, fromName: '主人', content: '@大肥鱼 主人去庭院', roomId: 10 })
+  await until(() => town.sentChats.some((s) => s.channel === 'room' && /庭院:true\/true/.test(s.content)), '绑定期间雾都主人房间发言放行')
+
+  h.identity.unlink('wudu', ownerAcc)
+  const sentBeforeRevoke = town.sentChats.length
+  town.pushIncoming({ channel: 'room', fromActorId: 7, fromName: '主人', content: '@大肥鱼 主人去庭院', roomId: 10 })
+  await until(() => town.sentChats.slice(sentBeforeRevoke).some((s) => s.channel === 'room' && /庭院:false\/false/.test(s.content)), '撤销绑定后立即阻断高权工具')
 })
