@@ -620,6 +620,7 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
   const sessionToChat = new Map() // sessionKey → chatId
   const sessionTarget = new Map() // sessionKey → { provider, model }：记 token 用量时按这次会话用的模型计价
   const turnState = new Map() // sessionKey → { lastTurn, text, images, senders:Set, system?: {resolve, reject, timedOutAt} }
+  let turnSeqCounter = 0
   const systemTurns = new Map() // chatId → 当前后台轮次，权限档位变化时也不能绕过它
   const systemStarting = new Set() // 建会话和恢复期间，同一个聊天只能有一个调用
   const systemFailures = new Map() // 已启动轮次的失败 / 超时恢复；建会话失败发生在它之前
@@ -2908,6 +2909,7 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
       }]
       turnState.set(key, {
         lastTurn: -1,
+        turnSeq: ++turnSeqCounter,
         text: '',
         lastText: task.userText,
         ...(priorText ? { prevText: priorText } : {}),
@@ -5094,7 +5096,10 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
       // 主人在 DSH 会话窗口里直接打字（不是从 QQ 转进来的，#58）：只有主人能操作 DSH，
       // 这一轮按「主人说的」算；不然重开会话后在面板里让她改资料会报没权限。
       const src = event.data && event.data.source
-      if (src && src.kind === 'user') st.directOwner = true
+      if (src && src.kind === 'user') {
+        st.directOwner = true
+        st.turnSeq = ++turnSeqCounter
+      }
       const direct = textOf(event.data && event.data.message)
       if (direct) {
         if (st.lastText) { st.prevText = st.lastText; st.prevInputMessageId = st.lastInputMessageId }
@@ -5325,6 +5330,8 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
       st.pendingSenders = new Set()
       st.directRequester = st.pendingDirectRequester || null
       st.pendingDirectRequester = null
+      st.turnSeq = st.pendingTurnSeq || 0
+      st.pendingTurnSeq = 0
       st.directOwner = false
       st.system = null
       st.turnToken = null
@@ -7988,8 +7995,13 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
     if (chat.kind === 'group') applyGroupGate(key, turnSendersAllOwner(sessionId, st))
     // 排队消息的直接请求者不能给正在执行的上一轮借权。
     if (!opts.steer) {
-      if (queuedNextTurn) st.pendingDirectRequester = opts.directRequester || null
-      else st.directRequester = opts.directRequester || null
+      if (queuedNextTurn) {
+        st.pendingDirectRequester = opts.directRequester || null
+        st.pendingTurnSeq = ++turnSeqCounter
+      } else {
+        st.directRequester = opts.directRequester || null
+        st.turnSeq = ++turnSeqCounter
+      }
     }
     // 上一句也留着：这一句太短（「嗯嗯」「然后呢」）时一起拿去想起相关的事
     if (st.lastText) { st.prevText = st.lastText; st.prevInputMessageId = st.lastInputMessageId }
@@ -8330,6 +8342,7 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
       st.lastText = say
       st.platform = chat.platform
       st.directOwner = true
+      st.turnSeq = ++turnSeqCounter
       st.senders = new Set([chat.userId])
       st.speakers = [chat.userId]
       let timer
@@ -8726,6 +8739,7 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
   function simulateTurn(sessionId, senders, platform = '') {
     turnState.set(sessionKey(sessionId), {
       lastTurn: -1,
+      turnSeq: ++turnSeqCounter,
       text: '',
       senders: new Set(senders.map(String)),
       ...(platform ? { platform: String(platform) } : {}),
@@ -9099,6 +9113,12 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
     subagentFor,
     turnSendersAllOwner,
     turnDirectFromOwner,
+    currentTurnId: (sessionId) => {
+      const st = turnState.get(sessionKey(sessionId))
+      if (!st) return ''
+      if (st.turnSeq) return `turn:${st.turnSeq}`
+      return st.lastInputMessageId ? `msg:${st.lastInputMessageId}` : ''
+    },
     // 这个聊天的回合（模型/工具阶段）是否正在进行。出站治理用它区分「她回合内的画前提示」
     // 与「模块主动发言」：前者是对话的一部分，直发不经代发决断，否则会与最终回复重复（2026-11-18）。
     turnRunning: (chatId) => running.has(String(chatId || '')),

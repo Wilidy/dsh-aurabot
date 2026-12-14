@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { parseChatId } from '../../gateway/address.js'
 
 const INVITE_CODE = /^[0-9ABCDEFGHJKMNPQRSTVWXYZ]{24}$/i
+const OWNER_ONLY_TOOLS = new Set(['town_world_travel', 'town_garden_inspect', 'town_garden_work', 'town_world_edit', 'town_ride'])
 
 export function townBase(value) {
   try {
@@ -32,6 +33,19 @@ function selected(api, transport) {
   return transport === chosen && (transport === 'http' ? enabled('town-fish', http) : enabled('town-mcp', mcp))
 }
 
+export function isVerifiedOwnerTurn(api, where, originChatId = '') {
+  const checkSenders = api?.core?.hub?.turnSendersAllOwner
+  if (typeof checkSenders === 'function') {
+    return Boolean(where?.sessionId && checkSenders(where.sessionId) === true)
+  }
+  if (where?.chat?.kind === 'group') return false
+  const identity = api?.core?.identity
+  return Boolean(
+    isOwnerPrivateChat(identity, originChatId)
+    || isOwnerPrivateChat(identity, where?.chat),
+  )
+}
+
 // 一个工具可能先观察再提交，MCP 还会握手和重试。保存新地址、令牌或线路后，
 // 中途的请求必须停下。聊天会话会缓存工具实例，所以执行时仍要查一次。
 export function townConnection(api, transport) {
@@ -46,6 +60,27 @@ export function townConnection(api, transport) {
     return !initial || (current.baseUrl === initial.baseUrl && current.credential === initial.credential && current.mcpPath === initial.mcpPath
       && current.ownerTarget === initial.ownerTarget)
   }
+  async function verifyExecution(overrideGuard = null) {
+    if (!active()) return changedConnection()
+    const guard = overrideGuard || scope.getStore()?.__guard
+    if (guard) {
+      const { where, toolName, fromWudu, originChatId } = guard
+      const needsOwner = fromWudu || OWNER_ONLY_TOOLS.has(toolName)
+      if (needsOwner && !isVerifiedOwnerTurn(api, where, originChatId)) {
+        return {
+          ok: false,
+          message: fromWudu
+            ? '只有主人才能在雾都频道指挥我行动'
+            : '只有主人才能指挥我切换世界或打理庭院',
+        }
+      }
+      if (fromWudu && typeof api.core?.verifyWuduToolScope === 'function') {
+        const valid = await api.core.verifyWuduToolScope(originChatId)
+        if (valid !== true || !active()) return changedConnection()
+      }
+    }
+    return null
+  }
   function mount(where, tools, claim) {
     if (where?.chat?.kind === 'system' || !active()) return []
     const { baseUrl, credential } = settings()
@@ -53,32 +88,25 @@ export function townConnection(api, transport) {
     const originChatId = where?.sourceChatId || where?.chat?.chatId || ''
     const fromWudu = where?.sourcePlatform === 'wudu' || parseChatId(originChatId)?.platform === 'wudu'
     if (fromWudu && where?.chat?.kind === 'private') {
-      const isOwnerPriv = where?.level === 'full'
-        || api.core?.hub?.isSharedSession?.(where?.sessionId) === true
-        || isOwnerPrivateChat(api.core?.identity, originChatId)
+      const isOwnerPriv = isOwnerPrivateChat(api.core?.identity, originChatId)
         || isOwnerPrivateChat(api.core?.identity, where?.chat)
+        || (api.core?.hub?.isSharedSession?.(where?.sessionId) === true && isVerifiedOwnerTurn(api, where, originChatId))
       if (!isOwnerPriv) return []
     }
     const list = String(credential || '').trim() ? tools : []
     return [...list, ...(claim ? [claim] : [])].map(tool => ({
       ...tool,
       async execute(...args) {
-        if (!active()) return changedConnection()
-        if (fromWudu) {
-          const allOwner = where?.level === 'full' || api.core?.hub?.turnSendersAllOwner?.(where?.sessionId) === true
-          if (!allOwner) {
-            return { ok: false, message: '只有主人才能在雾都频道指挥我行动' }
-          }
-          if (typeof api.core?.verifyWuduToolScope === 'function') {
-            const valid = await api.core.verifyWuduToolScope(originChatId)
-            if (valid !== true) return changedConnection()
-          }
-        }
-        return scope.run({ ...api.settings() }, () => tool.execute(...args))
+        const guard = { where, toolName: tool.name, fromWudu, originChatId }
+        return scope.run({ ...api.settings(), __guard: guard }, async () => {
+          const denied = await verifyExecution()
+          if (denied) return denied
+          return tool.execute(...args)
+        })
       },
     }))
   }
-  return { active, settings, mount }
+  return { active, settings, mount, verifyExecution }
 }
 
 export const changedConnection = () => ({ ok: false, message: '接鱼线路或角色已更改，请重新查询角色状态后再操作' })

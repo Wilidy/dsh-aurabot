@@ -57,3 +57,16 @@ test('共享守卫拒绝未领取、修改、替换和移除登记的普通消�
   turn.injectedMessages.delete(second.id)
   assert.equal((await step(2, [second])).kind, 'reject')
 })
+
+test('共享守卫放行合法 repeat-tool-reminder 宿主提醒并拒绝伪造结构', async () => {
+  const { turn, step } = fixture()
+  const reminder = {
+    role: 'user',
+    source: { kind: 'repeat-tool-reminder', form: 'notice', summary: 'town_action_status × 3' },
+    content: [{ type: 'text', text: 'Repeated tool call detected' }],
+  }
+  assert.equal((await step(1, [turn.message], [turn.message, hostContext])).kind, 'enter')
+  assert.equal((await step(4, [], [reminder])).kind, 'enter')
+  assert.equal((await step(5, [], [{ ...reminder, source: { kind: 'repeat-tool-reminder', form: 'user', summary: 'x' } }])).kind, 'reject')
+  assert.equal((await step(5, [], [{ ...reminder, source: { kind: 'repeat-tool-reminder', form: 'notice' } }])).kind, 'reject')
+})

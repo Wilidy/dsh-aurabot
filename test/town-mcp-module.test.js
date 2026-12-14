@@ -50,6 +50,15 @@ function fakeMcp({ handlers = {}, sessionId = 'sess-1', rawToolsCall, claim } = 
   return { calls, fetch }
 }
 
+function mcpOwnerIdentity(ownerAccount = '1') {
+  return {
+    owner: () => 'owner-p1',
+    isOwner: (p) => p === 'owner-p1',
+    lookup: (plat, acc) => (String(acc) === String(ownerAccount) ? 'owner-p1' : null),
+    accountOn: (_p, _plat) => String(ownerAccount),
+  }
+}
+
 function loadModule({ settings, mcp, core, mount } = {}) {
   const server = fakeMcp(mcp)
   const originalFetch = globalThis.fetch
@@ -62,7 +71,7 @@ function loadModule({ settings, mcp, core, mount } = {}) {
     setConfig: (patch) => { setConfigPatches.push(patch) },
     id: 'town-mcp',
     log: silent,
-    core: core || {},
+    core: core === undefined ? { identity: mcpOwnerIdentity() } : core,
     dsh: {},
   })
   const tools = builders[0]({ chat: { kind: 'private', chatId: 'private:1', userId: '1' }, level: 'full', sessionId: 's1', ...mount })
@@ -86,7 +95,7 @@ test('镇服 MCP 工具与共用动作齐备且符合命名规范', (t) => {
     'town_list_rooms', 'town_auto_assign', 'town_join_room', 'town_leave_room', 'town_observe',
     'town_events', 'town_fishing', 'town_fishing_status', 'town_pull', 'town_journal', 'town_chat', 'town_next_turn',
     'town_request_turn', 'town_reply', 'town_call', 'town_move', 'town_follow', 'town_fish_once',
-    'town_action_status', 'town_stop', 'town_claim',
+    'town_action_status', 'town_stop', 'town_world_travel', 'town_garden_inspect', 'town_garden_work', 'town_world_edit', 'town_ride', 'town_claim',
   ])
   for (const def of m.tools) {
     assert.match(def.name, /^[a-z][a-z0-9_]*$/)
@@ -635,4 +644,114 @@ test('MCP 一竿与 HTTP 同样区分附近、主人和地标，旧站仅保留�
     { kind: 'fish_once', requestId: 'point', shoreMode: 'nearby', x: 0, y: 2, height: 0, surface: 'ground' },
     { kind: 'fish_once', requestId: 'old', placeId: 'spring-fishing-deck' },
   ])
+})
+
+test('MCP P1 世界切换与庭院工具通路、拦阻 town_call 及跨平台主人校验', async (t) => {
+  let owner = false
+  let verifyCalls = 0
+  const m = loadModule({
+    core: {
+      hub: { turnSendersAllOwner: () => owner },
+      verifyWuduToolScope: async () => { verifyCalls++; return true },
+    },
+    mount: { chat: { kind: 'group', chatId: 'qq:group:99' }, level: 'limited', sessionId: 's-mcp' },
+    mcp: {
+      handlers: {
+        town_observe: { ok: true, data: { roomId: 12, actorId: 2, seatKind: 'action', garden: true, actionsEnabled: true, gardenAgentVersion: 1, worldAgentVersion: 1, members: [] } },
+        town_world_travel: (args) => args.mode === 'invite'
+          ? { ok: true, data: { sent: true, roomId: 12, guestActorId: args.guestActorId } }
+          : { ok: true, data: { mode: args.mode, roomId: 12, garden: args.mode !== 'return' } },
+        town_garden_inspect: { ok: true, data: { actorId: '2', roomId: 12, inGarden: true, invites: [] } },
+        town_garden_work: (args) => ({ ok: true, data: { actionId: 'mcp-g1', kind: 'garden_act', status: 'moving', position: { x: 72, y: 1.87, z: 32 }, remaining: 1.5, op: args.op } }),
+        town_world_edit: (args) => ({ ok: true, data: { actionId: 'mcp-w1', kind: 'world_edit', status: 'completed', position: { x: -10, y: 0, z: -5 }, result: { op: args.op, world: { revision: 2 } } } }),
+      },
+    },
+  })
+  t.after(m.restore)
+
+  assert.equal((await m.tool('town_call').execute({ tool: 'town_world_travel' })).ok, false)
+  assert.equal((await m.tool('town_call').execute({ tool: 'town_garden_work' })).ok, false)
+  assert.equal((await m.tool('town_call').execute({ tool: 'town_world_edit' })).ok, false)
+  assert.equal((await m.tool('town_world_travel').execute({ mode: 'open' })).ok, false)
+  assert.equal((await m.tool('town_world_edit').execute({ op: 'roof', roof: 'slate' })).ok, false)
+  assert.equal(m.calls.length, 0)
+
+  owner = true
+  const travel = await m.tool('town_world_travel').execute({ mode: 'open' })
+  assert.equal(travel.ok, true)
+  assert.match(travel.message, /私人世界.*12/)
+  const inspect = await m.tool('town_garden_inspect').execute({ scope: 'invites' })
+  assert.equal(inspect.ok, true)
+  const work = await m.tool('town_garden_work').execute({ op: 'deposit', catchId: '77', requestId: 'mcp-dep-1' })
+  assert.equal(work.ok, true)
+  const wEdit = await m.tool('town_world_edit').execute({ op: 'assign', itemId: 5, residentActorId: '', requestId: 'mcp-clr-1' })
+  assert.equal(wEdit.ok, true)
+  assert.match(wEdit.message, /安排住民.*布置版本 v2/)
+  assert.equal(m.calls.find(c => c.body.params?.name === 'town_world_edit').body.params.arguments.residentActorId, null)
+  assert.equal(verifyCalls, 0, 'QQ 群经 MCP 调庭院工具不应走雾都作用域校验')
+})
+
+test('MCP [缺陷#4 回归] 仅 level=full 但缺失主人证明时拒绝 town_claim 与高权工具', async (t) => {
+  const m = loadModule({
+    core: {},
+    mount: { chat: { kind: 'private', chatId: 'qq:private:stranger' }, level: 'full', sessionId: 's-no-owner' },
+    mcp: { claim: () => jsonResponse(CLAIM_OK), handlers: { town_world_travel: { ok: true, data: {} } } },
+  })
+  t.after(m.restore)
+  const claimRes = await m.tool('town_claim').execute({ code: CLAIM_CODE })
+  assert.equal(claimRes.ok, false)
+  assert.match(claimRes.message, /主人/)
+  const travelRes = await m.tool('town_world_travel').execute({ mode: 'open' })
+  assert.equal(travelRes.ok, false)
+  assert.equal(m.calls.length, 0)
+})
+
+test('MCP P3 town_ride 透传、town_call 拦阻与错误映射', async (t) => {
+  let owner = false
+  let observeOk = { ok: true, data: { roomId: 12, actorId: 2, seatKind: 'action', actionsEnabled: true, rideSyncVersion: 1, rideAgentVersion: 1, rideSeq: 2, rides: [], members: [] } }
+  const m = loadModule({
+    core: { hub: { turnSendersAllOwner: () => owner } },
+    mount: { chat: { kind: 'group', chatId: 'qq:group:99' }, level: 'limited', sessionId: 's-mcp-ride' },
+    mcp: {
+      handlers: {
+        town_observe: () => observeOk,
+        town_ride: (args) => {
+          if (args.action === 'sit' && args.vehicle === 'coach') {
+            return { ok: false, code: 'RIDE_POSE_UNSUPPORTED', message: 'RIDE_POSE_UNSUPPORTED' }
+          }
+          return {
+            ok: true,
+            data: {
+              actionId: 'mcp-r1',
+              kind: args.action === 'leave' ? 'dismount' : 'ride',
+              status: 'completed',
+              position: { x: -19.6, y: 1.16, z: -3.8 },
+              result: { action: args.action, vehicle: args.vehicle },
+            },
+          }
+        },
+      },
+    },
+  })
+  t.after(m.restore)
+
+  assert.equal((await m.tool('town_call').execute({ tool: 'town_ride' })).ok, false)
+  assert.equal((await m.tool('town_ride').execute({ action: 'sit', vehicle: 'bike' })).ok, false)
+  assert.equal(m.calls.length, 0)
+
+  owner = true
+  const sat = await m.tool('town_ride').execute({ action: 'sit', vehicle: 'bike', requestId: 'mcp-bike-1' })
+  assert.equal(sat.ok, true)
+  assert.match(sat.message, /已坐上单车/)
+
+  const unsup = await m.tool('town_ride').execute({ action: 'sit', vehicle: 'coach', requestId: 'mcp-bad-skin' })
+  assert.equal(unsup.ok, false)
+  assert.match(unsup.message, /暂时没有坐姿/)
+
+  const left = await m.tool('town_ride').execute({ action: 'leave', requestId: 'mcp-leave-1' })
+  assert.equal(left.ok, true)
+  assert.match(left.message, /已下车/)
+
+  observeOk = { ok: true, data: { ...observeOk.data, rideAgentVersion: undefined } }
+  assert.match((await m.tool('town_ride').execute({ action: 'sit', vehicle: 'bike' })).message, /升级镇服/)
 })
