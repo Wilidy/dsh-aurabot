@@ -15,8 +15,8 @@ import { DIARY_AUDIENCES } from '../features/qzone-audience.js'
 import { DEFAULT_TIER_DAYS } from '../features/memory-rules.js'
 import { defaultEmotions, normalizeEmotions } from '../features/mood-emotions.js'
 
-// 识图模型的思考强度只认这三档（和面板「思考强度」的选项一致）
-const VISION_EFFORTS = ['low', 'high', 'max']
+// 识图模型的思考强度支持全部标准档位（和面板「思考强度」的选项一致）
+const VISION_EFFORTS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 
 export const DEFAULTS = {
   enabled: false, // 总开关：关着一句都不发
@@ -802,7 +802,7 @@ export function normalize(raw) {
     const model = typeof target.model === 'string' ? target.model.trim().slice(0, 200) : ''
     c.model[key] = provider && model ? { provider, model } : { provider: '', model: '' }
   }
-  // 识图模型的思考强度和聊天模型分开设：只认「低 / 高 / 最高」三档，坏数据一律回到默认「低」
+  // 识图模型的思考强度和聊天模型分开设：只认标准 7 档，坏数据一律回到默认「低」
   c.model.visionReasoningEffort = VISION_EFFORTS.includes(c.model.visionReasoningEffort) ? c.model.visionReasoningEffort : 'low'
   // 会话压缩线（面板「模型」页可调）：写进插件自己的 cordis.patch.yml，重启 DSH 生效。坏数据回默认，保留比例夹到压缩线以下
   {
