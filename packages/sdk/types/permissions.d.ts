@@ -13,10 +13,10 @@ export declare namespace ownerPolicy {
   function chatSettingsKey(target: Pick<Target, 'platform' | 'type' | 'id'>): string
   function roomSettings(cfg: Config, key?: string): Config
   function withRoomGroup(cfg: Config, key: string, group: Config): Config
+  const PERM_LEVELS: readonly ['owner']
+  function whitelistLevel(cfg?: Config): 'owner'
   const GROUP_RESPONSE_LABELS: Record<string, string>
-  const PERM_LEVELS: readonly string[]
   function isOwner(cfg: Config, userId: string, where?: unknown): boolean
-  function whitelistLevel(cfg: Config): string
   function groupSettingsKey(platform: string, id: string): string
   function isGroupSettingsId(id: unknown): id is string
   function planGroupSettings(cfg: Config, args: Config, platform: string): any

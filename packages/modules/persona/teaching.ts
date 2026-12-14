@@ -1,3 +1,4 @@
+import { permits } from '../../../src/core/config/permissions.ts'
 import { isOwnerOf } from '../../../src/core/config/owners.ts'
 import { bindingKey, boundPersona } from '../../../src/persona/bindings.ts'
 import {
@@ -39,7 +40,7 @@ export function createPersonaTeaching(ctx: PluginContext) {
       const row = session?.sourceMessage?.(messageId)
       if (!row?.text.trim() || !row.userId) return
       const owner = isOwnerOf(ctx.root.config, row.userId, target.platform, target.botId)
-      if (owner || (Number.isFinite(row.authority) && row.authority >= 4)) return row
+      if (permits(ctx.root.config, owner ? 5 : row.authority, 'teaching')) return row
     }
     const first = source()
     if (!first)

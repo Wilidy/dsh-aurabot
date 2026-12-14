@@ -145,6 +145,7 @@ test('旧版 SQLite 库缺少 channelId 列时自动补列并返回空数组', a
     id: '777',
   })
   assert.equal(legacyUser.name, '老用户')
+  assert.deepEqual(legacyUser.channelNicknames, [])
   assert.deepEqual(legacyUser.channelId, [])
 
   await directory.observe(

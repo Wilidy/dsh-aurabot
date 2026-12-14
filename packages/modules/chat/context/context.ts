@@ -12,7 +12,6 @@ export {
   toolWorkspaceDirOf,
   allWorkspaceDirsOf,
 } from '../../../../src/core/config/workspace.ts'
-export const MODEL_IMAGE_BYTES = 8 * 1024 * 1024
 export const QUOTE_FORWARD_MAX_CHARS = 1200
 export const SOURCE_KIND = 'aurabot'
 
@@ -83,7 +82,6 @@ export interface GroupPromptResult {
   text: string
   query: string
   speakers: string[]
-  autoReply: any
   directRequester: any
   images: any[]
   turnNotes?: string[]

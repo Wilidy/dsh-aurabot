@@ -1,4 +1,5 @@
 import { roomKey } from '../../../src/core/bot/room.ts'
+import { permits } from '../../../src/core/config/permissions.ts'
 import { Schema } from '../../../src/core/config/shape/schema.ts'
 import { createMutes } from '../../../src/chat/policy/mutes.ts'
 import { defaultInboundAccess } from '../../../src/chat/inbound/filter/global-access.ts'
@@ -206,7 +207,8 @@ export function apply(ctx) {
   ctx.toolSummary?.('按管理者要求切换聊天活跃度或思考档位、管理主动联系名单、重置会话或记忆。')
   ctx.tool(
     ({ session, sessionId, actors, target, chat }) => {
-      const permitted = () => session?.authority >= 4 && ctx.turnFromOwner(sessionId)
+      const permitted = () => permits(ctx.root.config, session?.authority, 'management') &&
+        (session.authority === 5 ? ctx.turnFromOwner(sessionId) : actors?.().length === 1)
       if (!target || !permitted()) return []
       const bot = ctx.bots.get(target.botId, target.platform)
       if (!bot) return []

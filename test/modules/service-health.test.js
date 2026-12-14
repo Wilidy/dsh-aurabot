@@ -137,3 +137,26 @@ test('新内核复用同配置的磁盘记录，配置变化、重叠请求和�
   assert.equal(h.reason('gen'), undefined)
   assert.doesNotMatch(readFileSync(file, 'utf8'), /example-secret|second-secret/)
 })
+
+test('框架升级后重新检查内置浏览器，不沿用旧驱动的报错', async (t) => {
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const { tmpdir } = await import('node:os')
+  const dir = mkdtempSync(join(tmpdir(), 'aurabot-browser-health-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const live = new Map([['browser', {
+    source: 'builtin',
+    def: { version: '2.0.0' },
+    exports: { checkService: () => true, testService() { throw Error('old driver') } },
+  }]])
+  const open = (version) => {
+    const health = serviceHealth(live, () => ({}), undefined, join(dir, 'marks.json'), undefined, version)
+    health.initialize('browser')
+    return health
+  }
+  await open('2.0.0-beta.38').test('browser')
+  assert.equal(open('2.0.0-beta.38').reason('browser'), 'old driver')
+  const upgraded = open('2.0.0-beta.40')
+  assert.equal(upgraded.state('browser'), 'configured')
+  assert.equal(upgraded.reason('browser'), undefined)
+})

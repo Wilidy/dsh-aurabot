@@ -1,0 +1,59 @@
+.pa-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+.pa-item {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  border-radius: 15px;
+}
+.pa-bili {
+  grid-column: 1/-1;
+}
+.pa-head,
+.pa-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pa-head {
+  justify-content: space-between;
+}
+.pa-head span {
+  font-size: 0.82em;
+  border-radius: 18px;
+  padding: 4px 10px;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.pa-head span:is([data-state='signedIn'], [data-state='public']) {
+  background: #169a8d20;
+}
+.pa-head span:is([data-state='verify'], [data-state='restricted'], [data-state='login']) {
+  background: #db961e25;
+}
+.pa-item > p {
+  font-size: 0.9em;
+  opacity: 0.8;
+  line-height: 1.65;
+  margin: 0;
+}
+.pa-note {
+  margin: 12px 0;
+  line-height: 1.65;
+}
+.pa-item > .pa-warning {
+  color: var(--ab-text, inherit);
+  border-inline-start: 3px solid #db961e;
+  padding-inline-start: 10px;
+  opacity: 1;
+}
+.pa-actions {
+  margin-top: auto;
+}

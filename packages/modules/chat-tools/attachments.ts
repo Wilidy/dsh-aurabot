@@ -1,4 +1,6 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { rm, writeFile } from 'node:fs/promises'
+import { taskDirectory } from './workspace.ts'
+import { permits } from '../../../src/core/config/permissions.ts'
 import { join } from 'node:path'
 import { workspaceDirOf } from '../../../src/core/config/workspace.ts'
 import { maxBytes, pcmAudio, readAudio } from '../../../src/core/message/media/audio-input.ts'
@@ -113,6 +115,7 @@ export function attachmentTools(ctx, { bot, hub, chat, target, session, environm
           current() &&
           user &&
           session.userId === user &&
+          permits(ctx.root.config, session.authority, 'attachments') &&
           (!elevated || session.authority >= 4) &&
           ctx.root.config.files?.enabled
         if (!valid() || (!elevated && send !== true))
@@ -129,7 +132,7 @@ export function attachmentTools(ctx, { bot, hub, chat, target, session, environm
           return { ok: false, message: '当前会话不支持发送文件' }
         const file = items().findLast(
           (f) =>
-            f.kind !== 'forward' && (elevated || f.userId === user) && (!name || f.name === name),
+            f.kind !== 'forward' && (session.authority === 5 || f.userId === user) && (!name || f.name === name),
         )
         if (!file) return { ok: false, message: '当前聊天没有可用的对应附件，请重新发送' }
         const cfg = ctx.root.config
@@ -139,6 +142,7 @@ export function attachmentTools(ctx, { bot, hub, chat, target, session, environm
         )
         if (file.size > limit) return { ok: false, message: '附件过大' }
         let dir: string | undefined
+        let resultDir: string | undefined
         let keep = false
         let stage = file.kind === 'voice' ? '读取语音' : '获取附件下载地址或下载文件'
         try {
@@ -147,8 +151,7 @@ export function attachmentTools(ctx, { bot, hub, chat, target, session, environm
             return { ok: false, message: '附件无效、过大或会话已变更' }
           stage = '写入工作区副本'
           const root = workspaceDirOf(cfg)
-          await mkdir(root, { recursive: true })
-          dir = await mkdtemp(join(await realpath(root), 'attachment-'))
+          dir = await taskDirectory(cfg, 'uploads', {target,user})
           const title =
             String(file.name || '附件')
               .replace(/[^\p{L}\p{N}._ -]/gu, '_')
@@ -161,7 +164,8 @@ export function attachmentTools(ctx, { bot, hub, chat, target, session, environm
             stage = '解码或裁剪音频'
             const wav = await clipAudio(ctx, bytes, seconds || 600)
             label = '语音' + (seconds ? '-前' + seconds + '秒' : '') + '.wav'
-            output = join(dir, label)
+            resultDir = await taskDirectory(cfg, 'outputs', {target,user})
+            output = join(resultDir, label)
             await writeFile(output, wav, { flag: 'wx', mode: 0o600 })
           }
           if (!valid() || workspaceDirOf(ctx.root.config) !== root)
@@ -187,6 +191,7 @@ export function attachmentTools(ctx, { bot, hub, chat, target, session, environm
           return { ok: false, message: stage + '失败' + detail + '。' }
         } finally {
           if (dir && !keep) await rm(dir, { recursive: true, force: true })
+          if (resultDir && !keep) await rm(resultDir, { recursive: true, force: true })
         }
       },
     }),

@@ -1,14 +1,6 @@
 import { elementBytes, type MediaResolver } from '../../../../src/core/net/index.ts'
-import {
-  findFfmpeg,
-  findSharp,
-  shrinkImage,
-  shrinkWithSharp,
-} from '../../../../src/core/message/media/img.ts'
-import { gifFrames } from '../../../../src/core/message/media/inspect.ts'
-import { mimeOf } from '../../../../src/core/message/media/inspect.ts'
+import { gifFrames, mimeOf } from '../../../../src/core/message/media/inspect.ts'
 import { fileLimitBytes, mediaLimits } from '../../../../src/core/message/media/limits.ts'
-import { MODEL_IMAGE_BYTES } from '../context/context.ts'
 
 const sameMedia = (a, b) =>
   a === b ||
@@ -38,17 +30,6 @@ export function createImageReader({
       : ''
   }
 
-  async function fitForModel(buf) {
-    if (buf.length <= MODEL_IMAGE_BYTES) return buf
-    const ffmpeg = findFfmpeg(getConfig().local?.ffmpegPath || '')
-    const small =
-      (ffmpeg ? await shrinkImage(buf, 2048, ffmpeg) : null) ||
-      (await shrinkWithSharp(await findSharp(), buf, 2048))
-    if (!small || small.length > MODEL_IMAGE_BYTES)
-      throw new Error(`图片 ${Math.round(buf.length / 1048576)}MB 缩不下来`)
-    return small
-  }
-
   async function imagesOf(msg) {
     const account = currentMedia()
     const out = []
@@ -59,12 +40,11 @@ export function createImageReader({
       try {
         const raw = await elementBytes(el, bot(), { maxBytes: fileLimitBytes(getConfig()) })
         const frames = gifFrames(raw)
-        const buf = await fitForModel(raw)
-        const mime = mimeOf(buf)
+        const mime = mimeOf(raw)
         if (!mime.startsWith('image/')) continue
         account.imageNotes?.remember(
           raw,
-          buf,
+          raw,
           el.attrs?.sticker === true || el.attrs?.sticker === 'true',
           el.attrs?.alt,
         )
@@ -78,7 +58,7 @@ export function createImageReader({
               /^-?[1-9]\d*$/.test(x.messageId || ''),
           )
         out.push({
-          data: buf.toString('base64'),
+          data: raw.toString('base64'),
           mediaType: mime,
           frames,
           index: index + 1,
@@ -91,5 +71,5 @@ export function createImageReader({
     return currentMedia() === account ? out : []
   }
 
-  return { imagesOf, fitForModel, animatedNote }
+  return { imagesOf, animatedNote }
 }

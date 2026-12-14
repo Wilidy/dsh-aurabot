@@ -1,18 +1,16 @@
 import React from '../../core/ui/react.ts'
 import { isChannelId } from '../../../src/core/bot/id.ts'
-import { useState, useEffect, useRef, Fragment } from '../../core/ui/react.ts'
-import { clone, get, post } from '../../core/api/api.ts'
-import { isChatId, ownerIds, pct, setPath } from '../../core/ui/format.ts'
-import { modOn } from '../../core/nav.ts'
-import { Btn, Card, Empty, Row, Seg, Select, Switch, cx } from '../../core/ui/ui.ts'
-import { PersonMemoryReset } from '../../../packages/modules/memory/web/People.tsx'
+import { useState, useRef } from '../../core/ui/react.ts'
+import { clone, post } from '../../core/api/api.ts'
+import { pct, setPath } from '../../core/ui/format.ts'
+import { Btn, Card, Row, Seg, Select, Switch, cx } from '../../core/ui/ui.ts'
 import { InboundAccessPage } from './InboundAccess.tsx'
 import { IdentityDirectoryPage } from './IdentityDirectory.tsx'
 import styles from './panel.css'
 function Access(props) {
   const [tab, setTab] = useState(() => {
     const value = window.location && new URL(window.location.href).searchParams.get('aurabotAccess')
-    return ['blacklist', 'directory', 'people', 'groups'].includes(value) ? value : 'whitelist'
+    return ['blacklist', 'directory', 'groups'].includes(value) ? value : 'whitelist'
   })
   const selectTab = (next) => {
     const url = new URL(location.href)
@@ -31,7 +29,6 @@ function Access(props) {
             { value: 'whitelist', label: '平台白名单' },
             { value: 'blacklist', label: '平台黑名单' },
             { value: 'directory', label: '平台权限' },
-            { value: 'people', label: '私聊用户' },
             { value: 'groups', label: '群聊' },
           ]}
         />
@@ -40,8 +37,6 @@ function Access(props) {
         <IdentityDirectoryPage />
       ) : tab === 'whitelist' || tab === 'blacklist' ? (
         <InboundAccessPage {...props} key={tab} blacklist={tab === 'blacklist'} />
-      ) : tab === 'people' ? (
-        <PrivatePermissions {...props} />
       ) : (
         <GroupPermissions {...props} />
       )}
@@ -71,348 +66,7 @@ function usePermissionSave(toast, reload) {
     }
   }
   const apply = (id, kind, changes) => save('/permissions/subject', { id, kind, changes })
-  const applyMany = (ids) => save('/permissions/private-batch', { ids })
-  return { busy, apply, applyMany }
-}
-
-function PrivatePermissions({ st, toast, reload }) {
-  const [catalog, setCatalog] = useState(null)
-  const [friendResult, setFriendResult] = useState({ account: '', rows: [] })
-  const [friendAccount, setFriendAccount] = useState('')
-  const [loadingFriends, setLoadingFriends] = useState(false)
-  const friendRequest = useRef(0)
-  const accounts = (st.connections || [])
-    .filter((row) => row.status === 'online' && row.id)
-    .map((row) => ({
-      value: JSON.stringify([row.platform, row.id]),
-      label: row.platform + ' · ' + (row.appId || row.selfId || row.id),
-    }))
-  const selectedAccount = accounts.some((row) => row.value === friendAccount)
-    ? friendAccount
-    : accounts.length === 1
-      ? accounts[0].value
-      : ''
-  const friends = friendResult.account === selectedAccount ? friendResult.rows : []
-  const [query, setQuery] = useState('')
-  const [selected, setSelected] = useState('')
-  const [quickId0, setQuickId] = useState('')
-  const [batchOpen, setBatchOpen] = useState(false)
-  const [batchText, setBatchText] = useState('')
-  const [permissionGroupsOpen, setPermissionGroupsOpen] = useState({ 功能: true })
-  const { busy, apply, applyMany } = usePermissionSave(toast, reload)
-  const modules = (st.modules || []).map(({ id, running, commands }) => [id, running, commands])
-  const catalogVersion = JSON.stringify(modules)
-  useEffect(() => {
-    let active = true
-    get('/permissions/catalog').then((r) => {
-      if (active) setCatalog(r)
-    })
-    return () => {
-      active = false
-    }
-  }, [catalogVersion])
-  const loadFriends = async () => {
-    if (!selectedAccount) return
-    const [platform, botId] = JSON.parse(selectedAccount)
-    const request = ++friendRequest.current
-    setLoadingFriends(true)
-    try {
-      const r = await get('/permissions/friends?' + new URLSearchParams({ platform, botId }))
-      if (request !== friendRequest.current) return
-      if (r.ok) setFriendResult({ account: selectedAccount, rows: r.friends })
-      else toast(r.message || '读取好友失败', 'err')
-    } catch (error) {
-      if (request === friendRequest.current) toast(error.message || '读取好友失败', 'err')
-    } finally {
-      if (request === friendRequest.current) setLoadingFriends(false)
-    }
-  }
-  const cfg = st.config
-  const owners = ownerIds(cfg)
-  const privateAllow = (cfg.allow.private || []).map(String)
-  const isOpen = (qq) => privateAllow.includes(String(qq))
-  const saved = [
-    cfg.allow.private,
-    ...Object.values(cfg.capabilityAllow || {}),
-    ...Object.values(cfg.commandAllow || {}),
-  ]
-  const ids = [...new Set(saved.flat().map(String))].filter((id) => !owners.has(id))
-  const names = new Map<string, string>(
-    friends.map(({ id, name }): [string, string] => [String(id), String(name)]),
-  )
-  const q = query.trim().toLowerCase()
-  const matching = [...new Set([...ids, ...names.keys()])].filter(
-    (id) =>
-      !owners.has(id) &&
-      (!q
-        ? ids.includes(id) || names.has(id)
-        : id.includes(q) || names.get(id)?.toLowerCase().includes(q)),
-  )
-  const entries = matching.slice(0, 50)
-  const id = selected || (!q ? entries[0] : '')
-  const open = Boolean(id && isOpen(id))
-  const has = (key) =>
-    key === 'chat'
-      ? open
-      : (cfg.capabilityAllow?.[key] || cfg.commandAllow?.[key] || []).includes(id)
-  const canOpen = isChatId(q) && !owners.has(q) && !entries.includes(q)
-  const permissions = catalog?.list || []
-  const known = new Set(permissions.map(({ key }) => key))
-  const inactive = Object.keys(cfg.commandAllow || {}).filter((key) => has(key) && !known.has(key))
-  const quickId = quickId0.trim()
-  const canQuickAdd = isChatId(quickId) && !owners.has(quickId) && !isOpen(quickId)
-  const addPrivate = async (qq) => {
-    if (!isChatId(qq) || owners.has(String(qq))) return
-    if (await apply(String(qq), 'private', { chat: true })) {
-      setSelected(String(qq))
-      setQuickId('')
-    }
-  }
-  const batchTokens = batchText.split(/[\s,，;；、]+/).filter(Boolean)
-  const batchValid: string[] = batchTokens.filter(isChatId)
-  const batchUnique = [...new Set(batchValid)]
-  const ownerCount = batchUnique.filter((value) => owners.has(value)).length
-  const batchIds = batchUnique.filter((value) => !owners.has(value))
-  const batchAdd = batchIds.filter((value) => !isOpen(value))
-  const tooManyBatchAdd = batchAdd.length > 500
-  const batchDuplicates = batchValid.length - batchUnique.length
-  const batchInvalid = batchTokens.length - batchValid.length
-  const toggle = ({ key, label, description }) => {
-    const publicFeature =
-      (key === 'image' && cfg.imageGen.ownerOnly === false) ||
-      (key === 'song' && cfg.song.ownerOnly === false)
-    const hint = publicFeature ? `${description}。当前功能对所有白名单会话开放。` : description
-    return (
-      <Row key={key} label={label} hint={hint}>
-        <Switch
-          on={has(key)}
-          title={label}
-          disabled={busy}
-          onChange={(value) => apply(id, 'private', { [key]: value })}
-        />
-      </Row>
-    )
-  }
-  return (
-    <div className="ab-permission-grid">
-      <Card
-        title="私聊用户"
-        className="ab-permission-card"
-        desc="按昵称选好友，或输入用户 ID 添加。"
-      >
-        <div className="ab-people-query">
-          <Select
-            ariaLabel="好友所属机器人"
-            options={accounts}
-            value={selectedAccount}
-            placeholder={accounts.length ? '选择机器人' : '暂无在线机器人'}
-            onChange={(value) => {
-              friendRequest.current++
-              setLoadingFriends(false)
-              setSelected('')
-              setFriendAccount(value)
-            }}
-          />
-          <Btn
-            small
-            kind="ghost"
-            disabled={!selectedAccount || loadingFriends}
-            onClick={loadFriends}
-          >
-            {loadingFriends ? '读取中…' : friends.length ? '刷新好友' : '读取好友'}
-          </Btn>
-          <input
-            className="ab-input wide"
-            value={query}
-            aria-label="搜索已授权用户或好友昵称"
-            placeholder="搜索已授权用户或好友昵称"
-            onChange={(e) => setQuery(e.target.value)}
-            data-empty={(query ?? '') === '' || undefined}
-          />
-        </div>
-        <div className="ab-people-add">
-          <input
-            className="ab-input"
-            style={{ flex: 1, minWidth: 140 }}
-            value={quickId0}
-            aria-label="直接输入用户 ID 添加私聊"
-            placeholder="输入用户 ID"
-            onChange={(e) => setQuickId(e.target.value)}
-            data-empty={(quickId0 ?? '') === '' || undefined}
-          />
-          <Btn kind="primary" disabled={busy || !canQuickAdd} onClick={() => addPrivate(quickId)}>
-            添加私聊
-          </Btn>
-          <Btn small kind="primary" onClick={() => setBatchOpen(!batchOpen)}>
-            {batchOpen ? '收起' : '批量添加'}
-          </Btn>
-        </div>
-        {batchOpen ? (
-          <div className="ab-permission-bulk">
-            <div className="ab-flex" style={{ marginBottom: 6 }}>
-              <b>批量添加私聊白名单</b>
-              <div className="ab-spacer" />
-              <Btn small kind="ghost" onClick={() => setBatchOpen(false)}>
-                关闭
-              </Btn>
-            </div>
-            <textarea
-              className="ab-textarea"
-              style={{ width: '100%', minHeight: 76, boxSizing: 'border-box' }}
-              value={batchText}
-              aria-label="批量用户 ID 列表"
-              placeholder="粘贴用户 ID，支持换行、空格、逗号或顿号"
-              onChange={(e) => setBatchText(e.target.value)}
-              data-empty={(batchText ?? '') === '' || undefined}
-            />
-            <div className="ab-flex" style={{ flexWrap: 'wrap', marginTop: 6 }}>
-              <span className="ab-muted ab-small">{`可新增 ${batchAdd.length} 人 · 重复 ${batchDuplicates} 个 · 跳过主人 ${ownerCount} 个 · 格式不对 ${batchInvalid} 条`}</span>
-              <div className="ab-spacer" />
-              <Btn
-                small
-                kind="primary"
-                disabled={busy || !batchAdd.length || tooManyBatchAdd}
-                onClick={async () => {
-                  if (await applyMany(batchAdd)) setBatchText('')
-                }}
-              >{`批量添加 ${batchAdd.length} 人`}</Btn>
-            </div>
-          </div>
-        ) : null}
-        <div className="ab-permission-people">
-          {entries.map((qq) => (
-            <div key={qq} className="ab-permission-person-row">
-              <button
-                type="button"
-                className={cx('ab-permission-person', qq === id && 'on')}
-                aria-pressed={qq === id}
-                disabled={busy}
-                onClick={() => setSelected(qq)}
-              >
-                <span>
-                  {names.get(qq) || qq}
-                  {names.get(qq) ? <small>{qq}</small> : null}
-                </span>
-                <small>{isOpen(qq) ? '允许私聊' : ids.includes(qq) ? '已暂停' : '未授权'}</small>
-              </button>
-              {!isOpen(qq) ? (
-                <Btn small kind="ghost" disabled={busy} onClick={() => addPrivate(qq)}>
-                  添加
-                </Btn>
-              ) : null}
-            </div>
-          ))}
-        </div>
-        {canOpen ? (
-          <Btn small disabled={busy} onClick={() => setSelected(q)}>{`查看 ${q} 的权限`}</Btn>
-        ) : null}
-        {!entries.length && !canOpen ? (
-          <p className="ab-muted ab-small">
-            {q ? '没有匹配的用户' : '读取好友后可以按昵称添加；也可以在上方直接输入用户 ID。'}
-          </p>
-        ) : null}
-        {matching.length > entries.length ? (
-          <p className="ab-muted ab-small">请继续输入，缩小搜索范围。</p>
-        ) : null}
-      </Card>
-      {!id ? (
-        <Card>
-          <Empty text="选择一位私聊用户来管理授权" />
-        </Card>
-      ) : (
-        <Card
-          title={names.get(id) || id}
-          className="ab-permission-card"
-          desc={names.get(id) ? `ID ${id}` : undefined}
-        >
-          <div className="ab-permission-options">
-            {toggle({
-              key: 'chat',
-              label: '允许私聊',
-              description: '关闭会暂停这个人的其他授权，重新开启即可恢复。',
-            })}
-          </div>
-          {!open ? (
-            <p className="ab-muted ab-small">
-              这个人目前无法私聊。可以先选好功能，开启私聊后授权生效。
-            </p>
-          ) : null}
-          {catalog?.ok === false ? (
-            <p className="ab-note err">{catalog.message || '读取可授权项失败'}</p>
-          ) : null}
-          {catalog?.ok ? (
-            <Fragment>
-              <div className="ab-flex" style={{ margin: '10px 0', flexWrap: 'wrap' }}>
-                <Btn
-                  small
-                  disabled={busy || (open && has('help') && has('reset'))}
-                  onClick={() => apply(id, 'private', { chat: true, help: true, reset: true })}
-                >
-                  {open ? '授予会话自助' : '开放私聊和会话自助'}
-                </Btn>
-                <span className="ab-muted ab-small">包含 /help、/reset</span>
-              </div>
-              {['功能', '命令', '扩展命令'].map((group) => {
-                const items = permissions.filter((item) => item.group === group)
-                if (!items.length) return null
-                const collapsible = group !== '功能'
-                const open = !collapsible || permissionGroupsOpen[group] === true
-                const optionsId = `private-permissions-${group}`
-                return (
-                  <section key={group} className="ab-permission-section">
-                    {collapsible ? (
-                      <div className="ab-row ab-permission-group-row">
-                        <div className="ab-label">
-                          <b>{group}</b>
-                        </div>
-                        <div className="ab-ctl">
-                          <button
-                            type="button"
-                            className="ab-btn sm primary"
-                            aria-expanded={open}
-                            aria-controls={optionsId}
-                            onClick={() =>
-                              setPermissionGroupsOpen((old) => ({ ...old, [group]: !open }))
-                            }
-                          >
-                            {open ? '收起' : '展开'}
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <h4>{group}</h4>
-                    )}
-                    {open ? (
-                      <div id={optionsId} className="ab-permission-options">
-                        {items.map(toggle)}
-                      </div>
-                    ) : null}
-                  </section>
-                )
-              })}
-              {inactive.length ? (
-                <section className="ab-permission-section">
-                  <h4>当前不可用的授权</h4>
-                  {inactive.map((key) =>
-                    toggle({
-                      key,
-                      label: key,
-                      description: '此模块命令未启用或已停止开放，可以撤销原授权。',
-                    }),
-                  )}
-                </section>
-              ) : null}
-            </Fragment>
-          ) : null}
-          {modOn(st, 'memory') ? (
-            <Row label="用户记忆">
-              <PersonMemoryReset key={id} qq={id} toast={toast} />
-            </Row>
-          ) : null}
-        </Card>
-      )}
-    </div>
-  )
+  return { busy, apply }
 }
 
 function GroupPermissions({ st, draft, setDraft, toast, reload, go }) {
@@ -750,4 +404,4 @@ function GroupOverrides({ draft, setDraft }) {
   )
 }
 
-export { Access, PrivatePermissions, GroupPermissions, usePermissionSave, GroupOverrides }
+export { Access, GroupPermissions, usePermissionSave, GroupOverrides }

@@ -2,18 +2,29 @@ import { existsSync, readFileSync } from 'node:fs'
 import type { PluginContext } from '../../../src/types/plugin/ctx.ts'
 import { Schema } from '../../sdk/index.ts'
 import { defineTool, int, str, type ToolContentBlock } from '../../../src/tools/index.ts'
-import { gifFrames } from '../../../src/core/message/media/inspect.ts'
+import { registerImagePolicy } from '../../../src/core/message/media/preview.ts'
 import { imageToolBlock } from '../../../src/core/message/media/img.ts'
 import { gifBufferToGrid, Semaphore, type GifGridOptions } from './engine.ts'
 
-export const name = 'GIF 帧转图片'
+export const name = '图片预处理功能'
 export const botScoped = false
-export const description =
-  '按画面变化智能抽取 GIF 关键帧并拼成自适应九宫格静态大图（≤1MB），让模型真正看懂动图动作。'
+export const description = '为模型生成静态图预览、长截图分段和 GIF 关键帧网格，保留原图。'
 export const usage =
-  '开启后会自动把聊天里收到的多帧 GIF 动图按视觉变化抽帧拼成紧凑静态网格图（跳过长时间静止帧，最多 3×3 九宫格，单图 ≤1MB），同时向模型提供 `aura-tool-gif_to_grid` 按需解析本地或网络 GIF。依赖内置 **FFmpeg** 服务。'
+  '只处理发给模型的副本。长宽比达到 3 倍且超过预览长边限制时，按顺序切分并保留重叠区域。多图会话会优先给每张原图留出位置。GIF 优先抽取最多九帧，FFmpeg 不可用时尝试首帧。'
 
 export const config = Schema.object({
+  maxSide: Schema.number()
+    .min(512)
+    .max(2048)
+    .step(128)
+    .default(2048)
+    .title('静态预览长边上限（像素）'),
+  maxSlices: Schema.number()
+    .min(1)
+    .max(8)
+    .step(1)
+    .default(6)
+    .title('单张长图最多分段数（1 为整图缩放）'),
   autoConvertInbound: Schema.boolean().default(true).title('自动将聊天收到的 GIF 转为关键帧网格图'),
   maxFrames: Schema.number()
     .min(2)
@@ -32,7 +43,7 @@ export const config = Schema.object({
     .max(1024)
     .step(32)
     .default(960)
-    .title('输出静态图体积上限（KB，最大 1024）'),
+    .title('GIF 网格图体积上限（KB，最大 1024）'),
   cellMaxSide: Schema.number()
     .min(160)
     .max(640)
@@ -72,48 +83,19 @@ export function apply(ctx: PluginContext) {
     return limiter.run(() => gifBufferToGrid(buf, buildOptions(overrides)))
   }
 
-  ctx.on('prompt', async (content, info) => {
-    if (ctx.config.autoConvertInbound === false) return content
-    if (!Array.isArray(content) || !['private', 'group'].includes(info?.chat?.kind || ''))
-      return content
-    let changed = false
-    const notes: string[] = []
-    const next = await Promise.all(
-      content.map(async (block) => {
-        if (!block || block.type !== 'image' || block.mediaType !== 'image/gif' || !block.data)
-          return block
-        try {
-          const raw = Buffer.isBuffer(block.data)
-            ? block.data
-            : Buffer.from(String(block.data), 'base64')
-          if (gifFrames(raw) <= 1) return block
-          const grid = await convertBuffer(raw)
-          changed = true
-          notes.push(
-            `动图已按画面变化抽取 ${grid.selectedIndices.length}/${grid.totalFrames} 个关键帧并拼成 ${grid.cols}×${grid.rows} 静态网格图（请按从左到右、从上到下的时间顺序理解动作）。`,
-          )
-          return {
-            ...block,
-            data: grid.buffer.toString('base64'),
-            mediaType: grid.mediaType,
-          }
-        } catch (error) {
-          ctx.logger?.debug?.(
-            'GIF 自动抽帧拼图失败，保留原图：',
-            error instanceof Error ? error.message : error,
-          )
-          return block
-        }
-      }),
-    )
-    if (!changed) return content
-    const note = `[GIF 关键帧说明] ${notes.join(' ')}`
-    if (info?.chat?.chatId && typeof ctx.reminder?.turn === 'function') {
-      ctx.reminder.turn(info.chat.chatId, note)
-      return next
-    }
-    return [{ type: 'text', text: note }, ...next]
-  })
+  if (ctx.harness) {
+    const remove = registerImagePolicy(ctx.harness, () => ({
+      slices: Math.max(1, Math.min(8, Math.floor(Number(ctx.config.maxSlices) || 6))),
+      side: Math.max(512, Math.min(2048, Math.floor(Number(ctx.config.maxSide) || 2048))),
+      ffmpegPath: ctx.root.config.local?.ffmpegPath || '',
+      grid:
+        ctx.config.autoConvertInbound === false
+          ? undefined
+          : (data) => gifBufferToGrid(data, buildOptions()),
+      run: (job) => limiter.run(job),
+    }))
+    ctx.on('dispose', remove)
+  }
 
   ctx.toolSummary?.('将 GIF 关键帧拼成静态网格图供查看。')
   ctx.tool(

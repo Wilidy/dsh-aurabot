@@ -1,6 +1,7 @@
 import { roomId, isPrivateRoom } from '../../../../src/core/bot/room.ts'
 import { join } from 'node:path'
 import { EXTRACT_LIMIT } from './consolidate.ts'
+import { ModelUnavailable } from '../../../../src/core/llm/availability.ts'
 import { parseMemoryCommand, looksLikeRuleMemory, stripMemoryHints } from './query/query.ts'
 
 export function createShortTerm(deps: Record<string, any>) {
@@ -137,6 +138,10 @@ export function createShortTerm(deps: Record<string, any>) {
         save(s)
         if (shortSwitch.get(room) === switchVersion) shortSwitch.delete(room)
       } catch (error) {
+        if (error instanceof ModelUnavailable) {
+          shortCalls--
+          return
+        }
         log.warn('更新短期状态失败：', error.message)
       }
     }

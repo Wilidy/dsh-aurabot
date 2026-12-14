@@ -126,12 +126,14 @@ test('事件翻成 InboundMessage：私聊、群聊、元素树都对', () => {
       channel: { id: 'channel-9', type: 0 },
       guild: { id: 'guild-1' },
       user: { id: '8', nick: '小红' },
+      member: { nick: '本群小红' },
     },
     bot,
   )
   assert.equal(groupMessage.type, 'group')
   assert.equal(groupMessage.guildId, 'guild-1')
   assert.equal(groupMessage.userName, '小红')
+  assert.equal(groupMessage.memberName, '本群小红')
 
   assert.equal(inboundOf({ type: 'guild-added' }, bot), null)
 })

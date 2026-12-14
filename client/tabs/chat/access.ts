@@ -1,7 +1,6 @@
-export { GlobalAccess, WhitelistLevel } from '../global/client.ts'
+export { GlobalAccess } from '../global/client.ts'
 export {
   Access,
-  PrivatePermissions,
   GroupPermissions,
   usePermissionSave,
   GroupOverrides,

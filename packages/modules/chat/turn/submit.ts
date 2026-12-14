@@ -7,6 +7,7 @@ import { packEvidence } from '../recall.ts'
 import { cleanContent } from '../../../../src/core/support/util/text.ts'
 import { memoryPromptRanges, withPromptCapture } from '../../../../src/security/leak-guard.ts'
 import { classifyImages } from '../media/image-notes.ts'
+import { admitModelImages } from '../../../../src/core/message/media/admission.ts'
 import { randomUUID } from 'node:crypto'
 
 export function createTurnSubmission({
@@ -41,33 +42,6 @@ export function createTurnSubmission({
     proactiveLogAt,
     outputSources,
   } = memory
-
-  async function admit(content) {
-    const requested = content.filter((c) => c.type === 'image').length
-    if (!requested) return content
-    const att = dsh.attachments || dsh.get('attachments')
-    if (att && typeof att.admitPromptContent === 'function') {
-      try {
-        const blocks = await att.admitPromptContent(content)
-        const admitted = blocks.filter((c) => c.type === 'image').length
-        if (admitted < requested)
-          return [
-            ...blocks,
-            {
-              type: 'text',
-              text: `本轮实际附图 ${admitted} 张，其余附件未送达，只依据实际可见的图作答。`,
-            },
-          ]
-        return blocks
-      } catch (error) {
-        log.warn('图片交给 DSH 没成功（这轮只给文字）：', error.message)
-      }
-    }
-    return [
-      ...content.filter((c) => c.type === 'text'),
-      { type: 'text', text: '本轮图片附件未送达，只收到文字记录。' },
-    ]
-  }
 
   const historySeeded = new Set()
 
@@ -177,9 +151,13 @@ export function createTurnSubmission({
     }
     const imageReview =
       turnToken && !opts.suppressDelivery && content.some((block) => block.type === 'image')
-        ? prepareImages?.(content)
+        ? await prepareImages?.(content)
         : null
-    if (imageReview) content = imageReview.blocks
+    if (imageReview) {
+      checkTurn(chat.chatId, turnToken)
+      opts.assertAuthorized?.()
+      content = imageReview.blocks
+    }
     if (hooks?.prompt) {
       try {
         if (!opts.steer) hooks.clearTurnReminders?.(chat.chatId)
@@ -257,7 +235,10 @@ export function createTurnSubmission({
     )
     content = cleanContent(content)
     content = await seedHistoryOnce(sessionId, chat, content, new Set(opts.quoteIds || []))
-    const admitted = await admit(content)
+    const { blocks: admitted, origins } = await admitModelImages(dsh, content, {
+      config: getConfig(),
+      log,
+    })
     const hasRawGif = admitted.some((c) => c.type === 'image' && c.mediaType === 'image/gif')
     const turnNotes = (opts.turnNotes || []).filter((note) => {
       if (!note) return false
@@ -265,8 +246,9 @@ export function createTurnSubmission({
       return true
     })
     const classify =
-      imageReview?.count &&
-      admitted.filter((block) => block.type === 'image').length === imageReview.count
+      imageReview?.needsReview &&
+      origins.some((index) => index >= 0) &&
+      content.filter((block) => block.type === 'image').length === imageReview.count
     if (classify) turnNotes.push(classifyImages)
     for (const block of admitted.filter((c) => c.type === 'text')) {
       for (const r of memoryPromptRanges(block.text, { toEndOfText: true }))
@@ -350,14 +332,12 @@ export function createTurnSubmission({
       (senderId ? [String(senderId), ...(opts.extraSenders || []).map(String)] : [])
     if (!steer || imageReview)
       st[queuedNextTurn ? 'pendingImageReview' : 'imageReview'] = classify
-        ? imageReview.complete
+        ? (raw: string) => imageReview.complete(raw, origins)
         : undefined
     const refsSlot = queuedNextTurn ? 'pendingQuoteIds' : 'quoteIds'
     st[refsSlot] = steer ? [...(st[refsSlot] || []), ...(opts.quoteIds || [])] : opts.quoteIds || []
     if (opts.wantVoice) st.wantVoice = true
     if (!steer) {
-      st.autoReply = opts.autoReply || null
-
       if (queuedNextTurn) st.pendingOnDelivered = opts.onDelivered || null
       else st.onDelivered = opts.onDelivered || null
 

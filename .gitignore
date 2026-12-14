@@ -18,9 +18,8 @@ coverage/
 .dev-build.pid
 # 本地测试流水账：AGENTS.md 约定的工作区文件，含本机号码/路径等信息，不进仓库
 TESTLOG.md
-/lib/release-notes.json
-/dist/*
-!/dist/client.js
+/lib/
+/dist/
 
 # 本地规划与验收记录放在 .futures/，不进仓库
 .future/

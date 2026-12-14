@@ -89,6 +89,12 @@ test('绑定码限本机签发的账号、单次使用；管理员不能越级�
     actors: () => actors,
   }
   const grant = buildTools(context).find((tool) => tool.name === 'aura-tool-grant_user_authority')
+  bots.push({platform:'qq',id:'another'})
+  const local = await grant.execute({ user_id:'neighbor', authority:4 })
+  assert.equal(local.ok,true)
+  assert.equal(local.bot_id,scope.botId)
+  assert.equal(identities.level({...scope,kind:'user',id:'neighbor'}),4)
+  assert.equal(identities.level({...scope,botId:'another',kind:'user',id:'neighbor'}),1)
   const args = { platform: 'telegram', user_id: 'member', authority: 4 }
   assert.equal((await grant.execute(args)).ok, false)
   actors = ['boss', 'guest']

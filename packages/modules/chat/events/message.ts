@@ -1,3 +1,5 @@
+import { toolSourceFields } from '../../../../src/core/llm/tool-source.ts'
+import { permits } from '../../../../src/core/config/permissions.ts'
 import { consumeTurnRequest } from '../../../../src/core/pipeline/turn-request.ts'
 import { canCollectSticker } from '../../../../src/chat/policy/rules/sticker.ts'
 import { chatSettingsScope } from '../context/settings.ts'
@@ -72,7 +74,8 @@ export function createIncomingMessages({
     if (!account || (account.selfId && self && account.selfId !== self)) return
     activity.selfId = self || activity.selfId
     const cfg = getConfig()
-    const admin = session.authority >= 4
+    if (!permits(cfg, session.authority ?? 1, 'chat')) return
+    const admin = session.authority === 5
     const senderAuthority = Number(session.authority) || 0
     const senderRole = admin ? 'owner' : senderAuthority >= 3 ? 'admin' : 'member'
     const msg = parseInbound(session, faces.nameOf)
@@ -570,10 +573,7 @@ export function createIncomingMessages({
         source: {
           userId: msg.userId,
           authority: senderAuthority,
-          text: (session.elements || [])
-            .filter((el) => el.type === 'text')
-            .map((el) => String(el.attrs?.content ?? ''))
-            .join(''),
+          ...toolSourceFields(session.elements || [], session.bot?.selfId),
           ...(msg.replyId && !quoteDeleted && { replyId: msg.replyId }),
           ...(groupEntry?.verifiedBotQuote && { verifiedBotQuote: groupEntry.verifiedBotQuote }),
         },

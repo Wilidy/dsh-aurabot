@@ -1,4 +1,5 @@
 import { encodeResponse } from '../../src/core/net/http-compress.ts'
+import { bindHostPeer, isHostOwner } from '../../src/core/runtime/host-owner.ts'
 import { redact } from '../../src/core/support/log/redact.ts'
 
 export interface HttpOptions {
@@ -112,7 +113,7 @@ export function createHttp({ ctx, getConfig, log, prefix, getMods }: HttpOptions
     const address = getConfig()?.consoleNetwork?.host
     const local = normAddr(req?.socket?.localAddress)
     if (!local || address !== '0.0.0.0' || stripHostPort(req.headers?.host) !== local) return false
-    return ctx.get?.('connection')?.admit(req)?.peer?.principal?.kind === 'owner'
+    return isHostOwner(ctx, req)
   }
   const ADMIN_EXEMPT_PREFIXES = [prefix + '/ext/', prefix + '/asset/', prefix + '/open/']
   const panelBlocked = (req, res, force = false) => {
@@ -189,8 +190,9 @@ export function createHttp({ ctx, getConfig, log, prefix, getMods }: HttpOptions
         ctx.webServer.register({
           kind: 'exact',
           path: prefix + path,
-          handler: (req, res) =>
+          handler: (req, res, peer) =>
             answer(req, res, () => {
+              bindHostPeer(req, peer)
               if (panelBlocked(req, res)) return undefined
               if (!opts.skipHostCheck && adminHostBlocked(req, res)) return undefined
               if (csrfBlocked(req, res)) return undefined
@@ -205,8 +207,9 @@ export function createHttp({ ctx, getConfig, log, prefix, getMods }: HttpOptions
       ctx.webServer.register({
         kind: 'prefix',
         path: prefix,
-        handler: (req, res) =>
+        handler: (req, res, peer) =>
           answer(req, res, () => {
+            bindHostPeer(req, peer)
             let path = ''
             try {
               path = new URL(req.url, 'http://x').pathname

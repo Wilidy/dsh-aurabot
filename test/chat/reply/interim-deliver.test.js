@@ -26,6 +26,8 @@ function setup(t, patch = {}) {
   const cfg = normalize({
     enabled: true,
     workspaceDir: dir,
+    owners: [{ platform: 'qq', botId: 'adapter-onebot', userId: '1', role: 5 }],
+    ownerLevel: 'full',
     files: { enabled: true, imageByPath: true, dirs: [dir] },
     voice: { enabled: true, autoChance: 1, autoMaxChars: 300 },
     stickers: { enabled: true, autoChance: 1 },
@@ -65,7 +67,54 @@ function setup(t, patch = {}) {
 
 const segmentsOf = (calls) => calls.flatMap((c) => (c.params && c.params.message) || [])
 
-test('小绘把引用留给本轮第一条消息，工具前后共用同一轮，新一轮可再引用', async (t) => {
+test('群里替人传话时只提及模型指定的对象，不引用或提醒请求者', async (t) => {
+  const s = setup(t, { persona: { current: 'xiaohui' }, voice: { enabled: false } })
+  const room = 'group:9#qq/adapter-onebot'
+  await s.hub.deliver(
+    room,
+    '<message><at id="2" name="甲"/> 测试也叫事</message>' +
+      '<message>你们一个个跟抓到大案子似的</message>' +
+      '<message><at id="3" name="乙"/> 还有你</message>',
+    {
+      modelReply: true,
+      sourceUserId: '1',
+      quoteIds: ['19'],
+      replyToken: { replySenders: new Set(['1']) },
+    },
+  )
+  const messages = s.calls.filter((c) => c.action === 'send_group_msg').map((c) => c.params.message)
+  assert.deepEqual(messages.map((parts) => parts.map((el) => el.type)), [
+    ['at', 'text'],
+    ['text'],
+    ['at', 'text'],
+  ])
+  const mentions = messages.flat().filter((el) => el.type === 'at')
+  assert.deepEqual(mentions.map((el) => el.data.qq), ['2', '3'])
+})
+
+test('群聊逐条选择引用和提及，未知引用不回退到请求者，显式引用不被自动转语音吞掉', async (t) => {
+  const s = setup(t)
+  const options = { modelReply: true, sourceUserId: '1', quoteIds: ['18', '19'] }
+  const room = 'group:9#qq/adapter-onebot'
+  await s.hub.deliver(room, '<message><quote id="18"/>看到啦</message>', options)
+  await s.hub.deliver(
+    room,
+    '<message><quote id="404"/>@甲 你好</message><message><quote id="19"/><at id="2"/> 在这</message>',
+    options,
+  )
+  const messages = s.calls.filter((c) => c.action === 'send_group_msg').map((c) => c.params.message)
+  assert.deepEqual(messages.map((parts) => parts.map((el) => el.type)), [
+    ['reply', 'text'],
+    ['text'],
+    ['reply', 'at', 'text'],
+  ])
+  assert.equal(messages[0][0].data.id, '18')
+  assert.equal(messages[1][0].data.text, '@甲 你好')
+  assert.equal(messages[2][0].data.id, '19')
+  assert.equal(messages[2][1].data.qq, '2')
+})
+
+test('小绘在工具前后和同轮多个气泡中明确指定的引用都保留', async (t) => {
   const s = setup(t, {
     persona: { current: 'xiaohui' },
     voice: { enabled: false },
@@ -82,12 +131,12 @@ test('小绘把引用留给本轮第一条消息，工具前后共用同一轮�
     .map((call) => call.params.message)
   assert.deepEqual(
     messages.map((parts) => parts.map((el) => el.type)),
-    [['reply', 'text'], ['text'], ['text'], ['reply', 'text']],
+    Array.from({ length: 4 }, () => ['reply', 'text']),
   )
   assert.equal(messages[0][0].data.id, '19')
 })
 
-test('小绘私聊首条实际发出的气泡默认引用合批的最近消息，显式引用和原生线程优先', async (t) => {
+test('小绘私聊不默认引用最近消息，后续气泡的显式引用不会前移', async (t) => {
   const s = setup(t, {
     persona: { current: 'xiaohui' },
     voice: { enabled: false },
@@ -115,7 +164,7 @@ test('小绘私聊首条实际发出的气泡默认引用合批的最近消息�
   const replies = s.calls
     .filter((call) => call.action === 'send_private_msg')
     .map((call) => call.params.message.find((el) => el.type === 'reply')?.data.id)
-  assert.deepEqual(replies, ['19', undefined, '18', undefined, undefined, undefined])
+  assert.deepEqual(replies, [undefined, undefined, undefined, '18', undefined, undefined])
 })
 
 test('中间段不转语音：就算对方要语音、概率也是 1', async (t) => {
@@ -135,6 +184,21 @@ test('中间段不补表情：表情概率 1 也不加', async (t) => {
   const segs = segmentsOf(s.calls)
   assert.equal(segs.length, 1, '只该有这一段文字：' + JSON.stringify(segs.map((x) => x.type)))
   assert.equal(segs[0].type, 'text')
+})
+
+test('语音过滤器覆盖自动转语音、主动要求和多发言者，未放行仍发送文字', async (t) => {
+  const s = setup(t, { pluginFilters: { voice: { expression: 'session.userId === "2"' } } })
+  const room = 'private:1#qq/adapter-onebot'
+  await s.hub.deliver(room, '短回复', {})
+  await s.hub.deliver(room, '想听语音', { wantVoice: true })
+  await s.hub.deliver(room, '<voice>不会发语音</voice>', {})
+  await s.hub.deliver('group:9#qq/adapter-onebot', '大家好', { sourceUserIds: ['1', '2'] })
+  assert.deepEqual(
+    segmentsOf(s.calls).map((x) => x.type),
+    ['text', 'text', 'text', 'text'],
+  )
+  await s.hub.deliver('private:2#qq/adapter-onebot', '可以发语音', {})
+  assert.equal(segmentsOf(s.calls).at(-1).type, 'record')
 })
 
 test('普通回复照旧加戏：同样配置下会转语音', async (t) => {

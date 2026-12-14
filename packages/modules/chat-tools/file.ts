@@ -1,6 +1,6 @@
 import { extname } from 'node:path'
 import { mimeOf } from '../../../src/core/message/media/inspect.ts'
-import { findSharp, imageToolBlock } from '../../../src/core/message/media/img.ts'
+import { imageToolBlock } from '../../../src/core/message/media/img.ts'
 import { fetchImage } from '../../../src/core/net/index.ts'
 import { cleanText, clipText } from '../../../src/core/support/util/text.ts'
 
@@ -68,18 +68,7 @@ export async function fileUrl(bot, chat, file) {
 async function previewFile(dsh, buf, ext) {
   const format = ext === '.png' ? 'png' : 'jpeg'
   if (mimeOf(buf) !== `image/${format}`) return null
-  const sharp: any = await findSharp()
-  if (!sharp) return null
-  const image = sharp(buf, { limitInputPixels: 24_000_000, failOn: 'warning' })
-  if ((await image.metadata()).format !== format) return null
-  const jpeg = await image
-    .rotate()
-    .resize({ width: 1024, height: 1024, fit: 'inside', withoutEnlargement: true })
-    .flatten({ background: '#fff' })
-    .jpeg({ quality: 82 })
-    .toBuffer()
-  if (jpeg.length > 500 * 1024) return null
-  return imageToolBlock(dsh, jpeg)
+  return imageToolBlock(dsh, buf, { forceJpeg: true, maxInputPixels: 24_000_000 })
 }
 
 export async function readChatFile({

@@ -22,7 +22,7 @@ test('任意目录的文件可导入并发送工作区副本，同名不覆盖',
   const first = await importWorkspaceFile(cfg, original)
   const second = await importWorkspaceFile(cfg, original)
   assert.notEqual(first, second)
-  assert.equal(dirname(first), cfg.workspaceDir)
+  assert.equal(dirname(dirname(first)), join(cfg.workspaceDir, 'imports'))
   await writeFile(first, 'edited copy')
   assert.equal(await readFile(original, 'utf8'), 'video bytes')
   assert.equal(await readFile(second, 'utf8'), 'video bytes')

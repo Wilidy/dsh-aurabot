@@ -1,0 +1,14 @@
+{
+  "name": "@aurabot-plugin/platform-accounts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "main": "./index.js",
+  "aurabot": {
+    "api": 3,
+    "kind": "service",
+    "displayName": "平台账号管理",
+    "platforms": ["*"]
+  }
+}

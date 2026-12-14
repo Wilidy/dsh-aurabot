@@ -120,6 +120,7 @@ test('sharp 缩图：可用时输出 JPEG，不可用或出错返回 null', asyn
       calls.push(['resize', o.width, o.fit])
       return fake(input)
     },
+    flatten: () => fake(input),
     jpeg: (o) => {
       calls.push(['jpeg', o.quality])
       return fake(input)

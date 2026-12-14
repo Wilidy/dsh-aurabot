@@ -134,6 +134,40 @@ test('备份包含未勾选的 V1 文件和自建内容，清除保留 v2、备�
   assert.equal((await preview()).detected, false)
 })
 
+test('预览后日志、缓存和 SQLite 共享内存变化不阻塞迁移，完整备份使用最新文件', async (t) => {
+  const { put, preview, run } = fixture(t)
+  put('personas/lan.md', '测试人格')
+  put('logs/runtime.log', '开始')
+  const view = await preview()
+  put('logs/runtime.log', '检测期间更新了日志')
+  put('tmp/preview.jpg', '临时缓存')
+  put('memory.sqlite-shm', '共享内存')
+  await assert.rejects(run(view, { action: 'clear', verify: 'clear' }), /变化/)
+  await assert.rejects(run(view, { action: 'backup' }), /变化/)
+  const result = await run(view, { include: ['card:lan'], backup: true })
+  assert.equal(readPersona('lan').body, '测试人格')
+  const archived = join(dirname(result.backup), 'v1')
+  assert.equal(readFileSync(join(archived, 'logs/runtime.log'), 'utf8'), '检测期间更新了日志')
+  assert.equal(readFileSync(join(archived, 'tmp/preview.jpg'), 'utf8'), '临时缓存')
+})
+
+test('人格、记忆、脚本或同名作品内容变化时必须重新确认，不能用旧预览导入', async (t) => {
+  const { put, preview, run } = fixture(t)
+  put('personas/lan.md', '第一版')
+  put('imagegen/one.png', '原图')
+  for (const [file, data] of [
+    ['personas/lan.md', '第二版'],
+    ['memories.json', { items: [{ id: 'new', text: '新记忆' }] }],
+    ['local/tts.mjs', 'export default 1'],
+    ['imagegen/one.png', '新的图片内容'],
+  ]) {
+    const view = await preview()
+    put(file, data)
+    await assert.rejects(run(view, { include: ['card:lan'], backup: true }), /变化/, file)
+    assert.equal(readPersona('lan'), null)
+  }
+})
+
 test('备份路径是链接时停止，导入和回退互斥，回退只安装服务端确认的 V1', async (t) => {
   const { root, put, preview, run, app, progress } = fixture(t)
   put('personas/test.md', '测试')

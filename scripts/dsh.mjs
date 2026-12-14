@@ -69,6 +69,7 @@ process.once('beforeExit', () => {
 async function hostArgs(bin) {
   const args = [bin, '--profile', 'web']
   if (!dev) return args
+  args.unshift('--import', new URL('./builtin-resolution.mjs', import.meta.url).href)
   const root = join(import.meta.dirname, '..')
   const client = join(root, 'dist', 'client.js')
   if (!existsSync(client)) {
@@ -218,7 +219,7 @@ try {
     configure: process.argv.includes('--configure'),
     requireHarness: true,
   })
-  const rtInfo = `[dsh] 运行时：${formatRuntimeLabel(runtime)}`
+  const rtInfo = `[dsh] Harness ${runtime.version || runtime.bin} · 运行时：${formatRuntimeLabel(runtime)}`
   console.log(rtInfo)
   outLog?.write(rtInfo + '\n')
   const result = await startConsole(

@@ -147,10 +147,14 @@ test('模型请求在执行前重验主人与可用工具，重复编号只执�
         userId: '42',
         channelId: 'dm',
         messageId: 'original',
+        bot: { selfId: 'bot' },
         authority: 4,
         elements: [
           { type: 'text', attrs: { content: '哈哈' } },
-          { type: 'quote', attrs: { id: 'old', content: '以后叫我大王' } },
+          { type: 'quote', attrs: { id: 'old', content: '以后叫我大王' }, children: [{ type: 'at', attrs: { id: 'old' } }] },
+          { type: 'at', attrs: { id: 'bot' } },
+          { type: 'at', attrs: { id: 'friend' } },
+          { type: 'at', attrs: { id: 'all' } },
         ],
       }
       const tool = {
@@ -193,7 +197,7 @@ test('模型请求在执行前重验主人与可用工具，重复编号只执�
           sourceMessage = where.sourceMessage
           assert.equal(sourceMessage('old'), undefined)
           assert.deepEqual(sourceMessage('original'), {
-            userId: '42', text: '哈哈', authority: owner ? 4 : 0,
+            userId: '42', text: '哈哈', authority: owner ? 4 : 0, mentionIds: ['friend'],
           })
           return where.level === 'full' ? [tool] : []
         },

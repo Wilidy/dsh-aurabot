@@ -7,10 +7,10 @@
 /dev.mjs !linguist-detectable
 /scripts/dsh.mjs !linguist-detectable
 /scripts/console-network.mjs !linguist-detectable
-/lib/** linguist-generated text=auto eol=lf
-/dist/client.js linguist-generated text eol=lf
 *.css text eol=lf
 *.worker.js text eol=lf
+*.sh text eol=lf
+/src/core/runtime/revision.txt export-subst text eol=lf
 
 # Keep the bundled separator configuration identical to its SHA-256 on Windows.
 /packages/modules/song/separator/*.yaml text eol=lf

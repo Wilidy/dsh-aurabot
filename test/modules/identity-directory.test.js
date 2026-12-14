@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { createFakeDsh } from '../helpers/fake-dsh.js'
 import { cleanupDir } from '../helpers/cleanup.js'
 
-test('平台权限限制指令、子会话与频道，跨实例封禁在插件事件前生效', async (t) => {
+test('平台权限只按用户限制指令与子会话，跨实例封禁在插件事件前生效', async (t) => {
   const dir = tempV2Dir(join(tmpdir(), 'aurabot-identity-'))
   const old = process.env.AURABOT_DATA_DIR
   process.env.AURABOT_DATA_DIR = dir
@@ -84,11 +84,11 @@ test('平台权限限制指令、子会话与频道，跨实例封禁在插件�
   assert.equal((await save(user, 3)).ok, true)
   assert.equal((await send()).sent[0].content, 'level 3')
   const channel = { ...user, kind: 'group', id: 'room/42', alias: '管理组' }
-  await save(channel, 4)
+  assert.equal((await save(channel, 4)).ok,false)
+  assert.equal((await send()).sent[0].content,'level 3')
+  const channels = (await call('/panel/identities?table=channels')).rows
+  assert.ok(channels.some(row=>row.id===channel.id && !('effective' in row)))
   const before = await seen()
-  assert.equal((await send()).sent.length, 0)
-  assert.equal(await seen(), before)
-  await save(channel, null)
   await save({ ...user, botId: '' }, 0)
   assert.equal((await send()).sent.length, 0)
   assert.equal(await seen(), before)

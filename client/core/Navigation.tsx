@@ -12,9 +12,12 @@ import {
   collapsedFor,
   ordered,
   readArchived,
+  readKeptVisible,
+  environmentReady,
   writeArchived,
 } from './nav-order.ts'
 import { MoreApps } from './nav-more.ts'
+import { attachSidebarResize } from './nav-resize.ts'
 import { useNavOrdering } from './nav-drag.ts'
 import React, { useState, useEffect, useRef } from './ui/react.ts'
 import { useNavMenu } from './nav-menu.ts'
@@ -144,6 +147,15 @@ export const pagePlugin = (tab) =>
   tab.startsWith('ext:')
     ? tab.slice(4)
     : Object.keys(BUILTIN_PAGES).find((id) => BUILTIN_PAGES[id] === tab)
+export function automaticArchive(tabs, mods, kept: string[]) {
+  const visible = new Set(kept)
+  const ready = new Set(mods.filter(environmentReady).map((m) => m.id))
+  return tabs
+    .filter(
+      (t) => !t.instance && !t.page && !visible.has(t.id) && ready.has(t.ext || pagePlugin(t.id)),
+    )
+    .map((t) => t.id)
+}
 export const pluginEnabled = (mod) => Boolean(mod.enabled)
 export const togglePlugin = (mod, enabled) => ({
   modules: { [mod.id]: { enabled } },
@@ -167,7 +179,7 @@ const NAV_GROUPS = [
     id: 'services',
     label: '服务插件',
     icon: 'M7 18.5a5 5 0 0 1-.5-10 6.5 6.5 0 0 1 12.4 1.6 4.3 4.3 0 0 1-1.2 8.4z',
-    tabs: ['browser', 'ext:ffmpeg', 'voice', 'imagegen', 'video', 'song', 'ext:asr', 'local'],
+    tabs: ['browser', 'ext:ffmpeg', 'voice', 'imagegen', 'video', 'song', 'ext:asr', 'ext:subscriptions', 'local'],
   },
   {
     id: 'platform',
@@ -313,6 +325,22 @@ function revealNavEntry(scroll: HTMLElement, active: HTMLElement, collapsed: boo
   return true
 }
 
+function SidebarResize({ mobile }: { mobile: boolean }) {
+  const ref = useRef(null as HTMLDivElement | null)
+  React.useLayoutEffect(() => attachSidebarResize(ref.current!, mobile), [mobile])
+  return (
+    <div
+      ref={ref}
+      className="v2-nav-resize"
+      role="separator"
+      aria-label="调整侧边栏宽度"
+      aria-orientation="vertical"
+      tabIndex={0}
+      title="拖动调整宽度，双击恢复默认。也可使用左右方向键"
+    />
+  )
+}
+
 function NavBar({
   tour,
   tabs,
@@ -336,16 +364,13 @@ function NavBar({
   const [query, setQuery] = useState(''),
     [folded, setFolded] = useState(readFolded)
   const [archived, setArchivedState] = useState(readArchived)
-  const archivedSet = new Set(archived)
-  const updateArchived = (updater: (prev: string[]) => string[]) => {
-    setArchivedState((prev) => {
-      const next = [...new Set(updater(prev))]
-      writeArchived(next)
-      return next
-    })
-  }
+  const [kept, setKept] = useState(readKeptVisible)
+  const archivedSet = new Set([...archived, ...automaticArchive(tabs, mods, kept)])
   useEffect(() => {
-    const syncArchived = () => setArchivedState(readArchived())
+    const syncArchived = () => {
+      setArchivedState(readArchived())
+      setKept(readKeptVisible())
+    }
     window.addEventListener(NAV_ARCHIVE_EVENT, syncArchived)
     return () => window.removeEventListener(NAV_ARCHIVE_EVENT, syncArchived)
   }, [])
@@ -451,7 +476,7 @@ function NavBar({
   }
   const sorting = useNavOrdering(root, defaults)
   const archiveEntry = (id: string) => {
-    updateArchived((prev) => (prev.includes(id) ? prev : [...prev, id]))
+    writeArchived([...archived, id])
   }
   const arrange = (scope) => ordered(sorting.order, scope, defaults[scope])
 
@@ -595,7 +620,7 @@ function NavBar({
               )}
             </span>
           )}
-          <span className="v2-label">{label}</span>
+          <span className="v2-label v2-nav-name"><span>{label}</span></span>
           {id === 'archive' && archivedTotal > 0 && (
             <small className="v2-archive-count">{archivedTotal}</small>
           )}
@@ -841,10 +866,14 @@ function NavBar({
             }}
           >
             {contents}
+            <SidebarResize mobile />
           </dialog>
         </React.Fragment>
       ) : (
-        contents
+        <>
+          {contents}
+          {!collapsed && <SidebarResize mobile={false} />}
+        </>
       )}
       <span className="v2-sr" aria-live="polite">
         {sorting.announcement}
@@ -889,6 +918,7 @@ function NavBar({
         {results.map((t) => (
           <button key={t.id} onClick={() => select(t)}>
             {t.id === 'about' ? '关于 AuraBot' : t.navLabel || t.label}
+            {archivedSet.has(t.id) && <small className="ab-muted"> · 收纳箱</small>}
           </button>
         ))}
         {'恢复侧栏默认顺序'.includes(needle) && (

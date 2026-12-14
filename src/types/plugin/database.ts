@@ -11,6 +11,12 @@ export interface TableData {
   sequence: number
   rows: Record<string, any>[]
 }
+export interface ChannelNickname {
+  type: 'group' | 'channel'
+  channelId: string
+  nickname: string
+}
+
 interface IdentityKey {
   platform: string
   botId: string
@@ -29,9 +35,10 @@ interface IdentityAccess {
     rows: (IdentityKey & {
       name: string
       nickname?: string
-      effective: number
+      effective?: number
       seen: number
       channelId?: string[]
+      channelNicknames?: ChannelNickname[]
     })[]
     more: boolean
   }

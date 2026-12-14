@@ -86,8 +86,12 @@ export async function startDatabase(
         'CREATE TEMP VIEW ' +
           table +
           ' AS SELECT entry.platform,entry.botId,entry.kind,entry.id,' +
-          'entry.name,entry.nickname,effective_auth(entry.platform,entry.botId,entry.kind,entry.id) AS auth,entry.seen' +
-          (table === 'user' ? ",COALESCE(entry.channelId,'[]') AS channelId" : '') +
+          'entry.name,entry.nickname,entry.seen' +
+          (table === 'user'
+            ? ",effective_auth(entry.platform,entry.botId,entry.kind,entry.id) AS auth," +
+              "COALESCE(entry.channelId,'[]') AS channelId," +
+              "COALESCE(entry.channelNicknames,'[]') AS channelNicknames"
+            : '') +
           (columns.length ? ',' + columns.join(',') : '') +
           ' FROM main.identity_subject' +
           ' entry LEFT JOIN main.' +
@@ -106,6 +110,7 @@ export async function startDatabase(
       const old = this.db.prepare('SELECT definition FROM _aurabot_models WHERE name=?').get(name)
 
       if (old) next.fields = { ...JSON.parse(String(old.definition)).fields, ...next.fields }
+      if (name === 'channel') delete next.fields.auth
       const definition = JSON.stringify(next)
       if (old?.definition !== definition)
         this.db.prepare('INSERT OR REPLACE INTO _aurabot_models VALUES (?,?)').run(name, definition)

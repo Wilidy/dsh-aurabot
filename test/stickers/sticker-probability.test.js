@@ -88,16 +88,14 @@ for (const chat of ['private:1#qq/adapter-onebot', 'group:2#qq/adapter-onebot'])
   test(`${chat}：0% 去掉所有标签，只发正文，标签不泄漏`, async (t) => {
     const s = setup(t, {}, { roll: 0 })
     await s.hub.deliver(chat, '今天真开心<sticker:开心>|||<sticker:卖萌>', {
-      autoReply: { mid: '9', uid: '3' },
+      quoteIds: ['9'],
+      sourceUserId: '3',
     })
     assert.equal(images(s).length, 0)
     assert.equal(words(s).trim(), '今天真开心')
     assert.equal(s.picks(), 0)
     assert.equal(s.draws(), 1)
-    if (chat.startsWith('group:')) {
-      assert.ok(s.segments().some((x) => x.type === 'reply' && String(x.data.id) === '9'))
-      assert.ok(s.segments().some((x) => x.type === 'at' && String(x.data.qq) === '3'))
-    }
+    assert.deepEqual(s.segments().map((part) => part.type), ['text'])
   })
 
 test('被拦的标签不会挤掉群回复正文，也不会被自动补图重新抽中', async (t) => {
@@ -191,10 +189,12 @@ test('表情总开关和框架停用约束照常生效', async (t) => {
   assert.equal(images(s).length, 0)
 })
 
-test('规则只在功能开启时解释限流，不让模型用工具补发绕过', () => {
+test('账号有可发送素材时动态解释限流，不让模型用工具补发绕过', async () => {
+  const { stickerGuidance } = await import('../../packages/modules/stickers/index.ts')
   const cfg = normalize({ stickers: { limitTagged: true } })
-  assert.match(rulesText('private', cfg), /不要为了补发而调用工具/)
-  assert.match(rulesText('private', cfg), /明确索要表情时才用 aura-tool-send_sticker/)
+  assert.match(stickerGuidance(true), /不要为了补发而调用工具/)
+  assert.match(stickerGuidance(true), /明确索要表情时才用 aura-tool-send_sticker/)
+  assert.doesNotMatch(stickerGuidance(false), /回复附带的表情会按设置概率/)
   assert.doesNotMatch(
     rulesText('private', cfg, { off: new Set(['stickers']) }),
     /回复附带的表情会按设置概率/,
@@ -241,8 +241,8 @@ test('实验豁免命中正文时不抽概率、不额外补图，原案例可�
   )
   await s.hub.deliver(
     'group:2#qq/adapter-onebot',
-    '我发的都是正经表情\n正经点是吧，行，看我给你整一个端庄版<sticker:无语>',
-    { simulate: true, autoReply: { mid: '9', uid: '3' } },
+    '<quote id="9"/>我发的都是正经表情\n正经点是吧，行，看我给你整一个端庄版<sticker:无语>',
+    { simulate: true, quoteIds: ['9'] },
   )
   assert.ok(words(s).includes('看我给你整一个端庄版'))
   assert.equal(images(s).length, 1)

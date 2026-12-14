@@ -2,7 +2,7 @@ name: Release AuraBot V2
 on:
   push:
     branches: [v2]
-    paths: [package.json, .github/workflows/release-framework.yml, .github/workflows/release-chat-model.yml]
+    paths: [package.json, .github/workflows/release-framework.yml, .github/workflows/release-chat-model.yml, .github/scripts/publish-installer.sh]
   workflow_dispatch:
 
 permissions:
@@ -31,6 +31,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [ -n "$(git ls-files -- lib dist)" ]; then
+            echo "::error::lib/ and dist/ must be built during packaging, not committed"
+            exit 1
+          fi
           version=$(node -p "require('./package.json').version")
           [[ "$version" =~ ^2\.[0-9]+\.[0-9]+(-[0-9a-zA-Z.-]+)?$ ]]
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
@@ -48,22 +52,21 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm run check
           pnpm run build
-          git diff --exit-code --stat -- lib dist/client.js
-          test -z "$(git ls-files --others --exclude-standard -- lib dist/client.js)"
           pnpm pack --out "aurabot-$VERSION.tgz"
           tar tzf "aurabot-$VERSION.tgz" > "$RUNNER_TEMP/files"
-          for path in index.mjs lib/packages/app/index.js dist/client.js dist/sdk/index.mjs dist/sdk/aurabot.d.ts cordis.patch.yml; do
+          for path in index.mjs lib/packages/app/index.js lib/revision.txt dist/client.js dist/sdk/index.mjs dist/sdk/aurabot.d.ts cordis.patch.yml; do
             grep -Fx "package/$path" "$RUNNER_TEMP/files"
           done
-      - name: Verify clean Git and release installs with Harness
+      - name: Verify clean source archive and release installs with Harness
         if: steps.version.outputs.version
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           npm install --prefix "$RUNNER_TEMP/harness" --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@latest
           export DSH_BIN="$RUNNER_TEMP/harness/node_modules/@deepseek-ai/dsh/lib/bin.js"
-          node scripts/verify-install.mjs "github:$GITHUB_REPOSITORY#$GITHUB_SHA"
-          node scripts/verify-install.mjs "aurabot-$VERSION.tgz"
+          export EXPECTED_AURABOT_COMMIT="$GITHUB_SHA"
+          node scripts/verify-install.mjs "https://github.com/$GITHUB_REPOSITORY/archive/$GITHUB_SHA.tar.gz" source
+          node scripts/verify-install.mjs "aurabot-$VERSION.tgz" release
       - uses: actions/upload-artifact@v4
         if: steps.version.outputs.version
         with:
@@ -91,6 +94,24 @@ jobs:
 
   # 自动发版使用 GITHUB_TOKEN，不会再次触发 release.published。
   # 已有版本也允许重试补齐缺失附件，安装包和已有附件保持不变。
+  refresh-releases:
+    needs: [build, publish]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.build.outputs.tag && (needs.publish.result == 'success' || needs.publish.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    concurrency: aurabot-development-manifest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Refresh verified release list without changing the development commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: bash .github/scripts/publish-development.sh --refresh-releases
+
   attach-model:
     needs: [build, publish]
     if: >-
@@ -101,3 +122,19 @@ jobs:
     uses: ./.github/workflows/release-chat-model.yml
     with:
       tag: ${{ needs.build.outputs.tag }}
+
+  installer:
+    needs: [build, attach-model]
+    if: ${{ !cancelled() && needs.attach-model.result == 'success' }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Sync the V2 installer with the versioned release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: bash .github/scripts/publish-installer.sh

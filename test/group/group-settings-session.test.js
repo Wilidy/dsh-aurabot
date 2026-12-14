@@ -34,14 +34,17 @@ test('主人会话工具修改可持久化、面板能读、旧草稿不能覆�
     }),
   )
   const fake = createFakeDsh({
-    brain: async ({ text, callTool }) => {
+    brain: async ({ text, callTool, toolNames }) => {
+      const owner = !text.includes('不是主人')
+      assert.equal(toolNames.includes('aura-tool-group_settings'), owner)
       const result = await callTool('aura-tool-group_settings', {
         action: 'set',
         group_id: G,
         proactive: false,
         engaged: true,
       })
-      assert.equal(result.ok, !text.includes('不是主人'), result.message)
+      if (owner) assert.equal(result.ok, true, result.message)
+      else assert.equal(result, null)
       return ''
     },
   })

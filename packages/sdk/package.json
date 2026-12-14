@@ -1,6 +1,6 @@
 {
   "name": "aurabot",
-  "version": "2.0.0-beta.35",
+  "version": "2.0.0-beta.42",
   "scripts": {
     "prepack": "node --input-type=module -e \"await import('./index.mjs')\""
   },

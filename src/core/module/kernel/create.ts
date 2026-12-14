@@ -24,7 +24,7 @@ import {
 import { writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { createPluginContext } from '../context/plugin-context.ts'
-import { matchesPluginFilter } from '../filter.ts'
+import { matchesPluginFilter, supportsPluginFilter } from '../filter.ts'
 import { isSchema, Schema, schemaDefaults, schemaToSettings } from '../../config/shape/schema.ts'
 import { h } from '../../message/element/element.ts'
 ;(globalThis as { h?: typeof h }).h ??= h
@@ -236,7 +236,7 @@ export function createModules({
   }
   const isEnabled = (id) =>
     !paused() &&
-    !['shangxueink/commands', 'aureth-labs/hello'].includes(id) &&
+    !['shangxueink/subscription-router', 'shangxueink/commands', 'aureth-labs/hello'].includes(id) &&
     modCfg(id).enabled !== false &&
     !modCfg(id).removed
   const isUserOn = () => !getConfig().safeMode
@@ -306,6 +306,7 @@ export function createModules({
     },
     join(storageRoot(), 'mappings', 'service-health.json'),
     (error) => log.warn('服务状态映射未保存', error),
+    version,
   )
   const testedOnEnable = new WeakSet<ModuleRecord>()
   function testEnabledServices(before, after) {
@@ -638,7 +639,7 @@ export function createModules({
         llm: core.llm,
         tts: core.tts,
         sessionFilter:
-          source === 'user' && def.kind !== 'adapter'
+          (source === 'user' || def.filter === true) && def.kind !== 'adapter'
             ? (session) => {
                 const platforms = def.platforms
                 if (
@@ -648,8 +649,7 @@ export function createModules({
                 )
                   return false
                 return (
-                  builtinDefs.has(id) ||
-                  def.filter === false ||
+                  !supportsPluginFilter(builtinDefs.has(id), def.filter) ||
                   matchesPluginFilter(getConfig().pluginFilters?.[id], session)
                 )
               }

@@ -55,7 +55,6 @@ export function resolveChatModel(cfg, chat, available = null) {
   const ok = (s) =>
     Boolean(s) &&
     (!Array.isArray(available) ||
-      available.length === 0 ||
       available.some((m) => m.provider === s.provider && m.model === s.model))
   let order = []
   if (chat.kind === 'private')

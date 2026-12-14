@@ -46,7 +46,7 @@ export function stickerLibraries(ctx: PluginContext) {
       generate: ctx.ask,
       grid: (buf) => {
         const service = ctx.get<{ convertBuffer(data: Buffer): Promise<GifGridResult> }>('gif-to-grid')
-        if (!service) throw Error('请启用 GIF 帧转图片服务后重新整理动图')
+        if (!service) throw Error('请启用图片预处理功能后重新整理动图')
         return service.convertBuffer(buf)
       },
       getConfig: () => ctx.root.config,

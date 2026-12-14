@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from './react.ts'
-import { API } from '../api/api.ts'
+import { isStoredSecret, readPanelSecret } from '../api/secret.ts'
 
 export function PasswordInput(props) {
   return <SecretEditor key={JSON.stringify(props.source) ?? 'local'} {...props} />
@@ -20,7 +20,7 @@ function SecretEditor({
   const [error, setError] = useState('')
   const generation = useRef(0)
   const pending = useRef(null)
-  const stored = saved && value !== null && (value === '' || value === undefined)
+  const stored = isStoredSecret(saved, value)
   function hide() {
     generation.current++
     pending.current = null
@@ -42,16 +42,9 @@ function SecretEditor({
     const id = ++generation.current
     pending.current = id
     try {
-      const res = await fetch(API + '/panel/secret', {
-        method: 'POST',
-        cache: 'no-store',
-        headers: { 'content-type': 'application/json', 'x-aurabot-reveal': '1' },
-        body: JSON.stringify(source),
-      })
-      const data = await res.json()
-      if (!res.ok || !data.ok) throw Error('无法读取已保存的值')
+      const secret = await readPanelSecret(source)
       if (id === generation.current) {
-        setLoaded(data.value)
+        setLoaded(secret)
         setError('')
       }
     } catch {
@@ -97,7 +90,7 @@ function SecretEditor({
       {conceal && (
         <button
           type="button"
-          className="ab-btn ab-secret-toggle"
+          className="ab-secret-toggle"
           aria-label={label}
           title={label}
           aria-pressed={visible}

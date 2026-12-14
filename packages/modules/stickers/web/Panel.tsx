@@ -93,7 +93,21 @@ function Stickers({ st, draft, setDraft, toast }) {
             })}
           </Row>
         ) : null}
-        <Row label="偷表情" hint="别人发的表情包会被收藏（普通照片不收）。">
+        <Row
+          label="收到已识别的表情包时"
+          hint="仅描述最省视觉用量。没有有效描述时仍提供原图。关闭偷表情后也能复用描述，普通照片和截图不受影响。"
+        >
+          <Select
+            value={draft.stickers.receiveMode ?? 'description'}
+            onChange={(v) => setDraft(setPath(draft, 'stickers.receiveMode', v))}
+            options={[
+              { value: 'description', label: '仅提供文字描述' },
+              { value: 'both', label: '同时提供描述和原图' },
+              { value: 'original', label: '始终提供原图' },
+            ]}
+          />
+        </Row>
+        <Row label="偷表情" hint="按下方设置自动收藏表情包，普通照片不收。">
           {f.sw('stickers.collect')}
         </Row>
         {draft.stickers.collect && (
@@ -605,7 +619,7 @@ function Library({ scope, toast }) {
       ) : items.length === 0 ? (
         <Empty
           icon="🐳"
-          text="表情库还是空的。别人在群里发表情包，ta会自己收；也可以点右上角上传。"
+          text="表情库还是空的。可以上传图片，或开启偷表情并选择收藏来源。"
         />
       ) : (
         <div className={cx('ab-stickers', picking && 'picking')}>

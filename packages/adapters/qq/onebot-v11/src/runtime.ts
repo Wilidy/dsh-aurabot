@@ -123,7 +123,9 @@ export function applyOneBotAdapter(
     ctx.instanceId,
     ctx.root.config.modules?.[options.adapterName]?.legacyOneBotInstances,
   )
-  const warmup = createWarmup(() => activeConfig.wsUrl, ctx.logger)
+  const warmup = createWarmup(() => activeConfig.wsUrl, ctx.logger, (probe) =>
+    ctx.setInterval(probe, 2000, 'OneBot 本机网关预热探测'),
+  )
   registerOneBotPanel(
     ctx,
     () => activeConfig,
@@ -138,7 +140,6 @@ export function applyOneBotAdapter(
     release()
     return
   }
-  ctx.setInterval(() => warmup.probe().catch(() => {}), 2000)
   const spec: AdapterSpec = {
     platform: 'qq',
     events: [

@@ -1,5 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { supportsPluginFilter } from '../filter.ts'
+import { dependencyEntries } from '../dependency-declaration.ts'
 import { withAuraToolPrefix } from '../../../tools/index.ts'
 import type { ModuleDef, ModuleRecord, ModuleError, UserModule } from '../loader.ts'
 
@@ -107,14 +109,18 @@ export function createModuleCatalog({
           usage: def.usage || '',
           configUnavailable: def.configUnavailable === true,
           configSections: def.configSections,
-          version: def.version || '',
+          version: def.version || u?.manifest?.version || '',
+          usesSubscriptions: Boolean(
+            u?.manifest?.requires?.includes('subscriptions') ||
+              dependencyEntries(def.inject).some(([service]) => service === 'subscriptions'),
+          ),
           kind: def.kind || 'plugin',
           sidebarIcon: def.sidebarIcon || u?.manifest?.sidebarIcon,
           navigationKind: (b ? def.kind : u?.manifest?.kind) || 'plugin',
           ...health(id, def.kind),
           reusable: Boolean(def.reusable),
           botScoped: def.botScoped !== false,
-          supportsFilter: Boolean(!b && u && def.filter !== false),
+          supportsFilter: supportsPluginFilter(Boolean(b), def.filter),
           databaseBackend:
             typeof def.openDatabaseBackend === 'function' || id === 'shangxueink/database-jsonl',
           builtin: Boolean(b),

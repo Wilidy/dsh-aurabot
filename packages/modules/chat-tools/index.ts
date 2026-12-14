@@ -1,6 +1,11 @@
 import { fileLimitBytes } from '../../../src/core/message/media/limits.ts'
 import { configForBot } from '../../../src/core/config/bot-overrides.ts'
 import { importWorkspaceFile } from './import-file.ts'
+import { readFile, stat } from 'node:fs/promises'
+import { basename } from 'node:path'
+import { createFileReview, editText } from './local-review.ts'
+import { outputTool } from './workspace.ts'
+import { permits } from '../../../src/core/config/permissions.ts'
 import { groupOwnerTools } from '../../../src/chat/policy/rules/access.ts'
 import { authorizedGroup, receivesGroupMemory } from '../../../src/chat/memory-sharing.ts'
 import { acceptsInbound } from '../../../src/chat/inbound/filter/global-access.ts'
@@ -34,7 +39,7 @@ async function resolveGroup(bot, allow, wanted, showNames) {
 
 export const name = '聊天工具'
 export const usage =
-  '可在当前会话处理收到的文件、语音或合并转发。普通用户仅能将自己的附件裁剪或复制后发回原聊天，查看运行环境摘要须主人批准。主人需要跨会话发送消息或文件时，请先配置接收人或群的白名单。'
+  '主人可以说「把 @某人 设为 4 级管理员」，默认只在当前平台和机器人上生效，不会自动开放本机目录。普通用户可处理本人的附件、生成文本并发回原聊天。4 级管理员可在受托目录内导入副本，超出授权范围时由主人私聊审批。发送本机文件只发给申请人本人。主人跨会话发送时，请先配置白名单。'
 
 export const version = '1.0.0'
 
@@ -43,6 +48,7 @@ export const description =
 
 export function apply(ctx, config) {
   const environmentReview = createEnvironmentReview(ctx)
+  const review = createFileReview(ctx)
   ctx.tool(
     ({ chat, level, sessionId, target, actors, session }) => {
       if (!target) return []
@@ -50,9 +56,24 @@ export function apply(ctx, config) {
       if (!bot || bot.status !== 'online') return []
       const hub = ctx.chat.available ? ctx.chat : undefined
       const maySend = () =>
-        chat.kind === 'group' ? ctx.turnFromOwner?.(sessionId) : level === 'full'
+        (session?.authority == null || session.authority === 5) &&
+        (chat.kind === 'group'
+          ? (!ctx.root.config.group || groupOwnerTools(ctx.root.config, chat) !== 'off') &&
+            ctx.turnFromOwner?.(sessionId)
+          : (level === 'full' || (session?.authority === 5 && ctx.turnFromOwner?.(sessionId))) &&
+            (ctx.root.config.ownerLevel ?? 'full') === 'full')
+      const delegated = () =>
+        session?.platformTurn &&
+        session.authority === 4 &&
+        !!session.userId &&
+        (chat.kind !== 'group' || groupOwnerTools(ctx.root.config, chat) !== 'off')
+      const mayUseLocal = () =>
+        session?.platformTurn && (delegated() || maySend()) && ctx.root.config.files?.enabled
+      const reviewInput = { bot, target, session }
+      const denied = { ok: false, message: '文件操作未获批准或权限已变更，不要重试或绕过审批。' }
       const mayReadFile = () =>
-        level === 'full' || ctx.turnFromOwner?.(sessionId) ||
+        level === 'full' ||
+        ctx.turnFromOwner?.(sessionId) ||
         groupOwnerTools(ctx.root.config, chat) === 'members'
       const canRecall = () => Boolean(hub && receivesGroupMemory(ctx.root.config, chat.chatId))
       const self = bot.selfId
@@ -157,15 +178,16 @@ export function apply(ctx, config) {
           defineTool({
             name: 'grant_user_authority',
             description:
-              '按当前发言人的权限为指定平台、机器人上的用户授权。多个机器人时需指定 bot_id。',
+              '仅按发言人明确要求给指定用户授权。主人要求把 @某人设为管理员时传 authority=4，不会授予本机目录。使用明确的用户 ID，目标不明先询问。默认当前平台和机器人。',
             properties: {
               platform: str('目标平台'),
               user_id: str('目标用户 ID'),
               bot_id: str('目标机器人实例 ID'),
               authority: { type: 'integer', minimum: 0, maximum: 4, description: '新权限等级' },
             },
-            required: ['platform', 'user_id', 'authority'],
-            execute: async ({ platform, user_id, bot_id, authority }) => {
+            required: ['user_id', 'authority'],
+            execute: async ({ platform = target.platform, user_id, bot_id, authority }) => {
+              if (!bot_id && platform === target.platform) bot_id = target.botId
               const ids = [...new Set(typeof actors === 'function' ? actors() : [])]
               if (session.authority < 4 || session.platformTurn === false || ids.length !== 1)
                 return { ok: false, message: '需要一名明确的管理员发起授权' }
@@ -196,6 +218,8 @@ export function apply(ctx, config) {
         )
       if (!hub) return tools
       tools.push(...attachmentTools(ctx, { bot, hub, chat, target, session, environmentReview }))
+      if (session?.platformTurn && session.userId && ctx.root.config.files?.enabled && bot.supports?.('file',target.type))
+        tools.push(outputTool(ctx,{bot,hub,chat,target,session}))
       tools.push(
         defineTool({
           name: 'search_chatlog',
@@ -272,7 +296,8 @@ export function apply(ctx, config) {
           execute: async ({ name }) => {
             if (!mayReadFile())
               return { ok: false, message: '当前会话没有读取附件的权限' }
-            const list = hub.recentFiles(chat.chatId).filter((f) => !f.kind)
+            const list = hub.recentFiles(chat.chatId).filter((f) => !f.kind &&
+              (maySend() || (session?.userId && f.userId === session.userId)))
             if (!list.length)
               return { ok: false, message: '这个聊天最近没收到文件（重启后记录会清空）' }
             const want = String(name || '').trim()
@@ -295,25 +320,68 @@ export function apply(ctx, config) {
           },
         }),
       )
-      if (session?.authority >= 4 && ctx.root.config.files?.enabled && session.platformTurn)
+      if (mayUseLocal() && (!delegated() || target.type === 'private'))
         tools.push(
           defineTool({
             name: 'import_workspace_file',
             description:
-              '按管理者要求，将任意目录中可读取的本地普通文件复制进工作区。需要发送时，用返回的 path 调用 aura-tool-send_file，可用 name 指定原文件名。',
+              '把本机文件复制到工作区。管理员仅在私聊中可申请导入并查看小型文本，受托目录外须主人审批。仅需发送时直接用 send_file。',
             properties: { file: str('要导入的源文件绝对路径') },
             required: ['file'],
             execute: async ({ file }) => {
-              if (!session.platformTurn || !(session.authority >= 4) || !ctx.root.config.files?.enabled)
-                return { ok: false, message: '当前请求需要管理员权限' }
-              const path = await importWorkspaceFile(ctx.root.config, file)
+              if (!mayUseLocal()) return denied
+              const valid = await review(reviewInput, 'localRead', file)
+              if (!valid?.() || !mayUseLocal()) return denied
+              const path = await importWorkspaceFile(
+                ctx.root.config,
+                file,
+                { target, user: session.userId },
+                delegated() ? valid : undefined,
+              )
+              if (!valid()) return denied
+              if (delegated()) {
+                const preview =
+                  /\.(txt|md|csv)$/i.test(path) && (await stat(path)).size <= 32768
+                    ? await readFile(path, 'utf8')
+                    : undefined
+                return valid() ? { ok: true, message: '已导入副本。', preview } : denied
+              }
               return { ok: true, path, message: '工作区副本：' + path }
             },
           }),
         )
 
+      if (mayUseLocal())
+        tools.push(
+          defineTool({
+            name: 'edit_local_text',
+            description:
+              '仅在明确要求覆盖已有 txt 或 md 文本原件时使用。管理员须主人逐次核对完整内容。生成新文件用 workspace_output。',
+            properties: {
+              file: str('现有文本的绝对路径'),
+              content: str('替换后的完整文本，最多 1500 字'),
+            },
+            required: ['file', 'content'],
+            execute: async ({ file, content }) => {
+              if (
+                !mayUseLocal() ||
+                typeof file !== 'string' ||
+                !/\.(txt|md)$/i.test(file) ||
+                typeof content !== 'string' ||
+                !content.trim() ||
+                content.length > 1500 ||
+                /[\u202a-\u202e\u2066-\u2069]/.test(content)
+              )
+                return { ok: false, message: '仅支持已有 txt、md 文件和 1～1500 字文本' }
+              const valid = await review(reviewInput, 'localWrite', file, content)
+              if (!valid?.() || !mayUseLocal()) return denied
+              await editText(file, content, valid)
+              return { ok: true, message: '文本原件已更新。' }
+            },
+          }),
+        )
       if (
-        (maySend() || (session?.platformTurn && session.authority >= 4)) &&
+        (maySend() || delegated()) &&
         ctx.root.config.files?.enabled &&
         [target.type, 'private', 'group'].some(
           (type) => bot.supports?.('file', type) || bot.supports?.('image', type),
@@ -323,7 +391,7 @@ export function apply(ctx, config) {
           defineTool({
             name: 'send_file',
             description:
-              '发送允许目录内的本机文件到当前聊天或白名单目标（图片格式直接发图，其余作文件）。',
+              '主人可发送允许目录中的文件到当前聊天或白名单目标。管理员只能私发给本人，不能指定目标，未预授权时须主人审批。',
             properties: {
               file: str('允许目录内的文件绝对路径'),
               name: str('可选：展示文件名'),
@@ -332,11 +400,26 @@ export function apply(ctx, config) {
             required: ['file'],
             execute: async ({ file, name, target: to }) => {
               const cfg = ctx.root.config
-              if (
-                !cfg.files?.enabled ||
-                (!maySend() && (to || !session?.platformTurn || !(session.authority >= 4)))
-              )
+              if (!cfg.files?.enabled || (!maySend() && (to || !delegated())))
                 return { ok: false, message: '当前请求无权发送该文件。' }
+              if (delegated()) {
+                if (!bot.supports?.('file', 'private'))
+                  return { ok: false, message: '当前平台不支持私聊发文件' }
+                const user = session.userId
+                const valid = await review(reviewInput, 'localSend', file)
+                if (!valid?.() || !delegated()) return denied
+                const path = await importWorkspaceFile(
+                  ctx.root.config,
+                  file,
+                  { target, user },
+                  valid,
+                )
+                if (!valid() || !delegated()) return denied
+                return (await hub.sendFile(roomOf('private', user), path, basename(String(file))))
+                  ? { ok: true, message: '已私发给申请人。' }
+                  : { ok: false, message: '未能私发文件。' }
+              }
+              if (!permits(cfg, 5, 'localSend')) return denied
               let chatId = chat.chatId
               const t = String(to || '').trim()
               if (t) {
@@ -388,7 +471,7 @@ export function apply(ctx, config) {
         tools.push(
           defineTool({
             name: 'send_message',
-            description: '向同账号下白名单内的其他私聊或群主动发消息（不用于回复当前聊天）。',
+            description: '向同账号下白名单内的其他私聊或群主动发消息（不用于回复当前聊天）。群内提醒某人用 <at id="用户ID"/>，纯文本 @昵称 不会提醒。',
             properties: {
               target: str('private:用户ID 或 group:群ID'),
               text: str(canSpeak ? '普通消息用 <message>…</message>；voice=true 时只填纯正文' : '消息内容用 <message>…</message>'),
@@ -494,6 +577,8 @@ export function apply(ctx, config) {
       'search_chatlog',
       'read_file',
       'workspace_attachment',
+      'workspace_output',
+      'edit_local_text',
       'workspace_environment',
       'read_forward',
       'import_workspace_file',

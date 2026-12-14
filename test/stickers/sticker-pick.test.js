@@ -32,6 +32,7 @@ function fixture(images, { isOwner = true, platformSource, items = [] } = {}) {
     stickers: { enabled: true, collect: true, fromPrivate: true, collectWho: 'owner' },
   })
   const store = {
+    available: () => items,
     library: () => ({ items }),
     addFromBuffer: async (buf, item) => {
       saved.push(buf)

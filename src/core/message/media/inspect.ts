@@ -68,8 +68,51 @@ export function imageSize(buf) {
   return { width: 0, height: 0 }
 }
 
+export function gifFrameCount(buf) {
+  if (
+    !Buffer.isBuffer(buf) ||
+    buf.length < 14 ||
+    !/^GIF8[79]a$/.test(buf.toString('ascii', 0, 6)) ||
+    !buf.readUInt16LE(6) ||
+    !buf.readUInt16LE(8)
+  )
+    return 0
+  let p = 13 + (buf[10] & 128 ? 3 * (1 << ((buf[10] & 7) + 1)) : 0),
+    frames = 0
+  const skipBlocks = () => {
+    while (p < buf.length) {
+      const n = buf[p++]
+      if (!n) return true
+      p += n
+      if (p > buf.length) return false
+    }
+    return false
+  }
+  while (p < buf.length) {
+    const tag = buf[p++]
+    if (tag === 0x3b) return frames
+    if (tag === 0x21) {
+      if (p >= buf.length) return 0
+      p++
+      if (!skipBlocks()) return 0
+    } else if (tag === 0x2c) {
+      if (p + 9 > buf.length || !buf.readUInt16LE(p + 4) || !buf.readUInt16LE(p + 6)) return 0
+      const packed = buf[p + 8]
+      p += 9
+      if (packed & 128) p += 3 * (1 << ((packed & 7) + 1))
+      if (p >= buf.length || buf[p] < 2 || buf[p] > 8) return 0
+      p++
+      if (!buf[p] || !skipBlocks()) return 0
+      frames++
+    } else return 0
+  }
+  return 0
+}
+
 export function gifFrames(buf) {
   if (!buf || buf[0] !== 0x47 || buf[1] !== 0x49) return 0
+  const frames = gifFrameCount(buf)
+  if (frames) return frames
   let n = 0
   for (let i = 13; i + 2 < buf.length; i++)
     if (buf[i] === 0x21 && buf[i + 1] === 0xf9 && buf[i + 2] === 4) n++

@@ -95,13 +95,7 @@ export function createTurnQueue({
     wantVoice,
     mode = 'must',
     extra: {
-      source?: {
-        userId: string
-        text: string
-        authority: number
-        replyId?: string
-        verifiedBotQuote?: string
-      }
+      source?: import('../../../sdk/aurabot.js').ToolSourceMessage
       messageId?: string
       userText?: string
       forwardCaption?: string
@@ -571,7 +565,6 @@ export function createTurnQueue({
         p.preparedImages = content.filter((block) => block.type === 'image')
         p.query = [p.retryQuery, gp.query].filter(Boolean).join('\n')
         p.speakers = [...new Set([...(p.retrySpeakers || []), ...gp.speakers])]
-        if (!p.retryContent || gp.freshCount) p.autoReply = gp.autoReply
         p.archiveMessages = [
           ...(p.retryArchiveMessages || []),
           ...gp.archiveMessages.filter((message) => !retainedIds.has(message.id)),
@@ -591,7 +584,6 @@ export function createTurnQueue({
         extraSenders: rest,
         queryText: query,
         speakers: p.speakers,
-        autoReply: p.autoReply,
         messageId: [...p.messageIds].at(-1),
         quoteIds:
           p.chat.kind === 'group'

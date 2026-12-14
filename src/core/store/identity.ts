@@ -1,8 +1,11 @@
 import type { Database } from 'minato'
+import type { ChannelNickname } from '../../types/plugin/database.ts'
 import { importLegacyTables } from './migrations/sqlite.ts'
+import type { ConnectedBot } from '../../types/adapter/protocol.ts'
 import type { TargetType } from '../../types/core/target.ts'
 import { listMembership, type InboundAccess } from '../../chat/inbound/filter/global-access.ts'
 import { accountOwners, isOwnerOf, type Owner } from '../config/owners.ts'
+import { permits } from '../config/permissions.ts'
 
 export type SubjectKind = 'user' | TargetType
 export interface SubjectKey {
@@ -18,6 +21,7 @@ interface IdentityRow extends SubjectKey {
   level: number | null
   seen: number
   channelId: string[]
+  channelNicknames: ChannelNickname[]
 }
 type Scope = Pick<SubjectKey, 'platform' | 'botId'>
 type Incoming = {
@@ -25,6 +29,8 @@ type Incoming = {
   channelId: string
   userId: string
   userName?: string
+  memberName?: string
+  author?: { name?: string; nick?: string }
   channelName?: string
 }
 type OwnerConfig = { owners?: Owner[]; inboundAccess?: InboundAccess }
@@ -46,6 +52,7 @@ export const identityModel = {
   level: { type: 'integer', nullable: true, initial: null },
   seen: 'double',
   channelId: { type: 'json', initial: [] },
+  channelNicknames: { type: 'json', initial: [] },
 } as const
 export const identityKeys = ['platform', 'botId', 'kind', 'id'] as const
 const keyOf = (key: SubjectKey) => JSON.stringify(identityKeys.map((k) => key[k]))
@@ -71,6 +78,20 @@ function normalizeChannelIds(raw: unknown): string[] {
   }
   return out
 }
+function channelLabel(name: unknown, id: string) {
+  const text = typeof name === 'string' ? name.trim() : ''
+  return text === id ? '' : text
+}
+
+function normalizeNicknames(raw: unknown): ChannelNickname[] {
+  if (!Array.isArray(raw)) return []
+  return raw.filter((item) =>
+    (item?.type === 'group' || item?.type === 'channel') &&
+    typeof item.channelId === 'string' && item.channelId &&
+    typeof item.nickname === 'string' && item.nickname.trim(),
+  )
+}
+
 type Patch = Partial<Omit<IdentityRow, keyof SubjectKey>>
 type Change = { key: SubjectKey; patch: Patch | null }
 
@@ -81,8 +102,12 @@ export function createIdentityDirectory(
 ) {
   let db: Database | undefined
   const rows = new Map<string, IdentityRow>()
+  const resolving = new Map<string, Promise<void>>()
+  const retryAfter = new Map<string, number>()
   let closed = false
   let tail: Promise<unknown> = Promise.resolve()
+  type Observation = { scope: Scope; message: Incoming }
+  let observing: { queued: Observation[]; done: Promise<void> } | undefined
   function publish(changes: Change[]) {
     for (const { key, patch } of changes) {
       const id = keyOf(key)
@@ -95,11 +120,12 @@ export function createIdentityDirectory(
           level: null,
           seen: 0,
           channelId: [],
+          channelNicknames: [],
           ...rows.get(id),
           ...key,
           ...patch,
         }
-        next.channelId = normalizeChannelIds(next.channelId)
+        if (patch.channelId) next.channelId = normalizeChannelIds(next.channelId)
         rows.set(id, next)
       }
     }
@@ -121,6 +147,7 @@ export function createIdentityDirectory(
           seen: row.seen || 0,
           level: !version && row.kind === 'user' && row.level > 3 ? 3 : row.level,
           channelId: normalizeChannelIds(row.channelId),
+          channelNicknames: normalizeNicknames(row.channelNicknames),
         },
       ])
     await importLegacyTables(service, location(), 'identity-subjects', {
@@ -142,12 +169,19 @@ export function createIdentityDirectory(
     const entries = await service.get('identity_subject', {})
     rows.clear()
     for (const entry of entries)
-      rows.set(keyOf(entry), { ...entry, channelId: normalizeChannelIds(entry.channelId) })
+      rows.set(keyOf(entry), {
+        ...entry,
+        channelId: normalizeChannelIds(entry.channelId),
+        channelNicknames: normalizeNicknames(entry.channelNicknames),
+      })
     db = service
     return () => {
       if (db === service) {
+        observing = undefined
         db = undefined
         rows.clear()
+        resolving.clear()
+        retryAfter.clear()
       }
     }
   }
@@ -156,6 +190,7 @@ export function createIdentityDirectory(
     after?: (result: T) => void,
   ): Promise<T> {
     const service = db
+    observing = undefined
     const pending = tail.then(async () => {
       if (!service || service !== db || closed) throw Error('身份数据库未就绪')
       const changes: Change[] = []
@@ -174,6 +209,45 @@ export function createIdentityDirectory(
     tail = pending.catch(() => {})
     return pending
   }
+  function flushObservations(queued: Observation[], change: (key: SubjectKey, patch: Patch) => void) {
+    const seen = Date.now()
+    const pending = new Map<string, { key: SubjectKey; patch: Patch }>()
+    function observeRow(key: SubjectKey, name: string, member?: ChannelNickname) {
+      const token = keyOf(key)
+      const current = rows.get(token)
+      const patch = pending.get(token)?.patch ?? {}
+      if (name && name !== (patch.name ?? current?.name)) patch.name = name
+      if (member) {
+        const { channelId, type, nickname } = member
+        const ids = patch.channelId ?? current?.channelId ?? []
+        if (!ids.includes(channelId)) patch.channelId = [...ids, channelId]
+        if (nickname) {
+          const names = patch.channelNicknames ?? current?.channelNicknames ?? []
+          const index = names.findIndex((item) => item.channelId === channelId && item.type === type)
+          if (names[index]?.nickname !== nickname) {
+            patch.channelNicknames = [...names]
+            patch.channelNicknames[index < 0 ? names.length : index] = member
+          }
+        }
+      }
+      if (current && seen - current.seen < 60_000 && !Object.keys(patch).length) return
+      patch.seen = seen
+      pending.set(token, { key, patch })
+    }
+    for (const { scope, message } of queued) {
+      const { userId, channelId, type } = message
+      const shared = type === 'group' || type === 'channel'
+      const account = message.author?.name || message.author?.nick || message.userName
+      const nickname = channelLabel(message.memberName || message.userName, userId)
+      observeRow(
+        { ...scope, kind: 'user', id: userId },
+        channelLabel(account, userId),
+        shared && channelId ? { type, channelId, nickname } : undefined,
+      )
+      observeRow({ ...scope, kind: type, id: channelId }, channelLabel(message.channelName, channelId))
+    }
+    for (const { key, patch } of pending.values()) change(key, patch)
+  }
   function levels(key: SubjectKey) {
     return [
       rows.get(keyOf(key)),
@@ -181,16 +255,17 @@ export function createIdentityDirectory(
     ].filter((r): r is IdentityRow => r?.level != null)
   }
   function owner(key: SubjectKey) {
-    return key.kind === 'user' && isOwnerOf(config(), key.id, key.platform, key.botId)
+    return key.kind === 'user' && (isOwnerOf(config(), key.id, key.platform, key.botId) ||
+      accountOwners(config(), key.platform, key.botId).some(row => row.userId === key.id))
   }
   function level(key: SubjectKey): number {
-    if (!db || closed) return 0
+    if (!db || closed || key.kind !== 'user') return 0
     const membership = listMembership(
       config().inboundAccess,
       { platform: key.platform, id: key.botId },
       {
-        type: key.kind === 'user' ? 'private' : key.kind,
-        userId: key.kind === 'user' ? key.id : '',
+        type: 'private',
+        userId: key.id,
         channelId: key.id,
       },
     )
@@ -215,9 +290,7 @@ export function createIdentityDirectory(
       ) === 'blacklisted'
     )
       return 0
-    const user = level({ ...scope, kind: 'user', id: message.userId })
-    const required = level({ ...scope, kind: message.type, id: message.channelId })
-    return required > 0 && user >= required ? user : 0
+    return level({ ...scope, kind: 'user', id: message.userId })
   }
   function checkRange(value: number | null) {
     if (value !== null && (!Number.isInteger(value) || value < 0 || value > 5))
@@ -229,6 +302,7 @@ export function createIdentityDirectory(
     }
   }
   function checkLevel(key: SubjectKey, value: number | null) {
+    if (key.kind !== 'user') throw Error('只有用户可以设置权限等级')
     checkRange(value)
     protectGrant(key)
     if (owner(key) && value !== null && value !== level(key))
@@ -338,6 +412,7 @@ export function createIdentityDirectory(
       return update(
         (change) => {
           const rank = authority(scope, actor)
+          if (rank >= 4 && !permits(config(), rank, 'grants')) throw Error('当前等级已关闭下级授权')
           const previous = levels(key)
           const boundRank = owner(key)
             ? (accountOwners(config(), key.platform, key.botId).find((row) => row.userId === key.id)
@@ -367,29 +442,65 @@ export function createIdentityDirectory(
         return true
       })
     },
+    async observeChannelName(scope: Scope, kind: 'group' | 'channel', id: string, value: string) {
+      const name = channelLabel(value, id)
+      if (!db || !id || !name) return
+      const key = { ...scope, kind, id }
+      await update((change) => {
+        if (rows.get(keyOf(key))?.name !== name) change(key, { name })
+      })
+    },
+    resolveChannelName(bot: ConnectedBot, kind: 'group' | 'channel', id: string) {
+      if (!db || closed || !id || bot.status !== 'online' || !bot.getChannel) return
+      const key = { platform: bot.platform, botId: bot.id, kind, id }
+      const token = keyOf(key)
+      const known = () => channelLabel(rows.get(token)?.name, id)
+      if (known() || (retryAfter.get(token) ?? 0) > Date.now()) return
+      const pending = resolving.get(token)
+      if (pending) return pending
+      if (bot.supportsApi?.('getChannel') === false) return
+      const service = db
+      const self = bot.selfId
+      const existed = rows.has(token)
+      let timer: ReturnType<typeof setTimeout>
+      const task = Promise.race([
+        Promise.resolve().then(() => bot.getChannel(id, kind)),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), 5000)
+          timer.unref()
+        }),
+      ])
+        .then(async (channel) => {
+          if (!channel || channel.type === 'direct' || String(channel.id) !== id) return
+          const name = channelLabel(channel.name, id)
+          if (!name || service !== db || self !== bot.selfId || bot.status !== 'online') return
+          await update((change) => {
+            if (!known() && (!existed || rows.has(token))) change(key, { name })
+          })
+        })
+        .catch(() => {})
+        .finally(() => {
+          clearTimeout(timer)
+          if (resolving.get(token) !== task) return
+          resolving.delete(token)
+          if (known()) retryAfter.delete(token)
+          else retryAfter.set(token, Date.now() + 300_000)
+        })
+      resolving.set(token, task)
+      return task
+    },
     async observe(scope: Scope, message: Incoming) {
       if (!db) return 0
-      await update((change) => {
-        const seen = Date.now()
-        const userKey: SubjectKey = { ...scope, kind: 'user', id: message.userId }
-        const existing = rows.get(keyOf(userKey))
-        const existingChannels = normalizeChannelIds(existing?.channelId)
-        const sharedChannel =
-          message.type === 'group' || message.type === 'channel'
-            ? String(message.channelId || '').trim()
-            : ''
-        const userPatch: Patch = { seen, ...(message.userName && { name: message.userName }) }
-        if (sharedChannel && !existingChannels.includes(sharedChannel)) {
-          userPatch.channelId = [...existingChannels, sharedChannel]
-        } else if (!existing) {
-          userPatch.channelId = existingChannels
-        }
-        change(userKey, userPatch)
-        change(
-          { ...scope, kind: message.type, id: message.channelId },
-          { seen, ...(message.channelName && { name: message.channelName }) },
-        )
-      })
+      if (!observing) {
+        const queued: Observation[] = []
+        const done = update((change) => {
+          if (observing?.queued === queued) observing = undefined
+          flushObservations(queued, change)
+        })
+        observing = { queued, done }
+      }
+      observing.queued.push({ scope, message })
+      await observing.done
       return authority(scope, message)
     },
     list(
@@ -418,9 +529,10 @@ export function createIdentityDirectory(
           .slice(offset, offset + limit)
           .map((r) => ({
             ...r,
-            channelId: normalizeChannelIds(r.channelId),
+            channelId: [...r.channelId],
+            channelNicknames: r.channelNicknames.map((entry) => ({ ...entry })),
             owner: owner(r),
-            effective: level(r),
+            ...(r.kind === 'user' ? { effective: level(r) } : {level:null}),
           })),
         more: matches.length > offset + limit,
       }
@@ -441,6 +553,8 @@ export function createIdentityDirectory(
     },
     close() {
       closed = true
+      resolving.clear()
+      retryAfter.clear()
       db = undefined
       rows.clear()
     },

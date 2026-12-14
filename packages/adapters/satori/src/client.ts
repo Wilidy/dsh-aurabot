@@ -38,6 +38,7 @@ export interface SatoriEvent {
   channel?: SatoriChannel
   guild?: SatoriGuild
   user?: SatoriUser
+  member?: { nick?: string }
   message?: SatoriMessage
 
   [key: string]: unknown

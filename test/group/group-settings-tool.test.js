@@ -64,7 +64,7 @@ function setup(patch = {}, { allOwner = true, beforeSave, failSave = false } = {
 const call = (s, args = {}) => s.tool.execute({ action: 'set', group_id: G, ...args })
 const read = (s) => call(s, { action: 'get' })
 
-test('只挂主人私聊；名单权限 all 也不开放给别人或群，off 不挂', () => {
+test('只挂主人私聊；名单权限 all 也不开放给别人或群，旧 off 不再关闭主人管理', () => {
   const s = setup({ whitelistLevel: 'all' })
   assert.ok(s.tool)
   for (const c of [
@@ -74,13 +74,12 @@ test('只挂主人私聊；名单权限 all 也不开放给别人或群，off �
   ]) {
     assert.equal(s.build(c), null)
   }
-  assert.equal(setup({ whitelistLevel: 'off' }).tool, null)
+  assert.ok(setup({ whitelistLevel: 'off' }).tool)
   assert.equal(setup({ owners: [{ platform: 'qq', userId: '' }] }).tool, null)
 })
 test('执行时复查主人、名单权限与本轮来源，不依赖已经挂好的工具', async () => {
   for (const patch of [
     { owners: [{ platform: 'qq', userId: String(OTHER) }] },
-    { whitelistLevel: 'off' },
   ]) {
     const s = setup()
     s.set(patch)
@@ -258,7 +257,6 @@ test('写入边界再次复核权限与调试，发生变化就拒绝', async ()
   for (const patch of [
     { owners: [{ platform: 'qq', userId: String(OTHER) }] },
     { debug: true },
-    { whitelistLevel: 'off' },
   ]) {
     const s = setup({}, { beforeSave: (cur) => ({ ...cur, ...patch }) })
     assert.equal((await call(s, { engaged: true })).ok, false)
@@ -452,7 +450,7 @@ test('取群列表失败不冒充全群结果、不泄露路径；等待期间�
   s.bot.getGuildList = async () => [{ id: 'bad/../id' }]
   assert.equal((await s.tool.execute({ action: 'list' })).ok, false)
   s.bot.getGuildList = async () => {
-    s.set({ whitelistLevel: 'off' })
+    s.set({ owners: [] })
     return [{ id: G }]
   }
   r = await s.tool.execute({ action: 'list' })

@@ -1,3 +1,4 @@
+import { FrameworkUpdate, useFrameworkInstall } from '../../core/ui/FrameworkUpdate.tsx'
 import { sandboxAdapterId } from '../../../src/core/bot/sandbox.ts'
 import React from '../../core/ui/react.ts'
 import {
@@ -16,7 +17,7 @@ import {
 import { boundPersona } from '../../../src/persona/bindings.ts'
 import { confirmAction } from '../../core/ui/dialog.ts'
 import { useState, useEffect, useRef, Fragment } from '../../core/ui/react.ts'
-import { get, post } from '../../core/api/api.ts'
+import { get, panelGet, post } from '../../core/api/api.ts'
 import { timeAgo } from '../../core/ui/format.ts'
 import { modOn } from '../../core/nav.ts'
 import { LogLine } from '../../core/log.ts'
@@ -24,24 +25,44 @@ import { Btn, Card, Empty, Select, Switch } from '../../core/ui/ui.ts'
 import { avatarSrc } from '../workspace/client.ts'
 import { ManageTools } from '../manage/Panel.tsx'
 import { UsageSummary } from './usage.ts'
+import { ModelAvailability } from '../../core/ui/ModelAvailability.tsx'
 import { DebugChat } from '../system/system.ts'
 import styles from './panel.css'
 function UpdateNotes({ st }) {
   const [upd, setUpd] = useState(null)
   const [notes, setNotes] = useState(null)
-  const [checking, setChecking] = useState(false)
+  const [checkingSince, setCheckingSince] = useState(0)
+  const checking = checkingSince > 0
+  const checks = useRef(new Set<AbortController>())
+  const update = useFrameworkInstall()
+  const installing = update.busy
+  const installed = update.task?.phase === 'done'
+  const install = async () => {
+    const target = 'v' + upd.latest + (upd.commit ? ' · ' + upd.commit.slice(0, 8) : '')
+    if (!(await confirmAction('确认安装 ' + target + '？请先备份。安装会重载框架，可能需要重启 Harness。'))) return
+    await update.start(upd.latest, upd.commit)
+  }
   const refresh = async (force = false) => {
-    setChecking(true)
-    try {
-      setUpd(await get('/update/check' + (force ? '?force=1' : '')))
-    } catch {
-      setUpd({ current: st.version, message: '检查更新失败，请重试' })
-    } finally {
-      setChecking(false)
-    }
+    if (installing || installed || checks.current.size) return
+    if (force) update.clear()
+    const registry = checks.current
+    setCheckingSince(Date.now())
+    const result = await panelGet('/update/check' + (force ? '?force=1' : ''), {
+      timeout: 60000,
+      registry,
+    })
+    if (registry !== checks.current) return
+    setUpd({ current: st.version, ...result })
+    setCheckingSince(0)
   }
   useEffect(() => {
     void refresh()
+    return () => {
+      for (const check of checks.current) check.abort()
+      checks.current = new Set()
+    }
+  }, [st.version, st.config?.update?.channel])
+  useEffect(() => {
     let seen = null
     try {
       seen = localStorage.getItem('aurabot.seenVersion')
@@ -75,21 +96,29 @@ function UpdateNotes({ st }) {
       ) : null}
       {upd ? (
         <div className={upd.newer ? 'ab-note' : 'ab-release-version'}>
-          <b>{'当前 v' + upd.current}</b>
-          {upd.latest ? ' · GitHub v' + upd.latest : ' · ' + upd.message}
-          <Btn small kind="ghost" disabled={checking} onClick={() => refresh(true)}>
+          <b>{'当前 v' + upd.current + (upd.currentCommit ? ' · ' + upd.currentCommit.slice(0, 8) : '')}</b>
+          {upd.channel && (upd.channel === 'development' ? ' · 开发版通道' : ' · 正式版通道')}
+          {upd.message && ' · ' + upd.message}
+          {upd.latest && !upd.commit && !upd.newer && ' · 最新正式版 v' + upd.latest}
+          <Btn small kind="ghost" disabled={checking || installing || installed} onClick={() => refresh(true)}>
             {checking ? '检查中…' : '检查更新'}
           </Btn>
-          {upd.newer ? (
+          {upd.newer || upd.switchable ? (
             <div className="ab-small">
-              <a href={upd.download || upd.releases} target="_blank" rel="noopener noreferrer">
-                {upd.download ? '下载新版安装包' : '前往 GitHub Releases 查看发布进度'} ↗
+              {upd.count ? '新增 ' + upd.count + ' 次提交 · ' : ''}
+              {'v' + upd.latest + (upd.commit ? ' · ' + upd.commit.slice(0, 8) : '')}
+              {upd.changes?.map((change, i) => <div key={i}>{change}</div>)}
+              <a href={upd.releases} target="_blank" rel="noopener noreferrer">
+                查看变更 ↗
               </a>
-              {!upd.download && ' · 暂未确认安装包可用'}
+              <Btn small disabled={checking || installing || installed} onClick={install}>
+                {installing ? '正在安装…' : upd.switchable ? '切换到开发版' : '立即更新'}
+              </Btn>
             </div>
           ) : null}
         </div>
       ) : null}
+      <FrameworkUpdate update={update} checkingSince={checkingSince} />
     </Fragment>
   )
 }
@@ -170,6 +199,7 @@ function Overview({ st, boot, toast, go, reload, lastSyncAt, onAddBot, runState,
         toggleRuntime={toggleRuntime}
       />
       <UpdateNotes st={st} />
+      {cfg.enabled ? <ModelAvailability /> : null}
       {!cfg.enabled ? (
         <div className="ab-note warn">机器人总开关已关闭。所有插件、聊天沙盒、定时任务和模型调用均已停止。重新开启后按原配置恢复。</div>
       ) : null}

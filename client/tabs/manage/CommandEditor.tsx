@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from '../../core/ui/react.ts'
+import { rankNames } from '../../../src/core/config/permissions.ts'
 import { get } from '../../core/api/api.ts'
 import { pluginSettingsTab } from '../../core/nav.ts'
 import { Btn, Card, Empty, Row, cx } from '../../core/ui/ui.ts'
@@ -14,14 +15,7 @@ import type { CommandOverrideConfig } from '../../../src/types/plugin/pipeline.t
 import styles from './command-editor.css'
 
 const AUTHORITY_CHECKBOX_SCHEMA = Schema.array(
-  Schema.union([
-    Schema.const(0).description('0 级 · 黑名单'),
-    Schema.const(1).description('1 级 · 普通用户'),
-    Schema.const(2).description('2 级 · 熟人'),
-    Schema.const(3).description('3 级 · 信任成员'),
-    Schema.const(4).description('4 级 · 管理员'),
-    Schema.const(5).description('5 级 · 主人'),
-  ]),
+  Schema.union(rankNames.map((name,rank)=>Schema.const(rank).description(rank+' 级 · '+name))),
 )
   .default([1, 2, 3, 4, 5])
   .role('checkbox')

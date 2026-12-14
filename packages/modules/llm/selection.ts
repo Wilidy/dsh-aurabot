@@ -21,7 +21,7 @@ export function modelPreferences(
   return {
     async list() {
       const rows = await list()
-      if (rows.length) available = new Set(rows.map(modelKey))
+      available = new Set(rows.map(modelKey))
       return rows
     },
     get(target, selfId) {

@@ -7,7 +7,7 @@
   "main": "./index.js",
   "aurabot": {
     "api": 3,
-    "displayName": "GIF 帧转图片",
+    "displayName": "图片预处理功能",
     "platforms": ["*"]
   }
 }

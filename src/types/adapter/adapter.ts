@@ -9,6 +9,7 @@ export interface InboundMessage {
 
   userId: string
   userName?: string
+  memberName?: string
   guildName?: string
   eventId?: string
   author?: import('./bot.ts').User

@@ -17,7 +17,6 @@ export function createDirectTurns({
   pushToSession,
   isMuted,
   transcribe,
-  fitForModel,
   logChat,
   activity,
   onActivity,
@@ -191,11 +190,10 @@ export function createDirectTurns({
       },
     ]
     if (image) {
-      const bytes = await fitForModel(image)
       content.push({
         type: 'image',
-        data: bytes.toString('base64'),
-        mediaType: mimeOf(bytes),
+        data: image.toString('base64'),
+        mediaType: mimeOf(image),
         name: 'external-image',
       })
     }

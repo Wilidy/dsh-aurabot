@@ -10,7 +10,11 @@ test('群名单指令默认限主人，管理工具执行时重新校验当前�
     config: schemaDefaults(Config),
     provide() {},
     command(name, description, options) {
-      return { action: (handler) => registered.push({ name, options, handler }) }
+      return {
+        description() { return this },
+        authority(authority) { options = { ...options, authority }; return this },
+        action: (handler) => registered.push({ name, options, handler }),
+      }
     },
     tool: (fn) => {
       build = fn
@@ -22,14 +26,16 @@ test('群名单指令默认限主人，管理工具执行时重新校验当前�
     get: () => null,
   }
   apply(ctx)
-  assert.deepEqual(registered.map((entry) => entry.name).sort(), [
+  const listCommands = registered.filter(entry => entry.name !== 'inspect')
+  assert.equal(registered.find(entry => entry.name === 'inspect').options.authority, 4)
+  assert.deepEqual(listCommands.map((entry) => entry.name).sort(), [
     '将此群移出黑名单', '将此群移出白名单', '将此群添加至白名单', '将此群添加至黑名单',
   ].sort())
-  for (const { options, handler } of registered) {
+  for (const { options, handler } of listCommands) {
     assert.equal(options.authority, 5)
     assert.equal(typeof handler, 'function')
   }
-  assert.deepEqual(Object.keys(ctx.config).sort(), ['help', 'inspect', 'mood', 'state'])
+  assert.deepEqual(ctx.config, { help:false, inspect:true, mood:false, state:false })
   const session = { authority: 3 }
   const where = {
     session,

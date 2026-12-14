@@ -85,6 +85,9 @@ function setup(
   const hub = createHub({
     dsh: fake.ctx,
     getConfig: () => cfg,
+    services: (name) => name === 'session-authority'
+      ? { read: (_, event) => String(event.userId) === OWNER ? 5 : 1 }
+      : null,
     hooks,
     log: Object.fromEntries(
       ['info', 'warn', 'error', 'debug'].map((k) => [

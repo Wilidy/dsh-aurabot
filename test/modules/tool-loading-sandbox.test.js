@@ -59,33 +59,46 @@ test('沙盒收发消息，批量加载后同一轮即可调用，后续会话�
   plugin('alpha', 'v1')
   plugin('bravo', 'v1')
   const traces = []
-  let messageId
+  let messageId, groupTurn = false, cancelling = false, auditing = false
   const fake = createFakeDsh({
-    brain: async ({ callTool, toolNames }) => {
+    brain: async ({ callTool, toolNames, offeredTools }) => {
       const agent = [...fake.agents.values()].find(a => a.tools.has(loader) &&
         toolNames.length === a.tools.size && toolNames.every(name => a.tools.has(name)))
-      const trace = { names: toolNames, menu: agent.tools.get(loader)?.description }
+      const trace = { names: offeredTools(), menu: agent.tools.get(loader)?.description }
       traces.push(trace)
       if (traces.length === 1) {
         const plugins = ['alpha', 'bravo', ...(external ? ['auto-reply'] : [])]
         trace.invalid = await callTool(loader, { plugins: ['alpha', 'unavailable'] })
-        trace.partial = agent.tools.has('aura-tool-alpha_query')
+        trace.direct = await callTool('aura-tool-alpha_query', { item: '直调' })
+        trace.partial = offeredTools().includes('aura-tool-alpha_query')
         trace.receipt = await callTool(loader, { plugins })
-        trace.schema = agent.tools.get('aura-tool-alpha_query')?.parameters
+        trace.schema = offeredTools().includes('aura-tool-alpha_query') && agent.tools.get('aura-tool-alpha_query')?.parameters
         trace.answer = await callTool('aura-tool-alpha_query', { item: '货品' })
         if (external) trace.example = await callTool('aura-tool-auto_reply_check', { text: '测试' })
         fake.emit('llm/stream', { sessionId: agent.session.id, messages: [], tools: [...agent.tools.values()] }, async function* () {})
-      } else if (external && trace.menu?.includes('shangxueink/bilibili-dynamic：')) {
+      } else if (external && auditing) {
+        trace.catalog = await callTool(loader, { plugins: ['subscriptions'] })
+        trace.lookup = await callTool('aura-tool-subscription_records', { messageId })
+        trace.cleanup = await callTool('aura-tool-subscription_deduplicate', { messageId })
+        trace.check = await callTool('aura-tool-subscription_records', { messageId, mode: 'duplicates' })
+      } else if (external && cancelling) {
+        trace.lookup = await callTool('aura-tool-subscription_records', {messageId, mode:'recent'})
+        trace.removed = await callTool('aura-tool-subscription_cancel', {messageId})
+      } else if (external && groupTurn && trace.menu?.includes('shangxueink/bilibili-dynamic：')) {
         const plugins = ['roco-merchant', 'steam-friend-status', 'bilibili-dynamic'].map(id => 'shangxueink/' + id)
+        trace.direct = await callTool('aura-tool-steam_subscription', { action: 'list', messageId })
+        trace.afterDirect = offeredTools()
         trace.receipt = await callTool(loader, { plugins })
+        trace.result = await callTool('aura-tool-roco_merchant_subscribe', {messageId})
         trace.lists = []
         for (const name of ['roco_merchant_list', 'steam_subscription', 'bili_dynamic_list']) {
           const args = name === 'steam_subscription' ? { action: 'list', messageId } : { messageId }
           trace.lists.push(await callTool('aura-tool-' + name, args))
         }
-      } else if (external && trace.menu?.includes('shangxueink/roco-merchant：')) {
+      } else if (external && groupTurn && trace.menu?.includes('shangxueink/roco-merchant：')) {
+        trace.direct = await callTool('aura-tool-steam_subscription', { action: 'list', messageId })
         trace.receipt = await callTool(loader, { plugins: ['shangxueink/roco-merchant'] })
-        trace.guestTools = [...agent.tools.keys()].filter(name => /merchant|steam_subscription|bili_dynamic/.test(name))
+        trace.guestTools = [...agent.tools.keys()].filter(name => /merchant|steam_subscription|steam_player_status|bili_dynamic/.test(name))
       }
       return '<message>已收到第' + traces.length + '次请求</message>'
     },
@@ -97,6 +110,10 @@ test('沙盒收发消息，批量加载后同一轮即可调用，后续会话�
   })
   writeFileSync(join(root, 'config.json'), JSON.stringify({
     toolLoading: { alpha: 'always', bravo: 'off' },
+    ext: external ? {
+      'shangxueink/steam-friend-status': { SteamApiKey: 'sandbox-fixture' },
+      'shangxueink/balance': { deepseekKey: 'sandbox-fixture' },
+    } : {},
     enabled: true, modules, owners: [{ platform: 'sandbox', userId: '10001' }],
     inboundAccess: { groups: [{ platform: 'sandbox', id: 'sandbox-1' }] },
     chat: { maxInputWaitSec: 1 }, voice: { enabled: false },
@@ -133,13 +150,13 @@ test('沙盒收发消息，批量加载后同一轮即可调用，后续会话�
     return state.connected && state.url
   })
   const state = async () => (await fetch(endpoint + '/_sandbox/state')).json()
-  async function send(text, groupUser) {
+  async function send(text, groupUser, quoteId) {
     const n = traces.length + 1
-    if (groupUser) text = '@' + (await state()).self.name + ' ' + text
+    if (groupUser && !quoteId) text = '@' + (await state()).self.name + ' ' + text
     const r = await fetch(endpoint + '/_sandbox/send', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind: groupUser ? 'group' : 'private', channelId: groupUser ? 'sandbox-1' : undefined,
-        userId: groupUser || '10001', userName: '测试', text }),
+        userId: groupUser || '10001', userName: '测试', text, quoteId }),
     })
     assert.ok(r.ok)
     messageId = (await r.json()).id
@@ -148,25 +165,45 @@ test('沙盒收发消息，批量加载后同一轮即可调用，后续会话�
     return traces[n - 1]
   }
   if (all) {
-    const options = await app.modules.schemaOptions('subscriptions.destinations', {})
-    assert.ok(options.length, '订阅中心应识别沙盒群白名单')
-    const entry = options.find(r => r.label.includes('sandbox-1'))
-    assert.ok(entry, JSON.stringify(options))
-    const [platform, botId, , type, id] = JSON.parse(entry.value)
+    const board=(await fake.call('/subscriptions/board')).json()
+    assert.ok(board.ok,JSON.stringify(board))
+    const plugin='shangxueink/steam-friend-status'
+    const feature='shop'
+    const status = app.modules.status()
+    for (const [id, expected] of [
+      [plugin, []],
+      ['shangxueink/bilibili-dynamic', []],
+      ['shangxueink/roco-merchant', ['shop']],
+    ]) {
+      assert.equal(status.find(m => m.id === id)?.usesSubscriptions, true, id)
+      const registered = board.sources.filter(s => s.plugin === id)
+      assert.equal(registered.length, 1, id)
+      assert.deepEqual(registered[0].features.map(f => f.id).sort(), expected.sort(), id)
+    }
+    const { findMissingRequiredFields } = await import('../../client/tabs/system/required-fields.ts')
+    const steam = status.find(m => m.id === plugin)
+    const missing = findMissingRequiredFields(steam.settings, steam.defaults)
+    assert.deepEqual(missing.map(field => field.key), ['SteamApiKey'])
+    assert.deepEqual(findMissingRequiredFields(steam.settings, steam.defaults, { SteamApiKeySet: true }), [])
+    const target=board.targets.find(t=>t.id==='sandbox-1')
+    assert.ok(target,JSON.stringify(board.targets))
     const router = app.modules.services.require('subscriptions')
-    const notice = {source: {platform, botId, type, id}, key: 'sandbox-test', content: '沙盒路由回执'}
-    const deliver = () => router.publish('shangxueink/steam-friend-status', notice)
-    const delivered = await deliver()
-    assert.ok(delivered.ok)
-    assert.equal(delivered.receipts.length, 1)
+    const stop = router.register('test-router', {
+      name:'沙盒', features:[{id:feature,name:'沙盒消息'}], origins:()=>[target],
+    })
+    const notice = {feature,source:target,key:'sandbox-test',content:'沙盒路由回执'}
+    const deliver = () => router.publish('test-router',notice)
+    assert.equal((await deliver()).receipts.length, 1)
     assert.equal((await deliver()).receipts.length, 0)
     await wait(async () => (await state()).messages.some(m => m.direction === 'out' && m.content.includes(notice.content)))
+    stop()
   }
   const first = await send('批量查询')
   assert.ok(first.names.includes(loader))
   assert.ok(!first.names.includes('aura-tool-alpha_query'))
   assert.match(first.menu, /alpha：可用 alpha_query/)
   assert.equal(first.invalid.ok, false)
+  assert.equal(first.direct.message, '直调v1')
   assert.equal(first.partial, false)
   assert.equal(first.receipt.loaded, external ? 3 : 2)
   assert.deepEqual(first.schema.required, ['item'])
@@ -200,17 +237,72 @@ test('沙盒收发消息，批量加载后同一轮即可调用，后续会话�
   assert.match(changed.menu, /alpha：/)
   assert.match(changed.menu, /bravo：/)
   if (external) {
-    const admin = await send('查订阅', '10001')
+    groupTurn = true
+    const admin = await send('在本群开启洛克王国商店播报', '10001')
+    assert.ok(admin.result?.ok, JSON.stringify(admin.result))
+    const panel = (await fake.call('/subscriptions/board')).json()
+    const shop = panel.sources.find(s=>s.plugin === 'shangxueink/roco-merchant').features[0]
+    assert.deepEqual(shop.targets, [panel.targets.find(t => t.id === 'sandbox-1').key])
     const guest = await send('查商人', '10002')
     assert.match(admin.menu, /shangxueink\/roco-merchant：.*订阅/)
     assert.match(admin.menu, /steam-friend-status：/)
+    assert.ok(admin.direct?.ok, JSON.stringify(admin.direct))
+    assert.ok(!admin.names.includes('aura-tool-steam_subscription'))
+    assert.ok(!admin.afterDirect.includes('aura-tool-steam_subscription'))
+    assert.equal(guest.direct, null)
     assert.match(admin.menu, /bilibili-dynamic：/)
-    assert.equal(admin.receipt.loaded, 8)
+    assert.equal(admin.receipt.loaded, 9)
     for (const list of admin.lists) assert.ok(list?.ok, JSON.stringify(list))
     assert.match(guest.menu, /roco-merchant：查询洛克王国远行商人当前商品/)
     assert.doesNotMatch(guest.menu, /steam-friend-status：|bilibili-dynamic：|alpha：/)
     assert.equal(guest.receipt.loaded, 1)
     assert.deepEqual(guest.guestTools, ['aura-tool-roco_merchant_current'])
+    const router = app.modules.services.require('subscriptions')
+    const target = panel.targets.find(t => t.key === shop.targets[0])
+    let bindings = ['A', 'B', 'C']
+    const stopAudit = router.register('sample-audit', {
+      name: '沙盒玩家',
+      features: [{ id: 'steam:C', name: 'C' }],
+      origins: () => bindings.map(binding => ({ ...target, binding })),
+      async deduplicate(request) {
+        assert.ok(request.valid())
+        assert.deepEqual(request.bindings, bindings)
+        bindings = ['C']
+        return { ok: true, removed: 2 }
+      },
+    })
+    auditing = true
+    const audit = await send('帮我梳理一下本群订阅，移除重复', '10001')
+    assert.equal(audit.lookup?.duplicateGroups, 1, JSON.stringify(audit))
+    assert.ok(audit.lookup.rows.some(r => r.feature === shop.id))
+    assert.equal(audit.cleanup?.removed, 2, JSON.stringify(audit.cleanup))
+    assert.equal(audit.check.total, 0)
+    auditing = false
+    stopAudit()
+    const receipt = await router.publish('shangxueink/roco-merchant', {
+      source: panel.targets.find(t=>t.key===shop.targets[0]), feature:shop.id,
+      key:'stop-by-quote', content:'远行商人本轮商品已刷新',
+    })
+    const quoteId = receipt.receipts[0]?.ids[0]
+    assert.ok(quoteId,JSON.stringify(receipt))
+    cancelling = true
+    const reply = await send('以后别播这个了', '10001', quoteId)
+    assert.equal(reply.lookup?.quoted?.feature, shop.id, JSON.stringify(reply.lookup))
+    assert.equal(reply.removed?.ok,true,JSON.stringify(reply.removed))
+    const after = (await fake.call('/subscriptions/board')).json()
+    assert.deepEqual(after.sources.find(s=>s.plugin==='shangxueink/roco-merchant').features[0].targets,[])
+    if(all){
+      const plugin='shangxueink/steam-friend-status'
+      app.modules.stop(plugin)
+      const read=async()=>(await fake.call('/subscriptions/board')).json()
+      await wait(async()=>!(await read()).sources.some(s=>s.plugin===plugin))
+      await app.modules.reload(plugin)
+      const source=await wait(async()=>(await read()).sources.find(s=>s.plugin===plugin))
+      assert.deepEqual(source.features,[])
+      app.modules.stop('subscriptions')
+      await wait(()=>!app.modules.services.get('subscriptions'))
+      assert.equal(app.modules.services.get('subscriptions'),null)
+    }
     t.diagnostic('社区插件在沙盒群中按管理员和普通成员分离。' + JSON.stringify(sample))
   }
 })

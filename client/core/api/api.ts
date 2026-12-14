@@ -43,7 +43,8 @@ const maskSecretFields = (value, source = null) => {
       if (k.endsWith('Set') && typeof v === 'boolean') {
         const base = k.slice(0, -3)
 
-        if (base && Object.hasOwn(node, base) && (!source || !src || node[base] === src[base]))
+        if (!base || !Object.hasOwn(node, base)) continue
+        if (!source || (src && Object.hasOwn(src, base) && node[base] === src[base]))
           node[base] = ''
       }
     }
@@ -57,7 +58,11 @@ const copySecretFlags = (target, source) => {
     if (!node || typeof node !== 'object' || !src || typeof src !== 'object') return
     for (const [k, v] of Object.entries(src)) {
       if (v && typeof v === 'object') walk(node[k], v)
-      else if ((k.endsWith('Set') || k.endsWith('Hint')) && Object.hasOwn(node, k)) node[k] = v
+      else if (k.endsWith('Set') && typeof v === 'boolean') {
+        const key = k.slice(0, -3)
+        if (Object.hasOwn(node, k) || (key && src[key] === '' && Object.hasOwn(node, key)))
+          node[k] = v
+      } else if (k.endsWith('Hint') && Object.hasOwn(node, k)) node[k] = v
     }
   }
   walk(target, source)

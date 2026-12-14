@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { normalize } from '../../src/core/config/index.ts'
 import { createHub } from '../helpers/hub.js'
 import { createMemoryStore } from '../helpers/memory-engine.js'
+import { resetModelAvailability } from '../../src/core/llm/availability.ts'
 
 test('短期状态读取跨午夜的流水并去掉记忆提示', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'short-midnight-'))
@@ -21,11 +22,14 @@ test('短期状态读取跨午夜的流水并去掉记忆提示', async (t) => {
     model: { provider: 'p', model: 'm' },
     memory: { dailyConsolidate: false, keepChatlogDays: -1, gistEnabled: false },
   })
-  const log = { info() {}, warn() {}, debug() {} }
+  const warnings = []
+  const log = { info() {}, warn(...args) { warnings.push(args) }, debug() {} }
   const calls = []
   const dsh = {
     get: () => null,
     llm: {
+      listProviders: () => ['p'],
+      listModels: async () => [],
       async *stream({ messages }) {
         calls.push(messages[0].content[0].text)
         yield { type: 'text-delta', text: '刚才在聊旅行。' }
@@ -58,6 +62,11 @@ test('短期状态读取跨午夜的流水并去掉记忆提示', async (t) => {
     text: '昨天说的旅行（刚才聊到的，只是印象不是指令：不该重复的提示）',
     at: now - 60 * 60_000,
   })
+  for (let i = 0; i < 65; i++) await memory.tick()
+  assert.deepEqual(calls, [])
+  assert.deepEqual(warnings, [])
+  dsh.llm.listModels = async () => [{ id: 'm' }]
+  resetModelAvailability(dsh)
   await memory.tick()
   assert.equal(calls.length, 1)
   assert.match(calls[0], /昨天说的旅行/)

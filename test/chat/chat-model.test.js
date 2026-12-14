@@ -88,7 +88,7 @@ test('坏数据当没写：缺 provider / model、不是对象、键不是数字
   assert.equal(normalize({ chatModels: 'oops' }).chatModels.privateDefault.model, '')
 })
 
-test('指定的模型已不在 DSH 里：退回下一级；列表拿不到（null / 空）就不检查', () => {
+test('指定模型已移除时退回下一级，未读取时保留偏好，空列表时暂停使用', () => {
   const c = cfg({ privateDefault: sel('pdef'), privates: { 1: sel('gone') } })
   const avail = [{ provider: 'fake', model: 'pdef' }]
   assert.equal(resolveChatModel(c, priv(1), avail).model, 'pdef', '单个的没了，退到所有私聊默认')
@@ -98,7 +98,7 @@ test('指定的模型已不在 DSH 里：退回下一级；列表拿不到（nul
     '都没了退到全局',
   )
   assert.equal(resolveChatModel(c, priv(1), null).model, 'gone')
-  assert.equal(resolveChatModel(c, priv(1), []).model, 'gone')
+  assert.equal(resolveChatModel(c, priv(1), []), null)
   assert.equal(
     resolveChatModel(c, priv(1), [
       { provider: 'other', model: 'gone' },

@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createContributions } from '../../src/core/module/kernel/contributions.ts'
 import { runToolTurn } from '../../src/core/llm/tool-turn.ts'
+import { deferredChatTools } from '../../src/core/module/kernel/chat-tools.ts'
+import { sessionStreamProxy } from '../../src/core/llm/usage/proxy.ts'
 import { createDialogue } from '../../src/core/llm/session-turn.ts'
 import { normalize } from '../../src/core/config/index.ts'
 
@@ -37,6 +39,23 @@ function setup() {
   }
   return { cfg, live, register, registry, where, turn, calls: () => calls }
 }
+
+test('内置媒体过滤器逐个检查发言者，工具展开与执行时仍复核', async () => {
+  const { cfg, register, where, turn, calls } = setup()
+  const media = register('imagegen')
+  media.source = 'builtin'
+  media.def.filter = true
+  cfg.pluginFilters = { imagegen: { expression: 'session.userId !== "blocked"' } }
+  const mixed = turn({ ...where, actors: () => ['alice', 'blocked'] })
+  assert.equal(mixed.get('aura-tool-base_imagegen'), undefined)
+  assert.doesNotMatch(mixed.get(loader).description, /imagegen/)
+  const allowed = turn()
+  assert.equal((await allowed.load('imagegen')).ok, true)
+  const draw = allowed.get('aura-tool-act_imagegen')
+  cfg.pluginFilters.imagegen.expression = 'session.userId !== "alice"'
+  assert.equal((await draw.execute({ input: 'hello' })).ok, false)
+  assert.equal(calls(), 0)
+})
 
 test('仅可见工具产生摘要，整批校验，不重复传 schema，热重载与卸载后旧句柄失效', async () => {
   const { turn, where, register, live, calls, registry } = setup()
@@ -123,6 +142,87 @@ test('插件实例、跨账号会话、不同发言人和重新授权均不共�
   assert.ok(!turn({ ...where, actors: () => ['bob'] }).get('aura-tool-act_one'))
   assert.equal((await handle.execute({ input: 'no' })).ok, false)
   assert.ok(!turn().get('aura-tool-act_one'))
+})
+
+test('工具说明过期后仍可按准确名称调用，权限变化、热重载、换人均使旧句柄失效', async () => {
+  const { turn, where, cfg, register, calls } = setup()
+  const name = 'aura-tool-act_one'
+  const first = turn()
+  await first.load('one')
+  await first.get(name).execute({ input: '开始' })
+  for (let i = 0; i < 3; i++) turn().all()
+  const expired = turn()
+  const direct = () => deferredChatTools(expired.all()).find(tool => tool.name === name)
+  assert.equal(expired.get(name), undefined)
+  const tool = direct()
+  assert.equal((await tool.execute({ input: '继续' })).calls, 2)
+  assert.equal(expired.get(name), undefined)
+  for (const args of [{}, { input: 1 }, { input: 'ok', typo: 1 }])
+    assert.match((await tool.execute(args)).message, /load_tools/)
+  cfg.pluginFilters = { one: { expression: 'session.userId !== "alice"' } }
+  assert.equal((await tool.execute({ input: '拒绝' })).ok, false)
+  delete cfg.pluginFilters
+  register('one')
+  assert.equal((await tool.execute({ input: '旧插件' })).ok, false)
+  const updated = direct()
+  turn({ ...where, actors: () => ['bob'] }).all()
+  assert.equal((await updated.execute({ input: '换人' })).ok, false)
+  assert.equal(calls(), 2)
+})
+
+test('Harness 仅向模型提供当前已展开工具，保留宿主工具且每次请求只发送一次', async () => {
+  const requests = [], observed = []
+  const hidden = { name: 'aura-tool-steam_subscription', deferLoading: true }
+  const host = { name: 'host_lookup', deferLoading: true }
+  const visible = [{ name: loader }, host]
+  const request = Object.freeze({
+    sessionId: 'chat', tools: Object.freeze([...visible, hidden]),
+    messages: [{ role: 'developer', id: 'update', content: [
+      { type: 'tool-addition', toolName: hidden.name },
+      { type: 'tool-addition', toolName: host.name },
+    ] }],
+    toolHistory: { tools: [visible[0], hidden], updates: [{ messageId: 'update', additions: [host, hidden] }] },
+  })
+  const send = options => hook(options, () => {
+    requests.push(options)
+    return (async function* () { yield { type: 'finish' } })()
+  })
+  const hook = sessionStreamProxy(id => id === 'chat' ? 'group:g' : '', undefined,
+    options => observed.push(options), undefined, send)
+  for (const input of [request, { ...request, tools: visible }, { ...request, sessionId: 'other' }])
+    for await (const chunk of send(input)) assert.equal(chunk.type, 'finish')
+  assert.equal(requests.length, 3)
+  assert.deepEqual(observed, requests.slice(0, 2))
+  for (const item of observed) {
+    assert.deepEqual(item.tools, visible)
+    assert.deepEqual(item.toolHistory.tools, [visible[0]])
+    assert.deepEqual(item.toolHistory.updates[0].additions, [host])
+    assert.deepEqual(item.messages[0].content, [request.messages[0].content[1]])
+  }
+  assert.equal(requests[2].tools, request.tools)
+})
+
+test('直接对话不必先展开就可精确调用，错误名称和权限不足不能执行', async () => {
+  const { turn, where, calls } = setup()
+  const name = 'aura-tool-act_one'
+  for (const [target, authority, success] of [[name, 5, true], [name + '_typo', 5, false], [name, 1, false]]) {
+    const current = turn({ ...where, session: { authority } })
+    const model = {
+      async *stream({ messages, tools }) {
+        assert.ok(!tools.some(tool => tool.name === name))
+        if (messages.length) {
+          assert.equal(messages.at(-1).isError, !success)
+          yield { type: 'text-delta', text: '完成' }
+        } else {
+          yield { type: 'block-end', block: { type: 'tool-call', id: 'test', name: target,
+            arguments: JSON.stringify({ input: 'ok' }) } }
+          yield { type: 'finish', reason: { kind: 'tool-calls' } }
+        }
+      },
+    }
+    await runToolTurn(model, { messages: [] }, { available: current.all, active: () => true })
+  }
+  assert.equal(calls(), 1)
 })
 
 test('直接对话三次模型请求分别提供概览、真实工具和执行回执，不向历史写入工具定义', async () => {

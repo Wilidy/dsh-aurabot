@@ -1,4 +1,5 @@
 import { scopeOfRoom } from '../../../../src/core/bot/room.ts'
+import { requireModel } from '../../../../src/core/llm/availability.ts'
 import { openHarnessSession } from './reset-guard.ts'
 import { recordHarnessSession, rememberSessions, sameLogin } from './ownership.ts'
 import { isOwnerRoom } from '../../../../src/core/config/owners.ts'
@@ -319,6 +320,10 @@ export function createSessionManager({
 
   async function agentForPersona(chat, turnToken?, assertMemoryCurrent?) {
     checkTurn(chat.chatId, turnToken)
+    const selected = targetModel(chat)
+    await requireModel(dsh, chat.modelOverride || selected)
+    assertActive()
+    checkTurn(chat.chatId, turnToken)
     const failure = sessionFailure(chat.chatId)
     if (failure && Date.now() < failure.until) throw backoffError(chat.chatId, failure)
     const cfg = getConfig()
@@ -408,7 +413,7 @@ export function createSessionManager({
     }
     assertActive()
 
-    const target = await resolveTarget(chat)
+    const target = await resolveTarget(chat, selected)
     assertActive()
     assertMemoryCurrent?.()
     const want = keyOf(target)

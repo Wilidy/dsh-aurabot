@@ -1,4 +1,5 @@
 import { LEGACY_SATORI_PLATFORMS } from './satori-platform.ts'
+import { normalizePermissions, fileGrants } from '../permissions.ts'
 import { proxyOptions } from '../github-mirrors.ts'
 import { normalizeProactiveAccounts } from '../../../chat/proactive-settings.ts'
 import { defaultPatterns, usesPreviousDefaultPatterns } from '../shape/outbound-patterns.ts'
@@ -14,7 +15,7 @@ import { normalizeCommandOverrides } from '../../pipeline/overrides.ts'
 import { normalizePluginFilters } from '../../module/filter.ts'
 import { inputWaitLimit, normalizeRoomSettings } from '../../../chat/policy/room-settings.ts'
 import { DEFAULT_GROUP_POLICY } from '../../../chat/policy/rules/group.ts'
-import { LEVELS, PERM_LEVELS } from '../../../chat/policy/rules/access.ts'
+import { LEVELS } from '../../../chat/policy/rules/access.ts'
 import { DELEGATED_COMMANDS, isDelegatedCommandKey } from '../../../chat/policy/rules/delegation.ts'
 import { DEFAULT_TIER_DAYS } from '../../../persona/memory-tiers.ts'
 import { normalizeEmotions } from '../../../persona/emotions.ts'
@@ -155,20 +156,15 @@ export function normalize(raw: RawConfig | null | undefined): AurabotConfig {
   c.media = mediaLimits(c.media)
   delete (c.model as Record<string, unknown>).vision
   c.ownerLevel = LEVELS.includes(c.ownerLevel) ? c.ownerLevel : 'full'
+  c.permissions = normalizePermissions(c.permissions)
+  c.delegatedFiles = fileGrants(c.delegatedFiles)
   c.longTasks = bool(c.longTasks, true)
   c.subagentBackground = bool(c.subagentBackground, false)
   c.chatModels = normalizeChatModels(c.chatModels)
   c.chatEfforts = normalizeChatEfforts(c.chatEfforts)
-  const level =
-    raw?.whitelistLevel ?? (isObj(raw?.profilePerms) ? raw.profilePerms.whitelist : undefined)
-  c.whitelistLevel = PERM_LEVELS.find((item) => item === level) ?? 'owner'
+  delete (c as RawConfig).whitelistLevel
   delete (c as RawConfig).profilePerms
-  c.capabilityAllow = Object.fromEntries(
-    ['image', 'song', 'video'].map((key) => {
-      const ids = Array.isArray(c.capabilityAllow?.[key]) ? c.capabilityAllow[key] : []
-      return [key, chatIdList(ids)]
-    }),
-  ) as AurabotConfig['capabilityAllow']
+  delete (c as RawConfig).capabilityAllow
   const commandKeys = [
     ...new Set([
       ...DELEGATED_COMMANDS,
@@ -200,7 +196,7 @@ export function normalize(raw: RawConfig | null | undefined): AurabotConfig {
   c.browser.executablePath = String(c.browser.executablePath || '').trim()
   c.browser.idleMinutes = num(c.browser.idleMinutes, 10, 1, 1440)
   c.browser.enableSearchTools = bool(c.browser.enableSearchTools, true)
-  c.update = { unstable: c.update?.unstable === true }
+  c.update = { channel: c.update?.channel === 'stable' ? 'stable' : 'development' }
   c.files.enabled = bool(c.files.enabled, true)
   const legacyDownloadLimit = isObj(raw?.security) ? raw.security.downloadMaxMB : undefined
   const configuredLimit = isObj(raw?.files) ? raw.files.maxMB : undefined
@@ -390,6 +386,9 @@ export function normalize(raw: RawConfig | null | undefined): AurabotConfig {
     ? c.voice.http.fallback
     : 'windows'
   c.stickers.autoChance = num(c.stickers.autoChance, 0, 0, 1)
+  c.stickers.receiveMode = ['both', 'original'].includes(c.stickers.receiveMode)
+    ? c.stickers.receiveMode
+    : 'description'
   c.stickers.limitTagged = bool(c.stickers.limitTagged, false)
   c.stickers.keywordExemption = bool(c.stickers.keywordExemption, false)
 
@@ -751,9 +750,16 @@ export function normalize(raw: RawConfig | null | undefined): AurabotConfig {
   c.imageGen.model = String(c.imageGen.model || '')
     .trim()
     .slice(0, 200)
-  c.imageGen.apiKey = String(c.imageGen.apiKey || '')
-    .trim()
-    .slice(0, 500)
+  c.imageGen.apiKey =
+    typeof c.imageGen.apiKey === 'string' ? c.imageGen.apiKey.trim().slice(0, 500) : ''
+  const imageModule = c.modules.imagegen
+  const explicitImageSwitch = isObj(raw?.modules) && isObj(raw.modules.imagegen)
+  c.modules.imagegen = {
+    ...imageModule,
+    enabled:
+      Boolean(c.imageGen.apiKey) &&
+      (explicitImageSwitch ? imageModule?.enabled === true : c.imageGen.enabled),
+  }
   c.imageGen.stylePrompt = String(c.imageGen.stylePrompt || '')
     .trim()
     .slice(0, 500)

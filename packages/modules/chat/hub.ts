@@ -33,7 +33,6 @@ import {
   checkAllowed,
   groupResponseMode,
   isOwner,
-  privateCapabilityAllowed,
 } from '../../../src/chat/policy/rules/access.ts'
 import { guardOutgoing } from '../../../src/chat/inbound/hooks/guard.ts'
 import { currentPromptSources } from '../../../src/security/leak-guard.ts'
@@ -355,6 +354,7 @@ export function createHub({
       actors: () => turnSenders(where.sessionId),
       sourceMessage,
       session: {
+        bot: account && { id: account.id, platform: account.platform, selfId: account.selfId },
         get userId() {
           const senders = turnSenders(where.sessionId)
           return senders.length === 1 ? senders[0] : undefined
@@ -367,29 +367,33 @@ export function createHub({
           const state = turnState.get(sessionKey(where.sessionId))
           return Boolean(state?.turnToken && !state.directOwner && !state.system)
         },
-        get authority() {
+        get participantRanks() {
           const state = turnState.get(sessionKey(where.sessionId))
-          const senders = [...turnSenders(where.sessionId), ...(state?.authoritySenders || [])]
-          if (!target || !senders?.length) return 0
+          const senders = [
+            ...new Set([...turnSenders(where.sessionId), ...(state?.authoritySenders || [])]),
+          ]
+          if (!target || !senders.length) return []
           const directory = services?.('session-authority')
-          return Math.min(
-            ...senders.map(
-              (userId) =>
-                directory?.read(
-                  { platform: target.platform, botId: target.botId },
-                  { type: target.type, channelId: target.id, userId },
-                ) ?? 0,
-            ),
+          return senders.map(
+            (userId) =>
+              directory?.read(
+                { platform: target.platform, botId: target.botId },
+                { type: target.type, channelId: target.id, userId },
+              ) ?? 0,
           )
         },
+        get authority() {
+          const ranks = this.participantRanks
+          return ranks.length ? Math.min(...ranks) : 0
+        },
       },
-      delegated: (capability) => privateCapabilityAllowed(getConfig(), chat, capability),
     }
   }
   const turnHooks = hooks?.prompt
     ? { ...hooks, prompt: (content, info) => hooks.prompt(content, turnContext(info)) }
     : hooks
   const bindings = createSessionBindings({
+    authorityFor: (sessionId, chat) => turnContext({sessionId, chat}).session.authority,
     log,
     getConfig,
     random,
@@ -472,6 +476,8 @@ export function createHub({
   } = sessions
 
   const deliverMod = createDeliver({
+    botOf,
+    authorityOf: (scope,message) => services?.('session-authority')?.read(scope,message),
     getConfig,
     log,
     hooks,
@@ -534,7 +540,6 @@ export function createHub({
     repliedToBot,
     transcribe,
     localTranscribe,
-    fitForModel,
     groupPrompt,
   } = media
   const { onGroupFile, onPoke, onRecall } = createGroupEvents({
@@ -604,7 +609,7 @@ export function createHub({
           authority.read(
             { platform: target.platform, botId: target.botId },
             { type: target.type, channelId: target.id, userId },
-          ) >= 4,
+          ) === 5,
       )
     },
     sessionKey,
@@ -636,7 +641,19 @@ export function createHub({
     if (mounted.get(key)?.chat.kind === 'group') applyGroupGate(key, turnSendersAllOwner(key))
   }
   const { pushToSession, clearSeed } = createTurnSubmission({
-    prepareImages: (content) => currentMedia()?.imageNotes.prepare(content, stickers?.library?.()),
+    prepareImages: async (content) => {
+      const account = currentMedia()
+      if (!account) return
+      const settings = getConfig().stickers
+      const review = await account.imageNotes.prepare(content, stickers?.library?.(), {
+        mode: settings?.receiveMode,
+        labels: stickers?.labels?.(),
+        recognize: settings?.enabled && settings.caption ? stickers?.recognize : undefined,
+        signal: account.signal,
+      })
+      if (account !== currentMedia()) throw Error('图片识别期间机器人账号已切换')
+      return review
+    },
     getConfig,
     log,
     dsh,
@@ -751,7 +768,6 @@ export function createHub({
     pushToSession,
     isMuted,
     transcribe,
-    fitForModel,
     logChat,
     activity,
     onActivity,
@@ -886,7 +902,7 @@ export function createHub({
         return
       const raw = await referenceImage({ chatId }, 'msg:' + row.messageId + ':' + row.imageIndex)
       if (currentMedia() !== account) return
-      return { ...account.imageNotes.inspect(raw), raw, messageId: row.messageId }
+      return { ...account.imageNotes.inspect(raw, stickers?.library?.(), stickers?.labels?.()), raw, messageId: row.messageId }
     },
     recentMedia: recentMediaOf,
     recentImages: (id: string) => recentMediaOf(id),
@@ -925,6 +941,8 @@ export function createHub({
     sessionHealth,
     runSubagentTurn,
     subagentFor,
+    turnAuthority: (sessionId) =>
+      turnContext({sessionId, chat: {chatId: chatOfSession(sessionId)}}).session.authority,
     turnSendersAllOwner,
     turnDirectFromOwner,
 

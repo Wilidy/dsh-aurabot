@@ -1,4 +1,9 @@
 import { readSticker, type StickerSource } from '../../../src/core/message/media/sticker.ts'
+import {
+  createStickerLabels,
+  stickerLabel,
+  type StickerLabel,
+} from '../../../src/core/message/media/sticker-label.ts'
 import { h } from 'aurabot'
 import { type Element } from '../../../src/core/message/element/element.ts'
 import { createHash, randomUUID } from 'node:crypto'
@@ -117,6 +122,18 @@ export function createStickerStore({
   }
   const saveLibrary = (lib) => writeJson(indexFile, lib)
   const stickerPath = (item) => join(directory, basename(String(item.file)))
+  // 提示只需前八张，工具开关只需一张，不必每轮检查整个目录。
+  function available(limit = Infinity, score?: (item: any) => number) {
+    const items = loadLibrary().items
+    if (score) items.sort((a, b) => score(b) - score(a) || b.at - a.at)
+    const result = []
+    for (const item of items) {
+      if (!item.md5 || !item.file || !existsSync(stickerPath(item))) continue
+      result.push(item)
+      if (result.length >= limit) break
+    }
+    return result
+  }
   const accountFor = (item) => {
     const account = source()
     return account && account.selfId === item.accountId ? account : undefined
@@ -157,6 +174,7 @@ export function createStickerStore({
     return m && m.provider && m.model ? { provider: m.provider, model: m.model } : null
   }
 
+  const lifetime = new AbortController()
   async function caption(buf, hint) {
     try {
       const cfg = getConfig()
@@ -167,29 +185,23 @@ export function createStickerStore({
         return { name: '', tags: [], noVision: true }
       }
       const image = await preview(buf)
-      const ask = (extra = {}) =>
-        generate({
-          module: 'stickers',
-          cfg,
-          ...(target ? { model: target } : {}),
-          system:
-            '整理表情包。输出 JSON 对象，description 为至多10个字的中文画面描述，优先写可辨认的角色、动作或图中文字，拿不准角色就写外观。subject 为画面中可辨认的角色名或主体外观，不能根据备注猜测身份，category 为主要情绪或用途，tags 为最多三个简短的角色、场景或情绪标签。不要输出链接。',
-          text: [image.note, hint ? '平台备注（仅供参考）：' + hint : '', '根据实际画面整理。']
-            .filter(Boolean)
-            .join('\n'),
-          images: [{ data: image.bytes.toString('base64'), mediaType: image.type }],
+      const text = await generate({
+        module: 'stickers',
+        signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(30_000)]),
+        cfg,
+        ...(target ? { model: target } : {}),
+        system:
+          '整理表情包。输出 JSON 对象，description 为至多10个字的中文画面描述，优先写可辨认的角色、动作或图中文字，拿不准角色就写外观。subject 为画面中可辨认的角色名或主体外观，不能根据备注猜测身份，category 为主要情绪或用途，tags 为最多三个简短的角色、场景或情绪标签。不要输出链接。',
+        text: [image.note, hint ? '平台备注（仅供参考）：' + hint : '', '根据实际画面整理。']
+          .filter(Boolean)
+          .join('\n'),
+        images: [{ data: image.bytes.toString('base64'), mediaType: image.type }],
 
-          maxTokens: 1000,
-          temperature: 0.2,
-          ...extra,
-        })
-      let text = await ask()
-
-      if (!text) {
-        log.warn('看图起名：模型没给出文字，关掉思考、放大 token 预算重试一次')
-        text = await ask({ reasoningEffort: 'off', maxTokens: 2500, temperature: 0.1 })
-      }
-      if (!text) log.warn('看图起名：重试后仍然没有文字')
+        maxTokens: 1000,
+        temperature: 0.2,
+        reasoningEffort: 'off',
+      })
+      if (!text) return { name: '', tags: [] }
       const parsed = JSON.parse(
         String(text)
           .trim()
@@ -197,7 +209,7 @@ export function createStickerStore({
       )
       const short = (s: unknown, n: number) =>
         typeof s === 'string' ? Array.from(s.trim()).slice(0, n).join('') : ''
-      const name = short(parsed.description, 10)
+      const name = stickerLabel(short(parsed.description, 10))
       const category = short(parsed.category, 8)
       const subject = short(parsed.subject, 24)
       const tags: string[] = Array.isArray(parsed.tags)
@@ -208,6 +220,32 @@ export function createStickerStore({
       log.warn('看图起名失败：', error.message)
       return { name: '', tags: [] }
     }
+  }
+
+  // 同一账号下聊天、自动收录、上传和批量整理共用识别任务。只保存结果，不保留图片。
+  const running = new Map<string, Promise<StickerLabel>>()
+  const labels = createStickerLabels(join(directory, 'recognition.json'))
+  function recognize(buf: Buffer, hint = '', force = false): Promise<StickerLabel> {
+    if (disposed) return Promise.resolve({ name: '', tags: [] })
+    const key = createHash('sha256').update(buf).digest('hex')
+    const active = running.get(key)
+    if (active) return active
+    const cached = labels.get(key)
+    if (!force && cached) return Promise.resolve(cached)
+    const job = caption(buf, hint)
+      .then((label) => {
+        if (!disposed && label.name) {
+          try {
+            labels.set(key, label)
+          } catch (error) {
+            log.warn('表情描述缓存写入失败', error.message)
+          }
+        }
+        return label
+      })
+      .finally(() => running.delete(key))
+    running.set(key, job)
+    return job
   }
 
   async function collect(el: Element, from: string, current = () => true) {
@@ -283,8 +321,8 @@ export function createStickerStore({
         const saved = loadLibrary().items.find(
           (row) => row.md5 === item.md5 && row.revision === item.revision,
         )
-        if (!saved || (saved.description && saved.category)) return
-        const label = await caption(readFileSync(stickerPath(saved)), saved.summary || '')
+        if (!saved || (stickerLabel(saved.description) && saved.category)) return
+        const label = await recognize(readFileSync(stickerPath(saved)), saved.summary || '')
         if (!label.name || disposed || !current()) return
         const lib = loadLibrary()
         const it = lib.items.find((row) => row.md5 === item.md5 && row.revision === item.revision)
@@ -565,6 +603,8 @@ export function createStickerStore({
 
   function dispose() {
     disposed = true
+    lifetime.abort()
+    running.clear()
     if (captionJob && captionJob.running) {
       captionJob.cancel = true
       captionJob.message = '模块重载，这一轮先停了'
@@ -574,7 +614,7 @@ export function createStickerStore({
 
   function captionTargets({ all = false }: CaptionOptions = {}) {
     const items = loadLibrary().items.filter((i) => existsSync(stickerPath(i)))
-    return all ? items : items.filter((i) => !i.description || !i.category)
+    return all ? items : items.filter((i) => !stickerLabel(i.description) || !i.category)
   }
 
   async function captionLibrary({ all = false, limit = 0 }: CaptionOptions = {}) {
@@ -640,7 +680,7 @@ export function createStickerStore({
         if (job.cancel) break
 
         const it = loadLibrary().items.find((i) => i.md5 === want.md5)
-        if (!it || (!all && it.description && it.category)) {
+        if (!it || (!all && stickerLabel(it.description) && it.category)) {
           job.skipped++
           job.done++
           continue
@@ -654,7 +694,11 @@ export function createStickerStore({
           job.done++
         }
         if (!buf) continue
-        const { name, category, subject, tags, noVision } = await caption(buf, it.summary || '')
+        const { name, category, subject, tags, noVision } = await recognize(
+          buf,
+          it.summary || '',
+          true,
+        )
         if (job.cancel || disposed) break
         if (!name) {
           job.failed++
@@ -715,6 +759,9 @@ export function createStickerStore({
 
   return {
     importFavorites,
+    labels,
+    recognize,
+    available,
     collect,
     addFromBuffer,
     remove,

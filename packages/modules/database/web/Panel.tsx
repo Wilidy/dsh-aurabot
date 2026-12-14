@@ -125,7 +125,8 @@ export function DatabasePage({ toast }: { toast(message: string, kind?: string):
     const editable =
       !identities &&
       !data.primary.includes(column) &&
-      !(identity && (column === 'seen' || (table === 'user' && column === 'channelId')))
+      !(identity && column === 'seen') &&
+      !(table === 'user' && ['channelId', 'channelNicknames'].includes(column))
     const editing = editable && edit?.key === key && edit?.column === column
     const display = authority
       ? value + ' · ' + rank[value]

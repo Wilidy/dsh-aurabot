@@ -45,7 +45,7 @@ function runtimeEntry(execPath, source) {
   }
 }
 
-function harnessAt(input) {
+export function harnessAt(input) {
   if (!input) return
   const path = cleanPath(input)
   if (!path) return
@@ -202,13 +202,19 @@ function readCache(cachePath) {
   }
 }
 
-export async function resolveHarnessRuntime({ configure = false, requireHarness = true } = {}) {
+export function harnessSettings() {
   const configDir =
     process.platform === 'win32'
       ? process.env.LOCALAPPDATA || join(homedir(), 'AppData/Local')
       : process.env.XDG_CONFIG_HOME || join(homedir(), '.config')
   const cache = join(configDir, 'AuraBot', 'dev-harness.json')
   const cached = readCache(cache)
+  const managedDir = cached.managedDir || join(configDir, 'AuraBot', 'dev-harness')
+  return { cache, cached, managedDir }
+}
+
+export async function resolveHarnessRuntime({ configure = false, requireHarness = true } = {}) {
+  const { cache, cached, managedDir } = harnessSettings()
   const saved = harnessAt(cached.bin)
   const explicit = process.env.DSH_BIN
   if (explicit && !configure) {
@@ -242,7 +248,7 @@ export async function resolveHarnessRuntime({ configure = false, requireHarness 
       'D:/software_apps/DeepSeekharness',
     )
   }
-  let found = harnessAt(explicit) || saved || candidates.map(harnessAt).find(Boolean)
+  let found = harnessAt(explicit) || saved || harnessAt(managedDir) || candidates.map(harnessAt).find(Boolean)
   if (!configure) {
     if (found) {
       const rt = resolveNodeForHarness(found.harnessDir, cached.runtime)
@@ -300,7 +306,7 @@ export async function resolveHarnessRuntime({ configure = false, requireHarness 
         mkdirSync(dirname(cache), { recursive: true })
         writeFileSync(
           cache,
-          JSON.stringify({ bin: found.bin, ...(runtimePath ? { runtime: runtimePath } : {}) }) +
+          JSON.stringify({ managedDir, bin: found.bin, ...(runtimePath ? { runtime: runtimePath } : {}) }) +
             '\n',
           'utf8',
         )

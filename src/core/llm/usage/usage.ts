@@ -82,7 +82,7 @@ const MODULE_LABELS = {
   browser: '浏览器',
   'meme-wiki': '梗知识库',
   'module-wish': '模块心愿单',
-  'gif-to-grid': 'GIF 帧转图片',
+  'gif-to-grid': '图片预处理功能',
   gallery: '图库',
   speakup: '主动搭话',
   bridge: '联动接口',

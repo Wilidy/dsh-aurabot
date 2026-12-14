@@ -57,113 +57,139 @@ export function stickerTools(ctx, libraries: ReturnType<typeof stickerLibraries>
           { kind: chat.kind, userId, platform: bot.platform, botId: bot.id },
           manual,
         )
-      const tools = [
-        ...(ctx.root.config.stickers.enabled && bot.supports('image', target.type)
-          ? [
-              accountTool({
-                name: 'send_sticker',
-                description:
-                  '在当前聊天里单独发选中的表情原图。先查询本账号图库，按画面与当前角色选定 id。',
-                properties: { id: str('list_stickers 返回的素材 ID') },
-                required: ['id'],
-                execute: async ({ id, name }, { account }) => {
-                  if (!id && !name) return { ok: false, message: '请先选一张表情' }
-                  if (!account.supports('image', target.type))
-                    return { ok: false, message: '目标会话不支持发送表情图片。' }
-                  const ok = await hub.sendSticker(current, id ? 'id:' + id : String(name))
-                  return ok
-                    ? { ok: true, message: '发了' }
-                    : { ok: false, message: '表情库里没找到合适的' }
-                },
-              }),
-            ]
-          : []),
-        accountTool({
-          name: 'list_stickers',
-          outputSchema: toolResultSchema({
-            count: int('库内表情总数'),
-            items: {
-              type: 'array',
-              description: '匹配的表情名和标签',
-              items: {
-                type: 'object',
-                properties: {
-                  id: str('精确发送 ID'),
-                  description: str('画面描述'),
-                  category: str('分类'),
-                  subject: str('画面中的角色或主体'),
-                  name: str('表情名'),
-                  tags: { type: 'array', items: { type: 'string' } },
-                },
-              },
+      const tools = []
+      if (
+        ctx.root.config.stickers.enabled &&
+        bot.supports('image', target.type) &&
+        libraries.of(bot).available(1).length
+      ) {
+        tools.push(
+          accountTool({
+            name: 'send_sticker',
+            description:
+              '在当前聊天里单独发选中的表情原图。先查询本账号图库，按画面与当前角色选定 id。',
+            properties: { id: str('list_stickers 返回的素材 ID') },
+            required: ['id'],
+            execute: async ({ id, name }, { account }) => {
+              if (!id && !name) return { ok: false, message: '请先选一张表情' }
+              if (!account.supports('image', target.type))
+                return { ok: false, message: '目标会话不支持发送表情图片。' }
+              const ok = await hub.sendSticker(current, id ? 'id:' + id : String(name))
+              return ok
+                ? { ok: true, message: '发了' }
+                : { ok: false, message: '表情库里没找到合适的' }
             },
           }),
-          description:
-            '按角色、画面、分类或标签查询当前账号的图库。先选适合本轮角色的素材 ID，拿不准时用 sticker_detail 看图。',
-          properties: {
-            query: str('按角色、画面、分类或标签筛选'),
-            offset: int('从最新匹配结果跳过几张，默认 0'),
-          },
-          execute: async ({ query, offset }, { store }) => {
-            const items = store.library().items
-            const q = String(query || '').trim()
-            const start = Math.max(0, Math.floor(Number(offset) || 0))
-            const hit = (
-              q
-                ? items.filter(
-                    (i) => [i.name, i.description, i.subject, i.category, ...(i.tags || [])].some((v) => v && v.includes(q)),
-                  )
-                : items
-            ).slice().reverse().slice(start, start + 60)
-            const selected = hit.map((i) => ({
-              ...(i.md5 && { id: i.md5 }), name: i.name, tags: i.tags || [],
-              ...(i.description && { description: i.description }),
-              ...(i.subject && { subject: i.subject }),
-              ...(i.category && { category: i.category }),
-            }))
-            return {
-              ok: true, count: items.length, items: selected,
-              message: selected.map((i) => [i.id, i.name, i.description, i.subject, i.category, ...i.tags].filter(Boolean).join(' · ')).join('\n') || '没有符合的表情',
-            }
-          },
-        }),
-        accountTool({
-          name: 'sticker_detail',
-          description: '核对候选的实际画面；GIF 展示按时间排序的关键帧，发送时仍为原动图。',
-          properties: { id: str('当前账号图库中的素材 ID'), look: { type: 'boolean', description: '需要查看实际画面时设为 true' } },
-          required: ['id'],
-          render: (_args, value) => {
-            const v = value as { message: string; image?: Record<string, any> }
-            const blocks: ToolContentBlock[] = [{ type: 'text', text: v.message }]
-            if (v.image?.attachment) blocks.push({ ...v.image, type: 'image' })
-            return blocks
-          },
-          async execute({ id, look }, { store, currentAccount }) {
-            const item = store.library().items.find((it) => it.md5 === id)
-            if (!item) return { ok: false, message: '该素材已不存在' }
-            const details = [item.name, item.description, item.subject, item.category, ...(item.tags || [])]
-              .filter(Boolean).join(' · ') || '这张表情尚未整理'
-            if (look !== true) return { ok: true, message: details }
-            const original = store.picture(item.md5)
-            if (!original) return { ok: false, message: '该素材已不存在' }
-            let preview
-            try {
-              preview = await store.preview(original.bytes)
-            } catch (error) {
-              return { ok: false, message: '无法查看画面：' + error.message }
-            }
-            const image = await imageToolBlock(ctx.harness, preview.bytes, {
-              ffmpegPath: ctx.root.config.local?.ffmpegPath,
-            })
-            if (!currentAccount()) return { ok: false, message: '接收账号已改变' }
-            return {
-              ok: true,
-              message: [details, preview.note, image ? '' : '本次无法附图'].filter(Boolean).join('。'),
-              image,
-            }
-          },
-        }),
-      ]
+          accountTool({
+            name: 'list_stickers',
+            outputSchema: toolResultSchema({
+              count: int('库内表情总数'),
+              items: {
+                type: 'array',
+                description: '匹配的表情名和标签',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: str('精确发送 ID'),
+                    description: str('画面描述'),
+                    category: str('分类'),
+                    subject: str('画面中的角色或主体'),
+                    name: str('表情名'),
+                    tags: { type: 'array', items: { type: 'string' } },
+                  },
+                },
+              },
+            }),
+            description:
+              '按角色、画面、分类或标签查询当前账号的图库。先选适合本轮角色的素材 ID，拿不准时用 sticker_detail 看图。',
+            properties: {
+              query: str('按角色、画面、分类或标签筛选'),
+              offset: int('从最新匹配结果跳过几张，默认 0'),
+            },
+            execute: async ({ query, offset }, { store }) => {
+              const items = store.available()
+              const q = String(query || '').trim()
+              const start = Math.max(0, Math.floor(Number(offset) || 0))
+              const hit = (
+                q
+                  ? items.filter((i) =>
+                      [i.name, i.description, i.subject, i.category, ...(i.tags || [])].some(
+                        (v) => v && v.includes(q),
+                      ),
+                    )
+                  : items
+              )
+                .slice()
+                .reverse()
+                .slice(start, start + 60)
+              const selected = hit.map((i) => ({
+                ...(i.md5 && { id: i.md5 }),
+                name: i.name,
+                tags: i.tags || [],
+                ...(i.description && { description: i.description }),
+                ...(i.subject && { subject: i.subject }),
+                ...(i.category && { category: i.category }),
+              }))
+              return {
+                ok: true,
+                count: items.length,
+                items: selected,
+                message:
+                  selected
+                    .map((i) =>
+                      [i.id, i.name, i.description, i.subject, i.category, ...i.tags]
+                        .filter(Boolean)
+                        .join(' · '),
+                    )
+                    .join('\n') || '没有符合的表情',
+              }
+            },
+          }),
+          accountTool({
+            name: 'sticker_detail',
+            description: '核对候选的实际画面；GIF 展示按时间排序的关键帧，发送时仍为原动图。',
+            properties: {
+              id: str('当前账号图库中的素材 ID'),
+              look: { type: 'boolean', description: '需要查看实际画面时设为 true' },
+            },
+            required: ['id'],
+            render: (_args, value) => {
+              const v = value as { message: string; image?: Record<string, any> }
+              const blocks: ToolContentBlock[] = [{ type: 'text', text: v.message }]
+              if (v.image?.attachment) blocks.push({ ...v.image, type: 'image' })
+              return blocks
+            },
+            async execute({ id, look }, { store, currentAccount }) {
+              const item = store.available().find((it) => it.md5 === id)
+              if (!item) return { ok: false, message: '该素材已不存在' }
+              const details =
+                [item.name, item.description, item.subject, item.category, ...(item.tags || [])]
+                  .filter(Boolean)
+                  .join(' · ') || '这张表情尚未整理'
+              if (look !== true) return { ok: true, message: details }
+              const original = store.picture(item.md5)
+              if (!original) return { ok: false, message: '该素材已不存在' }
+              let preview
+              try {
+                preview = await store.preview(original.bytes)
+              } catch (error) {
+                return { ok: false, message: '无法查看画面：' + error.message }
+              }
+              const image = await imageToolBlock(ctx.harness, preview.bytes, {
+                ffmpegPath: ctx.root.config.local?.ffmpegPath,
+              })
+              if (!currentAccount()) return { ok: false, message: '接收账号已改变' }
+              return {
+                ok: true,
+                message: [details, preview.note, image ? '' : '本次无法附图']
+                  .filter(Boolean)
+                  .join('。'),
+                image,
+              }
+            },
+          }),
+        )
+      }
 
       const saveProperties = {
         index: int('从 1 开始，选最近一条含表情消息中的第几张。自主收藏时用，默认选第 1 张'),
@@ -303,7 +329,7 @@ export function stickerTools(ctx, libraries: ReturnType<typeof stickerLibraries>
               total: int('平台收藏总数'),
             }),
             description:
-              '把账号收藏里已有的表情全部导进表情库（已经有的跳过），之后可查询素材 ID 并发送原图。主人让你「导入收藏的表情」「同步一下收藏的表情」时用。',
+              '把账号收藏里已有的表情全部导进表情库（已经有的跳过），主人让你「导入收藏的表情」「同步一下收藏的表情」时用。',
             execute: async (_args, { store }) => {
               if (!ctx.turnFromOwner(sessionId))
                 return { ok: false, message: '只有主人能让我导入收藏的表情' }

@@ -38,6 +38,7 @@ export type {
 } from '../../types/plugin/pipeline.ts'
 
 export interface PipelineOptions extends Partial<PipelineConfig> {
+  allowCommand?: CommandGrant
   onError?: (info: PipelineErrorInfo) => void
 
   grant?: CommandGrant
@@ -73,6 +74,7 @@ export class Pipeline {
   private llmHandler: LlmHandler | null = null
   private readonly onError?: (info: PipelineErrorInfo) => void
   private grant?: CommandGrant
+  private readonly allowCommand?: CommandGrant
   private getCommandOverrides?: () => Record<string, CommandOverrideConfig> | undefined
   private readonly cooldowns = new Map<string, number>()
   private seq = 0
@@ -81,7 +83,8 @@ export class Pipeline {
   config: PipelineConfig = { ...DEFAULT_CONFIG }
 
   constructor(options: PipelineOptions = {}) {
-    const { onError, grant, getCommandOverrides, ...config } = options
+    const { onError, grant, allowCommand, getCommandOverrides, ...config } = options
+    this.allowCommand = allowCommand
     this.config = { ...DEFAULT_CONFIG, ...config }
     this.onError = onError
     this.grant = grant
@@ -208,6 +211,7 @@ export class Pipeline {
   }
 
   private allowed(session: PipelineSession, info: CommandInfo): boolean {
+    if (this.allowCommand && !this.allowCommand(session, info)) return false
     if (Array.isArray(info.override?.authorities)) {
       const level = session.authority ?? 1
       return info.override.authorities.includes(level)

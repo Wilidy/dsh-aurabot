@@ -18,7 +18,7 @@ const loadPanel = () =>
     'usePanelSubview',
   ])
 
-test('TABS：有 manage 无独立 asr；ext:asr 紧邻翻唱下方、自定义服务上方', () => {
+test('TABS：有 manage 无独立 asr，翻唱、语音识别、订阅和自定义服务依次排列', () => {
   const { panelTest } = loadPanel()
   const ids = panelTest.TABS.map((t) => t.id)
   assert.ok(ids.includes('manage'), 'TABS 要有 manage（管理功能）')
@@ -38,11 +38,10 @@ test('TABS：有 manage 无独立 asr；ext:asr 紧邻翻唱下方、自定义�
     services.tabs.indexOf('song') + 1,
     'ext:asr 位于翻唱正下方',
   )
-  assert.equal(
-    services.tabs.indexOf('local'),
-    services.tabs.indexOf('ext:asr') + 1,
-    'ext:asr 位于自定义服务正上方',
-  )
+  const start = services.tabs.indexOf('song')
+  assert.deepEqual(Array.from(services.tabs.slice(start, start + 4)), [
+    'song', 'ext:asr', 'ext:subscriptions', 'local',
+  ])
   const grouped = new Set(panelTest.NAV_GROUPS.flatMap((g) => g.tabs))
   assert.ok(grouped.has('manage'), 'manage 必须出现在某个分组里')
 

@@ -70,7 +70,7 @@ export function isOwnerOf(
   if (!origin || !user) return false
   return Boolean(
     (user === 'admin' && bot && sandboxAccount(origin, bot)) ||
-      accountOwners(cfg, origin, bot).some((row) => row.userId === user),
+      accountOwners(cfg, origin, bot).some((row) => row.userId === user && (row.role ?? 5) === 5),
   )
 }
 
@@ -104,9 +104,9 @@ function botFor(owner: Owner): string {
 export function primaryOwner(cfg: { owners?: Owner[] }): Owner | undefined {
   const live = ownerBots()
   return (
-    cfg.owners?.find((row) =>
+    cfg.owners?.find((row) => (row.role ?? 5) === 5 &&
       live.some((bot) => bot.platform === row.platform && (!row.botId || bot.id === row.botId)),
-    ) ?? cfg.owners?.[0]
+    ) ?? cfg.owners?.find((row) => (row.role ?? 5) === 5)
   )
 }
 
@@ -143,6 +143,6 @@ export function ownersForRoom(cfg: { owners?: Owner[] }, key: unknown): string[]
 
 export function ownersOn(cfg: { owners?: Owner[] }, platform: string, botId: string): string[] {
   return (cfg.owners ?? [])
-    .filter((row) => row.platform === platform && (!row.botId || row.botId === botId))
+    .filter((row) => (row.role ?? 5) === 5 && row.platform === platform && (!row.botId || row.botId === botId))
     .map((row) => row.userId)
 }

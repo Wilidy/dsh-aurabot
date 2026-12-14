@@ -186,7 +186,7 @@ function tool(t, { owner = true, extra = {}, fetchImpl = async () => response() 
     sent,
   }
 }
-test('工具保留 GIF 原始字节发送和存盘，告知模型预览仅第一帧', async (t) => {
+test('工具保留 GIF 原始字节发送和存盘，告知模型静态预览的限制', async (t) => {
   const s = tool(t)
   const out = await s.run({ prompt: '鲸鱼挥手', format: 'gif', notice: '画个挥手动图。' })
   assert.equal(out.ok, true, out.message)

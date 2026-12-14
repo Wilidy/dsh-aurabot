@@ -114,6 +114,20 @@ export function createFakeDsh({ brain }) {
             .join('\n')
           const persona = variables.get('aurabot_persona')?.() || ''
           const calls = []
+          const offeredTools = () => {
+            const request = { sessionId, messages: [], tools: [...tools.values()] }
+            const hooks = [...(listeners.get('llm/stream') || [])]
+            let offered = request.tools
+            const original = ctx.llm.stream
+            try {
+              ctx.llm.stream = options => { offered = options.tools }
+              const next = () => hooks.shift()?.(request, next)
+              next()
+            } finally {
+              ctx.llm.stream = original
+            }
+            return offered.map(tool => tool.name)
+          }
           const callTool = async (name, args) => {
             const t = tools.get(name)
             if (!t) {
@@ -132,6 +146,7 @@ export function createFakeDsh({ brain }) {
             ctxText,
             persona,
             callTool,
+            offeredTools,
             toolNames: [...tools.keys()],
             source: msg.source,
           })

@@ -1,11 +1,11 @@
 import { isSandboxAccount } from '../../../src/core/config/owners.ts'
+import { permits } from '../../../src/core/config/permissions.ts'
 import type { PluginContext } from '../../../src/types/plugin/ctx.ts'
 import type { SessionLike } from '../../../src/types/core/session.ts'
 import type { Target } from '../../../src/types/core/target.ts'
 import type { Element } from '../../../src/types/core/element.ts'
 import { h } from 'aurabot'
 import { isDefiniteFailure } from '../../../src/core/bot/delivery.ts'
-import { privateCapabilityAllowed } from '../../../src/chat/policy/rules/access.ts'
 import { defineTool, int, str } from '../../../src/tools/index.ts'
 import type { videoService } from './service.ts'
 import type { videoReview } from './review.ts'
@@ -86,7 +86,7 @@ export function registerVideoTool(
 
   ctx.toolSummary?.('根据描述生成视频并发送到当前会话。')
   ctx.tool(
-    ({ target, chat, sessionId, images, actors: turnActors, delegated }) => {
+    ({ target, chat, sessionId, images, actors: turnActors }) => {
       if (!target || chat.kind === 'system' || !service.ready()) return []
       const bot = ctx.bots.get(target.botId, target.platform)
       if (!bot || (!bot.supports('video', target.type) && !bot.supports('file', target.type)))
@@ -97,14 +97,13 @@ export function registerVideoTool(
         (actors.length &&
           actors.every(
             (id) =>
-              ctx.services.get('identity-directory')?.level({
+              permits(ctx.root.config, ctx.services.get('identity-directory')?.level({
                 kind: 'user',
                 id: id,
                 platform: target.platform,
                 botId: target.botId,
-              }) >= 4,
-          )) ||
-        Boolean(delegated?.('video'))
+              }), 'media'),
+          ))
       if (!allowed() || bot.status !== 'online') return []
       const self = bot.selfId
       const key = room(target, self)

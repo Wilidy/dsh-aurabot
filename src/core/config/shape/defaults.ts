@@ -83,12 +83,6 @@ export const DEFAULTS = {
   },
   approvalViaChat: true,
   approvalTimeoutSec: 300,
-  whitelistLevel: 'owner' as 'off' | 'owner',
-  capabilityAllow: {
-    image: [] as string[],
-    song: [] as string[],
-    video: [] as string[],
-  },
   commandAllow: Object.fromEntries(
     DELEGATED_COMMANDS.map((name) => [name, [] as string[]]),
   ) as Record<string, string[]>,
@@ -110,7 +104,7 @@ export const DEFAULTS = {
     idleMinutes: 10,
     enableSearchTools: true,
   },
-  update: { unstable: false },
+  update: { channel: 'development' as 'development' | 'stable' },
   modelConfirmed: false,
   setupGuideDismissed: false,
   model: { provider: '', model: '', reasoningEffort: 'low' },
@@ -299,6 +293,7 @@ export const DEFAULTS = {
   },
   stickers: {
     enabled: true,
+    receiveMode: 'description',
     autoChance: 0,
     limitTagged: false,
     keywordExemption: false,
@@ -522,6 +517,7 @@ export const DEFAULTS = {
 
   modules: {
     autotelic: { enabled: true },
+    imagegen: { enabled: false },
     song: { enabled: false },
     video: { enabled: false },
   } as ModuleSwitchTable,

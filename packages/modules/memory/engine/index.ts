@@ -14,7 +14,8 @@ import {
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { dataDir } from '../../../../src/core/store/index.ts'
-import { askModel } from '../../../../src/core/llm/index.ts'
+import { askModel, defaultModel } from '../../../../src/core/llm/index.ts'
+import { modelIssue } from '../../../../src/core/llm/availability.ts'
 import { createVectorIndexByMode } from './vector/index.ts'
 import { createReranker } from './vector/rerank.ts'
 import { selfName } from '../../../../src/persona/personas.ts'
@@ -1202,6 +1203,11 @@ export function createMemoryStore({
     selfIds,
     shortTermFresh: (value, now?) => shortTermFresh(value, now),
     updateShortTerms: () => updateShortTerms(),
+    modelReady: async () => {
+      if (!dsh?.llm?.listModels) return true
+      const target = defaultModel(dsh, getConfig())
+      return !!target && !(await modelIssue(dsh, target))
+    },
   }
   consolidation = createConsolidation(consolidationDeps, {
     forgetVersion: () => forgetVersion,

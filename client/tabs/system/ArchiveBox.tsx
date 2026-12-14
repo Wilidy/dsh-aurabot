@@ -6,11 +6,12 @@ import {
   appendToBottom,
   ordered,
   readArchived,
+  readKeptVisible,
   readOrder,
   writeArchived,
   writeOrder,
 } from '../../core/nav-order.ts'
-import { settingsGroupOfTab } from '../../core/Navigation.tsx'
+import { automaticArchive, pagePlugin, settingsGroupOfTab } from '../../core/Navigation.tsx'
 import { navIcon } from '../../core/ui/icons.ts'
 import { confirmAction } from '../../core/ui/dialog.ts'
 import { Btn, Card } from '../../core/ui/ui.ts'
@@ -29,13 +30,19 @@ const WORKBENCH_IDS = new Set([
   'about',
 ])
 
-export function ArchiveBox({ navTabs = [], go, markTab, toast }: any) {
+export function ArchiveBox({ navTabs = [], st, go, markTab, toast }: any) {
   const [archived, setArchived] = useState(readArchived)
+  const [kept, setKept] = useState(readKeptVisible)
+  const mods = st?.modules || []
+  const automatic = new Set(automaticArchive(navTabs, mods, kept))
   const [order, setOrder] = useState(readOrder)
   const [folded, setFolded] = useState(() => [] as string[])
 
   useEffect(() => {
-    const onArchive = () => setArchived(readArchived())
+    const onArchive = () => {
+      setArchived(readArchived())
+      setKept(readKeptVisible())
+    }
     const onOrder = () => setOrder(readOrder())
     window.addEventListener(NAV_ARCHIVE_EVENT, onArchive)
     window.addEventListener(NAV_ORDER_EVENT, onOrder)
@@ -45,7 +52,8 @@ export function ArchiveBox({ navTabs = [], go, markTab, toast }: any) {
     }
   }, [])
 
-  const archivedSet = new Set(archived)
+  const archivedSet = new Set([...archived, ...automatic])
+  const disabled: string[] = []
   const byId = new Map<string, any>(navTabs.map((t) => [t.id, t] as const))
   const defaults: Record<string, string[]> = {}
   for (const group of SETTINGS_GROUP_NAMES) defaults[group] = []
@@ -53,6 +61,8 @@ export function ArchiveBox({ navTabs = [], go, markTab, toast }: any) {
     if (WORKBENCH_IDS.has(tab.id) || tab.page) continue
     const group = settingsGroupOfTab(tab)
     defaults[group]?.push(tab.id)
+    const mod = mods.find((m) => m.id === (tab.ext || pagePlugin(tab.id)))
+    if (!tab.instance && mod?.enabled === false && !archivedSet.has(tab.id)) disabled.push(tab.id)
   }
 
   const grouped = SETTINGS_GROUP_NAMES.map((group) => ({
@@ -65,7 +75,7 @@ export function ArchiveBox({ navTabs = [], go, markTab, toast }: any) {
   const unarchive = (group: string, id: string) => {
     const nextArchived = archived.filter((item) => item !== id)
     setArchived(nextArchived)
-    writeArchived(nextArchived)
+    writeArchived(nextArchived, [id])
     const nextOrder = appendToBottom(readOrder(), group, id, defaults[group] || [])
     setOrder(nextOrder)
     writeOrder(nextOrder)
@@ -86,7 +96,10 @@ export function ArchiveBox({ navTabs = [], go, markTab, toast }: any) {
       }
     }
     setArchived([])
-    writeArchived([])
+    writeArchived(
+      [],
+      grouped.flatMap((g) => g.ids),
+    )
     setOrder(nextOrder)
     writeOrder(nextOrder)
     toast?.('已将全部归档入口移回原分组底部', 'ok')
@@ -102,13 +115,26 @@ export function ArchiveBox({ navTabs = [], go, markTab, toast }: any) {
     <div className="ab-grid">
       <Card
         title="收纳箱"
-        desc="把不常用的插件入口收纳到这里，让左侧栏保持清爽。归档不会影响插件的启用或关闭状态，点任意条目可直接打开配置页，点「移出」会回到原分组底部。"
+        desc="环境服务通过本地检查后自动收纳，检测失败时重新显示。手动移出的入口会保留在侧栏。收纳只影响当前浏览器的显示，点击名称即可打开配置。"
         right={
-          total > 0 ? (
-            <Btn small onClick={unarchiveAll}>
-              全部移出（{total}）
-            </Btn>
-          ) : null
+          <div className="ab-flex" style={{ flexWrap: 'wrap' }}>
+            {disabled.length > 0 && (
+              <Btn
+                small
+                onClick={() => {
+                  writeArchived([...archived, ...disabled])
+                  toast?.('已收纳停用的插件，启用状态未改变', 'ok')
+                }}
+              >
+                收纳已停用（{disabled.length}）
+              </Btn>
+            )}
+            {total > 0 && (
+              <Btn small onClick={unarchiveAll}>
+                全部移出（{total}）
+              </Btn>
+            )}
+          </div>
         }
       >
         {grouped.length === 0 ? (
@@ -149,6 +175,9 @@ export function ArchiveBox({ navTabs = [], go, markTab, toast }: any) {
                             >
                               {markTab?.(tab)}
                               <span className="v2-label">{label}</span>
+                              {automatic.has(id) && !archived.includes(id) && (
+                                <small className="ab-muted">自动</small>
+                              )}
                             </button>
                             <Btn
                               small

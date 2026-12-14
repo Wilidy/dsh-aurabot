@@ -1,6 +1,6 @@
 import React from '../../../core/ui/react.ts'
 import { setPath } from '../../../core/ui/format.ts'
-import { Card, Row, Select, Switch, useField } from '../../../core/ui/ui.ts'
+import { Card, Row, Select, useField } from '../../../core/ui/ui.ts'
 import styles from './panel.css'
 function Security({ draft, setDraft }) {
   const f = useField(draft, setDraft)
@@ -8,14 +8,15 @@ function Security({ draft, setDraft }) {
   return (
     <div className="ab-grid ab-security">
       <style>{styles}</style>
-      <Card title="更新推送" desc="概览页会检查 GitHub 上的框架版本，并提供已发布的安装包。">
+      <Card title="更新推送" desc="在概览中检查更新，确认后才安装。历史版本可在全局设置中回退。">
         <Row
-          label="订阅不稳定版本"
-          hint="默认关闭，仅提示正式版。开启后也会提示 beta 和 rc 测试版。"
+          label="更新通道"
+          hint="开发版按通过检查的代码提交更新，版本号可能不变。正式版只提示已发布的稳定版本。"
         >
-          <Switch
-            on={draft.update?.unstable === true}
-            onChange={(v) => setDraft(setPath(draft, 'update.unstable', v))}
+          <Select
+            value={draft.update?.channel || 'development'}
+            options={[{ value: 'development', label: '开发版（默认）' }, { value: 'stable', label: '正式版' }]}
+            onChange={(v) => setDraft(setPath(draft, 'update.channel', v))}
           />
         </Row>
       </Card>

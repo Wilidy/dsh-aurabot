@@ -1,18 +1,10 @@
 import MarkdownIt from 'markdown-it'
+import { webUrl } from '../../core/ui/web-url.ts'
 import React, { useMemo } from '../../core/ui/react.ts'
 
 const markdown = new MarkdownIt({ html: false })
 const characters = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null
 const limit = 80
-
-function webUrl(value: string) {
-  try {
-    const url = new URL(value)
-    if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password)
-      return url.href
-  } catch {}
-  return ''
-}
 
 function description(source: string) {
   const tokens = markdown.parseInline(source.slice(0, 8192).trim(), {})[0].children || []

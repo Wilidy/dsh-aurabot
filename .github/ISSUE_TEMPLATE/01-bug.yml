@@ -1,6 +1,6 @@
-name: Bug 反馈
+name: 🔴 Bug 反馈
 description: 报告 AuraBot 的报错、异常行为或与预期不符的表现。
-title: "[Bug] "
+title: "🔴 [Bug] "
 body:
   - type: dropdown
     id: framework-version
@@ -9,8 +9,9 @@ body:
       description: 请选择出现问题的框架版本。
       multiple: false
       options:
-        - V1
         - V2
+        - V1
+      default: 0
     validations:
       required: true
 
@@ -55,7 +56,7 @@ body:
     id: environment
     attributes:
       label: 运行环境
-      description: 请尽量提供具体版本号和接入方式，便于我们在相同环境下复现。
+      description: 使用 V2 时，点击 WebUI 左下角的在线状态按钮，复制运行环境并粘贴到这里。请补充相关平台、适配器和插件版本。
       placeholder: |
         AuraBot 版本号或 Git 提交号：
         DeepSeek Harness 版本：

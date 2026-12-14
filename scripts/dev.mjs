@@ -115,6 +115,9 @@ try {
 }
 
 writePidFile([process.pid])
+process.once('exit', () => {
+  if (runningPids().includes(process.pid)) writePidFile([])
+})
 releaseLock()
 console.log('[dev] 已启动后台编译：src/packages -> lib（tsc）、client -> dist（esbuild）')
 
@@ -169,7 +172,14 @@ for (const dir of ['src', 'packages']) {
   }
 }
 
+const parentPid = process.ppid
+const parentCheck = setInterval(() => {
+  if (!alive(parentPid)) void stop()
+}, 3000)
+parentCheck.unref()
+
 async function stop() {
+  clearInterval(parentCheck)
   for (const w of backendWatchers) {
     try {
       w.close()
@@ -179,7 +189,6 @@ async function stop() {
   try {
     await context.dispose()
   } catch {}
-  writePidFile([])
   process.exit(0)
 }
 

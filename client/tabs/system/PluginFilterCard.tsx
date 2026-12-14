@@ -59,7 +59,7 @@ export function PluginFilterCard({
   return (
     <Card
       title="过滤器设置"
-      desc="用一句话描述触发条件，由 AI 生成主框架判定规则；留空则默认对所有消息放行。"
+      desc="描述哪些用户、群或频道可以使用此插件。生成并保存规则后生效，清空后恢复默认。过滤器不会授予额外权限。"
       right={
         hasRule ? (
           <Btn small kind="ghost" onClick={clear} disabled={busy}>

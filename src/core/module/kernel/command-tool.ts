@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
+import { permits, toolFeature } from '../../config/permissions.ts'
 import { roomKey } from '../../bot/room.ts'
 import { withSessionOwner } from '../../llm/session-turn.ts'
 import { resolveTurnTool } from '../../llm/tool-turn.ts'
-import { matchesPluginFilter } from '../filter.ts'
+import { matchesPluginFilter, supportsPluginFilter } from '../filter.ts'
 import type { SessionLike } from '../../../types/core/session.ts'
 import type { createContributions } from './contributions.ts'
 
@@ -53,7 +54,8 @@ export async function runCommandTool(
     target.id !== (type === 'private' ? userId : channelId)
   )
     return { ok: false, message: '请在已启用且关闭调试的机器人上，使用有权限的真实会话。' }
-  if (!(rank() >= minimum)) return { ok: false, message: '当前权限不足。' }
+  if (!(rank() >= minimum) || !permits(cfg, rank(), toolFeature(name)))
+    return { ok: false, message: '当前权限不足。' }
   if (
     (name === 'device_control' || name === 'balance_now' || name.includes('request')) &&
     type !== 'private'
@@ -98,8 +100,7 @@ export async function runCommandTool(
       },
       false,
       (rec) =>
-        rec.source !== 'user' ||
-        rec.def.filter === false ||
+        !supportsPluginFilter(rec.source === 'builtin', rec.def.filter) ||
         matchesPluginFilter(cfg.pluginFilters?.[rec.moduleId], session),
     )
     const tool = resolveTurnTool<any>(tools, name)

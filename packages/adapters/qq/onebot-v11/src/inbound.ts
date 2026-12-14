@@ -5,6 +5,7 @@ interface MessageEvent {
   message_type: 'group' | 'private'
   user_id: string | number
   group_id?: string | number
+  group_name?: string
   message: unknown
   message_id?: string | number
   time?: number
@@ -29,7 +30,10 @@ export function inboundOf(event: MessageEvent): InboundMessage {
     userId,
     channelId: groupId ?? userId,
     guildId: groupId,
+    ...(groupId && event.group_name && { channelName: event.group_name }),
     userName: event.sender?.card || event.sender?.nickname || userId,
+    ...(event.sender?.nickname && { author: { id: userId, name: event.sender.nickname } }),
+    ...(groupId && event.sender?.card && { memberName: event.sender.card }),
     messageId: event.message_id == null ? undefined : String(event.message_id),
     timestamp: event.time ? event.time * 1000 : undefined,
     elements: fromOneBot(event.message),

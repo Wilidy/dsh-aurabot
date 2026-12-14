@@ -26,7 +26,6 @@ export interface PushToSessionOptions {
   directRequester?: unknown
   messageId?: string
   quoteIds?: string[]
-  autoReply?: unknown
   archiveMessages?: Record<string, unknown>[]
   turnNotes?: string[]
   suppressDelivery?: boolean

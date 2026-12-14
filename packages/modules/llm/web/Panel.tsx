@@ -3,8 +3,9 @@ import * as React from 'react'
 import styles from './panel.css'
 import { botAccountKey } from '../../../../src/core/bot/account-key.ts'
 import { accountName, isAccountEnabled } from '../../../../client/core/ui/bot-account.ts'
-import { useState, useEffect } from '../../../../client/core/ui/react.ts'
-import { getCached, post } from '../../../../client/core/api/api.ts'
+import { useState } from '../../../../client/core/ui/react.ts'
+import { post } from '../../../../client/core/api/api.ts'
+import { useModels } from '../../../../client/core/ui/ModelAvailability.tsx'
 import { setPath } from '../../../../client/core/ui/format.ts'
 import { BoundField, Btn, Card, FieldSaved, Row, Select } from '../../../../client/core/ui/ui.ts'
 
@@ -225,11 +226,8 @@ export function GlobalModel({ st, draft, setDraft, toast, save, go }) {
   const savedModel = savedRoot?.model || {}
   const savedCur =
     savedModel.provider && savedModel.model ? savedModel.provider + '::' + savedModel.model : ''
-  const [list, setList] = useState(null)
+  const { list, notice } = useModels()
   const [ping, setPing] = useState({})
-  useEffect(() => {
-    getCached('/models').then((r) => setList(r.list || []))
-  }, [])
   const key = (m) => m.provider + '::' + m.model
   const cur =
     draft.model.provider && draft.model.model ? draft.model.provider + '::' + draft.model.model : ''
@@ -253,6 +251,7 @@ export function GlobalModel({ st, draft, setDraft, toast, save, go }) {
         title="聊天用的模型"
         desc="新建的聊天会话按这里的设置来；已有会话也可以在 DSH 里点开单独切换。"
       >
+        {notice}
         <Row
           label="思考强度"
           hint={noReasoning ? '这个模型不支持思考强度，会自动忽略' : '聊天建议「低」，回得快'}
@@ -260,7 +259,7 @@ export function GlobalModel({ st, draft, setDraft, toast, save, go }) {
           <BoundField path="model.reasoningEffort" draft={draft} setDraft={setDraft}>
             <Select
               value={draft.model.reasoningEffort || 'low'}
-              disabled={noReasoning}
+              disabled={noReasoning || !list?.length}
               onChange={(v) => setDraft(setPath(draft, 'model.reasoningEffort', v))}
               options={[
                 { value: 'low', label: '低' },
@@ -273,6 +272,7 @@ export function GlobalModel({ st, draft, setDraft, toast, save, go }) {
         <Row label="模型" dirty={cur !== savedCur}>
           <Select
             value={cur}
+            disabled={!list?.length}
             options={[
               {
                 value: '',
@@ -298,7 +298,7 @@ export function GlobalModel({ st, draft, setDraft, toast, save, go }) {
               )
             }}
           />
-          {cur ? (
+          {curModel ? (
             <Btn
               small
               onClick={() =>
@@ -334,12 +334,12 @@ export function GlobalModel({ st, draft, setDraft, toast, save, go }) {
 }
 
 function Model({ draft, setDraft, st }) {
-  const [list, setList] = useState([])
-  useEffect(() => {
-    getCached('/models').then((r) => setList(r.list || []))
-  }, [])
+  const { list, notice } = useModels()
   return (
-    <ChatModels draft={draft} setDraft={setDraft} list={list} connections={st?.connections || []} />
+    <div className="ab-grid">
+      {notice}
+      <ChatModels draft={draft} setDraft={setDraft} list={list || []} connections={st?.connections || []} />
+    </div>
   )
 }
 

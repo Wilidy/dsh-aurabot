@@ -1,6 +1,5 @@
 export {
   Access,
-  PrivatePermissions,
   GroupPermissions,
   usePermissionSave,
   GroupOverrides,

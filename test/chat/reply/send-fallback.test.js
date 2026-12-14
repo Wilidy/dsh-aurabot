@@ -25,6 +25,8 @@ function setup(t, failure, { ttsFailure = false, files = { enabled: true } } = {
   const cfg = normalize({
     enabled: true,
     workspaceDir: dir,
+    owners: [{ platform: 'qq', botId: 'adapter-onebot', userId: '1', role: 5 }],
+    ownerLevel: 'full',
     files,
     voice: { enabled: true },
     stickers: { enabled: false },
@@ -180,11 +182,11 @@ test('结构化回复中的嵌套附件也必须位于允许目录内', async (t
   const outside = pathToFileURL(join(tmpdir(), 'aurabot-nested-' + Date.now() + '.png'))
   writeFileSync(outside, 'outside workspace')
   t.after(() => rmSync(outside, { force: true }))
-  await s.hub.deliver(
-    'group:9#qq/adapter-onebot',
-    '<message><file src="' + parent + '"><img src="' + outside.href + '"/></file></message>',
-    { modelReply: true },
-  )
+  const reply = '<message><file src="' + parent + '"><img src="' + outside.href + '"/></file></message>'
+  await s.hub.deliver('group:9#qq/adapter-onebot', reply, { modelReply: true })
+  assert.equal(s.calls.length, 0)
+  assert.ok(s.logs.some((line) => line.includes('本机附件请通过授权文件工具发送')))
+  await s.hub.deliver('private:1#qq/adapter-onebot', reply, { modelReply: true })
   assert.ok(s.logs.some((line) => line.includes('不在允许发送的目录里')))
   assert.ok(
     s.calls.some((call) =>

@@ -1,10 +1,10 @@
+export const PERM_LEVELS = ['owner'] as const
+export const whitelistLevel = () => 'owner'
 export { createMutes } from '../../chat/policy/mutes.ts'
 export { chatSettingsKey, roomSettings, withRoomGroup } from '../../chat/policy/room-settings.ts'
 export {
   GROUP_RESPONSE_LABELS,
-  PERM_LEVELS,
   isOwner,
-  whitelistLevel,
 } from '../../chat/policy/rules/access.ts'
 export {
   groupSettingsKey,

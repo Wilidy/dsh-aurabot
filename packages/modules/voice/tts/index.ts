@@ -1,3 +1,4 @@
+import { claimForSpeech } from '../asr/breeze.ts'
 import { providerFetch } from '../../../../src/core/llm/usage/proxy.ts'
 import { createKeyRouter, rateMeta } from '../../../../src/core/config/state/key-pool.ts'
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -826,9 +827,10 @@ export async function textToSpeech(
         !(opt.engine === 'breeze' && c.mode === 'local')
       ) {
         const field = opt.engine === 'breeze' ? 'key' : 'apiKey'
-        file = await activeRunCloud()(opt.engine, c[field], opt.keyPools?.[opt.engine], (key) =>
-          local(clean, { ...c, [field]: key }),
-        )
+        file = await activeRunCloud()(opt.engine, c[field], opt.keyPools?.[opt.engine], async (key) => {
+          if (opt.engine === 'breeze' && key && c.voiceId) await claimForSpeech(activeRunCloud(),opt,log)
+          return local(clean, { ...c, [field]: key })
+        })
       } else file = await local(clean, c)
       engine = opt.engine
     } catch (error) {

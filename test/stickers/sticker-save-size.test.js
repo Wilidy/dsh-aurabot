@@ -96,6 +96,10 @@ function fixture({ recent = [], uploadBytes = 0, bots, source, providers } = {})
     },
     rule: () => {},
   }
+  const reminders = []
+  let prompt
+  api.on = (name, handler) => { if (name === 'prompt') prompt = handler }
+  api.reminder = { turn: (room, text) => reminders.push(text) }
   const store = stickersModule.apply(api)
   const available = (bot = api.bots.list()[0]) =>
     builders.flatMap((b) => {
@@ -103,10 +107,37 @@ function fixture({ recent = [], uploadBytes = 0, bots, source, providers } = {})
       return b({ chat, target: stickerTarget(chat, bot), level: 'full', sessionId: 'test' })
     })
   const tool = (name, bot) => resolveTurnTool(available(bot), name)
-  return { cfg, store: store.of(api.bots.list()[0]), routes, tool, libraryOf: store.of }
+  const guidance = () => {
+    reminders.length = 0
+    prompt([], { chat: { kind: 'private', chatId: `private:${OWNER}#qq/adapter-onebot` } })
+    return reminders.join('\n')
+  }
+  return { cfg, store: store.of(api.bots.list()[0]), routes, tool, libraryOf: store.of, guidance }
 }
 
-test('不支持发图的会话仍可查找和收藏表情', async () => {
+test('空库仅保留收藏，首张入库后恢复提示和工具，删空后立即收起', async () => {
+  const f = fixture()
+  const check = (enabled) => {
+    assert.ok(f.tool('save_sticker'))
+    for (const name of ['list_stickers', 'send_sticker', 'sticker_detail'])
+      assert.equal(Boolean(f.tool(name)), enabled, name)
+    assert.equal(f.guidance().includes('<sticker id="素材ID"/>'), enabled)
+    if (!enabled) assert.equal(f.guidance(), '')
+  }
+  check(false)
+  const { item } = await f.store.addFromBuffer(pngOf(99, 82), { name: '猫咪打招呼' })
+  check(true)
+  assert.ok(f.guidance().includes(item.md5))
+  assert.ok(f.guidance().includes('猫咪打招呼'))
+  f.cfg.stickers.enabled = false
+  assert.equal(f.guidance(), '')
+  assert.ok(!f.tool('send_sticker'))
+  f.cfg.stickers.enabled = true
+  await f.store.remove(item.md5)
+  check(false)
+})
+
+test('不支持发图的会话仅保留收藏入口', async () => {
   const bot = {
     platform: 'qq',
     id: 'adapter-onebot',
@@ -119,7 +150,8 @@ test('不支持发图的会话仍可查找和收藏表情', async () => {
     recent: [{ userId: OWNER, seg: segOf(pngOf(256, 8)) }],
   })
   assert.ok(!f.tool('send_sticker'))
-  assert.ok(f.tool('list_stickers'))
+  assert.ok(!f.tool('list_stickers'))
+  assert.ok(!f.tool('sticker_detail'))
   assert.equal((await f.tool('save_sticker').execute({ name: '收藏图片' })).ok, true)
 })
 

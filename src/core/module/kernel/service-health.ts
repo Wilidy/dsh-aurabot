@@ -29,6 +29,7 @@ export function serviceHealth(
   changed = () => {},
   file?: string,
   warn = (_error: unknown) => {},
+  frameworkVersion = '',
 ) {
   const saved = file && readJson(file, {})
   const marks = new Map<string, Mark>(
@@ -45,7 +46,7 @@ export function serviceHealth(
       .update(
         JSON.stringify([
           rec.source,
-          rec.def?.version,
+          rec.source === 'builtin' ? [frameworkVersion, rec.def?.version] : rec.def?.version,
           base,
           instance,
           cfg[sections[mod]],

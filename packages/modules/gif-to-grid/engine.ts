@@ -272,6 +272,7 @@ export async function gifBufferToGrid(
       if (buf.length <= maxBytes) break
     }
     if (!bestBuf || !bestBuf.length) throw Error('未能生成 GIF 网格图')
+    if (bestBuf.length > maxBytes) throw Error('GIF 网格图压缩后仍超过体积上限')
     return {
       buffer: bestBuf,
       mediaType: format === 'webp' ? 'image/webp' : 'image/jpeg',

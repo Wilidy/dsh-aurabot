@@ -518,7 +518,7 @@ test('真实 hub 在静默路径也记录 @ 和回复证据，QQ 好友使用同
   assert.equal(memory.isAcquainted(B), true)
   await hub.capture(() =>
     hub.deliver('group:777#qq/adapter-onebot', '你好呀', {
-      autoReply: { uid: '30000005', mid: '501' },
+      sourceUserId: '30000005',
     }),
   )
   assert.equal(memory.isAcquainted('30000005'), true)

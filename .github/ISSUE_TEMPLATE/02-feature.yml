@@ -1,6 +1,6 @@
-name: 功能建议
+name: 🔵 功能建议
 description: 提出希望 AuraBot 新增的功能，或建议改进现有体验。
-title: "[Feature] "
+title: "🔵 [Feature] "
 body:
   - type: dropdown
     id: framework-version
@@ -9,8 +9,9 @@ body:
       description: 请选择这项建议主要针对的框架版本。
       multiple: false
       options:
-        - V1
         - V2
+        - V1
+      default: 0
     validations:
       required: true
 

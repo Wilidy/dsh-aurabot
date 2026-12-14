@@ -3,6 +3,7 @@ import {
   restorePluginSettings,
   type PluginFields,
 } from './plugin-settings.ts'
+import { imageOrigin } from './shape/imagegen.ts'
 import { publicBotOverrides, restoreBotOverrides } from './bot-overrides.ts'
 import { maskPools, restorePoolKeys } from './state/key-pool.ts'
 import type { RawPools } from './state/key-pool.ts'
@@ -80,14 +81,6 @@ export function mergeFromPanel(
     else if (v === undefined || v === '') p[k] = getAt(current, path) ?? ''
     delete p[`${k}Set`]
     delete p[`${k}Hint`]
-  }
-  const imageOrigin = (cfg) => {
-    const target = cfg.provider === 'custom' ? cfg.custom?.url : cfg.baseUrl
-    try {
-      return new URL(target).origin
-    } catch {
-      return String(target || '')
-    }
   }
   if (
     isObj(incoming?.imageGen) &&

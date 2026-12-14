@@ -4,42 +4,7 @@ import { watchChanges } from '../src/core/support/changes.ts'
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { statSync } from 'node:fs'
 import { changedInputs, reloadLines } from '../src/core/support/log/dev-reload.ts'
-import { fileURLToPath } from 'node:url'
-
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-const PANEL_ID = 'dsh-aurabot-qq'
-
-function wrap(code) {
-  return `window.__ModuleLoader__.load({
-  id: '${PANEL_ID}',
-  factory: (require) => {
-    var module = { exports: {} }
-    var exports = module.exports
-${code}
-    return module.exports
-  },
-})
-`
-}
-
-const baseOptions = {
-  entryPoints: [join(ROOT, 'client', 'index.ts')],
-  bundle: true,
-  loader: { '.css': 'text', '.worker.js': 'text' },
-  write: false,
-  format: 'cjs',
-  platform: 'browser',
-  target: 'es2022',
-
-  external: ['react'],
-
-  minify: false,
-  minifyWhitespace: true,
-  legalComments: 'none',
-
-  charset: 'utf8',
-  logLevel: 'silent',
-}
+import { ROOT, baseOptions, wrap } from './client-options.mjs'
 
 export async function bundleClient(outFile) {
   const result = await build({ ...baseOptions, outfile: outFile })

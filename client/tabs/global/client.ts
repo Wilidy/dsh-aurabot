@@ -1,1 +1,1 @@
-export { GlobalAccess, WhitelistLevel } from './Panel.tsx'
+export { GlobalAccess } from './Panel.tsx'

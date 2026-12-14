@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { Worker } from 'node:worker_threads'
 import { randomUUID, createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, stat, rename, rm, writeFile } from 'node:fs/promises'
@@ -141,6 +142,7 @@ export function apply(ctx: PluginContext) {
   }
   ctx.provide('silk', silk)
   return {
+    checkService: () => existsSync(new URL('./codec.mjs', import.meta.url)),
     async testService() {
       const cache = ctx.tempDir('encoded')
       await mkdir(cache, { recursive: true })

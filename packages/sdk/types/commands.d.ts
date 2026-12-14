@@ -44,6 +44,7 @@ export interface CommandBuilder {
 }
 
 export interface ToolSourceMessage {
+  readonly mentionIds?: readonly string[]
   readonly userId: string
   readonly text: string
   readonly authority: number
@@ -60,6 +61,7 @@ export interface ToolContext {
     readonly messageId?: string
     readonly userId?: string
     readonly platformTurn?: boolean
+    readonly bot?: { readonly platform: string; readonly id: string; readonly selfId: string }
 
     readonly sourceMessage?: ToolContext['sourceMessage']
   }

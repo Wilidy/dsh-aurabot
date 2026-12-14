@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { permits } from '../../../src/core/config/permissions.ts'
 import { resolve as probePath } from 'node:path'
 import { ROOT } from '../../../src/core/support/util/root.ts'
 import { canDelegate } from '../../../src/chat/policy/rules/delegation.ts'
@@ -11,6 +12,7 @@ import { parseSingRequest } from './audio/command.ts'
 
 export { config } from './config.ts'
 export { cleanFailLine, failPrompt }
+export const filter = true
 export const name = '翻唱'
 export const usage =
   '先检查翻唱环境，再导入有权使用的 **RVC 音色模型**。准备就绪后，可在支持语音的平台点歌；开启插件指令后也可发送 `/sing 歌名`。\n\n' +
@@ -107,7 +109,7 @@ export function apply(ctx) {
 
   ctx.toolSummary?.('使用已配置的音色翻唱歌曲。')
   ctx.tool(
-    ({ target, chat, actors, delegated }) => {
+    ({ target, chat, actors }) => {
       if (
         !target ||
         !settings().enabled ||
@@ -118,7 +120,6 @@ export function apply(ctx) {
       const users = senders.length ? senders : [chat?.userId]
       const permitted = () =>
         !settings().ownerOnly ||
-        Boolean(delegated?.('song')) ||
         users.every(
           (user) =>
             user &&
@@ -164,7 +165,7 @@ export function apply(ctx) {
       const input = parseSingRequest(args)
       if (input.error || !input.song) return session.send(input.error || '请输入歌名')
       const permitted = () =>
-        !settings().ownerOnly ||
+        permits(ctx.root.config, session.authority,'media') && (!settings().ownerOnly ||
         (session.authority >= 4 &&
           ctx.services
             .get('identity-directory')
@@ -174,7 +175,7 @@ export function apply(ctx) {
               platform: session.bot.platform,
               botId: session.bot.id,
             }) >= 4) ||
-        canDelegate(ctx.root.config, session, 'sing')
+        canDelegate(ctx.root.config, session, 'sing'))
       const result = request(input, session.target, permitted, session.userId)
       return session.send(result.message)
     })

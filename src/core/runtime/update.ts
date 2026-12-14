@@ -26,127 +26,117 @@ export function compareVersions(a: string, b: string) {
   return x.length - y.length
 }
 
-const isPrerelease = (version: string) => version.split('+')[0].includes('-')
-
+const repo = 'aureth-labs/dsh-aurabot'
+const web = 'https://github.com/' + repo
+const api = 'https://api.github.com/repos/' + repo
+export const developmentManifest = web + '/releases/download/v2-development/development.json'
+export const validCommit = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{40}$/.test(v)
+type Channel = 'development' | 'stable'
 interface Options {
   pkg: { name: string; version: string }
   log?: { debug(...args: unknown[]): void }
   fetchImpl?: typeof fetch
-  unstable?: () => boolean | null
+  channel?: () => Channel
+  commit?: string
 }
 interface Release {
   ok: boolean
   current: string
+  currentCommit: string
   latest: string
   newer: boolean
-  channel: string
+  channel: Channel
   message?: string
   download?: string
   releases?: string
+  commit?: string
+  size?: number
+  sha256?: string
+  changes?: string[]
+  count?: number
+  switchable?: boolean
 }
 
 export function createUpdateChecker({
-  pkg,
-  log,
-  fetchImpl = fetch,
-  unstable,
+  pkg, log, fetchImpl = fetch, channel = () => 'development', commit = '',
 }: Options) {
-  const cache = new Map<boolean, { until: number; value: Promise<Release> }>()
-  async function lookup(preview: boolean): Promise<Release> {
-    const result = {
-      current: pkg.version,
-      latest: '',
-      newer: false,
-      channel: preview ? 'preview' : 'latest',
+  const currentCommit = validCommit(commit) ? commit : ''
+  const cache = new Map<Channel, { until: number; value: Promise<Release> }>()
+  async function lookup(mode: Channel, signal?: AbortSignal): Promise<Release> {
+    const result: Release = {
+      current: pkg.version, currentCommit, latest: '', newer: false, channel: mode, ok: true,
     }
-    const repo = 'aureth-labs/dsh-aurabot'
-    const signal = AbortSignal.timeout(8000)
-    async function manifest() {
-      const response = await fetchImpl(
-        'https://raw.githubusercontent.com/' + repo + '/v2/package.json',
-        { signal, headers: { 'Cache-Control': 'no-cache' } },
-      )
-      if (response.status === 404) return ''
+    const read = async (url: string) => {
+      const response = await fetchImpl(url, {
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000), headers: { 'Cache-Control': 'no-cache' },
+      })
       if (!response.ok) throw Error('HTTP ' + response.status)
-      const { name, version } = (await response.json()) as { name?: string; version?: string }
-      if (
-        name !== pkg.name ||
-        typeof version !== 'string' ||
-        !version.startsWith('2.') ||
-        !VERSION.test(version)
-      )
-        throw Error('无效的框架 package.json')
-      return version
+      return response.json()
     }
     try {
-      const version = await manifest()
-      if (!version) return { ...result, ok: true, message: 'GitHub 暂无可用版本' }
-      let latest = version
-
-      if (!preview && isPrerelease(version)) {
-        const response = await fetchImpl(
-          'https://api.github.com/repos/' + repo + '/releases?per_page=100',
-          { signal, headers: { 'Cache-Control': 'no-cache' } },
-        )
-        if (!response.ok) throw Error('HTTP ' + response.status)
-        const releases = (await response.json()) as {
-          tag_name: string
-          draft: boolean
-          prerelease: boolean
-        }[]
-        latest = releases
+      if (mode === 'stable') {
+        const rows = await read(api + '/releases?per_page=100') as { tag_name: string; draft: boolean; prerelease: boolean }[]
+        const latest = rows
           .filter((r) => !r.draft && !r.prerelease && /^v2\.\d+\.\d+$/.test(r.tag_name))
-          .map((r) => r.tag_name.slice(1))
-          .sort(compareVersions)
-          .at(-1) ?? ''
-        if (!latest)
-          return { ...result, ok: true, message: 'GitHub 暂无正式版，可在安全防护中订阅测试版' }
+          .map((r) => r.tag_name.slice(1)).sort(compareVersions).at(-1)
+        if (!latest) return { ...result, message: '暂无 V2 正式版' }
+        return { ...result, latest, newer: compareVersions(latest, pkg.version) > 0, releases: web + '/releases/tag/v' + latest }
       }
-      const newer = compareVersions(latest, pkg.version) > 0
-      const release: Release = { ...result, ok: true, latest, newer }
-      if (!newer) return release
-      release.releases = 'https://github.com/' + repo + '/releases'
-      const tag = 'v' + latest
-      const filename = 'aurabot-' + latest + '.tgz'
-      try {
-        const metadata = await fetchImpl(
-          'https://api.github.com/repos/' + repo + '/releases/tags/' + tag,
-          {
-            signal: AbortSignal.timeout(5000),
-            headers: { 'Cache-Control': 'no-cache' },
-          },
-        )
-        if (metadata.ok) {
-          const data = (await metadata.json()) as {
-            tag_name?: string
-            draft?: boolean
-            assets?: { name: string; state: string }[]
-          }
-          if (
-            data.tag_name === tag &&
-            !data.draft &&
-            data.assets?.some((asset) => asset.name === filename && asset.state === 'uploaded')
-          )
-            release.download = release.releases + '/download/' + tag + '/' + filename
+      const data = await read(developmentManifest) as {
+        name: string; version: string; commit: string; size: number; sha256: string
+        history?: { sha: string; subject: string }[]
+      }
+      const { commit: target, version, size, sha256 } = data
+      if (data.name !== pkg.name || !validCommit(target) || typeof version !== 'string' ||
+          !version.startsWith('2.') || !VERSION.test(version) ||
+          !Number.isSafeInteger(size) || size < 1 || size > 128 * 1024 * 1024 ||
+          typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(sha256))
+        throw Error('开发版清单格式错误')
+      const next = {
+        ...result, latest: version, commit: target, size, sha256,
+        download: web + '/archive/' + target + '.tar.gz',
+        releases: web + '/commit/' + target,
+      }
+      if (target === currentCommit) return { ...next, message: '已是最新开发版' }
+      if (compareVersions(version, pkg.version) < 0)
+        return { ...result, message: '本地版本领先于已验证的开发版' }
+      if (!currentCommit)
+        return { ...next, switchable: true, message: '当前包没有提交标识，可手动切换至已验证的开发版' }
+      const range = currentCommit + '...' + target
+      const history = Array.isArray(data.history) ? data.history : []
+      const index = history.findIndex((row) => row?.sha === currentCommit)
+      if (history[0]?.sha === target && index > 0)
+        return {
+          ...next, newer: true, releases: web + '/compare/' + range, count: index,
+          changes: history.slice(0, Math.min(3, index)).map((row) =>
+            String(row?.subject || '').slice(0, 120)).filter(Boolean),
         }
-      } catch (error) {
-        log?.debug('GitHub 发布包暂不可用', String(error))
+      const diff = await read(api + '/compare/' + range + '?per_page=10') as {
+        status: string; ahead_by: number; commits: { commit: { message: string } }[]
       }
-      return release
+      if (diff.status === 'behind') return { ...result, message: '本地提交领先于已验证的开发版' }
+      if (diff.status !== 'ahead' || !Number.isSafeInteger(diff.ahead_by) || diff.ahead_by < 1)
+        return { ...result, message: '无法确认提交先后，请在全局设置中选择发行版本' }
+      return {
+        ...next, newer: true, releases: web + '/compare/' + range, count: diff.ahead_by,
+        changes: (diff.commits || []).slice(0, 3).map((row) =>
+          String(row.commit?.message || '').split('\n')[0].slice(0, 120)).filter(Boolean),
+      }
     } catch (error) {
-      log?.debug('GitHub 版本检查失败', String(error))
-      return { ...result, ok: false, message: '无法读取 GitHub 版本信息' }
+      signal?.throwIfAborted()
+      log?.debug('GitHub 更新检查失败', String(error))
+      return { ...result, ok: false, message: '暂时无法检查更新，请检查 GitHub 连接后重试' }
     }
   }
-  return async function check({ force = false } = {}) {
-    const preview = unstable?.() === true
-    const old = cache.get(preview)
+  return async function check({ force = false, signal }: { force?: boolean; signal?: AbortSignal } = {}) {
+    const mode = channel()
+    if (signal) return lookup(mode, signal)
+    const old = cache.get(mode)
     if (old && (old.until === Infinity || (!force && old.until > Date.now()))) return old.value
-    const entry = { until: Infinity, value: lookup(preview) }
-    cache.set(preview, entry)
+    const entry = { until: Infinity, value: lookup(mode) }
+    cache.set(mode, entry)
     const result = await entry.value
-    entry.until =
-      Date.now() + (result.ok && (!result.newer || result.download) ? 6 * 3600_000 : 60_000)
+    entry.until = Date.now() + (result.ok ? 30 * 60_000 : 60_000)
     return result
   }
 }

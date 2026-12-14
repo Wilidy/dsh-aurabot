@@ -1,5 +1,6 @@
+import { PlatformAccountsPanel } from '../../../packages/modules/platform-accounts/web/Panel.tsx'
+import { SubscriptionBoard } from '../../../packages/modules/subscriptions/web/Panel.tsx'
 import { VersionDialog } from '../../core/ui/VersionDialog.tsx'
-import { BilibiliAccounts } from '../bots/BilibiliAccounts.tsx'
 import { SchemaRows } from './SchemaRows.tsx'
 import type { BotScopeOption } from './BotScopeBar.tsx'
 import { PersonaMarket } from './PersonaMarket.tsx'
@@ -1024,7 +1025,6 @@ function ExtPanel({
           return body === undefined ? get(base + p) : post(base + p, body)
         }
         const ui = {
-          ...(m.id === 'bilibili' && { BilibiliAccounts }),
           ...(m.id === 'ffmpeg' && { FfmpegPanel: createFfmpegView(call) }),
           usePanelStyle,
           Card,
@@ -1262,6 +1262,7 @@ function ExtPage({
     <SchemaField
       moduleId={m.id}
       instanceId={instance}
+      botScope={activeBot?.key}
       siblings={effectiveDraftSettings}
       field={installedField(m.id, s)}
       accounts={st.connections}
@@ -1304,7 +1305,7 @@ function ExtPage({
       )}
       {visible.length > 0 ||
       (m.errors || []).length ||
-      (!m.panel && !m.usage && !m.configUnavailable) ? (
+      (m.id !== 'subscriptions' && m.id !== 'platform-accounts' && !m.panel && !m.usage && !m.configUnavailable) ? (
         <Card
           title={embedded ? m.name : visible.length ? '插件配置' : '插件说明'}
           className="ab-schema-form"
@@ -1345,6 +1346,14 @@ function ExtPage({
           ) : null}
         </Card>
       ) : null}
+      {m.id === 'platform-accounts' && m.running && <PlatformAccountsPanel go={go} toast={toast} />}
+      {m.id === 'subscriptions' && m.running && (
+        <SubscriptionBoard
+          go={go}
+          toast={toast}
+          modules={st.modules}
+        />
+      )}
       {m.id === 'asr' && <Asr draft={draft} setDraft={setDraft} toast={toast} />}
       {m.id === 'http' && (
         <HttpRulesPanel

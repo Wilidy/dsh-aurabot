@@ -635,7 +635,7 @@ export function VoiceServiceFields({ id, st, draft, setDraft, toast, reload, go 
               placeholder: '不填就不自动领额度',
             })}
           </Row>
-          <Row key="ac" label="自动领每日额度" hint="每小时醒一次，一天最多领一次；失败只记日志">
+          <Row key="ac" label="自动领每日额度" hint="使用 Breeze 云端合成语音时按需领取，失败后至少间隔一小时再试">
             {f.sw('voice.breeze.autoClaim')}
           </Row>
           <BreezeQuota key="quota" b={draft.voice.breeze} toast={toast} />

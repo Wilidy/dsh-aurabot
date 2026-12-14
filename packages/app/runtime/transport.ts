@@ -2,6 +2,8 @@ import { renderComponents } from '../../../src/core/module/context/application.t
 import { currentSendSession } from '../../../src/core/bot/send-events.ts'
 import { sandboxAdapterId } from '../../../src/core/bot/sandbox.ts'
 import { accountOwners } from '../../../src/core/config/owners.ts'
+import { permits } from '../../../src/core/config/permissions.ts'
+import { canDelegate, commandKey } from '../../../src/chat/policy/rules/delegation.ts'
 import { oneBotAccountId, oneBotModule } from '../../../src/core/config/state/onebot.ts'
 import type { IdentityDirectory } from '../../../src/core/store/identity.ts'
 import type { OwnerPairing } from '../../../src/core/bot/owner-pairing.ts'
@@ -98,6 +100,9 @@ export function createTransport({
     database ?? (() => null),
   )
   const pipeline = new Pipeline({
+    allowCommand: (session, info) => permits(getConfig(), session.authority, 'commands') &&
+      (info.authority < 4 || permits(getConfig(), session.authority, 'management') ||
+        (session.authority < 4 && canDelegate(getConfig(), session, commandKey(info)))),
     onError: ({ stage, error }) => log.warn('管线 ' + stage + ' 出错', String(error)),
     getCommandOverrides: () => getConfig().commands,
   })
@@ -218,6 +223,8 @@ export function createTransport({
       }
       slot = reserve(bot, message.type, message.channelId)
       const authority = await directory.observe(scope, message)
+      if (fromAdapter && message.type !== 'private')
+        void directory.resolveChannelName?.(bot, message.type, message.channelId)
       const nickname = directory.nickname?.({ ...scope, id: message.userId, kind: 'user' })
       if (nickname) message = { ...message, userName: nickname }
       if (!authority || beforeMessage(bot, message)) return
@@ -309,6 +316,22 @@ export function createTransport({
       try {
         if (!allowed(bot) || !hasOwner(bot)) return
         const notice = platformNotice(event, payload, bot)
+        if (event === 'chat-notice') {
+          const chat = payload as { action?: string; channelId: string; type: string; value: string }
+          if (
+            chat?.action === 'group-name' &&
+            chat.type === 'group' &&
+            acceptsInbound(getConfig().inboundAccess, bot, {
+              type: 'group',
+              channelId: chat.channelId,
+              userId: '',
+            })
+          ) {
+            void directory
+              .observeChannelName({ platform, botId: bot.id }, 'group', chat.channelId, chat.value)
+              .catch((error) => log.warn('记录群名失败', String(error)))
+          }
+        }
         if (
           event === 'chat-notice' &&
           payload &&

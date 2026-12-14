@@ -1,6 +1,5 @@
 import { installImageService } from './service.ts'
 import { readFileSync } from 'node:fs'
-import { privateCapabilityAllowed } from '../../../src/chat/policy/rules/access.ts'
 import {
   createImageGen,
   drawResultBlocks,
@@ -37,6 +36,7 @@ function reason(error) {
   return '生图请求失败'
 }
 
+export const filter = true
 export const name = '生图'
 export const usage =
   '选择并配置生图服务，然后在聊天中描述想生成的画面。生成结果会发回发起请求的会话。'
@@ -67,15 +67,6 @@ export function apply(ctx, config) {
   installImageService(ctx, gen)
   const acceptsImage = (target) =>
     target && ctx.bots.get(target.botId, target.platform)?.supports('image', target.type)
-  ;(ctx.reminder?.add ?? ctx.prompt)(({ chat, target }) => {
-    if (
-      !acceptsImage(target) ||
-      !gen.enabled() ||
-      !privateCapabilityAllowed(ctx.root.config, chat, 'image')
-    )
-      return ''
-    return '当前私聊对象已经获得主人的画图授权。对方请求画图时可加载 imagegen 后使用 aura-tool-draw_image；之前说过的权限限制已更新，以当前授权为准。'
-  })
   const accountAction = (fn) => async (req) => {
     if (
       req?.method !== 'POST' ||
@@ -210,8 +201,7 @@ export function apply(ctx, config) {
       const permitted = () =>
         !ctx.root.config.imageGen.ownerOnly ||
         ctx.turnFromOwner(sessionId) ||
-        (chat.kind === 'group' && hub.turnDirectFromOwner(sessionId)) ||
-        privateCapabilityAllowed(ctx.root.config, chat, 'image')
+        (chat.kind === 'group' && hub.turnDirectFromOwner(sessionId))
       return chat.kind !== 'system' && acceptsImage(target) && canDraw() && permitted()
         ? defineTool({
             name: 'draw_image',
@@ -554,7 +544,7 @@ export function apply(ctx, config) {
               if (animated) {
                 out.format = 'gif'
                 out.frames = gifFrameCount(bufs[0])
-                out.message += `\n这是 GIF 动图（${out.frames} 帧）；若给了你预览，它只含第一帧，不代表完整动作。`
+                out.message += `\n这是 GIF 动图（${out.frames} 帧）；静态预览是关键帧网格或第一帧，不代表完整动作。`
               }
               if (img) out.image = img
               if (indexes.length && saved.length)

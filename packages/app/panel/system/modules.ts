@@ -16,6 +16,7 @@ import { configRevision, publicConfig, mergeFromPanel } from '../../../../src/co
 import { toolInputError } from '../../../../src/tools/input-check.ts'
 import {
   matchesPluginFilter,
+  supportsPluginFilter,
   validateFilterExpression,
 } from '../../../../src/core/module/filter.ts'
 import {
@@ -482,7 +483,7 @@ export function registerModuleRoutes({
         return owner ? rank : Math.min(rank, 1)
       },
     }
-    const fromOwner = () => session.authority >= 4
+    const fromOwner = () => session.authority === 5
     const level = fromOwner() && chat.kind === 'private' ? 'full' : 'social'
     const tools = await withSessionOwner(sessionId, fromOwner, async () =>
       mods.buildTools(
@@ -499,8 +500,7 @@ export function registerModuleRoutes({
         false,
         (rec) =>
           (!input.instance || rec.key === input.instance) &&
-          (rec.source !== 'user' ||
-            rec.def.filter === false ||
+          (!supportsPluginFilter(rec.source === 'builtin', rec.def.filter) ||
             matchesPluginFilter(getConfig().pluginFilters?.[rec.moduleId], session)),
       ),
     )
@@ -579,7 +579,7 @@ export function registerModuleRoutes({
       }
     }
     const system = [
-      '你是 AuraBot 社区插件过滤规则生成器。根据用户的自然语言需求，仅输出一条合法的 JavaScript 布尔表达式（不要输出 if 关键字、不要输出代码块、不要输出任何解释或多余文字）。',
+      '你是 AuraBot 插件过滤规则生成器。根据用户的自然语言需求，仅输出一条合法的 JavaScript 布尔表达式（不要输出 if 关键字、不要输出代码块、不要输出任何解释或多余文字）。',
       '可用变量（均为 session 字段）：',
       '- session.isDirect：布尔值，true 表示私聊，false 表示群聊/频道',
       '- session.guildId：字符串，当前群组 ID（私聊时为空字符串）',
@@ -587,7 +587,7 @@ export function registerModuleRoutes({
       '- session.userId：字符串，发送者用户 ID',
       '- session.selfId：字符串，当前机器人自身 ID',
       '- session.platform：字符串，平台名（如 onebot、qq、telegram、sandbox）',
-      '- session.authority：数字 0~5（0 封禁，1 普通用户，4 管理员，5 主人）',
+      '- session.authority：数字 0~5（0 封禁，1 普通用户，2 熟人，3 信任成员，4 管理员，5 主人）。全局分级权限还会限制可用工具与指令。',
       '允许的语法：&&、||、!、===、!==、>=、<=、>、<、小括号、字符串/数字/布尔字面量、字面量数组 .includes(...)，以及字符串 .includes(...) / .startsWith(...) / .endsWith(...)。',
       '逻辑约定：表达式返回 true 表示放行并触发插件，返回 false 表示拦截不触发。',
       '示例 1：仅主人可用 -> session.authority >= 5',

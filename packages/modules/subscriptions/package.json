@@ -1,0 +1,16 @@
+{
+  "name": "@aurabot-plugin/subscriptions",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "main": "./index.js",
+  "aurabot": {
+    "api": 3,
+    "kind": "service",
+    "displayName": "订阅推送中心",
+    "platforms": [
+      "*"
+    ]
+  }
+}

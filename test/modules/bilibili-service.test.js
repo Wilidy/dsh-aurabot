@@ -100,6 +100,15 @@ test('关闭适配器时社区插件可扫码后发布动态、投稿、发评�
   const app = (await import('../../packages/app/index.ts')).apply(fake.ctx)
   await app.ready
   const call = async (path, body) => (await fake.call(path, body)).json()
+  const modules = app.modules.status().map((m) => m.id)
+  assert.equal(modules.includes('bilibili'), false)
+  assert.equal(modules.filter((id) => id === 'platform-accounts').length, 1)
+  const options = async () => {
+    const result = (await fake.call('/modules/schema-options', { source: 'bilibili.accounts' }, { 'content-type': 'application/json' }, undefined, 'POST')).json()
+    assert.equal(result.ok, true, JSON.stringify(result))
+    return result.options.map((entry) => entry.value)
+  }
+  assert.deepEqual(await options(), [''])
   const scan = (body) => call('/bilibili/scan', body)
   const { ticket } = await scan({ action: 'start', requestId: 'a'.repeat(32) })
   assert.ok(ticket)
@@ -112,6 +121,9 @@ test('关闭适配器时社区插件可扫码后发布动态、投稿、发评�
   assert.equal(status.instance, '42', JSON.stringify(status))
   assert.doesNotMatch(JSON.stringify(status), /SESSDATA|csrf/)
   assert.deepEqual((await call('/bilibili/accounts')).accounts, ['42'])
+  assert.deepEqual(await options(), ['', '42'])
+  const shared = app.modules.services.require('platform-accounts')
+  assert.deepEqual(shared.bilibili().accounts(), ['42'])
   const account = app.modules.services.require('consumer').account('42')
   assert.deepEqual(await account.dynamics.publish({ text: '社区动态' }), {
     dynamicId: '90071992547409939',
@@ -146,6 +158,7 @@ test('关闭适配器时社区插件可扫码后发布动态、投稿、发评�
   )
   assert.equal((await call('/bilibili/accounts/forget', { uid: '42' })).ok, true)
   assert.deepEqual((await call('/bilibili/accounts')).accounts, [])
+  assert.deepEqual(await options(), [''])
   await assert.rejects(account.comments.create({ bvid, text: '已退出' }), /重新扫码/)
   assert.equal(
     app.modules.status().find((row) => row.id === 'adapter-bilibili')?.running ?? false,

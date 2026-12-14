@@ -1,4 +1,5 @@
 import { VersionDialog } from '../../core/ui/VersionDialog.tsx'
+import { availableFeatures, features, normalizePermissions, rankNames } from '../../../src/core/config/permissions.ts'
 import { GITHUB_MIRRORS, proxyOptions } from '../../../src/core/config/github-mirrors.ts'
 import React from '../../core/ui/react.ts'
 import { Schema, schemaToField } from '../../../src/core/config/shape/schema.ts'
@@ -8,7 +9,7 @@ import { useState, useEffect } from '../../core/ui/react.ts'
 import { get, post } from '../../core/api/api.ts'
 import { getPath, setPath } from '../../core/ui/format.ts'
 import { confirmAction } from '../../core/ui/dialog.ts'
-import { Btn, Card, Choices, MultiSelect, Row, Switch, cx, useField } from '../../core/ui/ui.ts'
+import { Btn, Card, Choices, MultiSelect, Row, cx, useField } from '../../core/ui/ui.ts'
 import styles from './panel.css'
 import { PocketLanPin } from './PocketLanPin.tsx'
 import { RollbackProgress, useRollbackProgress } from '../../shell/V1Rollback.tsx'
@@ -437,7 +438,11 @@ function GlobalAccess({ st, draft, setDraft, toast, save, go, reloadAccounts }) 
               ariaLabel="镜像线路"
               value={draft.github.proxies}
               options={GITHUB_MIRRORS.map(({ id, label }) => ({ value: id, label }))}
-              onChange={(values) => setDraft(setPath(draft, 'github.proxies', proxyOptions({ proxies: values }).proxies))}
+              onChange={(values) =>
+                setDraft(
+                  setPath(draft, 'github.proxies', proxyOptions({ proxies: values }).proxies),
+                )
+              }
             />
           </Row>
         )}
@@ -471,6 +476,95 @@ function GlobalAccess({ st, draft, setDraft, toast, save, go, reloadAccounts }) 
         >
           {f.sw('middlewareAfterCommand')}
         </Row>
+      </Card>
+      <Card
+        title="分级权限"
+        desc="仅主人控制台可编辑。各级独立保存，仍受插件开关、指令权限和会话范围限制。"
+      >
+        {rankNames.map((name, rank) => {
+          const label = rank + ' 级 · ' + name
+          const key = 'level' + rank
+          return (
+            <Row
+              key={key}
+              label={label}
+              hint={
+                [
+                  '黑名单固定禁止访问。',
+                  '默认可聊天、搜索和处理自己的附件。',
+                  '默认增加绘图。',
+                  '默认增加视频与翻唱。',
+                  '可授予 1～3 级。未授权目录和原件修改须主人逐次审批，不能使用完整终端。',
+                  '完整本机工具还需要网页和三项文件权限。保留控制台管理权。',
+                ][rank]
+              }
+            >
+              <MultiSelect
+                ariaLabel={label}
+                disabled={rank === 0 || !network?.canEditPermissions}
+                value={normalizePermissions(draft.permissions)[key]}
+                options={availableFeatures(rank).map((value) => ({
+                  value,
+                  label: features[value],
+                }))}
+                onChange={(values) =>
+                  setDraft(
+                    setPath(
+                      draft,
+                      'permissions',
+                      normalizePermissions({
+                        ...draft.permissions,
+                        [key]: values,
+                      }),
+                    ),
+                  )
+                }
+              />
+            </Row>
+          )
+        })}
+        {network && !network.canEditPermissions && (
+          <div className="ab-muted">当前控制台身份只可查看权限。</div>
+        )}
+        {network?.canEditPermissions && (
+          <Row
+            label="4 级受托目录"
+            hint="主人可在聊天中指定用户并授予 4 级。目录需要单独授权，允许指定管理员免审批导入目录内的文件副本。修改原件仍需审批。"
+          >
+            <div className="ab-grid" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+              {!draft.delegatedFiles?.length && <span className="ab-muted">暂无受托目录</span>}
+              {(draft.delegatedFiles || []).map((entry, index) => (
+                <div className="ab-flex" key={JSON.stringify(entry)}>
+                  <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+                    <b>{entry.directory}</b>
+                    <div className="ab-muted">
+                      {[
+                        entry.platform,
+                        entry.botId,
+                        entry.userId,
+                        entry.send ? '可私发本人' : '仅导入',
+                      ].join(' · ')}
+                    </div>
+                  </div>
+                  <Btn
+                    small
+                    onClick={() =>
+                      setDraft(
+                        setPath(
+                          draft,
+                          'delegatedFiles',
+                          draft.delegatedFiles.filter((_, i) => i !== index),
+                        ),
+                      )
+                    }
+                  >
+                    移除
+                  </Btn>
+                </div>
+              ))}
+            </div>
+          </Row>
+        )}
       </Card>
       <Card title="主人授权">
         <Row label="主人私聊的权限" hint="仅作用于主人私聊。群聊权限在「聊天」中配置。">
@@ -515,7 +609,7 @@ function GlobalAccess({ st, draft, setDraft, toast, save, go, reloadAccounts }) 
         </Row>
         <Row
           label="在聊天里批准"
-          hint="回复「确认」批准这一次、回复「取消」拒绝；超时按不批。只认你的私聊回复，DSH 也能同时点。"
+          hint="Harness 请求可回复「确认」或「取消」。4 级文件申请仅接受主人私聊，批准时按提示填写操作码和完整路径。超时拒绝。"
         >
           {f.sw('approvalViaChat')}
         </Row>
@@ -551,10 +645,12 @@ function GlobalAccess({ st, draft, setDraft, toast, save, go, reloadAccounts }) 
           />
         </Row>
       </Card>
-      <WhitelistLevel draft={draft} setDraft={setDraft} />
       <HistoryRollback toast={toast} />
       <MaintenanceActions toast={toast} />
-      <Card title="V2 框架版本" desc="从已发布的 V2 版本中选择更新、回退或重新安装。">
+      <Card
+        title="V2 框架版本"
+        desc="从 GitHub Releases 选择版本回退或重装。重装只使用所选发行包的内容，不包含发版后的改动。请先备份。"
+      >
         <Btn onClick={() => setVersions(true)}>选择版本</Btn>
       </Card>
       {versions && (
@@ -562,32 +658,11 @@ function GlobalAccess({ st, draft, setDraft, toast, save, go, reloadAccounts }) 
           name="AuraBot"
           current={st.version}
           onClose={() => setVersions(false)}
-          onConfirm={async (version) => {
-            const r = await post('/panel/v2/install', { version, confirm: true })
-            if (!r.ok) throw Error(r.message)
-            toast(r.message)
-          }}
+          onInstalled={toast}
         />
       )}
     </div>
   )
 }
 
-function WhitelistLevel({ draft, setDraft }) {
-  return (
-    <Card
-      title="名单管理"
-      desc="此开关控制 5 级主人通过自然语言管理当前机器人的名单。内置「主人命令」单独生效，主人可在未放行的群里直接发送名单指令。"
-    >
-      <Row label="允许主人通过聊天管理名单">
-        <Switch
-          title="通过聊天管理名单"
-          on={draft.whitelistLevel !== 'off'}
-          onChange={(on) => setDraft(setPath(draft, 'whitelistLevel', on ? 'owner' : 'off'))}
-        />
-      </Row>
-    </Card>
-  )
-}
-
-export { GlobalAccess, WhitelistLevel }
+export { GlobalAccess }

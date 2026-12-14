@@ -1,4 +1,5 @@
 import type { LlmFacade, LlmSummaryOptions, LlmTextOptions } from '../../types/plugin/ctx.ts'
+import { ModelUnavailable } from './availability.ts'
 
 export type AskText = (options: {
   text: string
@@ -64,6 +65,7 @@ export function createLlmFacade(
       const result = String(output ?? '').trim()
       return result || null
     } catch (error) {
+      if (error instanceof ModelUnavailable) return null
       log?.warn(`ctx.llm 调用失败，退回原文：${String((error as Error)?.message ?? error)}`)
       return null
     }

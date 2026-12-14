@@ -69,6 +69,7 @@ import { PluginFilterCard } from '../tabs/system/PluginFilterCard.tsx'
 import { ToolDebug } from '../tabs/manage/ToolDebug.tsx'
 import { CommandEditor } from '../tabs/manage/CommandEditor.tsx'
 import { ExtPage, Market, Modules } from '../tabs/system/modules.ts'
+import { imageGenSavedFlags, imageGenStartupFields } from '../../src/core/config/shape/imagegen.ts'
 import { findMissingRequiredFields } from '../tabs/system/schema-field.ts'
 import {
   AdapterScopeStrip,
@@ -949,7 +950,7 @@ function AurabotPage() {
     loadConfigDraft()
   }
   const saveImpl = async (override?) => {
-    const { allow, commandAllow, capabilityAllow, ...rest } = clone(override || draft)
+    const { allow, commandAllow, ...rest } = clone(override || draft)
 
     const baseline = draftBaseRef.current || st.config
     const changed = (a, b) => !settingsEqual(a, b)
@@ -997,6 +998,7 @@ function AurabotPage() {
         await loadConfigDraft()
         return false
       }
+      if (r.code === 'missing_required_config') triggerFieldSpotlight(r.missingFields?.[0]?.key)
       if (r.code === 'group_settings_conflict') {
         setSaveConflict(r.message)
 
@@ -1031,8 +1033,8 @@ function AurabotPage() {
       delete savedDraft._resetModules
     }
     for (const dots of committed) savedDraft = setPath(savedDraft, dots, getPath(snap, dots))
-    maskSecretFields(savedDraft)
     copySecretFlags(savedDraft, snap)
+    maskSecretFields(savedDraft)
     draftBaseRef.current = savedDraft
 
     setDraft((current) => {
@@ -1043,8 +1045,8 @@ function AurabotPage() {
         JSON.stringify(next._resetModules) === JSON.stringify(draft._resetModules)
       )
         delete next._resetModules
-      maskSecretFields(next, draft)
       copySecretFlags(next, snap)
+      maskSecretFields(next, draft)
       return next
     })
     dirtyRef.current = false
@@ -1283,30 +1285,36 @@ function AurabotPage() {
       toast(error.message || '未能保存引导状态', 'err')
     }
   }
+  const startupMissing = (mod, instance, values, baseline) => {
+    if (mod.id === 'imagegen') {
+      return findMissingRequiredFields(
+        imageGenStartupFields,
+        values.imageGen,
+        imageGenSavedFlags(values.imageGen, baseline.imageGen),
+      )
+    }
+    const settings = (config) => {
+      const ext = config?.ext?.[mod.id] || {}
+      const overrides =
+        instance && Array.isArray(ext.instances)
+          ? ext.instances.find((row) => (row?.id ?? row?.name) === instance)?.config || {}
+          : {}
+      return { values: { ...mod.defaults, ...ext, ...overrides }, flags: instance ? overrides : ext }
+    }
+    return findMissingRequiredFields(
+      mod.settings || [],
+      settings(values).values,
+      settings(baseline).flags,
+    )
+  }
   const changePlugin = async (mod, enabled, instance = '') => {
     if (mod?.locked && enabled === false)
       throw Error(`${mod.name || mod.id} 是主框架内置核心模块，不允许关闭。`)
     if (savingRef.current) throw Error('配置正在保存，请稍后重试。')
     const targetInstance = instance || mod?.instance || ''
-    if (enabled && Array.isArray(mod?.settings) && mod.settings.length) {
-      const baseExt = (draftBaseRef.current || cfg)?.ext?.[mod.id] || {}
-      const draftExt = draft?.ext?.[mod.id] || {}
-      const instanceOf = (extObj: any) =>
-        targetInstance && Array.isArray(extObj?.instances)
-          ? extObj.instances.find((row) => (row?.id ?? row?.name) === targetInstance)?.config || {}
-          : {}
-      const draftValues = {
-        ...(mod.defaults || {}),
-        ...draftExt,
-        ...instanceOf(draftExt),
-      }
-      const savedValues = {
-        ...(mod.defaults || {}),
-        ...baseExt,
-        ...instanceOf(baseExt),
-      }
-      const savedFlags = targetInstance ? instanceOf(baseExt) : baseExt
-      const draftMissing = findMissingRequiredFields(mod.settings, draftValues, savedFlags)
+    if (enabled && (mod.id === 'imagegen' || mod.settings?.length)) {
+      const baseline = draftBaseRef.current || cfg
+      const draftMissing = startupMissing(mod, targetInstance, draft, baseline)
       if (draftMissing.length > 0) {
         const names = draftMissing.map((item) => `「${item.label}」`).join('、')
         const message = `插件启动失败：必填配置项 ${names} 尚未填写，请填写并保存后再启用。`
@@ -1320,7 +1328,7 @@ function AurabotPage() {
         triggerFieldSpotlight(draftMissing[0].key)
         return null
       }
-      const savedMissing = findMissingRequiredFields(mod.settings, savedValues, savedFlags)
+      const savedMissing = startupMissing(mod, targetInstance, baseline, baseline)
       if (savedMissing.length > 0) {
         const decision = await askDialog({
           title: '保存配置并启用「' + mod.name + '」？',
@@ -1676,21 +1684,9 @@ function AurabotPage() {
     if (!startFailure || !pageMod || startFailure.modId !== pageMod.id) return null
     if (startFailure.instance && startFailure.instance !== curTab.instance) return null
     if (!disabledPage) return null
-    if (Array.isArray(pageMod.settings) && pageMod.settings.length) {
-      const baseExt = (draftBaseRef.current || cfg)?.ext?.[pageMod.id] || {}
-      const draftExt = draft?.ext?.[pageMod.id] || {}
-      const instCfg = (extObj: any) =>
-        curTab.instance && Array.isArray(extObj?.instances)
-          ? extObj.instances.find((row) => (row?.id ?? row?.name) === curTab.instance)?.config || {}
-          : {}
-      const values = {
-        ...(pageMod.defaults || {}),
-        ...draftExt,
-        ...instCfg(draftExt),
-      }
-      const savedFlags = curTab.instance ? instCfg(baseExt) : baseExt
-      const stillMissing = findMissingRequiredFields(pageMod.settings, values, savedFlags)
-      if (!stillMissing.length) return null
+    if (pageMod.id === 'imagegen' || pageMod.settings?.length) {
+      const missing = startupMissing(pageMod, curTab.instance, draft, draftBaseRef.current || cfg)
+      if (!missing.length) return null
     }
     return startFailure
   })()
@@ -1753,11 +1749,12 @@ function AurabotPage() {
       'github',
       'owners',
       'ownerLevel',
+      'permissions',
+      'delegatedFiles',
       'notice',
       'approvalTimeoutSec',
       'approvalViaChat',
       'longTasks',
-      'whitelistLevel',
       'subagentBackground',
     ],
     group: ['chatRooms', 'group', 'chat', 'files', 'forward', 'media'],
@@ -1806,7 +1803,16 @@ function AurabotPage() {
         botOverridesDirty(k)
       )
     }
-    if (botOverridesDirty(pagePlugin(id))) return true
+    const pluginId = pagePlugin(id)
+    if (botOverridesDirty(pluginId)) return true
+    if (
+      pluginId &&
+      !settingsEqual(
+        normDraft.pluginFilters?.[pluginId] || null,
+        normBase.pluginFilters?.[pluginId] || null,
+      )
+    )
+      return true
 
     if (
       id === 'group' &&
@@ -1969,7 +1975,7 @@ function AurabotPage() {
             onlineLabel={
               rows.length ? online.length + ' / ' + rows.length + ' 个实例在线' : '暂无启用的实例'
             }
-            runtimeStatus={<RuntimeStatus rows={rows} />}
+            runtimeStatus={<RuntimeStatus rows={rows} toast={toast} />}
             mood={!cfg.enabled ? 'sleep' : !conn ? 'worried' : ''}
             remove={async (m) => {
               if (dirty) return toast('请先保存或撤销当前更改', 'err')
@@ -2243,6 +2249,7 @@ function AurabotPage() {
               <TabBoundary onHome={() => go('overview')}>
                 <PageView
                   {...pageViewProps}
+                  triggerFieldSpotlight={triggerFieldSpotlight}
                   debugRoute={debugRoute}
                   name={commandEditName || undefined}
                   returnTab={commandReturnTab || undefined}

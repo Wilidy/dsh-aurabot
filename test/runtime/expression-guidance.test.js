@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { rulesText } from '../../src/persona/personas.ts'
+import { aurabotSystemPrompt, rulesText } from '../../src/persona/personas.ts'
 import { normalize } from '../../src/core/config/index.ts'
 import { parseReply } from '../../src/chat/reply/index.ts'
 
@@ -11,11 +11,10 @@ for (const kind of ['social', 'private', 'group-owner']) {
     assert.match(rules, /以当前人格的场景和频率要求为准/)
     assert.match(rules, /本轮明确索要或要求原样引用时按要求处理/)
     assert.doesNotMatch(rules, /<face\b/)
-    assert.match(rules, /<sticker id="素材ID"\/>/)
+    assert.doesNotMatch(aurabotSystemPrompt() + rules, /<sticker\b|list_stickers|sticker_detail|send_sticker/)
     assert.doesNotMatch(rules, /<sticker name=/)
     assert.match(rules, /read_forward/)
     assert.doesNotMatch(rules, /<face:(斜眼笑|偷笑|吃瓜|捂脸)>|标签可以是|想发表情包，写/)
-    assert.match(rules, /不要为了补发而调用工具/)
   })
 }
 

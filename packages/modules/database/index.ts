@@ -1,4 +1,5 @@
 import { messageLogOf } from '../../../src/core/store/messages.ts'
+import { isHostOwner } from '../../../src/core/runtime/host-owner.ts'
 import { personaDataRoots, safeId } from '../../../src/persona/personas.ts'
 import { drainUsage } from '../../../src/core/llm/usage/usage.ts'
 import { openDatabase } from './transfer.ts'
@@ -137,10 +138,7 @@ export async function apply(ctx: PluginContext) {
       )
         throw Error('请选择可编辑的字段')
       if (table === 'user' && Object.hasOwn(patch, 'auth')) {
-        if (
-          Object.keys(patch).length !== 1 ||
-          ctx.harness.get?.('connection')?.admit(req)?.peer?.principal?.kind !== 'owner'
-        )
+        if (Object.keys(patch).length !== 1 || !isHostOwner(ctx.harness, req))
           throw Error('修改账号权限需要以部署者身份登录控制台')
         await directory.grantFromConsole(
           { platform: key.platform, botId: key.botId, kind: 'user', id: key.id },

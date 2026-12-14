@@ -205,7 +205,7 @@ test('root, class plugins, ready and chained events use their public context', a
   const fork = ctx.plugin(Feature, { name: 'init' })
   await root.start()
   await root.lifecycle.flush()
-  fork.dispose()
+  await fork.dispose()
   await root.lifecycle.flush()
   assert.deepEqual(calls, ['init', 'ready', 'off'])
   ctx.on('number', (x) => x + 1)
@@ -276,10 +276,12 @@ test('plugin contexts expose the host facilities of the Cordis 4 root', (t) => {
   const { ctx, root } = setup(t)
   assert.ok(root instanceof CordisContext)
   const keys = new Set([
-    ...'root reflect scope registry lifecycle baseDir filter app options waterfall chain before extend isolate intercept'.split(
+    ...'reflect scope registry lifecycle baseDir filter app options waterfall chain before extend isolate intercept'.split(
       ' ',
     ),
   ])
+  assert.equal(ctx.root, ctx.app)
+  assert.equal(root[CordisContext.root], root)
   for (const key of keys) {
     assert.equal(typeof ctx[key], typeof root[key], key)
     assert.equal(ctx[key] == null, root[key] == null, key)

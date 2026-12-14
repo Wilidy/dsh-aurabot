@@ -4,18 +4,49 @@ import React, { useState, useEffect, useRef, Fragment } from '../../../../client
 import { post } from '../../../../client/core/api/api.ts'
 import { setPath } from '../../../../client/core/ui/format.ts'
 import { Btn, Card, Row, Select, useField } from '../../../../client/core/ui/ui.ts'
+import {
+  imageGenSavedFlags,
+  imageGenStartupFields,
+} from '../../../../src/core/config/shape/imagegen.ts'
 import { modelSettings } from '../shape.ts'
 import { SchemaRows } from '../../../../client/tabs/system/SchemaRows.tsx'
 import { PaintGallery } from './Gallery.tsx'
-import { SchemaField } from '../../../../client/tabs/system/schema-field.ts'
+import {
+  SchemaField,
+  findMissingRequiredFields,
+} from '../../../../client/tabs/system/schema-field.ts'
 
 const SPONSOR_BASE = 'https://ntmd.cn/v1'
 
 const SPONSOR_SITE = 'https://ntmd.cn'
 
-function ImageGen({ st, draft, setDraft, toast, reload, go }) {
+function ImageGen({ st, draft, setDraft, toast, reload, go, triggerFieldSpotlight }) {
   const f = useField(draft, setDraft)
   const c = draft.imageGen
+  const savedFlags = imageGenSavedFlags(c, st.config?.imageGen)
+  const keyRow = (
+    <SchemaRows
+      fields={imageGenStartupFields}
+      values={c}
+      savedFlags={savedFlags}
+      requiredLabel="启动时必填"
+      render={(field) => (
+        <SchemaField
+          field={{
+            ...field,
+            key: 'imageGen.' + field.key,
+            placeholder: '请输入生图服务的 API Key',
+          }}
+          value={c[field.key]}
+          saved={savedFlags.apiKeySet}
+          savedValue={st.config?.imageGen?.[field.key]}
+          onChange={(value) =>
+            setDraft((current) => setPath(current, 'imageGen.' + field.key, value))
+          }
+        />
+      )}
+    />
+  )
   const [testing, setTesting] = useState('')
   const [results, setResults] = useState({})
   const snapshot = JSON.stringify(c)
@@ -86,8 +117,20 @@ function ImageGen({ st, draft, setDraft, toast, reload, go }) {
       <style>{styles}</style>
       <Card
         title="让ta画图"
-        right={f.sw('imageGen.enabled')}
-        desc="选择图像服务的协议和模型后，可以测试生成效果。"
+        right={f.sw('imageGen.enabled', {
+          onChange: (enabled) => {
+            if (enabled) {
+              const [missing] = findMissingRequiredFields(imageGenStartupFields, c, savedFlags)
+              if (missing) {
+                toast('请先填写生图服务的 API Key。', 'err')
+                triggerFieldSpotlight?.(missing.key)
+                return
+              }
+            }
+            setDraft(setPath(draft, 'imageGen.enabled', enabled))
+          },
+        })}
+        desc="填写 API Key 并启用生图插件后，选择模型即可测试生成效果。"
       >
         <Row label="接口格式">
           <Select
@@ -105,6 +148,7 @@ function ImageGen({ st, draft, setDraft, toast, reload, go }) {
             ]}
           />
         </Row>
+        {!supported && keyRow}
         {isCustom ? (
           <div className="ab-note ab-flex" style={{ gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
             <span>自定义生图接口统一通过「自定义服务」接入，无需在这里手工填写请求参数。</span>
@@ -131,12 +175,7 @@ function ImageGen({ st, draft, setDraft, toast, reload, go }) {
                 onChange={(value) => setDraft(setPath(draft, 'imageGen.baseUrl', value))}
               />
             </Row>
-            <Row label="API Key">
-              {f.text('imageGen.apiKey', {
-                type: 'password',
-                placeholder: '没有就留空',
-              })}
-            </Row>
+            {keyRow}
             <SchemaRows
               fields={modelSettings}
               render={(field) => (
@@ -230,16 +269,13 @@ function ImageGen({ st, draft, setDraft, toast, reload, go }) {
           label="默认构图"
           hint="聊天时可另选构图。请选择服务支持的尺寸，自定义接口需填写尺寸占位符。"
         >
-          {f.select(
-            'imageGen.shape',
-            [
-              { value: 'her', label: '让ta选择', desc: '未指定时沿用图片尺寸' },
-              { value: 'square', label: '方图 1:1（1024 × 1024）' },
-              { value: 'portrait', label: '竖图 2:3（1024 × 1536）' },
-              { value: 'landscape', label: '横图 3:2（1536 × 1024）' },
-              { value: 'wide', label: '宽幅 16:9（1536 × 864）' },
-            ],
-          )}
+          {f.select('imageGen.shape', [
+            { value: 'her', label: '让ta选择', desc: '未指定时沿用图片尺寸' },
+            { value: 'square', label: '方图 1:1（1024 × 1024）' },
+            { value: 'portrait', label: '竖图 2:3（1024 × 1536）' },
+            { value: 'landscape', label: '横图 3:2（1536 × 1024）' },
+            { value: 'wide', label: '宽幅 16:9（1536 × 864）' },
+          ])}
         </Row>
         {!c.shape || c.shape === 'her' ? (
           <Row
@@ -250,17 +286,14 @@ function ImageGen({ st, draft, setDraft, toast, reload, go }) {
                 : '未指定构图时沿用这个尺寸'
             }
           >
-            {f.select(
-              'imageGen.size',
-              [
-                { value: '1024x1024', label: '1024 × 1024', desc: '方图' },
-                { value: '768x1024', label: '768 × 1024', desc: '竖图' },
-                { value: '1024x768', label: '1024 × 768', desc: '横图' },
-                { value: '512x512', label: '512 × 512', desc: '小图，更快' },
-                { value: '2048x2048', label: '2K · 2048 × 2048', desc: '2K 方图' },
-                { value: '4096x4096', label: '4K · 4096 × 4096', desc: '4K 方图' },
-              ],
-            )}
+            {f.select('imageGen.size', [
+              { value: '1024x1024', label: '1024 × 1024', desc: '方图' },
+              { value: '768x1024', label: '768 × 1024', desc: '竖图' },
+              { value: '1024x768', label: '1024 × 768', desc: '横图' },
+              { value: '512x512', label: '512 × 512', desc: '小图，更快' },
+              { value: '2048x2048', label: '2K · 2048 × 2048', desc: '2K 方图' },
+              { value: '4096x4096', label: '4K · 4096 × 4096', desc: '4K 方图' },
+            ])}
           </Row>
         ) : null}
         <Row label="固定风格" hint="每次画都会加在描述前面">
@@ -268,7 +301,7 @@ function ImageGen({ st, draft, setDraft, toast, reload, go }) {
         </Row>
         <Row
           label="限制生图权限"
-          hint="开启时主人和在「会话限制」中获授权的私聊对象可以生图；关闭后允许白名单中的聊天使用。"
+          hint="需要先在全局分级权限中勾选绘图。开启此限制后，还须是主人或在「会话限制」获授权的私聊对象。"
         >
           {f.sw('imageGen.ownerOnly')}
         </Row>
@@ -291,7 +324,7 @@ function ImageGen({ st, draft, setDraft, toast, reload, go }) {
         </Row>
         {!c.enabled ? (
           <div className="ab-note" style={{ marginTop: 10 }}>
-            还没开启。填好接口信息、打开右上角开关并保存后，ta就会多一个「画图」能力。
+            填好接口信息后，启用生图插件，打开「让ta画图」并保存，即可在聊天中使用。
           </div>
         ) : null}
       </Card>

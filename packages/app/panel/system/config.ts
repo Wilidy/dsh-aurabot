@@ -1,3 +1,5 @@
+import { imageGenStartupFields } from '../../../../src/core/config/shape/imagegen.ts'
+import { missingRequiredFields } from '../../../../src/core/module/kernel/settings.ts'
 import { registeredThemes } from '../../../../src/core/config/plugin-themes.ts'
 import { pluginPackage } from '../../../../src/core/store/plugin-package.ts'
 import { lanFileDirectory } from '../../../../src/core/net/lan-file.ts'
@@ -13,6 +15,8 @@ import {
 import { resetModuleBase } from './module-defaults.ts'
 import { isChannelId } from '../../../../src/core/bot/id.ts'
 import { configRevision, mergeFromPanel } from '../../../../src/core/config/index.ts'
+import { fileGrants } from '../../../../src/core/config/permissions.ts'
+import { isAbsolute as absolutePath, dirname as parentPath, resolve as resolvePath } from 'node:path'
 import {
   allowNewOwnerChats,
   validInboundAccess,
@@ -49,7 +53,7 @@ export function registerConfigRoutes({
     if (req.method !== 'POST') return { ok: false, message: '请使用 POST' }
     const body = await readBody(req)
     if (restarting) return { ok: true, bootId, pending: true, restarting }
-    if (versionBusy()) return { ok: false, message: '正在回退到 V1，暂时无法变更数据。' }
+    if (versionBusy()) return { ok: false, message: '正在更换框架版本，暂时无法变更数据。' }
     if (archiving) return { ok: false, message: '正在归档 Harness 会话，请稍候' }
     if (body?.cancel === true) {
       cancelReset()
@@ -103,7 +107,7 @@ export function registerConfigRoutes({
     if (req.method !== 'POST') return { ok: false, message: '请使用 POST' }
     const body = await readBody(req)
     if (restarting) return { ok: true, bootId, pending: true, restarting }
-    if (versionBusy()) return { ok: false, message: '正在回退到 V1，暂时无法变更数据。' }
+    if (versionBusy()) return { ok: false, message: '正在更换框架版本，暂时无法变更数据。' }
     if (archiving) return { ok: false, message: '正在归档 Harness 会话，请稍候' }
     if (body?.cancel === true) {
       cancelRollback()
@@ -173,7 +177,9 @@ export function registerConfigRoutes({
     ...body,
   })
 
-  route('/panel/console-addresses', () => ({ ...listener?.status() }))
+  route('/panel/console-addresses', (req) => ({
+    ...listener?.status(), canEditPermissions: listener?.canEditPermissions?.(req) === true,
+  }))
   route('/panel/lan-console', async (req) => ({ entry: (await listener?.detect(req)) ?? null }))
   route('/panel/pocket-installation', async () => ({
     pocket: (await listener?.pocketInstallation()) ?? null,
@@ -181,6 +187,30 @@ export function registerConfigRoutes({
   route('/panel/pocket-enable', (req) => listener.enablePocket(req))
   route('/save', async (req) => {
     const body = await readBody(req)
+    for (const key of ['permissions', 'delegatedFiles']) {
+      if (!Object.hasOwn(body, key)) continue
+      if (isDeepStrictEqual(body[key], getConfig()[key])) delete body[key]
+      else if (Object.hasOwn(body, '_assistantRevision') || !listener?.canEditPermissions?.(req))
+        return saveEnvelope({ ok: false, message: '只有主人可以在控制台修改各级权限。' })
+    }
+    if (Object.hasOwn(body, 'delegatedFiles')) {
+      const grants = fileGrants(body.delegatedFiles)
+      if (
+        !Array.isArray(body.delegatedFiles) ||
+        grants.length !== body.delegatedFiles.length ||
+        grants.some(
+          ({ directory: d }) =>
+            !absolutePath(d) ||
+            /^(?:\\\\|\/\/)/.test(d) ||
+            parentPath(resolvePath(d)) === resolvePath(d),
+        )
+      )
+        return saveEnvelope({
+          ok: false,
+          message:
+            '请填写平台、机器人实例、管理员 ID 和本机子目录的完整路径，不允许根目录或网络共享。',
+        })
+    }
     if (Object.hasOwn(body, '_assistantRevision')) {
       if (body._assistantRevision !== configRevision())
         return saveEnvelope({ ok: false, message: '配置已变更，请重新询问以取得当前设置。' })
@@ -349,6 +379,24 @@ export function registerConfigRoutes({
         code: 'invalid_plugin_settings',
         message: String(error.message || error),
       })
+    }
+    const imageModuleEnabled = body.modules?.imagegen?.enabled ?? base.modules?.imagegen?.enabled
+    if (
+      body.modules?.imagegen?.enabled === true ||
+      (body.imageGen && (imageModuleEnabled || next.imageGen.enabled))
+    ) {
+      const missing = missingRequiredFields(
+        { id: 'imagegen', settings: imageGenStartupFields },
+        next.imageGen,
+      )
+      if (missing.length)
+        return saveEnvelope({
+          ok: false,
+          code: 'missing_required_config',
+          moduleId: 'imagegen',
+          missingFields: missing,
+          message: '请填写并保存生图服务的 API Key 后再启用。',
+        })
     }
     if (body.modules && mods.missingRequired) {
       const statuses = mods.status()

@@ -19,7 +19,6 @@ import {
   breezeBalance,
   breezeClaim,
   breezeSession,
-  autoClaimOnce,
   breezeVoices,
 } from './asr/breeze.ts'
 import { toMono16k } from '../../../src/core/message/media/wav.ts'
@@ -77,6 +76,7 @@ import { findFfmpeg } from '../../../src/core/message/media/img.ts'
 type AsPcmWavOptions = Partial<Record<'platform' | 'findFfmpegFn' | 'runFn', any>>
 type SpeakOptions = { useLocal?: boolean; bot?: BotRef }
 
+export const filter = true
 export const name = '语音'
 export const usage =
   '选择语音合成服务和音色，测试试听效果。关闭语音后，原本要朗读的回复会以文字发送。'
@@ -359,11 +359,6 @@ export function apply(ctx, config) {
     const bal = await breezeBalance(b)
     return { ok: true, message: r.message, reward: r.reward, tier: r.tier, balance: bal.balance }
   })
-  ctx.setInterval(
-    () => autoClaimOnce(ctx.root.config, { log: ctx.logger }),
-    3600_000,
-    '领 Breeze 额度',
-  )
 
   const configured = (bot?: BotRef) => {
     const voice = readVoiceConfig(bot)

@@ -1,8 +1,10 @@
+import { LinkInput } from './LinkInput.tsx'
 import { PasswordInput } from './PasswordInput.tsx'
 import type { ReactNode } from 'react'
 import React, { useState, useEffect, useRef } from './react.ts'
 import { CSS } from './base-styles.ts'
 import { get } from '../api/api.ts'
+import type { SecretField } from '../api/secret.ts'
 import { editJsonDialog } from './dialog.ts'
 import { getPath, pct, setPath } from './format.ts'
 import { settingsEqual } from './settings-equal.ts'
@@ -470,8 +472,10 @@ function MultiSelect<T>({
   options,
   onChange,
   ariaLabel,
+  disabled = false,
 }: {
   value: T[]
+  disabled?: boolean
   options: Choice<T>[]
   onChange: (value: T[]) => void
   ariaLabel?: string
@@ -481,6 +485,7 @@ function MultiSelect<T>({
       value={value[0]}
       options={options}
       multipleValues={value}
+      disabled={disabled}
       ariaLabel={ariaLabel}
       onChange={(entry) =>
         onChange(value.includes(entry) ? value.filter((item) => item !== entry) : [...value, entry])
@@ -830,6 +835,7 @@ export function ResetValue({
   dirty = false,
   onUndo = undefined,
   value = undefined,
+  secret = undefined,
   onEditJson = undefined,
 }: {
   label: string
@@ -840,6 +846,7 @@ export function ResetValue({
   dirty?: boolean
   onUndo?: () => void
   value?: unknown
+  secret?: SecretField
   onEditJson?: (next: unknown) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -872,7 +879,7 @@ export function ResetValue({
     cancelClose()
     setOpen(false)
     if (!onEditJson) return
-    const res = await editJsonDialog(label, value)
+    const res = await editJsonDialog(label, value, secret)
     if (res?.ok) onEditJson(res.value)
   }
 
@@ -1005,6 +1012,11 @@ export function BoundField({ path, draft, setDraft, children }) {
     <ResetValue
       label={path}
       value={currentValue}
+      secret={
+        typeof getPath(draft, path + 'Set') === 'boolean'
+          ? { source: { path }, saved: getPath(draft, path + 'Set') }
+          : undefined
+      }
       onEditJson={(next) => setDraft(setPath(draft, path, next))}
       onUndo={hasBaseline ? undo : undefined}
       dirty={isDirty}
@@ -1038,15 +1050,17 @@ function useField(draft, setDraft): any {
           onValue={(v) => setDraft((current) => setPath(current, path, v))}
         />
       ) : (
-        <input
-          id={props?.id}
-          className={cx('ab-input', props && props.size)}
-          value={getPath(draft, path) ?? ''}
-          placeholder={props && props.placeholder}
-          type={(props && props.type) || 'text'}
-          onChange={(e) => setDraft(setPath(draft, path, e.target.value))}
-          data-empty={(getPath(draft, path) ?? '') === '' || undefined}
-        />
+        <LinkInput value={getPath(draft, path)} label={props?.['aria-label']}>
+          <input
+            id={props?.id}
+            className={cx('ab-input', props && props.size)}
+            value={getPath(draft, path) ?? ''}
+            placeholder={props && props.placeholder}
+            type={(props && props.type) || 'text'}
+            onChange={(e) => setDraft(setPath(draft, path, e.target.value))}
+            data-empty={(getPath(draft, path) ?? '') === '' || undefined}
+          />
+        </LinkInput>
       ),
     area: (path, props) => (
       <textarea

@@ -531,6 +531,7 @@ export function inboundOf(
     channelId,
     userId,
     userName: String(event.user?.nick || event.user?.name || userId),
+    ...(!direct && event.member?.nick && { memberName: event.member.nick }),
     channelName: event.channel?.name,
     guildName: event.guild?.name,
     eventId: event.id == null ? undefined : String(event.id),

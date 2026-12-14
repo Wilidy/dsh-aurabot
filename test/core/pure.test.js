@@ -250,16 +250,17 @@ test('wantsVoice：明确要语音才算', async () => {
     assert.equal(wantsVoice(t), false, t)
 })
 
-test('引用回复：<reply:编号> 挂到下一条气泡上，一轮最多一条，写坏的标签去掉', async () => {
+test('引用回复：<reply:编号> 挂到下一条气泡上，不同气泡各自保留引用，写坏的标签去掉', async () => {
   const { parseReply } = await import('../../src/chat/reply/index.ts')
   assert.deepEqual(parseReply('<reply:3>粮收到 省着花\n刷视频那摊我少刷两条').items, [
     { kind: 'text', value: '粮收到 省着花', replyTo: '3' },
     { kind: 'text', value: '刷视频那摊我少刷两条' },
   ])
-  assert.equal(
-    parseReply('哈哈\n<reply:2>你说的那个|||<reply:5>还有这个').items.filter((i) => i.replyTo)
-      .length,
-    1,
+  assert.deepEqual(
+    parseReply('哈哈\n<reply:2>你说的那个|||<reply:5>还有这个').items
+      .map((i) => i.replyTo)
+      .filter(Boolean),
+    ['2', '5'],
   )
   assert.equal(parseReply('<reply:1><sticker:开心>').items[0].replyTo, '1')
   assert.deepEqual(parseReply('<reply:x>坏标签').items, [{ kind: 'text', value: '坏标签' }])
@@ -293,7 +294,8 @@ test('更新：版本比较、仓库名、更新命令、更新说明', async ()
   assert.equal(u.changelogSection(log, '9.9.9'), '')
   const check = u.createUpdateChecker({
     pkg: { name: 'test', version: '2.2.0' },
-    fetchImpl: async () => Response.json({ name: 'test', version: '2.3.0' }),
+    channel: () => 'stable',
+    fetchImpl: async () => Response.json([{ tag_name: 'v2.3.0' }]),
   })
   const r = await check()
   assert.equal(r.newer, true)
@@ -329,13 +331,13 @@ test('解析：合并转发记下 id，回复里的 <poke> 变成戳一戳', asy
   )
 })
 
-test('旧版允许所有人管理名单的配置升级为仅主人，显式关闭继续生效', async () => {
+test('清理历史名单档位，主人聊天管理不再受开关控制', async () => {
   const { normalize } = await import('../../src/core/config/index.ts')
   for (const config of [{}, { whitelistLevel: 'all' }, { profilePerms: { whitelist: 'all' } }]) {
-    assert.equal(normalize(config).whitelistLevel, 'owner')
+    assert.equal(normalize(config).whitelistLevel, undefined)
     assert.equal('profilePerms' in normalize(config), false)
   }
-  assert.equal(normalize({ whitelistLevel: 'off' }).whitelistLevel, 'off')
+  assert.equal(normalize({ whitelistLevel: 'off' }).whitelistLevel, undefined)
 })
 
 test('#32 工作区位置：面板填的绝对路径优先，相对路径 / 乱填的当没填', async () => {

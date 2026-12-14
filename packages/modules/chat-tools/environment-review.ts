@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { permits } from '../../../src/core/config/permissions.ts'
 import { accountOwners, isSandboxAccount } from '../../../src/core/config/owners.ts'
 import { h } from 'aurabot'
 import { findFfmpeg } from '../../../src/core/runtime/executable.ts'
@@ -82,7 +83,7 @@ export function createEnvironmentReview(ctx) {
     const directory = ctx.get?.('session-authority')
     if (
       directory?.accepts?.(request.target, source) === false ||
-      directory?.read?.(request.target, source) === 0
+      !permits(ctx.root.config, directory?.read?.(request.target, source) ?? 1, 'environment')
     ) {
       await input.send('申请人已无当前会话权限，审批已失效。')
       return true

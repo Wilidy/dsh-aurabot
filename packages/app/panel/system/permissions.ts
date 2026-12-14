@@ -1,9 +1,5 @@
 import { registerIdentityRoutes } from './identity.ts'
-import {
-  privatePermissionCatalog,
-  changePermissions,
-  changePrivateWhitelist,
-} from '../../../../src/chat/policy/rules/permission.ts'
+import { changePermissions } from '../../../../src/chat/policy/rules/permission.ts'
 import { normalizeCommandOverride } from '../../../../src/core/pipeline/overrides.ts'
 
 export function registerPermissionRoutes({
@@ -91,10 +87,6 @@ export function registerPermissionRoutes({
     setConfig({ ...cur, commands: nextCommands })
     return { ok: true, list: pipeline.list(), commands: getConfig().commands }
   })
-  route('/permissions/catalog', async () => ({
-    ok: true,
-    list: privatePermissionCatalog(pipeline.list()),
-  }))
   route('/permissions/subject', async (req) => {
     if (
       req.method !== 'POST' ||
@@ -102,27 +94,11 @@ export function registerPermissionRoutes({
     )
       return { ok: false, message: '权限修改需要 POST JSON 请求' }
     const body = await readBody(req)
+    if (body?.kind !== 'group') return {ok:false,message:'仅支持群聊设置'}
     const result = changePermissions(getConfig(), body || {}, pipeline.list())
     if (!result.ok) return result
     setConfig(result.config)
     return { ok: true }
-  })
-  route('/permissions/private-batch', async (req) => {
-    if (
-      req.method !== 'POST' ||
-      !/^application\/json(?:\s*;|$)/i.test(String(req.headers?.['content-type'] || ''))
-    )
-      return { ok: false, message: '私聊名单修改需要 POST JSON 请求' }
-    const body = await readBody(req)
-    const result: any = changePrivateWhitelist(getConfig(), body || {})
-    if (!result.ok) return result
-    if (result.config) setConfig(result.config)
-    return {
-      ok: true,
-      changed: result.changed,
-      skipped: result.skipped,
-      message: `已加入私聊白名单 ${result.changed} 人，跳过 ${result.skipped} 个重复、已存在或主人号码`,
-    }
   })
   route('/permissions/access-names', async () => {
     const access = getConfig().inboundAccess || {}
@@ -182,20 +158,5 @@ export function registerPermissionRoutes({
       resolve(false, [...(access.groups || []), ...(access.blockedGroups || [])]),
     ])
     return { ok: true, names }
-  })
-  route('/permissions/friends', async (req) => {
-    try {
-      const { platform, botId } = query(req)
-      if (!platform || !botId) return { ok: false, message: '请选择要读取好友的机器人账号' }
-      const bot = bots.get(String(botId), String(platform))
-      if (!bot || bot.status !== 'online') return { ok: false, message: '所选机器人当前未上线' }
-      const friends = (await bot.getFriendList()).map((user) => ({
-        id: user.id,
-        name: user.name || user.nick || user.id,
-      }))
-      return { ok: true, platform: bot.platform, botId: bot.id, friends }
-    } catch (error) {
-      return { ok: false, message: '读取好友失败：' + (error.message || String(error)) }
-    }
   })
 }

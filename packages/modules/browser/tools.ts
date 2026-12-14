@@ -206,6 +206,8 @@ function resolveLocator(args: Record<string, unknown>): string {
   throw Error('请提供目标元素的 ref 编号或 CSS selector')
 }
 
+const viewport = { width: 1280, height: 800, deviceScaleFactor: 1 }
+
 export function createBrowserTools(ctx: PluginContext, service: BrowserLauncher) {
   const sessions = new Map<string, SessionEntry>()
 
@@ -241,7 +243,7 @@ export function createBrowserTools(ctx: PluginContext, service: BrowserLauncher)
       args: ['--lang=zh-CN'],
     })
     const page = (await browser.pages())[0] || (await browser.newPage())
-    await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 })
+    await page.setViewport(viewport)
     await page.setUserAgent(DEFAULT_UA)
     await page.setExtraHTTPHeaders({ 'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8' })
     page.once('close', () => {
@@ -443,6 +445,7 @@ export function createBrowserTools(ctx: PluginContext, service: BrowserLauncher)
           )
           const img = ctx.harness
             ? await imageToolBlock(ctx.harness, buf, {
+                maxSide: viewport.width,
                 ffmpegPath: ctx.root.config.local?.ffmpegPath,
               })
             : null

@@ -1,5 +1,5 @@
 export type { SilkService, SilkAudioResult } from '../../../src/types/plugin/silk.ts'
-export type { TableData, RecordBackend, NativeBackend } from '../../../src/types/plugin/database.ts'
+export type { ChannelNickname, TableData, RecordBackend, NativeBackend } from '../../../src/types/plugin/database.ts'
 export type { RequestOptions, HttpResult } from '../../../src/types/plugin/http.ts'
 export type {
   PluginFiber,

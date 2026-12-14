@@ -179,8 +179,7 @@
 
 @container ab-ov (min-width:700px){
   .ab-bento-bots{grid-column:1 / -1}
-  .ab-bento-usage{grid-column:span 5}
-  .ab-bento-logs{grid-column:span 7}
+  .ab-bento-usage,.ab-bento-logs{grid-column:1 / -1}
   .ab-ov-logs-shell{min-height:260px}
   .ab-root .ab-ov-logs-list{position:absolute;inset:0;max-height:none;height:100%}
 }

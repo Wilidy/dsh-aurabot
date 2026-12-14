@@ -1,5 +1,6 @@
 import { isIP } from 'node:net'
 import { randomUUID } from 'node:crypto'
+import { isHostOwner } from '../../../../src/core/runtime/host-owner.ts'
 import { detectLanConsole } from './lan-console.ts'
 import { loopbackEntry } from './loopback-entry.ts'
 import { registerBrowserLogin } from './browser-login.ts'
@@ -50,13 +51,13 @@ export function consoleListener(ctx, log) {
     return { ok: true, message: 'DSH Pocket 已启用。' }
   }
   return {
+    canEditPermissions(req) {
+      return isHostOwner(ctx, req)
+    },
     status: () => ({ host: ctx.webServer.host, port: ctx.webServer.port }),
     pocketInstallation,
     enablePocket(req) {
-      if (
-        req.method !== 'POST' ||
-        ctx.get?.('connection')?.admit?.(req)?.peer?.principal?.kind !== 'owner'
-      )
+      if (req.method !== 'POST' || !isHostOwner(ctx, req))
         return { ok: false, message: '请通过已登录的 DSH 所有者会话启用 Pocket。' }
       activating ??= activatePocket().finally(() => {
         activating = undefined

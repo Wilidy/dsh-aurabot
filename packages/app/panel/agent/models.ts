@@ -1,6 +1,7 @@
-import { clearReasoningCache, clearVisionCache } from '../../../../src/core/llm/index.ts'
+import { clearReasoningCache, clearVisionCache, defaultModel } from '../../../../src/core/llm/index.ts'
+import { modelIssue, resetModelAvailability } from '../../../../src/core/llm/availability.ts'
 
-export function registerModelRoutes({ http, listModels, generate, getConfig }) {
+export function registerModelRoutes({ http, listModels, generate, getConfig, ctx }) {
   const { route, readBody } = http
 
   route('/models', async (req) => {
@@ -8,8 +9,11 @@ export function registerModelRoutes({ http, listModels, generate, getConfig }) {
       if (new URL(req.url, 'http://x').searchParams.get('refresh') === '1') {
         clearReasoningCache()
         clearVisionCache()
+        resetModelAvailability(ctx)
       }
-      return { ok: true, list: await listModels() }
+      const list = await listModels()
+      const issue = await modelIssue(ctx, defaultModel(ctx, getConfig()))
+      return { ok: true, list, ...(issue && { issue }) }
     } catch (error) {
       return { ok: false, message: error.message, list: [] }
     }

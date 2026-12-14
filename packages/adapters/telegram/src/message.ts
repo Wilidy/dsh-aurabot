@@ -148,6 +148,7 @@ export function inbound(
     type: direct ? 'private' : 'group',
     channelId: String(message.chat.id),
     guildId: direct ? undefined : String(message.chat.id),
+    ...(!direct && message.chat.title && { channelName: message.chat.title }),
     userId: String(sender.id),
     userName: message.sender_chat?.title || displayName(sender),
     messageId: String(message.message_id),

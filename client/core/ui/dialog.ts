@@ -1,3 +1,6 @@
+import { isStoredSecret, readPanelSecret, type SecretField } from '../api/secret.ts'
+import { settingsEqual } from './settings-equal.ts'
+
 interface DialogOptions {
   title: string
   message: string
@@ -97,6 +100,7 @@ export async function confirmRemoval(name: string, message: string) {
 export function editJsonDialog(
   title: string,
   initialValue: unknown,
+  secret?: SecretField,
 ): Promise<{ ok: true; value: unknown } | null> {
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog')
@@ -120,11 +124,8 @@ export function editJsonDialog(
     textarea.className = 'ab-textarea ab-json-editor'
     textarea.spellcheck = false
     textarea.rows = 6
-    try {
-      textarea.value = JSON.stringify(initialValue === undefined ? null : initialValue, null, 2)
-    } catch {
-      textarea.value = String(initialValue ?? '')
-    }
+    textarea.autocomplete = 'off'
+    const controller = new AbortController()
     dialog.append(textarea)
 
     const err = document.createElement('p')
@@ -141,7 +142,7 @@ export function editJsonDialog(
     copyBtn.textContent = '复制到剪贴板'
     copyBtn.onclick = async () => {
       try {
-        await navigator.clipboard?.writeText(textarea.value)
+        await navigator.clipboard.writeText(textarea.value)
         copyBtn.textContent = '已复制'
         setTimeout(() => {
           copyBtn.textContent = '复制到剪贴板'
@@ -160,10 +161,13 @@ export function editJsonDialog(
     saveBtn.onclick = () => {
       try {
         parsedResult = JSON.parse(textarea.value)
-        committed = true
+        committed = !secret || !settingsEqual(parsedResult, initialValue)
+        if (secret && parsedResult === '') parsedResult = null
         dialog.close('accept')
       } catch (error: any) {
-        err.textContent = 'JSON 格式不正确：' + (error?.message || '无法解析')
+        err.textContent = secret
+          ? 'JSON 格式不正确，请检查引号和转义字符。'
+          : 'JSON 格式不正确：' + (error?.message || '无法解析')
       }
     }
 
@@ -174,6 +178,8 @@ export function editJsonDialog(
     dialog.append(actions)
 
     dialog.onclose = () => {
+      controller.abort()
+      textarea.value = ''
       dialog.remove()
       resolve(committed ? { ok: true, value: parsedResult } : null)
     }
@@ -184,7 +190,29 @@ export function editJsonDialog(
       document.body
     root.append(dialog)
     dialog.showModal()
-    textarea.focus()
-    textarea.select()
+    function display(value: unknown) {
+      if (!dialog.open) return
+      initialValue = value
+      try {
+        textarea.value = JSON.stringify(value === undefined ? null : value, null, 2)
+      } catch {
+        textarea.value = String(value ?? '')
+      }
+      textarea.placeholder = ''
+      textarea.disabled = copyBtn.disabled = saveBtn.disabled = false
+      textarea.focus()
+      textarea.select()
+    }
+    if (secret && isStoredSecret(secret.saved, initialValue)) {
+      textarea.disabled = copyBtn.disabled = saveBtn.disabled = true
+      textarea.placeholder = '正在读取已保存的值…'
+      readPanelSecret(secret.source, controller.signal)
+        .then(display)
+        .catch(() => {
+          if (!dialog.open) return
+          textarea.placeholder = ''
+          err.textContent = '无法读取已保存的值，请检查访问权限后重试。'
+        })
+    } else display(initialValue)
   })
 }

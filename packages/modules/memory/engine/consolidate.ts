@@ -783,7 +783,8 @@ export function createConsolidation(deps: Record<string, any>, shared: Consolida
 
   async function tickOnce() {
     const cfg = getConfig().memory
-    if (cfg.enabled && cfg.shortTerm !== false && !busy) await updateShortTerms()
+    const ready = !cfg.enabled || !deps.modelReady || await deps.modelReady()
+    if (ready && cfg.enabled && cfg.shortTerm !== false && !busy) await updateShortTerms()
     if (cfg.enabled && cfg.vector?.enabled) {
       const indexed = () => index().docs.map((d) => d.it)
       try {
@@ -794,6 +795,7 @@ export function createConsolidation(deps: Record<string, any>, shared: Consolida
         log.debug?.('向量索引同步失败，稍后再试')
       }
     }
+    if (!ready && (cfg.dailyConsolidate || cfg.gistEnabled !== false)) return
     if (!cfg.enabled || !cfg.dailyConsolidate) {
       const keepDays = Number(getConfig().memory.keepChatlogDays)
       if (keepDays !== -1) {

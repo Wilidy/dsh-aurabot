@@ -2,13 +2,15 @@ import { readFileSync } from 'node:fs'
 import { browserStatus } from '../../../src/core/runtime/browser.ts'
 import type { PluginContext } from '../../../src/types/plugin/ctx.ts'
 import type { Browser, LaunchOptions, Page } from 'puppeteer-core'
+import { browserDriver } from './driver.ts'
 import { createBrowserTools } from './tools.ts'
 
 export const kind = 'service'
 export const name = '浏览器'
 export const usage =
   '在这里配置宿主使用的浏览器，并直接为模型提供真实 Chromium 交互操作工具（打开网页、截图、点击、输入、滚动等）以及可选的必应/谷歌/萌娘百科搜索工具。支持 Chrome、Edge 等 Chromium 内核浏览器。Firefox 使用不同内核，当前不支持。主人私聊可请求打开可见窗口自行登录、完成验证，登录资料按账号和主人独立保存在插件数据目录。'
-export const description = '提供本机真实浏览器交互工具、搜索引擎快捷工具和闲置页面回收。'
+export const description =
+  '提供宿主机浏览器交互工具、搜索引擎快捷工具和闲置页面回收。'
 
 const observeInteraction = readFileSync(
   new URL('./observe-interaction.mjs', import.meta.url),
@@ -65,7 +67,7 @@ export function apply(ctx: PluginContext) {
       if (!ctx.scope.isActive) throw Error('浏览器服务已停用')
       const selected = options.executablePath || service.executablePath()
       if (!selected) throw Error(status().message)
-      const { launch } = await import('puppeteer-core')
+      const { launch } = await browserDriver()
       if (!ctx.scope.isActive) throw Error('浏览器服务已停用')
       const browser = await launch({ ...options, executablePath: selected })
       if (!ctx.scope.isActive) {
@@ -111,6 +113,7 @@ export function apply(ctx: PluginContext) {
         return
       }
       const browser = page.browser()
+      if (now - (pages.get(page) ?? now) < idleMs) return
       await page.close()
       if (browser.connected && !browser.targets().some((target) => target.type() === 'page'))
         await browser.close()
@@ -161,11 +164,22 @@ export function apply(ctx: PluginContext) {
     tools,
     checkService: () => status().found,
     async testService() {
-      const browser = await service.launch({ headless: true })
+      let stage = '启动浏览器'
+      let browser: Browser | undefined
       try {
-        await browser.version()
+        browser = await service.launch({ headless: true })
+        stage = '新建页面'
+        const page = await browser.newPage()
+        stage = '渲染测试页'
+        await page.setContent('<body>AuraBot</body>')
+        stage = '截图'
+        const png = await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: 100, height: 32 } })
+        if (!png.length) throw Error('浏览器截图为空')
+      } catch (cause) {
+        const reason = cause instanceof Error ? cause.message : String(cause)
+        throw new Error('AuraBot v' + ctx.version + ' · ' + stage + '失败。' + reason, { cause })
       } finally {
-        await browser.close()
+        await browser?.close().catch(() => {})
       }
     },
   }

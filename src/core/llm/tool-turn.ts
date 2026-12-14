@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { stripAuraToolPrefix, withAuraToolPrefix } from '../../tools/index.ts'
 import type { LlmParams } from './index.ts'
+import { deferredChatTools } from '../module/kernel/chat-tools.ts'
 
 export interface TurnTool {
   name: string
@@ -25,6 +26,16 @@ export interface ToolTurn {
   active(): boolean
   beforeTool?(): boolean
 }
+
+function callableTool(offered: TurnTool[], turn: ToolTurn, name: string) {
+  if (resolveTurnTool(offered, name)) return resolveTurnTool(turn.available(), name)
+  const direct = deferredChatTools(offered).find(tool => tool.name === name)
+  if (!direct) return
+  const current = turn.available()
+  if (current.some(tool => tool.name === name) ||
+      deferredChatTools(current).some(tool => tool.name === name)) return direct
+}
+
 interface Block {
   type: string
   [key: string]: unknown
@@ -41,7 +52,7 @@ interface Chunk {
   index?: number
   text?: string
   usage?: unknown
-  reason?: { kind: string; failure?: { message?: string } }
+  reason?: { kind: string; failure?: { message?: string; code?: string } }
   replayState?: unknown
 }
 interface Stream {
@@ -96,7 +107,9 @@ export async function runToolTurn(llm: Stream, base: LlmParams, turn: ToolTurn) 
       if (chunk.type === 'finish') {
         finished = chunk.reason?.kind || ''
         if (finished === 'error' || finished === 'aborted')
-          throw Error(chunk.reason?.failure?.message || '模型回合中止')
+          throw Object.assign(Error(chunk.reason?.failure?.message || '模型回合中止'), {
+            code: chunk.reason?.failure?.code,
+          })
         replayState = chunk.replayState
       }
     }
@@ -125,8 +138,7 @@ export async function runToolTurn(llm: Stream, base: LlmParams, turn: ToolTurn) 
       const key = JSON.stringify([call.name, call.arguments]),
         previous = completed.get(call.id)
       if (previous && previous.key !== key) throw Error('模型重复使用了不同请求的工具调用编号')
-      const tool =
-        resolveTurnTool(offered, call.name) && resolveTurnTool(turn.available(), call.name)
+      const tool = callableTool(offered, turn, call.name)
       if (tool && !previous && turn.beforeTool && !turn.beforeTool())
         throw Error('消息已由另一回合处理')
       const result = previous?.result ?? (await execute(call, tool))

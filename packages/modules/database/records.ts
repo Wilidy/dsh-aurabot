@@ -11,12 +11,13 @@ export const identityFields = {
   id: 'string',
   name: 'string',
   nickname: 'string',
-  auth: 'integer',
   seen: 'double',
 } as const
 export const userIdentityFields = {
   ...identityFields,
+  auth: 'integer',
   channelId: { type: 'json', initial: [] },
+  channelNicknames: { type: 'json', initial: [] },
 } as const
 export const identityFieldsFor = (table: string): Record<string, any> =>
   table === 'user' ? userIdentityFields : identityFields
@@ -60,6 +61,15 @@ export function unpack(value: any): any {
     throw Error('无法识别数据库值类型')
   }
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, unpack(v)]))
+}
+export function currentIdentityFields(table: TableData) {
+  if (table.name !== 'channel' || !Object.hasOwn(table.fields, 'auth')) return table
+  const { auth, ...fields } = table.fields
+  return {
+    ...table,
+    fields,
+    rows: table.rows.map(({ auth, ...row }) => row),
+  }
 }
 export function describe(name: string, model: any): TableData {
   const fields = Object.fromEntries(

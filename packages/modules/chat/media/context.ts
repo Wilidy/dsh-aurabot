@@ -28,7 +28,7 @@ export function createMessageMedia({
       ?.images.get(chatId, userId)
       .filter((item) => !isBeforeMemoryReset(chatId, item.userId, item.at)) ?? []
 
-  const { imagesOf, fitForModel, animatedNote } = createImageReader({
+  const { imagesOf, animatedNote } = createImageReader({
     bot,
     getConfig,
     log,
@@ -203,7 +203,6 @@ export function createMessageMedia({
     transcribe,
     localTranscribe,
     imagesOf,
-    fitForModel,
     animatedNote,
     groupPrompt,
   }

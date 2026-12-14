@@ -130,9 +130,17 @@
   --ab-field-column:calc(var(--ab-field-width) + var(--ab-field-tools));
 }
 .ab-root .ab-directory>.ab-pinned{margin-bottom:-5px}
-.ab-link-field{display:flex;align-items:center;gap:5px;min-width:0;flex:1}
-.ab-root .ab-link-field>.ab-input{flex:1;min-width:0;width:100%}
-.ab-link-field a{color:var(--ab-sea);padding:4px;text-decoration:none}
+.ab-link-field,.ab-setting-actions>.ab-secret-control:has(>input){position:relative;min-width:0;flex:1}
+.ab-root :is(.ab-link-field,.ab-setting-actions>.ab-secret-control)>input.ab-input{display:block;min-width:0;width:100%;box-sizing:border-box}
+.ab-root :is(.ab-link-field:has(>a),.ab-setting-actions>.ab-secret-control:has(>.ab-secret-toggle))>input.ab-input{padding-inline-end:36px}
+.ab-root .ab-secret-control>.ab-secret-toggle{border:0;background:transparent;color:var(--ab-dim);cursor:pointer;border-radius:7px}
+.ab-root .ab-link-field>a,
+.ab-root .ab-setting-actions>.ab-secret-control:has(>input)>.ab-secret-toggle{
+  position:absolute;inset-inline-end:3px;top:50%;transform:translateY(-50%);
+  display:grid;place-items:center;width:30px;height:30px;border-radius:7px;
+  color:var(--ab-dim);text-decoration:none;
+}
+.ab-root :is(.ab-link-field>a,.ab-secret-control>.ab-secret-toggle):is(:hover,:focus-visible){color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,transparent)}
 .ab-root .ab-account-name small{overflow-wrap:anywhere;white-space:normal}
 .ab-root .ab-proactive-timing .ab-row>.ab-ctl{justify-content:flex-end}
 
@@ -172,7 +180,7 @@
 }
 .ab-root .ab-card .ab-row:has(
   > .ab-ctl > .ab-setting-actions:first-child > :is(.ab-input:not(.sm,[type=number],[type=time]),.ab-textarea,.ab-sel:not(.ab-sel-compact),.ab-link-field,.ab-secret-control,.ab-schema-dynamic,.ab-schema-path,.ab-range):first-child,
-  > .ab-ctl > :is(.ab-input:not(.sm,[type=number],[type=time]),.ab-textarea,.ab-sel:not(.ab-sel-compact),.ab-secret-control,.ab-range):first-child
+  > .ab-ctl > :is(.ab-input:not(.sm,[type=number],[type=time]),.ab-textarea,.ab-sel:not(.ab-sel-compact),.ab-link-field,.ab-secret-control,.ab-range):first-child
 ):not(:has(> .ab-ctl > :not(:first-child,.ab-btn))){
   --ab-setting-columns:minmax(0,1fr) min(52%,var(--ab-field-column));
   display:grid;
@@ -403,9 +411,6 @@
 .ab-schema-dynamic{min-width:0;width:min(100%,var(--ab-field-width))}
 .ab-schema-dynamic>.ab-flex{display:grid;justify-items:end}
 .ab-schema-dynamic .ab-sel{width:100%;min-width:0}
-.ab-setting-actions>.ab-secret-control:has(>input),.ab-setting-actions>.ab-link-field{position:relative}
-.ab-setting-actions>.ab-secret-control:has(>.ab-secret-toggle)>input,.ab-setting-actions>.ab-link-field:has(>a)>input{width:100%;padding-inline-end:2.5rem}
-.ab-setting-actions>.ab-secret-control:has(>input)>.ab-secret-toggle,.ab-setting-actions>.ab-link-field>a{position:absolute;right:4px;top:50%;transform:translateY(-50%)}
 .ab-schema-dynamic small{display:block;margin-top:4px;color:var(--ab-dim)}
 .ab-root .ab-card .ab-row{position:relative;padding-inline-start:12px}
 .ab-root .ab-card .ab-row::before{

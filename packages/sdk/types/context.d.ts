@@ -77,17 +77,89 @@ export declare function defineTool<T>(spec: {
   run(args: T): unknown
 }): ToolSpec
 
+export interface SubscriptionSelection {
+  ok: true
+  target: Target
+  selfId: string
+  request: import('./commands.js').ToolSourceMessage
+  valid(): boolean
+  label: string
+}
+export declare const subscriptionTargetFields: Record<
+  'messageId' | 'destination' | 'groupId',
+  Record<string, unknown>
+>
+export declare function resolveSubscriptionTarget(
+  ctx: Ctx,
+  turn: ToolContext,
+  args: Record<string, unknown>,
+): Promise<SubscriptionSelection | { ok: false; message: string }>
+
+export type SubscriptionDecision = (
+  label: string,
+  snapshot: string,
+  multiple: boolean,
+) => 'one' | 'all' | 'replace' | undefined
+export declare function subscriptionReply(ctx: Ctx, session: Session): boolean
+export declare function subscriptionStrategyFields(
+  ctx: Ctx,
+  turn: ToolContext,
+): Record<'strategy' | 'confirmation', Record<string, unknown>>
+export declare function subscriptionChange<T>(
+  ctx: Ctx,
+  turn: ToolContext,
+  args: Record<string, unknown>,
+  apply: (
+    turn: ToolContext,
+    args: Record<string, unknown>,
+    decide: SubscriptionDecision,
+  ) => Promise<T>,
+): Promise<T | { ok: false; message: string; needsStrategy?: boolean; confirmation?: string }>
+export interface SubscriptionFeature {
+  id: string
+  identity?: string
+  name: string
+  description?: string
+}
+export interface SubscriptionSubject extends SubscriptionFeature {
+  origins: Array<
+    Target & { selfId: string; binding?: string; mode?: 'one' | 'all'; memberId?: string }
+  >
+}
+export interface SubscriptionCancellation {
+  feature: string
+  target: Target & { selfId: string }
+  binding: string
+  valid(): boolean
+}
+export interface SubscriptionDeduplication extends Omit<SubscriptionCancellation, 'binding'> {
+  bindings: string[]
+}
+export interface SubscriptionSource {
+  deduplicate?(request: SubscriptionDeduplication): Promise<{ ok: boolean; removed: number }>
+  cancel?(request: SubscriptionCancellation): Promise<{ ok: boolean; message: string }>
+  name: string
+  emptyHint?: string
+  features:
+    | SubscriptionFeature[]
+    | ((id?: string) => SubscriptionSubject[] | Promise<SubscriptionSubject[]>)
+  origins?(): Promise<SubscriptionSubject['origins']> | SubscriptionSubject['origins']
+}
 export interface SubscriptionNotice {
+  distribution?: { event: string; candidates: string[] }
   key: string
-  source: Target
+  feature: string
+  source: Target & { selfId: string }
   content: ElementSource
   expiresAt?: number
 }
 export interface SubscriptionDelivery {
   ok: boolean
-  receipts: { target: Target; ids: string[] }[]
+  receipts: { target: Target & { selfId: string }; ids: string[] }[]
 }
 export interface SubscriptionDispatcher {
+  register(plugin: string, source: SubscriptionSource): () => void
+  configured(plugin: string, feature: string): boolean | undefined
   publish(
     plugin: string,
     notice: SubscriptionNotice,
@@ -179,7 +251,11 @@ interface AuraContext {
 
   readonly logger: Logger & ((name: string) => import('./platform.js').RuntimeLogger)
 
-  readonly subscriptions?: { publish(notice: SubscriptionNotice): Promise<SubscriptionDelivery> }
+  readonly subscriptions?: {
+    register(source: SubscriptionSource): void
+    configured(feature: string): boolean | undefined
+    publish(notice: SubscriptionNotice): Promise<SubscriptionDelivery>
+  }
   readonly scheduler: Scheduler
   setInterval(fn: () => unknown, ms: number, label?: string): () => void
   setTimeout(fn: () => unknown, ms: number): () => void
@@ -402,6 +478,7 @@ interface AuraContext {
   readonly proactive: ProactiveFacade
 
   readonly harness: Record<string, any>
+  readonly platformAccounts?: import('./platform-accounts.js').PlatformAccounts
   readonly bilibili?: import('./bilibili.js').BilibiliService
   readonly bots: BotsAccessor
   broadcast(
@@ -519,4 +596,5 @@ export interface PluginModule<C = any> {
   apply(ctx: Ctx, config: C): unknown
 }
 
-export type Dependencies = readonly string[] | Record<string, { required: boolean } | readonly string[]>
+export type Dependencies =
+  readonly string[] | Record<string, { required: boolean } | readonly string[]>

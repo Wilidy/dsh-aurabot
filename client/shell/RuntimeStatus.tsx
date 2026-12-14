@@ -1,35 +1,87 @@
 import React, { useEffect, useRef, useState } from '../core/ui/react.ts'
 import { get } from '../core/api/api.ts'
 import { cx } from '../core/ui/ui.ts'
-
 import { AccountIdentity, STATUS_DOT, STATUS_TEXT } from '../core/ui/bot-account.ts'
+import { issueEnvironment, memoryUsage, type Machine } from './environment.ts'
 
-interface Machine {
-  cpu: number | null
-  memory: number
-  total: number
-  uptime: number
-}
-const gib = (bytes: number) => (bytes / 2 ** 30).toFixed(1) + ' GB'
-
-export function RuntimeStatus({ rows }) {
+export function RuntimeStatus({ rows, toast }) {
   const panel = useRef(null)
   const pop = useRef(null)
+  const dialog = useRef(null)
+  const pending = useRef(null)
+  const copying = useRef(false)
   const [open, setOpen] = useState(false)
   const [machine, setMachine] = useState(null as Machine | null)
+  const [manual, setManual] = useState('')
+
+  function readMachine(): Promise<Machine | null> {
+    // 首次悬停和紧接着的点击共用请求。触屏、键盘也可以直接点击。
+    if (!pending.current) {
+      pending.current = get('/panel/machine')
+        .then((result) => (result.ok && result.machine?.runtime ? result.machine : null))
+        .finally(() => {
+          pending.current = null
+        })
+    }
+    return pending.current
+  }
+
+  async function copyEnvironment() {
+    if (copying.current) return
+    copying.current = true
+    try {
+      const text =
+        open && machine
+          ? issueEnvironment(machine)
+          : readMachine().then((snapshot) => (snapshot ? issueEnvironment(snapshot) : null))
+      try {
+        if (typeof text === 'string') {
+          await navigator.clipboard.writeText(text)
+        } else if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
+          // 触屏首次点击还没有采样。趁用户手势有效时提交写入，内容稍后提供。
+          const blob = text.then((value) => {
+            if (!value) throw new Error('无法获取运行环境')
+            return new Blob([value], { type: 'text/plain' })
+          })
+          await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })])
+        } else {
+          const value = await text
+          if (!value) return toast('无法获取运行环境，请稍后重试', 'err')
+          await navigator.clipboard.writeText(value)
+        }
+        toast('已复制运行环境，可粘贴到 Issue', 'ok')
+      } catch {
+        const value = await text
+        if (!value) return toast('无法获取运行环境，请稍后重试', 'err')
+        setOpen(false)
+        setManual(value)
+      }
+    } finally {
+      copying.current = false
+    }
+  }
+
   useEffect(() => {
-    if (!open) return
+    if (!manual) return
+    dialog.current.showModal()
+    dialog.current.querySelector('textarea').select()
+  }, [manual])
+  useEffect(() => {
+    if (!open) {
+      setMachine(null)
+      return
+    }
     let active = true
     let lastSnap = ''
     const read = async () => {
       if (document.hidden) return
       try {
-        const result = await get('/panel/machine')
-        if (active && result.ok) {
-          const snap = JSON.stringify(result.machine)
+        const result = await readMachine()
+        if (active && result) {
+          const snap = JSON.stringify(result)
           if (snap !== lastSnap) {
             lastSnap = snap
-            setMachine(result.machine)
+            setMachine(result)
           }
         }
       } catch {}
@@ -87,16 +139,17 @@ export function RuntimeStatus({ rows }) {
     >
       <button
         type="button"
-        title={online + ' 个机器人在线'}
-        aria-label={online + ' 个机器人在线，查看运行状态'}
+        title="点击复制运行环境，用于反馈问题"
+        aria-label={online + ' 个机器人在线，点击复制运行环境'}
         aria-expanded={open}
-        onClick={(event) =>
+        onClick={(event) => {
+          void copyEnvironment()
           setOpen((previous) =>
             event.detail && (event.nativeEvent as PointerEvent).pointerType === 'mouse'
               ? true
               : !previous,
           )
-        }
+        }}
       >
         {rows
           .filter((row) => row.stage === 'connected')
@@ -142,14 +195,38 @@ export function RuntimeStatus({ rows }) {
               <dt>CPU</dt>
               <dd>{machine.cpu == null ? '采样中…' : machine.cpu + '%'}</dd>
               <dt>内存</dt>
-              <dd>{gib(machine.memory) + ' / ' + gib(machine.total)}</dd>
+              <dd>{memoryUsage(machine)}</dd>
               <dt>宿主已运行</dt>
               <dd>{Math.floor(machine.uptime / 60) + ' 分钟'}</dd>
             </dl>
           ) : (
             <small>正在获取状态…</small>
           )}
+          <small className="ab-runtime-hint">点击状态按钮复制运行环境</small>
         </section>
+      )}
+      {manual && (
+        <dialog
+          ref={dialog}
+          className="ab-dialog"
+          aria-label="复制运行环境"
+          onClose={() => setManual('')}
+        >
+          <h3>复制运行环境</h3>
+          <p>浏览器无法自动写入剪贴板，请手动复制下方内容。</p>
+          <textarea
+            className="ab-textarea"
+            aria-label="运行环境"
+            readOnly
+            rows={12}
+            value={manual}
+          />
+          <div className="ab-dialog-actions">
+            <button type="button" className="ab-btn" onClick={() => dialog.current.close()}>
+              关闭
+            </button>
+          </div>
+        </dialog>
       )}
     </aside>
   )

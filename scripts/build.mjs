@@ -13,10 +13,11 @@ import {
 } from 'node:fs'
 import { join, dirname, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { resolveBuiltinImports } from './builtin-imports.mjs'
+import { compiledManifest, resolveBuiltinImports } from './builtin-imports.mjs'
 import { changelogSection } from '../src/core/runtime/update.ts'
 import { bundleClient } from './bundle-client.mjs'
 import { bundleSdk } from './bundle-sdk.mjs'
+import { bundleDriver } from '../packages/modules/browser/driver.ts'
 import { bundleAdapters } from './bundle-adapters.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -72,12 +73,8 @@ function copyAssets(from, to) {
     if (!isDecl(entry) && !COPY_EXT.has(extname(entry).toLowerCase())) continue
     mkdirSync(dirname(dst), { recursive: true })
     if (entry === 'package.json') {
-      const pkg = JSON.parse(readFileSync(src, 'utf8'))
-      if (pkg.aurabot?.kind === 'adapter' && pkg.main?.endsWith('.ts')) {
-        pkg.main = pkg.main.replace(/\.ts$/, '.js')
-        writeFileSync(dst, JSON.stringify(pkg, null, 2) + '\n')
-        continue
-      }
+      writeFileSync(dst, compiledManifest(readFileSync(src, 'utf8')))
+      continue
     }
     copyFileSync(src, dst)
   }
@@ -90,6 +87,8 @@ process.on('exit', () => rmSync(staging, { recursive: true, force: true, maxRetr
 const STAGE = { lib: join(staging, 'lib'), dist: join(staging, 'dist') }
 mkdirSync(STAGE.lib, { recursive: true })
 mkdirSync(STAGE.dist, { recursive: true })
+if (process.env.GITHUB_ACTIONS && /^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA || ''))
+  writeFileSync(join(STAGE.lib, 'revision.txt'), process.env.GITHUB_SHA)
 
 const history = join(ROOT, '..', 'dsh-aurabot-qq-docs', 'CHANGELOG.md')
 if (existsSync(history)) {
@@ -115,6 +114,7 @@ resolveBuiltins(join(STAGE.lib, 'packages/modules'))
 
 tsc('tsconfig.types.json', STAGE.lib)
 await bundleClient(join(STAGE.dist, 'client.js'))
+await bundleDriver(join(STAGE.lib, 'packages/modules/browser/puppeteer.mjs'))
 await bundleAdapters(ROOT, join(STAGE.dist, 'adapters'))
 await bundleSdk(ROOT, join(STAGE.dist, 'sdk'))
 

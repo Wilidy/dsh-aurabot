@@ -17,20 +17,13 @@ test('显式提及保留平台用户 ID 自带的 @ 和域名', () => {
   ])
 })
 
-test('顺手打的 @名字 对上群名片（括号备注去掉也认）就变成真 @', () => {
-  assert.deepEqual(expandMentions(text('@张小明 刚爬完楼'), members), [
-    { type: 'at', attrs: { id: '10001' } },
-    { type: 'text', attrs: { content: ' 刚爬完楼' } },
-  ])
-  assert.deepEqual(
-    expandMentions(text('嘿@小饭团别跑'), members),
-    [
-      { type: 'text', attrs: { content: '嘿' } },
-      { type: 'at', attrs: { id: '10002' } },
-      { type: 'text', attrs: { content: ' 别跑' } },
-    ],
-    '不带空格也能认，@ 后补个空格',
-  )
+test('纯文本提及、全角符号、数字和邮箱都不查成员、不触发提醒', () => {
+  const missed = []
+  for (const value of ['@张小明 刚爬完楼', '嘿@小饭团别跑', '＠小饭团', '@10001', 'a@zyb.com']) {
+    assert.equal(hasMention(value), false)
+    assert.deepEqual(expandMentions(text(value), members, missed), text(value))
+  }
+  assert.deepEqual(missed, [])
 })
 
 test('<at:QQ号> 和 <at:名字> 都行；数字号直接信任，重名/不认识的名字原样留成文字', () => {
@@ -50,17 +43,17 @@ test('<at:QQ号> 和 <at:名字> 都行；数字号直接信任，重名/不认�
     '数字 QQ 直接信任：群成员列表拉不到/不全时也不能降级成文字（#77）',
   )
   assert.deepEqual(
-    expandMentions(text('@小王 在吗'), members),
+    expandMentions(text('<at:小王> 在吗'), members),
     text('@小王 在吗'),
     '两个小王，不猜',
   )
-  assert.deepEqual(expandMentions(text('@路人甲 在吗'), members), text('@路人甲 在吗'))
+  assert.deepEqual(expandMentions(text('<at:路人甲> 在吗'), members), text('@路人甲 在吗'))
 })
 
 test('别的段（表情、引用）原样保留；没有 @ 就不用拉群成员', () => {
   const segs = [
     { type: 'quote', attrs: { id: '1' } },
-    ...text('@小饭团 '),
+    ...text('<at:小饭团> '),
     { type: 'face', attrs: { id: '178' } },
   ]
   assert.deepEqual(expandMentions(segs, members), [
@@ -75,14 +68,16 @@ test('别的段（表情、引用）原样保留；没有 @ 就不用拉群成�
 
 test('没对上的 @ 记下来（让发消息的工具如实告诉她）', () => {
   const missed = []
-  expandMentions(text('@张小明 别闷着 <at:99999> @小饭团'), members.slice(1), missed)
+  expandMentions(text('<at:张小明> 别闷着 <at:99999> @小饭团'), members.slice(1), missed)
   assert.deepEqual(missed, ['张小明'], '数字 QQ 直接信任，不再记进没对上的列表（#77）')
 })
 
-test('名字带标点也能 @（「。Luna」），名字后面紧跟的标点不算进名字', () => {
-  const ms = [{ user: { id: '10005', name: '。Luna' }, nick: '' }]
-  assert.deepEqual(expandMentions(text('@。Luna，在吗'), ms), [
-    { type: 'at', attrs: { id: '10005' } },
-    { type: 'text', attrs: { content: ' ，在吗' } },
+test('显式提及和纯文本昵称混排时只解析标签，不改动相邻文字', () => {
+  assert.deepEqual(expandMentions(text('@张小明 <at:张小明>，<at:小饭团>在吗'), members), [
+    ...text('@张小明 '),
+    { type: 'at', attrs: { id: '10001' } },
+    ...text('，'),
+    { type: 'at', attrs: { id: '10002' } },
+    ...text('在吗'),
   ])
 })

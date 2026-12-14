@@ -18,9 +18,9 @@
 
 用 `ctx.on('dispose', cleanup)` 登记停用时要执行的回调。需要同时描述资源的创建和释放时，使用 `ctx.effect(setup)`。宿主立即调用 `setup`，并在停用时调用其返回的清理函数或对象的 `dispose()`。`ctx.setTimeout(fn, ms)` 和 `ctx.setInterval(fn, ms)` 注册的定时器随实例停用而取消。
 
-## 哔哩哔哩账号服务
+## 平台账号管理中的哔哩哔哩服务
 
-在服务「哔哩哔哩账号」中扫码，或沿用适配器已登录的 UID。声明 `export const inject = ['bilibili']` 后，插件可通过 `ctx.bilibili` 使用服务。关闭聊天适配器后，以下调用仍可使用。
+在「服务 → 平台账号管理 → 哔哩哔哩」中扫码，或沿用适配器已登录的 UID。声明 `export const inject = ['bilibili']` 后，插件可通过 `ctx.bilibili` 使用服务。关闭聊天适配器后，以下调用仍可使用。
 
 ```ts
 const service = ctx.bilibili!
@@ -133,12 +133,28 @@ export function apply(ctx: Ctx, config: { reply: string }) {
 
 ### 聊天工具按需加载
 
+**为什么要按需加载？** 主模型每次收到完整的工具定义，都要读取工具名称、用途、参数结构和必填项。群友只是闲聊时，反复发送查询、添加和取消订阅的完整定义会占用输入 Token，挤占留给对话和人格的上下文。对这类低频操作，插件用一句话保留能力提示，主模型需要时再展开。这个机制只管理 AuraBot 注册的聊天工具，不改变模型服务自带的工具。
+
+**主模型如何从概览走到调用？** 假设 B 站和洛克王国插件都已启用，当前群和发言人有相应权限，且两个插件均未展开。
+
+1. **普通聊天。** 框架在一个共享的 `aura-tool-load_tools` 工具描述里，每个待加载的插件实例只列一行「插件 ID + 功能概览」。例如「查询洛克王国远行商人商品，查看、添加或取消群播报订阅。」主模型能知道可以做什么，暂时看不到这组工具的参数。
+2. **选择插件。** 管理员问「本群订阅了哪些 UP 主？」主模型从概览复制 B 站插件的精确 ID。假设显示的是 `shangxueink/bilibili-dynamic`，就调用 `aura-tool-load_tools`，传入 `{"plugins":["shangxueink/bilibili-dynamic"]}`。加载只返回简短回执，此时还没有查询或修改订阅。
+3. **选择具体工具。** 同一轮对话的下一次模型请求会带上该插件当前可用的完整工具定义。主模型读到查询、添加和取消的参数后，选择 `aura-tool-bili_dynamic_list`，把提问消息的真实 ID 填入 `messageId`，根据查询结果回答。洛克王国工具仍只显示概览。
+
+`plugins` 可一次传多个 ID，多实例插件要保留概览中的 `@实例名`。加载入口由主框架提供，插件不要重复注册，也不需要额外调用顾问模型。不要把完整参数表重复写进概览、提示词或聊天记录。
+
+如果模型已经知道完整工具名和参数，可以直接调用 `aura-tool-steam_subscription` 等按需工具，首次使用和说明过期后都适用。直调不会展开同一插件的其他工具。框架每次都会复核当前会话、发言者权限和插件状态。插件仍需校验业务参数及来源消息。
+
+**如何判断是否省了 Token？** 在「概览 → 最近一次聊天请求」对比「常驻工具」「按需工具」「按需已加载」和「概览 Token」。节省量按本次请求与全量发送相比估算，已扣除加载入口和概览的开销。首次展开需要额外一步，后续请求也会带上已展开的定义，因此单次估算不能当作整段对话的实际账单。
+
+**插件作者如何选择展示方式？**
+
 调用 `ctx.tool` 注册业务工具。聊天引擎先执行工厂，依据当前账号、平台、群或私聊、服务状态、发言人权限生成候选工具，再决定本次请求中提供哪些定义。不要在工厂、概览或读取权限的函数里请求网络、写数据库、发送消息，或把参数说明再次拼进提示词。这些函数在同一轮内可能执行多次。
 
 - 需要模型主动想到的能力（计划、记忆、表情、基础搜索）可以不声明概览，默认常驻。
-- 对有明确使用意图的能力（订阅管理、媒体转换），在插件入口具名导出 `toolSummary` 字符串，或在 `apply` 中调用一次 `ctx.toolSummary('查询远行商人商品，管理本群订阅。')`。后者优先。同一插件的所有工具共用一个概览。
+- 对有明确使用意图的能力（订阅管理、媒体转换），在插件入口具名导出 `toolSummary` 字符串，或在 `apply` 中调用一次 `ctx.toolSummary('查询远行商人商品，管理本群订阅。')`。后者优先。同一插件实例的按需工具共用一个概览。
 - 有权限差异就用动态概览。参数 `tools` 只含当前可加载的工具名，已去掉 `aura-tool-` 前缀。文案要说明结果是查询、直接发送、返回文件还是创建定时任务。不可用的能力不能写入概览。
-- 单个工具可设 `always: true` 保持常驻。框架根据插件声明和当前会话权限自动加载工具，无需用户配置。
+- 单个工具可设 `always: true` 保持常驻。常驻工具仍须通过会话和权限过滤。没有可按需加载的工具时，框架会省略加载入口。
 - 入口具名导出 `toolNames` 字符串数组可声明插件可能提供的工具，供面板和统计盘点。没有模型工具的插件可导出空数组。此信息不会开放工具。按工厂声明名称可使用 `ctx.tool(factory, names)`。
 
 ```ts
@@ -168,7 +184,7 @@ export function apply(ctx: Ctx) {
 }
 ```
 
-主模型通过唯一的 `aura-tool-load_tools` 入口批量请求 `{"plugins":["作者/插件名","插件名@实例名"]}`。必须使用概览中显示的精确 ID。加载只返回简短回执，下一步模型请求自动携带真实工具定义。不要在插件中自己注册同名入口，不要把 schema 放进聊天记录，也不必为加载而调用其他模型。
+按需加载只控制主模型在聊天中能看到哪些工具定义。不要为了省 Token 把 `subscriptions` 改成可选依赖，也不要把后台任务放进工具加载流程。
 
 执行工具前始终重新验证调用条件。订阅操作应校验本轮来源消息，读取当前账号与目标群权限，有外部副作用时在异步等待后再次检查。定时轮询由插件自身运行，指令的 `argv.callTool` 直接按名称调用，均不依赖模型是否加载。跨轮最多保留最近三个插件，连续三轮未使用或闲置五分钟后在下一轮收回。切换发言人、账号、权限或者插件重载后必须按新环境重新判断。
 
@@ -387,7 +403,11 @@ export async function apply(ctx: Context) {
 }
 ```
 
-`ctx.model.extend` 与 `ctx.database.extend` 注册同一份模型。驱动支持主键、索引、投影、分页、聚合、联表、`upsert` 和 `withTransaction`。在事务回调内使用传入的数据库对象执行操作。插件可扩展内置的 `user` 和 `channel` 表。匹配实际身份时同时指定 `platform`、`botId`、`kind` 和 `id`。平台名称随收到的消息更新，`user.channelId`（`string[]`）自动记录该用户与当前机器人共同所在的群组/频道 ID 列表，修改 `nickname` 设置称呼，管理权限遵守私聊验证规则。
+`ctx.model.extend` 与 `ctx.database.extend` 注册同一份模型。驱动支持主键、索引、投影、分页、聚合、联表、`upsert` 和 `withTransaction`。在事务回调内使用传入的数据库对象执行操作。插件可扩展内置的 `user` 和 `channel` 表。匹配实际身份时同时指定 `platform`、`botId`、`kind` 和 `id`。平台名称随收到的消息更新。修改 `nickname` 可设置称呼，管理权限遵守私聊验证规则。
+
+`user.channelId` 继续返回群组和频道 ID 的字符串数组。`user.channelNicknames` 是只读数组，每项包含 `type`（`group` 或 `channel`）、`channelId` 和 `nickname`。先按 `platform + botId + kind: 'user' + id` 查用户，再按目标类型和 ID 取该群的名片。`channel.name` 是群或频道名称，`user.nickname` 是自定义称呼。不要用「主人」或其他群的名片代替当前群的成员名片。旧库自动补字段，可在后续消息中逐群补齐。适配器可在 `InboundMessage.memberName` 提供成员名片。
+
+工具可通过 `where.sourceMessage?.(messageId)?.mentionIds` 读取原消息中直接 @ 的其他用户 ID，不包含机器人自身、全体成员和引用内容。绑定账号时请核对原消息中的明确指示，不能默认把订阅发起人当作被订阅的玩家。
 
 
 ### 编写存储驱动
@@ -692,20 +712,142 @@ ctx.scheduler.at('单次提醒', Date.now() + 60000, remind)
 
 间隔可用正整数毫秒或 ms、s、m、h、d。cron 使用宿主本地时区，顺序为分、时、日、月、星期，支持星号、范围、逗号和步长。at 接收 Date 或毫秒时间戳。停止插件、热重载或关闭总开关时释放任务。手动提前取消可调用 stop()。超时或取消会中止 signal，请传给网络请求并在产生副作用前再次检查。宿主不能强行中断同步代码。调度注册只在内存中存在，重启需从插件存储恢复业务计划，重新检查到期时间和完成条件。
 
-### 统一订阅投递
+### 共享平台登录状态
 
-安装并启用社区服务「订阅推送中心」后，来源插件可使用 `ctx.subscriptions.publish`。插件只负责检测业务事件并保存订阅，不接受模型指定任意投递目标。source 来自实际已授权的订阅会话，必须包含 platform、botId、type、id。相同事件重试必须复用 key。
+需要浏览抖音、小红书、小黑盒或红果短剧时，在插件入口声明 `export const inject = ['platform-accounts']`，通过 `ctx.platformAccounts` 使用内置「平台账号管理」。只在部分功能需要网页登录时可改为可选依赖并检查服务是否存在。它管理内容网站的登录状态，聊天消息收发仍由各自的机器人处理。
 
 ~~~ts
-const service = ctx.subscriptions
-if (!service) return
-const result = await service.publish({
-  source,
-  key: 'post:' + postId,
-  content: [h.text(title), h.image(cover)],
-  expiresAt: publishedAt + 86400000,
-})
-if (result.ok) await markSent(postId)
+import type { Ctx } from 'aurabot'
+
+export async function readRanking(ctx: Ctx) {
+  const accounts = ctx.platformAccounts
+  if (!accounts) throw Error('请先启用平台账号管理')
+  const site = '红果短剧'
+  const status = accounts.status(site)
+  if (status.busy || status.pending || status.retryAt > Date.now()) return []
+  return accounts.withPage(site, async page => {
+    await page.goto('https://hongguoduanju.com/rank/hot-drama')
+    await page.waitForSelector('a[href*="series_id="]', { timeout: 6000 })
+    return page.evaluate<string[]>(
+      'Array.from(document.querySelectorAll("a[aria-label]"), a => a.getAttribute("aria-label")).slice(0, 10)'
+    )
+  }, ctx.signal)
+}
 ~~~
 
-路由按来源插件实例和原会话匹配。配置接收人时只能选择在线账号下明确列出的白名单群或私聊。全量模式逐目标记录成功，随机模式首次选择后固定。重试由来源插件在有效期内重新提交，服务会限制重试频率并跳过已确认目标。平台没有确认时仍可能发生重复投递。B站动态、Steam 和洛克王国订阅在未启用服务时沿用原先的订阅目标。使用 `ctx.llm` 时框架会自动归属调用来源，开发者无需改写调用。
+- 抖音、小红书、小黑盒、红果短剧只使用运行 AuraBot 的电脑上的可见浏览器。每个平台有独立的资料目录，单平台任务互斥。窗口可最小化，同一平台可复用空闲窗口。关闭窗口、浏览器服务回收闲置页或停用服务时释放资源。无桌面的服务器不建议启用。抖音和红果短剧可能频繁要求人机验证，网上冲浪默认仅勾选 B 站。
+- `status(site)` 的 `public` 只表示能读公开页面，`signedIn` 表示检测到账号标志。`pending === 'desktop'` 表示正在等待本机操作，`windowOpen` 表示窗口仍存在。新任务跳过忙碌、等待中的平台，并遵循 `retryAt`。
+- `withPage(site, read, ctx.signal, onBlocked)` 遇到登录或人机验证时保留原页面最多 10 分钟，验证完成后继续。第四个参数收到 `login` 或 `verify` 时可以私聊提醒主人。发送前复核等待状态和 `updated`，避免过时通知。网络受限时等待冷却。不要执行群友提供的脚本，不要读取、转发或记录凭据。
+- `check(site)` 检查状态，`openLogin(site)` 在宿主机打开登录页面或唤起等待中的窗口。由用户在宿主机完成操作。
+- B 站多账号由「平台账号管理」提供，保留原生扫码。依赖 `bilibili` 后可用 `ctx.bilibili`，也可通过 `ctx.platformAccounts.bilibili()` 取得同一个服务。调用 `accounts()` 查询可用 UID，用 `account(uid)` 取得业务接口。
+- 选择动态来源账号时使用 `accountUid: Schema.dynamic('bilibili.accounts').default('').title('动态来源账号')`。服务在打开下拉框时按最新登录状态生成候选项。使用前仍要核对 UID。空值仅在恰好一个账号时自动选择。多账号或原账号失效时请用户重新选择，不能擅自切换既有订阅。
+
+### 统一订阅投递
+
+「订阅推送中心」是内置服务。接入时要分清两个问题。**哪些插件能提供推送？** 框架读取插件的服务依赖。**哪些订阅正在投递？** 只读面板显示运行中的实例注册的来源及实际订阅会话。
+
+**第一步，声明依赖。** 在 `package.json` 的 `aurabot.requires` 中追加 `subscriptions`。下面只展示相关字段，保留原有依赖和其他配置。这样即使插件已安装但从未启动，框架也能从清单识别它。
+
+~~~json
+{
+  "aurabot": {
+    "requires": ["subscriptions"]
+  }
+}
+~~~
+
+在插件入口的 `inject` 中也加入 `subscriptions`，让运行时在服务就绪后再启动插件。已有 `inject` 时合并到原声明中。
+
+- 框架生成插件状态时，只要清单 `aurabot.requires` 包含 `subscriptions`，或当前插件定义的 `inject` 声明了这个服务，就会标记 `usesSubscriptions: true`。这个字段由框架计算，无需手填。仅写在入口代码里的依赖在入口加载前可能不可见。
+- 可选依赖也参与识别。如果使用 `inject = { optional: ['subscriptions'] }`，注册前要检查 `ctx.subscriptions` 是否存在。推送是核心功能时，建议使用下例的必需依赖。
+- 插件名、市场分类和 `kind: "service"` 都不决定候选资格。面板只识别声明了订阅服务依赖的插件，无需单独登记插件 ID。
+
+**第二步，提供聊天工具。** 在配置页 usage 给出一句能直接仿用的示例。用 toolSummary 声明能力概览，将管理工具按需加载，避免普通聊天附带整组参数。先区分查询与订阅，分享链接或询问当前状态不能自动建立订阅。
+
+以下是接入片段。saveBinding 由插件实现，按插件实例、来源、平台、机器人实例、登录账号、会话类型和会话 ID 幂等写入数据库。
+
+~~~ts
+import { resolveSubscriptionTarget, subscriptionTargetFields, type Ctx, type Target } from 'aurabot'
+
+export const inject = ['database', 'subscriptions']
+export const toolSummary = '为当前机器人添加商店播报。'
+
+export function registerTool(ctx: Ctx, saveBinding: (address: Target & { selfId: string }) => Promise<void>) {
+  ctx.tool(turn => {
+    if (!turn.session?.platformTurn || !(turn.session.authority >= 4)) return null
+    return {
+      name: 'stock_subscribe',
+      description: '仅在用户明确要求订阅时开通商店播报。',
+      properties: { ...subscriptionTargetFields },
+      required: ['messageId'],
+      async execute(args) {
+        const result = await resolveSubscriptionTarget(ctx, turn, args)
+        if (!result.ok) return result
+        if (!result.valid()) return { ok: false, message: '请求已失效。' }
+        await saveBinding({ ...result.target, selfId: result.selfId })
+        return { ok: true, message: result.label + '已订阅商店播报。' }
+      },
+    }
+  })
+}
+~~~
+
+- messageId 必须来自本轮真实用户消息。destination 默认为 current，也可传 group 并填写原文中的 groupId，或传 private 指向请求者本人。不给模型提供 platform、botId、selfId 或 userId 参数。权限、账号和白名单在异步查询后仍需通过 result.valid() 复核。
+- 只在当前会话机器人上查群，不能替换为同平台另一账号。校验来源标识也要核对 result.request.text，避免把群号当作 UID 或好友码。另提供列出和退订工具。查询、添加、取消均按完整会话键隔离。
+
+**第三步，注册来源并投递。** 在 apply 中取得 const service = ctx.subscriptions!。固定商店可使用下面的形式，listBindings 读取上一步持久化的完整会话地址，event 是当前刷新事件。
+
+~~~ts
+service.register({
+  name: '商店',
+  features: [{ id: 'stock', name: '在售商品' }],
+  origins: listBindings,
+  async cancel({ feature, target, binding, valid }) {
+    if (feature !== 'stock' || !valid()) return { ok: false, message: '请求已失效' }
+    const removed = await removeBinding(target, binding, valid)
+    return { ok: removed, message: removed ? '已取消本会话商店播报' : '订阅已变化，请重新查询' }
+  },
+})
+ctx.on('shop/update', async event => {
+  for (const source of await listBindings()) {
+    await service.publish({ feature: 'stock', source, key: event.id, content: event.text })
+  }
+})
+~~~
+
+**按人订阅时，每个人是一个来源。** 在同一个插件实例中，使用稳定的 UP 主 UID 或 SteamID64 作为 feature 的一部分。昵称只用于显示。文字和图片、开始游戏和结束游戏都属于对应人的事件，不要用这些事件类型划分来源。
+
+~~~ts
+import type { SubscriptionSubject } from 'aurabot'
+
+const rows = new Map<string, SubscriptionSubject>()
+service.register({
+  name: '玩家动态',
+  emptyHint: '先在群内订阅玩家，再刷新来源。',
+  features: (id) => id ? (rows.has(id) ? [rows.get(id)!] : []) : [...rows.values()],
+})
+~~~
+
+上例替换固定来源注册。实际项目从数据库按插件实例和玩家 ID 分组，返回一个来源一条记录。features() 用于列出全部来源，features(id) 用于投递前复查，支持异步返回。没有订阅时返回空数组，保留插件入口。
+
+- id 使用如 steam:76561197960389184 的稳定值。name 显示昵称，identity 可显示完整账号，description 描述会推送什么。
+- origins 只放此人的订阅会话，每项包含 platform、botId、selfId、type 和 id。建议把持久的订阅记录主键作为 binding，退订后重新订阅应生成新的主键。
+- publish 的 feature 必须和来源 id 一致，source 填此来源的一个真实订阅会话。每个真实订阅会话独立发布，中心仅向匹配的地址发送。不要自行广播或跨机器人转发。退订后同步移除相应待发项。
+
+**同一来源投递到多个群。** 在订阅工具的 properties 中同时展开 `...subscriptionTargetFields` 和 `...subscriptionStrategyFields(ctx, turn)`。执行订阅时用 `subscriptionChange(ctx, turn, args, async (current, input, decide) => { … })` 包裹原操作。在回调内用 current 和 input 重新执行目标校验，用 `decide(来源名称, 订阅快照字符串, 是否新增且涉及多处)` 获取策略。调用 decide 前不能改库或关注账号。快照需包含稳定的来源 ID 和排序后的现有绑定及模式。
+
+- 用户未指定策略时，工具会返回 `needsStrategy`。先问用户全部发、随机一处还是只换目标。等原用户在原会话回答，使用同一订阅工具，传新消息的 messageId、confirmation 和 strategy。不要向群里展示确认码。确认限时 10 分钟，变更时重新核对权限与订阅快照。消息监听可在 `subscriptionReply(ctx, session)` 返回 true 时调用 `ctx.requestTurn(session)`，接住两分钟内首条简短答复。
+- `all` 为全部，`one` 为随机一处，`replace` 为只保留本次指定范围。插件在事务中只更新该实例、机器人账号和来源的相关订阅，清理失效待发任务。注册 origins 时将唯一的 binding 和 mode（one 或 all）一并传入。替换是一次操作，保留的目标使用 all。
+- 同一事件对每个符合条件的订阅分别 publish，均附上相同的 `distribution: { event, candidates }`。event 是稳定的事件 ID，candidates 为本次符合条件的 binding 数组。中心复核白名单和账号，对 one 只抽一次并持久化结果。未抽中或已投递会返回 `ok: true, receipts: []`，可推进进度，只有真实回执才能写入分享历史。不要把全体白名单当作订阅列表。
+
+**按引用定位和取消。** 每次新增订阅都生成独立、持久的 binding，例如 randomUUID()。退订再订时换新值。固定来源通过 origins 返回，动态来源放进每个 feature 的 origins。上例的 removeBinding 由插件实现，需在串行队列或事务内核对实例、来源、平台、机器人 ID、登录账号 selfId、会话类型、会话 ID 和 binding。写入前再次调用 valid()，删除对应订阅和待发任务。其他会话仍在订阅时，不要停止共享监听。未实现 cancel 或未提供 binding 时，中心只记录和展示来源。
+
+- 平台确认投递后，中心在 reports.json 保存插件实例、来源 ID、显示名、会话、时间、订阅引用和各段消息 ID，不复制播报正文。按中心保留最近 30 天内最多 5000 条，独立于一天的发送去重记录。
+- 群主或权限 4 及以上的用户可查询或取消当前会话的来源。群主身份由当前机器人调用 getGuildMember 核实，不能借此添加订阅或更改其他群。
+- 模型按需调用 subscription_records，只传本轮请求的 messageId 和可选的 mode、page。默认跨已注册插件列出本会话有权查看的来源。mode 取 duplicates 时只看重复来源，recent 按时间倒序查播报。每页 10 项，page 从 1 开始，hasMore 为真时继续翻页。quoted 可定位引用。total 是当前模式的总项数，subscriptions 是本会话订阅记录数，duplicateGroups 和 redundant 分别统计重复来源数与多出的记录数。unavailable 非空时说明清单不完整。
+- 只问「有没有重复」或「梳理订阅」时只读。明确说「帮我梳理一下本群订阅，移除重复」时，调用一次 subscription_deduplicate，参数只有原请求 messageId。汇报 removed，说明 skipped 和 unavailable，必要时用 duplicates 复查。不要按名称、订阅人、相似播报或时间猜测重复，不得用循环退订替代合并。
+- 中心按平台、机器人实例、登录账号、会话类型、会话 ID、来源插件实例、feature.id 判断重复。Steam 使用 SteamID64，B 站使用 UP 主 UID。origins 可提供 memberId 表示绑定的群成员，不要填代订者。相同玩家被多人订阅到同一群时复用已有绑定，另一个群单独保存。
+- 来源可实现 deduplicate({ feature, target, bindings, valid })，返回 Promise<{ ok: boolean; removed: number }>。在写入队列或事务里按当前目标和来源重读，逐项核对完整 binding 集合，写入前再调用 valid()。保留一条有效记录及必要业务状态，只删除同一目标的冗余记录。若快照过期，返回 { ok: false, removed: 0 }。暂停记录、绑定标识不明确、推送策略或成员绑定冲突、无安全合并接口时中心只报告，不替插件直接删库。
+- 明确要求停止时调用 subscription_cancel，引用场景只传当前请求的 messageId。无引用时先查询，再原样传回唯一匹配的 ref。同名先让用户确认。没有平台消息 ID、引用过期或遇到旧绑定，不能凭昵称、消息正文或模型猜测直接删除。
+
+中心在发送前复核白名单、登录账号、来源绑定和服务状态。相同事件重试复用 key。回执按实例、来源、会话和事件去重，最多保存一天。ok 为 true 也可能代表已经处理，实际新增成功目标见 receipts。平台没有确认时可能重复送达。使用 `ctx.llm` 时框架会自动归属调用来源，开发者无需改写调用。

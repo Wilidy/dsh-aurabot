@@ -1,5 +1,5 @@
-import { frameworkVersions } from '../../../../src/core/runtime/releases.ts'
-import { downloadVerified } from './v1-rollback.ts'
+import { registerV2Install } from './v2-install.ts'
+import { isHostOwner } from '../../../../src/core/runtime/host-owner.ts'
 import { createHash } from 'node:crypto'
 import {
   oneBotAccountId,
@@ -20,10 +20,18 @@ import { copyWorks, installSupplement } from '../../../../src/core/store/migrati
 import { queueReminders } from '../../../../src/core/store/migrations/v1-reminders.ts'
 import { personaDir } from '../../../../src/persona/personas.ts'
 
+function matchesRevision(previous: unknown, current: string, importing: boolean) {
+  if (previous === current) return true
+  if (!importing || typeof previous !== 'string' || !/^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(previous))
+    return false
+  return previous.split('.')[0] === current.split('.')[0]
+}
+
 export function registerV1Migration({
   http,
   ctx = undefined,
   prepareV1 = undefined,
+  checkUpdate = undefined,
   dataBusy = () => false,
   use,
   connections,
@@ -78,7 +86,10 @@ export function registerV1Migration({
           works: { imagegen: [], 'video-out': [] },
         }
       }
-      const revision = createHash('sha256').update(JSON.stringify(source)).digest('hex')
+      const importRevision = createHash('sha256')
+        .update(JSON.stringify({ ...source, inventory: inventory.worksRevision }))
+        .digest('hex')
+      const revision = importRevision + '.' + inventory.revision
       return { ...source, revision }
     } catch (error) {
       const reason = String(error?.message || error || '').trim()
@@ -141,43 +152,15 @@ export function registerV1Migration({
     }
   })
 
-  let changingV2 = false
-  http.route('/panel/v2/versions', async (req) => {
-    if (!owner(req)) throw Error('需要 DSH 所有者权限')
-    const rows = await frameworkVersions()
-    return { ok: true, versions: rows.map((r) => r.version) }
-  })
-  http.route('/panel/v2/install', async (req) => {
-    if (req.method !== 'POST' || !owner(req)) throw Error('需要所有者提交安装确认')
-    const body = await http.readBody(req)
-    if (body.confirm !== true || typeof body.version !== 'string') throw Error('请确认所选版本')
-    if (running || versionBusy() || dataBusy() || hub.busy())
-      throw Error('当前有任务正在执行，请稍后重试')
-    changingV2 = true
-    try {
-      const target = (await frameworkVersions()).find((r) => r.version === body.version)
-      if (!target) throw Error('目标版本缺少可校验的 V2 发行包，当前版本未修改')
-      const { restart } = await rollbackV1(
-        ctx,
-        getConfig().github,
-        () => {},
-        (mirrors, report) =>
-          downloadVerified(mirrors, target.version, target.url, target.size, target.sha256, report),
-        target.version,
-      )
-      if (restart) rollback = { phase: 'reload', busy: false, restart: true, startedAt: Date.now() }
-      return {
-        ok: true,
-        message: restart ? '安装完成，请重启 DSH' : '已安装 v' + target.version + '，请刷新控制台',
-      }
-    } finally {
-      changingV2 = false
-    }
-  })
   let running = false
   let rollback: { phase: string; busy: boolean; startedAt: number; restart?: boolean } | null = null
-  const versionBusy = () => changingV2 || !!(rollback?.busy || rollback?.restart)
-  const owner = (req) => ctx?.get?.('connection')?.admit?.(req)?.peer?.principal?.kind === 'owner'
+  const owner = (req) => isHostOwner(ctx, req)
+  const v1Busy = () => !!(rollback?.busy || rollback?.restart)
+  const v2Busy = registerV2Install({
+    http, ctx, owner, getConfig, checkUpdate,
+    busy: () => running || v1Busy() || dataBusy() || hub.busy(),
+  })
+  const versionBusy = () => v2Busy() || v1Busy()
   function startRollback() {
     if (dataBusy()) throw Error('请先完成或取消数据重置或历史回滚。')
     if (hub.busy()) throw Error('请等待机器人空闲后再回退。')
@@ -232,8 +215,14 @@ export function registerV1Migration({
         additions,
         ownerQQ,
       } = await scan()
-      if (body.revision !== revision) throw Error('V1 数据已变化，请重新检测')
       if (ctx && !owner(req)) throw Error('请使用 DSH 所有者会话处理旧数据')
+      const importing = body.action === 'import' || body.action === undefined
+      if (!matchesRevision(body.revision, revision, importing))
+        throw Error(
+          importing
+            ? 'V1 待迁移内容已变化，本次未导入。请先关闭其他 V1 实例，点击「重新检测」后核对迁移内容。'
+            : 'V1 文件已变化，本次未执行操作。请先关闭其他 V1 实例，再点击「重新检测」。',
+        )
       if (body.action === 'clear' || body.action === 'rollback') {
         if (!ctx) throw Error('缺少所有者身份')
         if (!inventory.count || body.verify !== body.action)

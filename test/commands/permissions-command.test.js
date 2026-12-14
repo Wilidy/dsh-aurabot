@@ -27,7 +27,7 @@ function setup() {
 
 test('owner can inspect and change independent permissions without implicitly granting chat', () => {
   const x = setup()
-  assert.match(x.call('添加 生图 10000002'), /暂不生效/)
+  assert.match(x.call('添加 生图 10000002'), /无法授予/)
   assert.deepEqual(x.config().allow.private, [])
   assert.match(x.call('授权 10000002 私聊 reset'), /已添加/)
   assert.match(x.call('授权 10000002 model ext:probe:admin'), /无法授予/)
@@ -39,6 +39,7 @@ test('owner can inspect and change independent permissions without implicitly gr
   assert.match(x.call('档位 all'), /用法/)
   assert.match(x.call('档位 owner'), /设为 owner/)
   assert.equal(x.config().whitelistLevel, 'owner')
+  assert.match(x.call('档位 off'), /用法/)
   assert.match(x.call('档位 invalid'), /用法/)
   assert.match(x.call('档位 off', guest), /主人私聊/)
   assert.match(x.call('移除 私聊 10000002'), /暂不生效/)

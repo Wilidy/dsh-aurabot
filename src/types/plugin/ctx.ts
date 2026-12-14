@@ -387,6 +387,7 @@ export interface PluginContext extends ScopeFactory {
       },
     ): Promise<string>
   } | null
+  readonly platformAccounts?: import('../../../packages/sdk/types/platform-accounts.js').PlatformAccounts
   readonly bilibili?: import('../../../packages/sdk/types/bilibili.js').BilibiliService
   readonly ffmpeg: FfmpegService | null
   readonly silk: import('./silk.ts').SilkService | null

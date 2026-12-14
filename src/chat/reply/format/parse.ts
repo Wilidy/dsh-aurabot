@@ -169,12 +169,6 @@ export function parseReply(text, options) {
     attach(from)
   }
 
-  let quoted = false
-  for (const it of items) {
-    if (!it.replyTo) continue
-    if (quoted) delete it.replyTo
-    quoted = true
-  }
   if (items.length === 0) return { silent: true, items: [] }
   return {
     silent: false,

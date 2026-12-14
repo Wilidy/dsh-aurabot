@@ -134,12 +134,6 @@ export function decideGroupReply(p) {
   return accept('interject')
 }
 
-export function pickAutoReply(fresh) {
-  if (new Set(fresh.map((x) => x.uid)).size !== 1) return null
-  const target = fresh.filter((x) => x.direct).at(-1)
-  return target ? { mid: target.mid, uid: target.uid } : null
-}
-
 export function pickDirectRequester(fresh) {
   const direct = fresh.filter((x) => x.direct && x.uid && x.mid && String(x.mid) !== '0')
   if (new Set(direct.map((x) => String(x.uid))).size !== 1) return null

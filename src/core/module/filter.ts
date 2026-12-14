@@ -555,6 +555,10 @@ function matchesRule(rule: PluginFilterRule, session: any): boolean {
   return rule.op === 'neq' ? !eq : eq
 }
 
+export function supportsPluginFilter(builtin: boolean, filter?: boolean) {
+  return filter ?? !builtin
+}
+
 export function matchesPluginFilter(
   config: PluginFilterConfig | undefined,
   session: unknown,

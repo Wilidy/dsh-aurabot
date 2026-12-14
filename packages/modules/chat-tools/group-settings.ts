@@ -1,7 +1,6 @@
 import { defineTool, str, bool, int } from '../../../src/tools/index.ts'
 import {
   isOwner,
-  whitelistLevel,
   GROUP_RESPONSE_LABELS,
 } from '../../../src/chat/policy/rules/access.ts'
 import {
@@ -14,7 +13,7 @@ import { roomKey } from '../../../src/core/bot/room.ts'
 export { planGroupSettings, readSettings }
 
 const visible = (cfg, chat, scope) =>
-  chat.kind === 'private' && isOwner(cfg, chat.userId, scope) && whitelistLevel(cfg) !== 'off'
+  chat.kind === 'private' && isOwner(cfg, chat.userId, scope)
 
 export function groupSettingsTool(env, { chat, sessionId, bot, target }) {
   const scope = { platform: target.platform, botId: target.botId }

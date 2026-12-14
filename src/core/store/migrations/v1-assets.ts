@@ -3,7 +3,7 @@ import { constants, existsSync, mkdirSync, readFileSync, writeFileSync, lstatSyn
 import { copyFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { dataDir } from '../index.ts'
-import { entries, regular } from './v1-files.ts'
+import { entries, isV1Work, regular } from './v1-files.ts'
 import { lookMime } from '../../../persona/persona-look.ts'
 import { readPersonaSupplement, savePersonaSupplement } from '../../../persona/personas.ts'
 
@@ -149,13 +149,13 @@ export function installSupplement(id: string, content: string) {
 }
 
 export function creations(root: string) {
-  const scan = (key: string, pattern: RegExp) =>
+  const scan = (key: string) =>
     entries(join(root, key))
-      .filter((f) => f.isFile() && pattern.test(f.name))
+      .filter((f) => f.isFile() && isV1Work(key, f.name))
       .map((f) => f.name)
   return {
-    imagegen: scan('imagegen', /\.(png|jpe?g|gif|webp)$/i),
-    'video-out': scan('video-out', /\.mp4$/i),
+    imagegen: scan('imagegen'),
+    'video-out': scan('video-out'),
   }
 }
 export async function copyWorks(root: string, dir: string, names: string[]) {

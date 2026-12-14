@@ -56,8 +56,7 @@ export function createSessionModels({
     return sel && effort ? { ...sel, reasoningEffort: effort } : sel
   }
 
-  async function resolveTarget(chat) {
-    const t = targetModel(chat)
+  async function resolveTarget(chat, t = targetModel(chat)) {
     if (!t) return null
     const effort = await pickReasoningEffort(dsh, t.provider, t.model, t.reasoningEffort)
     return { provider: t.provider, model: t.model, ...(effort ? { reasoningEffort: effort } : {}) }

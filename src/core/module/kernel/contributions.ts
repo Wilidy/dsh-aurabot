@@ -1,7 +1,8 @@
 import { roomKey } from '../../bot/room.ts'
 import { createChatTools, loaderName } from './chat-tools.ts'
 import { RegistrationConflict } from '../conflict.ts'
-import { defineTool, toolResultSchema, withAuraToolPrefix } from '../../../tools/index.ts'
+import { defineTool, toolResultSchema, withAuraToolPrefix, stripAuraToolPrefix } from '../../../tools/index.ts'
+import { permits, toolFeature } from '../../config/permissions.ts'
 import type { ModuleRecord } from '../loader.ts'
 import type { AurabotConfig } from '../../config/shape/defaults.ts'
 
@@ -294,7 +295,21 @@ export function createContributions(
     return out.filter((entry) => live.get(entry.rec.key) === entry.rec)
   }
   function buildTools(where, sessionNative = false, allow?: (rec: ModuleRecord) => boolean) {
-    return collect(where, sessionNative, allow).map(entry => entry.tool)
+    const tools = collect(where, sessionNative, allow).map((entry) => entry.tool)
+    if (where.session?.authority == null || where.chat?.kind === 'system') return tools
+    const available = (tool) =>
+      permits(getConfig(), where.session.authority, toolFeature(stripAuraToolPrefix(tool.name)))
+    return tools.filter(available).map((tool) =>
+      typeof tool.execute !== 'function'
+        ? tool
+        : {
+            ...tool,
+            execute: (args, exec) =>
+              available(tool)
+                ? tool.execute(args, exec)
+                : { ok: false, message: '当前等级已无此工具权限。' },
+          },
+    )
   }
   function contextFor(args) {
     const parts = []

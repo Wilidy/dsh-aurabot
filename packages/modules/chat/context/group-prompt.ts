@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { promptMessage, promptQuote, textElements } from '../format/prompt-message.ts'
 import {
   engagedHint,
-  pickAutoReply,
   pickDirectRequester,
   sameNameNote,
 } from '../../../../src/chat/policy/rules/group.ts'
@@ -172,7 +171,7 @@ export function createGroupPromptBuilder(deps: GroupPromptDeps) {
     const refs: Record<string, any> = {}
     const numbered = fresh.map((x, i) => {
       if (x.mid && x.mid !== '0')
-        refs[i + 1 + refOffset] = { mid: x.mid, uid: x.uid, direct: Boolean(x.direct) }
+        refs[i + 1 + refOffset] = { mid: x.mid, uid: x.uid }
       return line(x, `[${i + 1 + refOffset}] `, seenSenders)
     })
     const historySenders = new Set(seenSenders)
@@ -272,7 +271,6 @@ export function createGroupPromptBuilder(deps: GroupPromptDeps) {
       text,
       query,
       speakers,
-      autoReply: pickAutoReply(scope ? called : fresh),
       directRequester: competingRequest ? null : requester,
       images,
       turnNotes,

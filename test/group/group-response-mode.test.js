@@ -64,6 +64,9 @@ function setup(t, { patch = {}, brain = async () => '收到', hooks = {} } = {})
   const hub = createHub({
     dsh: fake.ctx,
     getConfig: () => cfg,
+    services: (name) => name === 'session-authority'
+      ? { read: (_, event) => String(event.userId) === OWNER ? 5 : 1 }
+      : null,
     hooks,
     log: Object.fromEntries(
       ['info', 'warn', 'error', 'debug'].map((k) => [k, (...args) => logs.push(args.join(' '))]),

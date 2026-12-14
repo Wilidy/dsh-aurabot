@@ -29,15 +29,6 @@ export function resolveMember(who, byName) {
   return /^\d{5,}$/.test(w) || byName.ids?.has(w) ? w : ''
 }
 
-function longestName(rest, byName) {
-  const head = rest.match(/^[^\s@＠]{1,20}/)?.[0] || ''
-  for (let n = head.length; n >= 1; n--) {
-    const qq = resolveMember(head.slice(0, n), byName)
-    if (qq) return { qq, len: n }
-  }
-  return null
-}
-
 export function expandMentions(segs, members, missed = []) {
   const byName = memberNames(members)
   const out = []
@@ -50,43 +41,25 @@ export function expandMentions(segs, members, missed = []) {
       continue
     }
     const s = String(seg.attrs?.content ?? seg.data?.text ?? '')
-    let buf = ''
-    let i = 0
-    while (i < s.length) {
-      AT_TAG.lastIndex = i
-      const tag = s[i] === '<' ? AT_TAG.exec(s) : null
-      if (tag && tag.index === i) {
-        const qq = resolveMember(tag[1], byName)
-        if (qq) {
-          pushText(buf)
-          buf = ''
-          out.push({ type: 'at', attrs: { id: qq } })
-        } else {
-          missed.push(tag[1].replace(/^@/, ''))
-          buf += '@' + tag[1].replace(/^@/, '')
-        }
-        i += tag[0].length
-        continue
+    let start = 0
+    let pending = ''
+    for (const match of s.matchAll(AT_TAG)) {
+      pending += s.slice(start, match.index)
+      const qq = resolveMember(match[1], byName)
+      if (qq) {
+        pushText(pending)
+        pending = ''
+        out.push({ type: 'at', attrs: { id: qq } })
+      } else {
+        const name = match[1].replace(/^@/, '')
+        missed.push(name)
+        pending += '@' + name
       }
-      if (s[i] === '@' || s[i] === '＠') {
-        const hit = longestName(s.slice(i + 1), byName)
-        if (hit) {
-          pushText(buf)
-          buf = ''
-          out.push({ type: 'at', attrs: { id: hit.qq } })
-          i += 1 + hit.len
-          if (i < s.length && !/\s/.test(s[i])) buf += ' '
-          continue
-        }
-        const name = s.slice(i + 1).match(/^[^\s@，。！？,.!?、：:]{1,20}/)?.[0]
-        if (name) missed.push(name)
-      }
-      buf += s[i]
-      i++
+      start = match.index + match[0].length
     }
-    pushText(buf)
+    pushText(pending + s.slice(start))
   }
   return out
 }
 
-export const hasMention = (text) => /[@＠]|<at:/.test(String(text || ''))
+export const hasMention = (text) => String(text || '').includes('<at:')

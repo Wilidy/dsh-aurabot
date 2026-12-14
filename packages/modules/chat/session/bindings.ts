@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs'
+import { fullHost, permits } from '../../../../src/core/config/permissions.ts'
+import { deferredChatTools } from '../../../../src/core/module/kernel/chat-tools.ts'
 import { type MountedRec, sessionKey } from '../context/context.ts'
 import { parseReply } from '../../../../src/chat/reply/index.ts'
 import { preserveReplyStickers } from '../../../../src/chat/policy/rules/sticker.ts'
@@ -17,6 +19,7 @@ const groupReadingGuide = readFileSync(
 ).trim()
 
 export function createSessionBindings({
+  authorityFor = (_key, _chat) => 1,
   log,
   getConfig,
   random,
@@ -49,7 +52,7 @@ export function createSessionBindings({
     /^recall_memory$/,
     /^aura-tool-recall_memory$/,
     /^aura-tool-lookup_meme$/,
-    /^aura-tool-(workspace_attachment|workspace_environment|read_forward)$/,
+    /^aura-tool-(workspace_attachment|workspace_output|workspace_environment|read_forward)$/,
     /^aura-tool-persona_supplement$/,
     /^aura-tool-load_tools$/,
     /^aura-tool-gif_to_grid$/,
@@ -89,7 +92,7 @@ export function createSessionBindings({
     const g = groupGates.get(key)
     if (!g) return
     try {
-      if (allow) {
+      if (allow && fullHost(getConfig())) {
         if (g.off) {
           g.off()
           g.off = null
@@ -178,14 +181,22 @@ export function createSessionBindings({
     )
     const mergedTools = []
     const seenToolNames = new Set<string>()
-    for (const tool of [...tools, ...legacy]) {
+    const deferred = deferredChatTools(tools).map(tool => ({ ...tool, deferLoading: true }))
+    for (const tool of [...tools, ...legacy, ...deferred]) {
       if (!tool?.name || seenToolNames.has(tool.name)) continue
       seenToolNames.add(tool.name)
       mergedTools.push(tool)
     }
     const denied = (() => {
       try {
-        return hooks?.deniedTools?.() || []
+        const names = hooks?.deniedTools?.() || []
+        if (chat.kind === 'system') return names
+        const rank = authorityFor(sid, chat)
+        if (level === 'chat' || !permits(getConfig(), rank, 'web')) {
+          const known = knownGlobalNames(agent)
+          if (!known || known.includes('web_search')) return [...names, 'web_search']
+        }
+        return names
       } catch (error) {
         return []
       }
@@ -199,7 +210,7 @@ export function createSessionBindings({
     }
 
     const toolsKey = JSON.stringify({
-      tools: mergedTools.map(({ name, description, parameters }) => [name, description, parameters]),
+      tools: mergedTools.map(({ name, description, parameters, deferLoading }) => [name, description, parameters, deferLoading]),
       denied,
       gen,
       account: botSelfId(),
@@ -322,6 +333,13 @@ export function createSessionBindings({
             } catch (error) {}
             const state = turnState.get(sid)
             if (state?.requestNote) parts.push(state.requestNote)
+            if (state?.turnToken && !state.system) {
+              const rank = authorityFor(sid, chat)
+              if (rank === 4)
+                parts.push('本轮最低权限为 4 级管理员。仅使用当前已授权工具，本机文件须按工具回执等待主人审批，不能改用终端或消息标签绕过。')
+              if (rank === 5 && fullHost(getConfig()) && (level === 'full' || level === 'group-full'))
+                parts.push('工作区的 uploads 是附件，imports 是导入副本。新文件请存入 outputs 的独立任务子目录，未明确要求覆盖时保留原件。')
+            }
             for (const note of state?.turnNotes || []) {
               if (note) parts.push(note)
             }

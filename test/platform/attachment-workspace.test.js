@@ -99,7 +99,12 @@ test('群友仅能处理本人附件，41 秒语音剪成 40 秒返回原群并�
   assert.equal((await clip()).ok, true)
   assert.equal(sent[0].room, 'group:9')
   assert.equal(parseWav(sent[0].bytes).data.length, 40 * 16000 * 2)
-  assert.deepEqual(await readdir(dir), [])
+  assert.deepEqual((await readdir(dir)).sort(), ['outputs', 'uploads'])
+  for (const bucket of ['outputs','uploads']) {
+    const folders = await readdir(join(dir,bucket))
+    assert.equal(folders.length,1)
+    assert.deepEqual(await readdir(join(dir,bucket,folders[0])), [])
+  }
 })
 
 test('私聊管理员能导入、重名不覆盖，普通用户不能要求读取本机路径', async (t) => {
@@ -116,7 +121,7 @@ test('私聊管理员能导入、重名不覆盖，普通用户不能要求读�
   assert.equal((await run('workspace_attachment', {})).ok, false)
   session.authority = 4
   const first = await run('workspace_attachment', {})
-  assert.ok(first.path.startsWith(join(dir, 'attachment-')))
+  assert.ok(first.path.startsWith(join(dir, 'uploads')))
   assert.equal(await readFile(first.path, 'utf8'), 'test')
   assert.notEqual((await run('workspace_attachment', {})).path, first.path)
   session.platformTurn = false

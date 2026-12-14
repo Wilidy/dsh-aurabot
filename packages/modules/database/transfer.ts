@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import {
   describe,
+  currentIdentityFields,
   identityFieldsFor,
   isIdentity,
   pack,
@@ -145,7 +146,7 @@ function sqlExport(db: DatabaseSync, models: Record<string, any> = {}): TableDat
           .map(([k, v]) => [k, pack(readValue(v, t.fields[k].type))]),
       ),
     )
-    tables.push(t)
+    tables.push(currentIdentityFields(t))
   }
   return tables
 }
@@ -155,7 +156,7 @@ async function importSql(
   identityPath: string,
   directory: IdentityDirectory,
 ) {
-  tables = tables.map((t) => ({
+  tables = tables.map(currentIdentityFields).map((t) => ({
     ...t,
     rows: t.rows.map((row) => {
       const stored = { ...row }

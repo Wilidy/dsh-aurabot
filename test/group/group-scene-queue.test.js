@@ -278,7 +278,7 @@ test('无引用的单独呼叫可以看紧邻的本群裸图；已寻址、超�
     rows.splice(0, rows.length, image('old'), image('boundary', boundary), image('new'), call)
     const result = await prompt(chat, 'must', 2, 0, [call], new Set(), { replay: new Set([call]) })
     assert.deepEqual(result.speakers, ['new', '甲'])
-    assert.deepEqual(result.autoReply, { mid: 'ask', uid: '甲' })
+    assert.deepEqual(result.directRequester, { mid: 'ask', uid: '甲' })
     assert.equal(result.images.length, 1)
     assert.doesNotMatch(result.text, /id="(?:old|boundary)"/)
   }

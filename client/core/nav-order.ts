@@ -54,17 +54,32 @@ export const ARCHIVED_STORAGE_KEY = 'aurabot.nav-archived'
 export const NAV_ARCHIVE_EVENT = 'aurabot:nav-archive-changed'
 export const NAV_ORDER_EVENT = 'aurabot:nav-order-changed'
 export const SETTINGS_GROUP_NAMES = ['控制台', '平台', '服务', '内置插件', '插件'] as const
-export function readArchived(): string[] {
+const visibleKey = 'aurabot.nav-kept-visible'
+const environmentServices = new Set(['browser', 'ffmpeg', 'silk', 'python'])
+export function environmentReady(mod): boolean {
+  return Boolean(
+    mod?.builtin &&
+    mod.enabled &&
+    mod.running &&
+    environmentServices.has(mod.id) &&
+    (mod.serviceState === 'configured' || mod.serviceState === 'ready'),
+  )
+}
+export function readArchived(key = ARCHIVED_STORAGE_KEY): string[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(ARCHIVED_STORAGE_KEY) || '[]')
+    const raw = JSON.parse(localStorage.getItem(key) || '[]')
     return Array.isArray(raw) ? [...new Set(raw.filter((id) => typeof id === 'string' && id))] : []
   } catch {
     return []
   }
 }
-export function writeArchived(ids: string[]) {
+export const readKeptVisible = () => readArchived(visibleKey)
+export function writeArchived(ids: string[], restored: string[] = []) {
   const next = [...new Set(ids)]
   try {
+    const keep = new Set([...readKeptVisible(), ...restored])
+    for (const id of next) keep.delete(id)
+    localStorage.setItem(visibleKey, JSON.stringify([...keep]))
     localStorage.setItem(ARCHIVED_STORAGE_KEY, JSON.stringify(next))
   } catch {}
   try {

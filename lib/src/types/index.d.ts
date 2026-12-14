@@ -1,8 +1,0 @@
-export type { Target, TargetType } from './core/target.ts';
-export type { Element, ElementSource, ElementFactory, Selector } from './core/element.ts';
-export type { BotLike, BotStatus, BotEvents, BotsAccessor, Capability, Channel, ChannelType, Guild, GuildMember, Message, MessageQuery, MessagePage, ReplyElements, ReplyElementSpec, SendOptions, User, } from './adapter/bot.ts';
-export type { SessionInit, SessionLike } from './core/session.ts';
-export type { StageName, PipelineConfig, PipelineRunner, CommandOptions, Middleware, MiddlewareOptions, Next, PipelineResult, PipelineSession, SessionFilter, CommandHandler, LlmHandler, } from './plugin/pipeline.ts';
-export type { AdapterHandle, AdapterInfo, AdapterRuntime, AdapterSpec, InboundMessage, } from './adapter/adapter.ts';
-export type { BroadcastResult, CommandActionContext, CommandArg, CommandBuilder, LlmFacade, LlmSummaryOptions, LlmTextOptions, PipelineLike, PluginContext, PluginContextExtras, RouteHandler, ScopeFactory, ServerFacade, TtsFacade, } from './plugin/ctx.ts';
-export type { MemoryAssocMap, MemoryFollowUp, MemoryGist, MemoryInput, MemoryItem, MemoryMeta, MemoryStar, MemoryState, VectorIndex, } from './memory.ts';

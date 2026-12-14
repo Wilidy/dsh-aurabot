@@ -2,7 +2,7 @@ name: Harness compatibility
 on:
   push:
     branches: [v2]
-    paths: [scripts/verify-install.mjs, .github/workflows/harness-compatibility.yml]
+    paths: [scripts/verify-install.mjs, scripts/source-runtime.mjs, scripts/client-options.mjs, .github/workflows/harness-compatibility.yml]
   schedule:
     - cron: '17 22 * * *'
   workflow_dispatch:
@@ -35,4 +35,5 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/harness" --ignore-scripts --no-audit --no-fund "@deepseek-ai/dsh@$CHANNEL"
           export DSH_BIN="$RUNNER_TEMP/harness/node_modules/@deepseek-ai/dsh/lib/bin.js"
-          node scripts/verify-install.mjs "github:$GITHUB_REPOSITORY"
+          sha=$(git rev-parse HEAD)
+          EXPECTED_AURABOT_COMMIT="$sha" node scripts/verify-install.mjs "https://github.com/$GITHUB_REPOSITORY/archive/$sha.tar.gz"

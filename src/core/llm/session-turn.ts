@@ -1,3 +1,4 @@
+import { toolSourceFields } from './tool-source.ts'
 import { roomKey } from '../bot/room.ts'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { SessionLike } from '../../types/core/session.ts'
@@ -18,7 +19,7 @@ interface Scope {
 }
 interface Where {
   actors: () => string[]
-  sourceMessage: (id: string) => { userId: string; text: string; authority: number } | undefined
+  sourceMessage: (id: string) => import('../../../packages/sdk/aurabot.js').ToolSourceMessage | undefined
   session: SessionLike
   images?: SessionPrompt['images']
   target: Target
@@ -28,6 +29,7 @@ interface Where {
 }
 interface Options {
   isOwner: (session: SessionLike) => boolean
+  authority?: (session: SessionLike) => number
   tools: (where: Where, options: { turn: symbol; current: () => boolean }) => TurnTool[]
   generate: (prompt: SessionPrompt, tools: ToolTurn) => Promise<string>
 }
@@ -80,11 +82,12 @@ export function createDialogue(options: Options): Dialogue {
               actors: () => [session.userId],
               sourceMessage: (id) => {
                 if (!live() || !active() || !id || id !== session.messageId) return
-                const text = session.elements
-                  .filter((el) => el.type === 'text')
-                  .map((el) => String(el.attrs.content ?? ''))
-                  .join('')
-                return { userId: session.userId, text, authority: owner() ? session.authority : 0 }
+                const authority = options.authority?.(session) ?? (owner() ? session.authority : 0)
+                return {
+                  userId: session.userId,
+                  authority,
+                  ...toolSourceFields(session.elements, session.bot?.selfId),
+                }
               },
               target,
               images: prompt.images,

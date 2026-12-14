@@ -338,6 +338,33 @@ test('Breeze 额度：自动领取有门槛（选中的引擎 / 云端模式 / �
   assert.equal(shouldAutoClaim(cfg({ engine: 'breeze', breeze: b })), false, '刚领过当天不再领')
 })
 
+test('按需合成：并发请求只领取一次，后续合成不重复登录或领取', async () => {
+  hits.length = 0
+  clearBreezeSession()
+  respond = (res) => {
+    const url = hits.at(-1).url
+    if (url.startsWith('/api/auth/')) {
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'set-cookie': 'breeze_sess=abc; Path=/',
+      })
+      return res.end('{"ok":true}')
+    }
+    if (url.startsWith('/api/credits/')) {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end('{"ok":true,"reward":400}')
+    }
+    res.writeHead(200, { 'content-type': 'audio/mpeg' })
+    res.end(mp3)
+  }
+  const speak = () => textToSpeech('试听', { engine: 'breeze', breeze: cfg(acct()) })
+  await Promise.all([speak(), speak()])
+  await speak()
+  assert.equal(hits.filter((h) => h.url.startsWith('/api/auth/')).length, 1)
+  assert.equal(hits.filter((h) => h.url.startsWith('/api/credits/')).length, 1)
+  assert.equal(hits.filter((h) => h.url.startsWith('/v1/text-to-speech/')).length, 3)
+})
+
 test('Breeze 云端只认硬音色 id：配了描述和强度也不发出去（换了描述音色才会漂）', async () => {
   hits.length = 0
   respond = (res) => {

@@ -1,3 +1,10 @@
+export {
+  resolveSubscriptionTarget,
+  subscriptionTargetFields,
+  subscriptionChange,
+  subscriptionReply,
+  subscriptionStrategyFields,
+} from './subscription-target.ts'
 export { defineTool } from './tool-definition.ts'
 export {
   Schema,

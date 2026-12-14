@@ -204,6 +204,7 @@ export function createBackgroundTurns({
       chatId: systemChatId(name, scope),
       ...(roomTarget ? { roomTarget } : {}),
       kind: 'system',
+      modelOverride: model,
       title,
       noTools: !!noTools,
       presetId: String(presetId || ''),

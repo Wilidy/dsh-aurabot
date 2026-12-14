@@ -1,7 +1,0 @@
-{
-  "name": "@aurabot-plugin/browser",
-  "version": "2.0.0",
-  "type": "module",
-  "main": "index.js",
-  "aurabot": { "api": 3, "displayName": "浏览器", "platforms": ["*"] }
-}

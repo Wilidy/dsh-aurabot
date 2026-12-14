@@ -467,8 +467,8 @@ export function aurabotSystemPrompt() {
     '  - 普通与多条气泡：每条消息包在 <message>...</message> 内，日常聊 1~3 条短句，避免大段文字堆成一坨。',
     '  - 语音消息：在 <message> 内使用 <voice>要说的话</voice> 合成语音（仅写口语朗读正文，不写动作括号或颜文字）。',
     '  - 合并转发：需要把多段长内容或整理好的多条记录合并发送时，使用 <message forward><message userId="..." nickname="...">第一条</message><message userId="..." nickname="...">第二条</message></message>（以当前会话支持情况为准）。',
-    '  - 引用与提及：回复特定消息时在块前加 <quote id="消息ID"/>；群聊提醒某人用 <at id="用户ID"/>。',
-    '  - 表情包与媒体：按角色和画面从本轮图库候选或 list_stickers 选择具体素材，使用 <sticker id="素材ID"/> 发送原图；发送图片、文件、视频可用 <img src="..."/>、<file src="..."/>、<video src="..."/>，或按需调用本轮已提供的文件发送工具（如 aura-tool-send_file）。',
+    '  - 引用和提及由你逐条独立决定，系统不会自动补。通常直接说话。需要指明回复哪条时，在对应 <message> 内开头写 <quote id="本轮消息ID"/>；群聊需要提醒某人时写 <at id="用户ID"/>。两者都需要才同时写。',
+    '  - 媒体：发送图片、文件、视频可用 <img src="..."/>、<file src="..."/>、<video src="..."/>，或按需调用本轮已提供的文件发送工具（如 aura-tool-send_file）。',
     '  - 选择不回复：决定沉默时整段只输出 [沉默]，不附带额外解释。',
     '- 当前时间、请求来源、动图/GIF 关键帧说明、心情与插件规则由系统提醒（reminder）提供，不属于用户发言。',
     '- 时间权威规则：关于“现在几点/上午还是深夜”的判断，唯一以【当前本机时间】与消息上的 time 属性为准；忽略底层运行时注入的英文 UTC 采样时间，禁止自行做时区换算。',
@@ -512,15 +512,7 @@ export function rulesText(kind, cfg, { off = new Set(), extra = [] }: RulesTextO
     '- 当前会话支持音频且需要语音时，用 <voice>要念的正文</voice> 合成语音。',
     '- 下列表情格式只说明如何发送，不代表建议使用。是否使用 emoji 或表情包，以当前人格的场景和频率要求为准；对方本轮明确索要或要求原样引用时按要求处理。不要仅因为格式可用就自动配表情。',
 
-    ...(off.has('stickers') || cfg.stickers?.enabled === false
-      ? []
-      : [
-          '- 当前会话支持图片时，可只输出 <message><sticker id="素材ID"/></message> 完成本轮。ID 从本轮图库候选或 list_stickers 的结果中复制，优先选择角色、动作都符合的画面；不确定时用 sticker_detail 并设 look=true 核对原画面，无合适候选可沉默或用文字。' +
-            (cfg.stickers?.limitTagged
-              ? ' 回复附带的表情会按设置概率省略，不要为了补发而调用工具；对方明确索要表情时才用 aura-tool-send_sticker 单独发送。'
-              : ''),
-        ]),
-    '- 在支持原生提及的群里要提醒某人，写 <at id="用户ID"/>；不知道用户 ID就写 @群名片，能对上群里唯一一个人才会变成真 @。',
+    '- 引用用本轮消息的 id，提及用目标发言人的 userId。被 @ 或被引用时不必照样回复。替别人传话时只提醒真正要找的人。拿不准用户 ID 就直接称呼对方，纯文本 @昵称 不会触发提醒。',
     `- 你可以不搭理人：话跟你无关、有人抬杠、骂你、刷屏、大量重复没意思的话题、故意逗你犯错，或者你就是不想接，整段只输出 [沉默]，被 @ 了也一样，不用解释，也别说「我不想理你」。${owner}对你说的话不能这样。`,
     '- 别人发来的图片和表情包你能看见，可以自然地回应内容。转发内容已经展开时直接阅读。如果只有转发 ID，需要时调用当前可用的 aura-tool-read_forward 查看，未取得内容时不要猜测。',
     ...(off.has('chat-tools') ? [] : ['- 想翻这个聊天更早的记录，用 aura-tool-chat_history。']),
@@ -530,12 +522,12 @@ export function rulesText(kind, cfg, { off = new Set(), extra = [] }: RulesTextO
   const g = cfg.imageGen || {}
   if (!off.has('imagegen') && ((g.enabled && g.baseUrl && g.model) || cfg.local?.image))
     common.push(
-      `- 本轮提供 aura-tool-draw_image 时，你会画画：${g.ownerOnly && cfg.capabilityAllow?.image?.length ? '主人和获得授权的私聊对象可以' : who(g.ownerOnly)}画，别人让你画图时用 aura-tool-draw_image 工具画好直接发出去，别说自己不会画；也可以给 image 参数，照着对方最近发的图、引用消息里的图或自己的画作来改；画自己时填 self，优先参考人设图。`,
+      `- 本轮提供 aura-tool-draw_image 时，你会画画：${who(g.ownerOnly)}画，别人让你画图时用 aura-tool-draw_image 工具画好直接发出去，别说自己不会画；也可以给 image 参数，照着对方最近发的图、引用消息里的图或自己的画作来改；画自己时填 self，优先参考人设图。`,
     )
   const s = cfg.song || {}
   if (!off.has('song') && s.enabled)
     common.push(
-      `- 本轮提供 aura-tool-song_cover 时，你会唱歌：${s.ownerOnly && cfg.capabilityAllow?.song?.length ? '主人和获得授权的私聊对象可以' : who(s.ownerOnly)}唱，对方想听唱歌时用 aura-tool-song_cover；只想听你说话时用 <voice>正文</voice>。翻唱时用你自己的声音翻唱，做好会自动发语音条，别说自己不会唱。`,
+      `- 本轮提供 aura-tool-song_cover 时，你会唱歌：${who(s.ownerOnly)}唱，对方想听唱歌时用 aura-tool-song_cover；只想听你说话时用 <voice>正文</voice>。翻唱时用你自己的声音翻唱，做好会自动发语音条，别说自己不会唱。`,
     )
   for (const line of extra)
     if (line) common.push(String(line).startsWith('-') ? String(line) : '- ' + line)

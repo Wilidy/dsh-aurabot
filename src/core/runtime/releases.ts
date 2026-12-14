@@ -1,8 +1,13 @@
-import { compareVersions } from './update.ts'
+import { compareVersions, developmentManifest } from './update.ts'
 
 export type PackageRelease = { version: string; url: string; sha256: string; size: number }
 const cache = new Map<string, { until: number; rows: Promise<any[]> }>()
-async function github(repo: string) {
+function timeout(signal?: AbortSignal) {
+  const limit = AbortSignal.timeout(12000)
+  return signal ? AbortSignal.any([signal, limit]) : limit
+}
+
+async function github(repo: string, signal?: AbortSignal) {
   if (!/^[\w-]+\/[\w.-]+$/.test(repo)) throw Error('无效仓库')
   const hit = cache.get(repo)
   if (hit && hit.until > Date.now()) return hit.rows
@@ -11,7 +16,7 @@ async function github(repo: string) {
     for (let page = 1; page <= 10; page++) {
       const response = await fetch(
         'https://api.github.com/repos/' + repo + '/releases?per_page=100&page=' + page,
-        { signal: AbortSignal.timeout(12000), redirect: 'error' },
+        { signal: timeout(signal), redirect: 'error' },
       )
       if (!response.ok) throw Error('GitHub 版本列表暂不可用（' + response.status + '）')
       const data = (await response.json()) as any[]
@@ -21,6 +26,7 @@ async function github(repo: string) {
     }
     return rows
   }
+  if (signal) return load()
   if (cache.size >= 16) cache.delete(cache.keys().next().value!)
   const rows = load().catch((e) => {
     cache.delete(repo)
@@ -61,9 +67,20 @@ export function packagesOf(
   }
   return result.sort((a, b) => compareVersions(b.version, a.version))
 }
-export async function frameworkVersions() {
+export async function frameworkVersions(signal?: AbortSignal) {
   const repo = 'aureth-labs/dsh-aurabot'
-  return packagesOf(await github(repo), repo, 'v', true)
+  try {
+    return packagesOf(await github(repo, signal), repo, 'v', true)
+  } catch (error) {
+    signal?.throwIfAborted()
+    const response = await fetch(developmentManifest, { signal: timeout(signal) })
+    if (!response.ok) throw error
+    const data = await response.json() as { name: string; releases?: unknown[] }
+    if (data.name !== 'dsh-aurabot-qq' || !Array.isArray(data.releases)) throw error
+    const versions = packagesOf(data.releases, repo, 'v', true)
+    if (!versions.length) throw error
+    return versions
+  }
 }
 export async function pluginVersions(entry: { version: string; artifact: { url: string } }) {
   const match =

@@ -63,7 +63,8 @@ import {
 } from '../../src/core/config/workspace.ts'
 import { createPersonaMemoryRuntime } from './runtime/persona-memory.ts'
 import { realWorkspace } from '../../src/core/runtime/workspace-move.ts'
-import { checkAllowed } from '../../src/chat/policy/rules/access.ts'
+import { checkAllowed, groupOwnerTools } from '../../src/chat/policy/rules/access.ts'
+import { fullHost, permits } from '../../src/core/config/permissions.ts'
 import { canDelegate, commandKey } from '../../src/chat/policy/rules/delegation.ts'
 import { localMediaServices } from '../../src/local/services.ts'
 import { createLocal } from '../../src/local/index.ts'
@@ -71,6 +72,7 @@ import { createLocal } from '../../src/local/index.ts'
 import { createSendEvents } from '../../src/core/bot/send-events.ts'
 import { roomOf } from '../../src/core/bot/room.ts'
 import { listHostModels } from '../../src/core/llm/catalog.ts'
+import { credentialFailure, resetModelAvailability } from '../../src/core/llm/availability.ts'
 import { defaultModel, type AskModelOptions } from '../../src/core/llm/index.ts'
 import { sandboxAdapterId } from '../../src/core/bot/sandbox.ts'
 import { acceptsInbound } from '../../src/chat/inbound/filter/global-access.ts'
@@ -480,15 +482,27 @@ function startAuraBot(ctx) {
     const catalog = mods?.services.get('llm')?.config?.model
     const out = catalog ? await catalog.list() : await listHostModels(ctx)
     if (current.signal.aborted) return []
-    if (out.length) modelCache = out
+    modelCache = out
     return out
   }
 
   let modelCache = null
   onRunning(() => {
-    const timer = setTimeout(() => void listModels().catch(() => {}), 3000)
+    const refresh = () => void listModels().catch(() => {})
+    let timer = setTimeout(refresh, 3000)
     timer.unref?.()
-    return () => clearTimeout(timer)
+    const invalidate = () => {
+      resetModelAvailability(ctx)
+      clearTimeout(timer)
+      timer = setTimeout(refresh, 250)
+      timer.unref?.()
+    }
+    const events = ['llm/adapters-updated', 'llm/models-updated', 'credentials/reference-updated', 'credentials/record-updated']
+    const off = events.map((name) => ctx.on(name, invalidate))
+    return () => {
+      clearTimeout(timer)
+      for (const dispose of off) dispose?.()
+    }
   })
 
   const use = (id) => mods?.use(id) || null
@@ -505,6 +519,8 @@ function startAuraBot(ctx) {
       collect: async (el, chatId, current) =>
         library()?.collect(el, chatId, current) ?? { ok: false, reason: '表情包模块关着' },
       library: () => library()?.library() ?? { items: [] },
+      recognize: (raw: Buffer, hint: string) => library()?.recognize(raw, hint),
+      labels: () => library()?.labels,
     }
   }
   const tts = {
@@ -567,6 +583,8 @@ function startAuraBot(ctx) {
         (id) => hub.chatOfSession(id),
         (id) => ctx.sessions?.get(id)?.header?.parentSession,
         contextUsage.observe,
+        (provider, error) => credentialFailure(ctx, provider, error),
+        request => ctx.llm.stream(request),
       ),
     ),
   )
@@ -650,9 +668,11 @@ function startAuraBot(ctx) {
     autotelicAuditOn: false,
   }
   const dialogue = createDialogue({
+    authority: (session) => Math.min(session.authority,
+      directory.authority({ platform: session.platform, botId: session.bot.id }, session)),
     isOwner: (session) =>
-      session.authority >= 4 &&
-      directory.authority({ platform: session.platform, botId: session.bot.id }, session) >= 4,
+      session.authority === 5 &&
+      directory.authority({ platform: session.platform, botId: session.bot.id }, session) === 5,
     tools: (where, options) => mods.chatTools(where, true, options),
     generate: (prompt, turn) =>
       generate({ ...prompt, module: 'chat', turn, observeChat: contextUsage.observe }),
@@ -787,7 +807,33 @@ function startAuraBot(ctx) {
   onRunning(() => {
     let off = null
     try {
-      off = ctx.on('tools/pre-execute', (exec, next) => dangerGuard.preExecute(exec, next))
+      off = ctx.on('tools/pre-execute', (exec, next) => {
+        const sid = exec.agent?.session?.id
+        const room = sid && roomOf(hub.chatOfSession?.(sid))
+        if (room) {
+          const cfg = getConfig()
+          const owner = hub.turnSendersAllOwner?.(sid)
+          const rank = hub.turnAuthority?.(sid) || (owner ? 5 : 0)
+          const host =
+            owner &&
+            rank === 5 &&
+            fullHost(cfg) &&
+            (room.kind === 'private'
+              ? cfg.ownerLevel === 'full'
+              : groupOwnerTools(cfg, { kind: 'group', groupId: room.id }) !== 'off')
+          if (
+            (!host &&
+              /^(bash|pwsh|read|write|edit|glob|grep|read_file|write_file|edit_file|apply_patch|spawn_teammate|spawn_agent|list_directory|list_files|search_files)$/.test(
+                exec.name,
+              )) ||
+            (exec.name === 'web_search' &&
+              (!permits(cfg, rank, 'web') ||
+                (owner && room.kind === 'private' && cfg.ownerLevel === 'chat')))
+          )
+            return { kind: 'deny', reason: '本轮发言者没有对应的本机或网页操作权限。' }
+        }
+        return dangerGuard.preExecute(exec, next)
+      })
     } catch (error) {
       log.debug('挂危险命令确认失败：', error.message)
     }
@@ -933,6 +979,7 @@ function startAuraBot(ctx) {
     hub.dispose()
     bridge.refresh()
     modelCache = null
+    resetModelAvailability(ctx)
     modsReady = true
     return Promise.allSettled([released, adapterRegistry.stopAll(), autotelicAudit.dispose()])
   }
@@ -1220,7 +1267,7 @@ function startAuraBot(ctx) {
     setConfig,
     bots: botRegistry,
   })
-  registerUpdateRoutes({ PKG, log, getConfig, http, ROOT, VERSION })
+  const checkUpdate = registerUpdateRoutes({ PKG, log, getConfig, http, ROOT, VERSION })
   const { connectionProblem } = registerDiagnostics({
     http,
     getConfig,
@@ -1254,6 +1301,7 @@ function startAuraBot(ctx) {
     })
   }
   versionBusy = registerV1Migration({
+    checkUpdate,
     dataBusy,
     http,
     ctx,
@@ -1311,7 +1359,7 @@ function startAuraBot(ctx) {
     pipeline,
   })
   registerBridgeRoutes({ http, getConfig, bridge })
-  registerModelRoutes({ http, listModels, generate, getConfig })
+  registerModelRoutes({ http, listModels, generate, getConfig, ctx })
   const { avatarInfo } = registerAvatarRoutes({ http, ROOT, log })
 
   const booted = startRuntime()

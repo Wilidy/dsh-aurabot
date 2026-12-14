@@ -1,5 +1,5 @@
 import { networkInterfaces } from 'node:os'
-import { isIPv4 } from 'node:net'
+import { isLanAddress } from '../../../../src/core/runtime/host-owner.ts'
 import { randomUUID } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 
@@ -11,17 +11,6 @@ interface PocketStatus {
   lanCandidates?: string[]
   proxyPort: number
   dshPort: number
-}
-
-function isLanAddress(address: string) {
-  if (!isIPv4(address)) return false
-  const [first, second] = address.split('.').map(Number)
-  return (
-    first === 10 ||
-    (first === 192 && second === 168) ||
-    (first === 172 && second >= 16 && second <= 31) ||
-    (first === 169 && second === 254)
-  )
 }
 
 export async function detectLanConsole(server, instanceId: string, req: IncomingMessage) {

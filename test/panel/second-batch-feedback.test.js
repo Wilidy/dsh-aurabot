@@ -72,7 +72,8 @@ test('6. Koishi 风格常驻「⋯」字段菜单（编辑 JSON / 撤销更改 /
   const panelSrc = read('client/shell/Panel.tsx')
 
   assert.ok(controlsSrc.includes('FieldSaved'), 'Controls 应提供已保存基线上下文 FieldSaved')
-  assert.ok(controlsSrc.includes('编辑 JSON'), '菜单应包含「编辑 JSON」')
+  assert.ok(controlsSrc.includes('<span>编辑 JSON</span>'), '密码和普通字符串共用编辑 JSON 菜单')
+  assert.ok(dialogSrc.includes("h3.textContent = '编辑 JSON'"), '密码和普通字符串共用编辑 JSON 标题')
   assert.ok(controlsSrc.includes('撤销更改'), '菜单应包含「撤销更改」')
   assert.ok(controlsSrc.includes('恢复默认值'), '菜单应包含「恢复默认值」')
   assert.ok(dialogSrc.includes('export function editJsonDialog'), 'dialog.ts 应导出 editJsonDialog')

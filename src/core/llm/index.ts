@@ -1,4 +1,6 @@
+import { admitModelImages, type AdmissionOptions, type ModelPart } from '../message/media/admission.ts'
 import { caller } from './caller.ts'
+import { ModelUnavailable, modelFailure, noModels, requireModel } from './availability.ts'
 import { runToolTurn, type ToolTurn } from './tool-turn.ts'
 import { randomUUID } from 'node:crypto'
 import { cleanText } from '../support/util/text.ts'
@@ -154,9 +156,6 @@ async function runStream(llm, params) {
   return out.trim()
 }
 
-type PromptBlock =
-  { type: 'text'; text: string } | { type: 'image'; data: string; mediaType: string; name: string }
-
 export interface LlmParams {
   signal?: AbortSignal
   provider: string
@@ -217,8 +216,18 @@ async function requestModel(dsh, o: AskModelOptions): Promise<string> {
     o.model && o.model.provider && o.model.model
       ? { provider: o.model.provider, model: o.model.model }
       : defaultModel(dsh, o.cfg)
-  if (!t) throw new Error('拿不到默认模型')
-  let content: PromptBlock[] = [{ type: 'text', text: cleanText(o.text) }]
+  if (!t) throw new ModelUnavailable(noModels)
+  await requireModel(dsh, t)
+  o.signal?.throwIfAborted()
+  try {
+    return await generateModel(dsh, llm, o, t)
+  } catch (error) {
+    throw modelFailure(dsh, t.provider, error)
+  }
+}
+
+async function generateModel(dsh, llm, o: AskModelOptions, t): Promise<string> {
+  let content: ModelPart[] = [{ type: 'text', text: cleanText(o.text) }]
   for (const img of o.images || [])
     content.push({ type: 'image', data: img.data, mediaType: img.mediaType, name: 'aurabot-image' })
 
@@ -226,7 +235,12 @@ async function requestModel(dsh, o: AskModelOptions): Promise<string> {
     const att = dsh.attachments || dsh.get('attachments')
     if (!att || typeof att.admitPromptContent !== 'function')
       throw new Error('宿主没有附件服务，看不了图')
-    content = await att.admitPromptContent(content)
+    const { blocks: admitted } = await admitModelImages(dsh, content, {
+      signal: o.signal,
+      config: o.cfg as AdmissionOptions['config'],
+    })
+    if (!admitted.some((c) => c.type === 'image')) throw Error('没有可用的图片附件')
+    content = admitted
     o.signal?.throwIfAborted()
   }
   const priorMessages = (o.history || []).map((item) => ({

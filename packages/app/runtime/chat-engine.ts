@@ -146,6 +146,7 @@ const BY_ROOM = new Set([
   'leaveTopic',
 ])
 const BY_SESSION = new Set([
+  'turnAuthority',
   'turnSendersAllOwner',
   'turnDirectFromOwner',
   'markSlowNotice',

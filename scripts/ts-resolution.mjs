@@ -1,3 +1,4 @@
+import './builtin-resolution.mjs'
 import { registerHooks } from 'node:module'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -9,11 +10,6 @@ export function install() {
   installed = true
   registerHooks({
     resolve(specifier, context, nextResolve) {
-      if (specifier === 'aurabot' && context.parentURL?.includes('/packages/modules/'))
-        return nextResolve(
-          new URL('../src/core/module/public-api.ts', import.meta.url).href,
-          context,
-        )
       if (
         context.parentURL?.startsWith('file:') &&
         specifier.startsWith('.') &&

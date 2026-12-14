@@ -1,6 +1,8 @@
 import { panelSecret } from './secret-field.ts'
 import { registeredThemes } from '../../../../src/core/config/plugin-themes.ts'
-import { cpus, freemem, totalmem } from 'node:os'
+import { readFileSync, realpathSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { cpus, freemem, release, totalmem, type } from 'node:os'
 import { DEFAULTS } from '../../../../src/core/config/shape/defaults.ts'
 import { configRevision, publicConfig } from '../../../../src/core/config/index.ts'
 
@@ -10,6 +12,19 @@ const STAGE: Record<string, string> = {
   registered: 'connecting',
   offline: 'disconnected',
   error: 'disconnected',
+}
+
+// 只识别启动当前进程的 Harness 包，避免误报其他安装目录下的版本。
+function harnessVersion() {
+  try {
+    if (!process.argv[1]) return
+    const entry = realpathSync(process.argv[1])
+    if (!/[\\/]lib[\\/]bin\.js$/i.test(entry)) return
+    const pkg = JSON.parse(readFileSync(join(dirname(entry), '..', 'package.json'), 'utf8'))
+    if (pkg.name === '@deepseek-ai/dsh' && typeof pkg.version === 'string') return pkg.version
+  } catch {
+    // 桌面端等嵌入式宿主可能没有可读的包信息。
+  }
 }
 
 export function connectionRows(
@@ -107,7 +122,26 @@ export function registerBootstrap({
       connections: connectionsView(),
     }
   })
-  let previous: { total: number; idle: number; at: number; cpu: number | null } | undefined
+  // 仅返回当前进程公开的版本号。内置 Electron Node 可能与终端里的 Node 不同。
+  const { node, electron, chrome, v8, modules, napi, uv, openssl, icu } = process.versions
+  const host = {
+    version: VERSION,
+    harnessVersion: harnessVersion(),
+    runtime: { node, electron, chrome, v8, modules, napi, uv, openssl, icu },
+    // 自定义 Linux 内核的后缀有时包含构建者或机器名。
+    system: [type(), release().match(/^\d+(?:\.\d+)*/)?.[0]].filter(Boolean).join(' '),
+    arch: process.arch,
+  }
+  let previous:
+    | {
+        total: number
+        idle: number
+        at: number
+        cpu: number | null
+        cpuModel: string
+        logicalCpus: number
+      }
+    | undefined
   route('/panel/machine', () => {
     const now = Date.now()
     if (!previous || now - previous.at >= 800) {
@@ -121,12 +155,27 @@ export function registerBootstrap({
         previous && total > previous.total
           ? Math.round(100 * (1 - (idle - previous.idle) / (total - previous.total)))
           : null
-      previous = { at: now, total, idle, cpu }
+      previous = {
+        at: now,
+        total,
+        idle,
+        cpu,
+        cpuModel: cores[0]?.model.trim().replace(/\s+/g, ' ') || '',
+        logicalCpus: cores.length,
+      }
     }
     const total = totalmem()
     return {
       ok: true,
-      machine: { cpu: previous.cpu, memory: total - freemem(), total, uptime: process.uptime() },
+      machine: {
+        ...host,
+        cpu: previous.cpu,
+        cpuModel: previous.cpuModel,
+        logicalCpus: previous.logicalCpus,
+        memory: total - freemem(),
+        total,
+        uptime: process.uptime(),
+      },
     }
   })
   route('/panel/bots', async () => {

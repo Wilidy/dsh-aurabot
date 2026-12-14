@@ -1,10 +1,8 @@
 import type {
   IdentityDirectory,
   SubjectKey,
-  SubjectKind,
 } from '../../../../src/core/store/identity.ts'
 
-const kinds = new Set<SubjectKind>(['user', 'group', 'private', 'channel'])
 const text = (input: unknown, max: number) =>
   typeof input === 'string' && input.length <= max ? input.trim() : ''
 
@@ -15,13 +13,12 @@ function keyOf(body): SubjectKey {
   if (
     !platform ||
     !id ||
-    !kinds.has(body.kind) ||
+    body.kind !== 'user' ||
     typeof body.botId !== 'string' ||
     body.botId.trim() !== botId
   ) {
     throw new Error('请填写平台、对象类型和平台 ID')
   }
-  if (!botId && body.kind !== 'user') throw new Error('频道需要指定机器人实例')
   return { platform, botId, kind: body.kind, id }
 }
 

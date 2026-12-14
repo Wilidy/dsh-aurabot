@@ -62,6 +62,7 @@ test('SQLite → records → restart → SQLite preserves typed rows, identities
   )
   try {
     let db = engine.service
+    assert.equal('auth' in (await db.get('channel',{id:'g-100'}))[0],false)
     db.extend(
       'items',
       { id: 'unsigned', n: 'integer', date: 'timestamp', info: 'json' },
@@ -74,12 +75,20 @@ test('SQLite → records → restart → SQLite preserves typed rows, identities
     await db.set('user', { id: 'u' }, { color: 'red' })
     await engine.migrate(records)
     await engine.close()
+    const oldTables = records.load()
+    const channel = oldTables.find((t) => t.name === 'channel')
+    channel.fields.auth = { type: 'integer', initial: 4 }
+    records.replace(oldTables)
     engine = await open(records)
     db = engine.service
     assert.deepEqual((await db.get('items'))[0], { id: 1, n: 1, date, info })
+    assert.equal('auth' in (await db.get('channel',{id:'g-100'}))[0],false)
     const migratedUser = (await db.get('user', { id: 'u' }))[0]
     assert.equal(migratedUser.color, 'red')
     assert.deepEqual(migratedUser.channelId, ['g-100'])
+    assert.deepEqual(migratedUser.channelNicknames, [
+      { type: 'group', channelId: 'g-100', nickname: '名字' },
+    ])
     await db.set('user', { id: 'u' }, { auth: 2, nickname: '昵称' })
     assert.equal(directory.level({ platform: 'qq', botId: 'bot', kind: 'user', id: 'u' }), 2)
     await assert.rejects(db.set('user', { id: 'u' }, { auth: 5 }))
@@ -120,6 +129,9 @@ test('SQLite → records → restart → SQLite preserves typed rows, identities
     )
     assert.deepEqual((await engine.service.get('items', { id: 1 }))[0], { id: 1, n: 1, date, info })
     assert.deepEqual((await engine.service.get('user', { id: 'u' }))[0].channelId, ['g-100'])
+    assert.deepEqual((await engine.service.get('user', { id: 'u' }))[0].channelNicknames, [
+      { type: 'group', channelId: 'g-100', nickname: '名字' },
+    ])
     assert.equal((await engine.service.create('items', { n: 9 })).id, 8)
   } finally {
     await engine.close()
@@ -238,4 +250,75 @@ test('async native driver imports, executes and exports rows without a SQL backe
   } finally {
     await engine.close()
   }
+})
+
+for (const kind of ['sqlite', 'records']) {
+  test(kind + ' 按群保存真实名片，并发合并、重复跳写、写入失败后恢复', { timeout: 12000 }, async (t) => {
+    const fixture = await setup(t)
+    const { directory, open } = fixture
+    const engine = await open(fixture[kind])
+    t.after(() => engine.close())
+    const db = engine.service
+    const account = { platform: 'qq', botId: 'bot' }
+    const key = { ...account, kind: 'user', id: 'u' }
+    const user = async () => (await db.get('user', key))[0]
+    const observe = (channelId, memberName, type = 'group', scope = account) =>
+      directory.observe(scope, {
+        userId: 'u', userName: '平台账号', memberName, type, channelId, channelName: '群' + channelId,
+      })
+    const tx = t.mock.method(db, 'withTransaction')
+    await Promise.all(Array.from({ length: 200 }, (_, i) => observe('g' + (i % 2), '昵称' + i)))
+    assert.equal(tx.mock.callCount(), 1)
+    assert.deepEqual((await user()).channelId, ['g0', 'g1'])
+    const names = [
+      { type: 'group', channelId: 'g0', nickname: '昵称198' },
+      { type: 'group', channelId: 'g1', nickname: '昵称199' },
+    ]
+    assert.deepEqual((await user()).channelNicknames, names)
+    for (let i = 0; i < 25; i++) await observe('g0', '昵称198')
+    assert.equal(tx.mock.callCount(), 1)
+    await db.set('user', key, { nickname: '主人' })
+    await observe('g0', '另一位', 'group', { ...account, botId: 'other' })
+    await observe('g0', '其他平台', 'group', { ...account, platform: 'other' })
+    await observe('g0', '私聊', 'private')
+    await observe('g0', '频道名片', 'channel')
+    await directory.observe(account, { userId: 'u', userName: 'u', channelId: 'g0', type: 'group' })
+    assert.equal((await db.get('channel', { ...account, id: 'g0', kind: 'group' }))[0].name, '群g0')
+    assert.equal((await user()).nickname, '主人')
+    assert.deepEqual((await user()).channelNicknames, [
+      ...names, { type: 'channel', channelId: 'g0', nickname: '频道名片' },
+    ])
+    await assert.rejects(db.set('user', key, { channelNicknames: [] }), /所在群组/)
+    tx.mock.mockImplementationOnce(async () => { throw Error('写入失败') })
+    await assert.rejects(observe('g0', '未提交'), /写入失败/)
+    assert.equal((await user()).channelNicknames[0].nickname, '昵称198')
+    await observe('g0', '新名片')
+    assert.equal((await user()).channelNicknames[0].nickname, '新名片')
+  })
+}
+
+test('旧 records 缺少群名片时保留群列表，并在后续消息中补齐', async (t) => {
+  const { directory, records, open } = await setup(t)
+  const scope = { platform: 'qq', botId: 'bot' }
+  const msg = { userId: 'u', userName: '用户', channelId: '001', type: 'group' }
+  let engine = await open(records)
+  await directory.observe(scope, msg)
+  await engine.close()
+  const tables = records.load()
+  for (const table of tables.filter((table) => ['identity_subject', 'user'].includes(table.name))) {
+    delete table.fields.channelNicknames
+    for (const row of table.rows) delete row.channelNicknames
+  }
+  records.replace(tables)
+  engine = await open(records)
+  const user = async () => (await engine.service.get('user', { ...scope, id: 'u' }))[0]
+  assert.deepEqual((await user()).channelId, ['001'])
+  assert.deepEqual((await user()).channelNicknames, [])
+  await directory.observe(scope, { ...msg, memberName: '群名片' })
+  await engine.close()
+  engine = await open(records)
+  assert.deepEqual((await user()).channelNicknames, [
+    { type: 'group', channelId: '001', nickname: '群名片' },
+  ])
+  await engine.close()
 })

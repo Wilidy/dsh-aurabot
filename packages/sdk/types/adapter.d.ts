@@ -10,6 +10,7 @@ export interface InboundMessage {
   channelId: string
   userId: string
   userName?: string
+  memberName?: string
   content?: string
   elements?: Element[]
   messageId?: string
