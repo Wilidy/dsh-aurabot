@@ -196,6 +196,7 @@ export function createMood({
     return s.emotions
   }
   return {
+    path: file,
     current,
     label: () => moodLabel(current()),
     state: () => {

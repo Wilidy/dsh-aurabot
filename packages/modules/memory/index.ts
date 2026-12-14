@@ -33,6 +33,7 @@ import { openBotMemories } from './engine/store/store.ts'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { join, resolve as resolvePath } from 'node:path'
+import { stableDefaultBot } from '../../../src/core/bot/default-bot.ts'
 import { dataDir } from '../../../src/core/store/index.ts'
 import { personaScope, personaNow } from '../../../src/persona/personas.ts'
 import { defineTool, str } from '../../../src/tools/index.ts'
@@ -95,31 +96,8 @@ export const inject = ['database']
 export async function apply(ctx, config) {
   // 默认机器人要在每次启动时都挑同一个：先挑在线的正式账号，主人绑定的那个优先，
   // 再按平台和实例名排，不看连接先后。以前取列表第一个，连接顺序一变默认就跟着变。
-  const defaultBotRef = (): BotRef => {
-    const list = (ctx.bots?.list?.() || []).filter((b) => b?.platform && b?.id)
-    const owners = (ctx.root.config.owners || []).filter((o) => o?.platform && o?.botId)
-    const ownerRank = (b) => {
-      const index = owners.findIndex((o) => o.platform === b.platform && o.botId === b.id)
-      return index < 0 ? owners.length : index
-    }
-    const pick = (rows) =>
-      [...rows].sort(
-        (a, b) =>
-          ownerRank(a) - ownerRank(b) ||
-          String(a.platform).localeCompare(String(b.platform)) ||
-          String(a.id).localeCompare(String(b.id)),
-      )[0]
-    const real = list.filter((b) => b.platform !== 'sandbox')
-    const primary =
-      pick(real.filter((b) => b.status === undefined || b.status === 'online')) ||
-      pick(real)
-    if (primary) return { platform: primary.platform, botId: primary.id }
-    const owner = owners[0]
-    if (owner) return { platform: owner.platform, botId: owner.botId }
-    const fallback = pick(list)
-    if (fallback) return { platform: fallback.platform, botId: fallback.id }
-    return undefined
-  }
+  const defaultBotRef = (): BotRef =>
+    stableDefaultBot(ctx.bots?.list?.() || [], ctx.root.config.owners || [])
   const initialRef = resolveBotRef(defaultBotRef())
   const roots = [{ scope: initialRef ? initialRef.key : '', dir: dataDir() }]
   const repository = await openBotMemories(ctx.database, roots, dataDir('bot-memory-restore.json'))

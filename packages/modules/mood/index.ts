@@ -1,9 +1,14 @@
-import { join } from 'node:path'
+import { existsSync, readdirSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+import { stableDefaultBot } from '../../../src/core/bot/default-bot.ts'
 import { sandboxAdapterId } from '../../../src/core/bot/sandbox.ts'
 import { configForBot, resolveBotRef, type BotRef } from '../../../src/core/config/bot-overrides.ts'
 import { boundPersona } from '../../../src/persona/bindings.ts'
 import { listPersonas, personaDataDir, personaNow } from '../../../src/persona/personas.ts'
 import { createMood } from './state.ts'
+import { MOOD_ACCOUNT, mergeMoods } from './account-follow.ts'
+import { safeSegment } from '../../../src/core/module/context/bot-scope.ts'
+import { readJson, writeJson } from '../../../src/core/store/index.ts'
 
 export const name = '心情'
 export const usage = '在这里查看机器人的当前心情，并调整心情对表情、语音和回复节奏的影响。'
@@ -16,14 +21,8 @@ export const tab = 'mood'
 
 export function apply(ctx, config) {
   const fallbackStore = new Map<string, ReturnType<typeof createMood>>()
-  const defaultBotRef = (): BotRef => {
-    const list = ctx.bots?.list?.() || []
-    const primary = list.find((b) => b.platform !== 'sandbox') || list[0]
-    if (primary) return { platform: primary.platform, botId: primary.id }
-    const owner = (ctx.root.config.owners || []).find((o) => o?.platform && o?.botId)
-    if (owner) return { platform: owner.platform, botId: owner.botId }
-    return undefined
-  }
+  const defaultBotRef = (): BotRef =>
+    stableDefaultBot(ctx.bots?.list?.() || [], ctx.root.config.owners || [])
   const moodFor = (bot?: BotRef) => {
     const target = resolveBotRef(bot) ?? resolveBotRef(defaultBotRef())
     const legacyFilePath = () => {
@@ -172,6 +171,95 @@ export function apply(ctx, config) {
         ...summary,
       }
     })
+  }
+
+  // 心情跟着账号走：同一个号（平台 + selfId）换了连接实例名后，把旧实例的心情接过来。
+  // 旧的那份原样留着；当前这份已有内容时，先在同一目录备份一份。
+  const accountInstances = (platform: string, selfId: string) => {
+    const names = new Set<string>()
+    const add = (id) => {
+      if (!id) return
+      names.add(String(id))
+      names.add(safeSegment(String(id)))
+    }
+    for (const row of ctx.services?.get?.('bot-profiles')?.all?.() || []) {
+      if (row?.platform !== platform || String(row.selfId || '') !== selfId) continue
+      add(row.botId)
+      add(row.instance)
+    }
+    for (const bot of ctx.bots?.list?.() || []) {
+      if (bot?.platform === platform && String(bot.selfId || '') === selfId) add(bot.id)
+    }
+    return names
+  }
+  const selfIdOf = (platform: string, botId: string) => {
+    const live = ctx.bots?.get?.(botId, platform)?.selfId
+    if (live) return String(live)
+    const rows = ctx.services?.get?.('bot-profiles')?.all?.() || []
+    const row = rows.find(
+      (r) => r?.platform === platform && (r.botId === botId || r.instance === botId) && r.selfId,
+    )
+    return row ? String(row.selfId) : ''
+  }
+  const followMood = (bot) => {
+    if (ctx.scope?.isActive === false) return
+    const ref = resolveBotRef(bot)
+    if (!ref || ref.platform === 'sandbox' || ref.botId === sandboxAdapterId) return
+    const given = bot && typeof bot === 'object' && typeof bot.selfId === 'string' ? bot.selfId : ''
+    const selfId = given.trim() || selfIdOf(ref.platform, ref.botId)
+    if (!selfId) return
+    const file = moodFor(ref).path()
+    const own = dirname(file)
+    const root = dirname(own)
+    const known = accountInstances(ref.platform, selfId)
+    const sources = []
+    for (const entry of existsSync(root) ? readdirSync(root, { withFileTypes: true }) : []) {
+      if (!entry.isDirectory() || entry.name === basename(own)) continue
+      const state = readJson(join(root, entry.name, 'mood.json'), null)
+      if (!state || typeof state !== 'object') continue
+      const account = state[MOOD_ACCOUNT]
+      const same = account?.selfId
+        ? account.platform === ref.platform && String(account.selfId) === selfId
+        : known.has(entry.name)
+      if (same) sources.push(state)
+    }
+    const current = readJson(file, null)
+    const merged = mergeMoods(current, sources, ref)
+    const next = merged.state
+    const account = next[MOOD_ACCOUNT]
+    const recordAccount = account?.platform !== ref.platform || account?.selfId !== selfId
+    if (!merged.changed && (!recordAccount || !current)) return
+    next[MOOD_ACCOUNT] = { platform: ref.platform, selfId }
+    if (merged.changed && current && (current.history || []).length) {
+      writeJson(join(own, `mood.backup-${Date.now()}.json`), current)
+    }
+    writeJson(file, next)
+    if (merged.changed)
+      ctx.logger?.info?.(
+        `[心情] 已把同一个号之前的心情接到 ${ref.platform}/${ref.botId}，原来那份没动`,
+      )
+  }
+  const safeFollow = (bot) => {
+    try {
+      followMood(bot)
+    } catch (error) {
+      ctx.logger?.warn?.(`[心情] 接上同一个号之前的心情没成功：${error?.message || error}`)
+    }
+  }
+  const onLogin = (event) => {
+    const status = event?.bot?.status
+    if (status && status !== 'online') return
+    safeFollow({
+      platform: event?.platform ?? event?.bot?.platform,
+      botId: event?.botId ?? event?.bot?.id,
+      selfId: event?.selfId ?? event?.bot?.selfId,
+    })
+  }
+  ctx.on('login-added', onLogin)
+  ctx.on('login-updated', onLogin)
+  for (const bot of ctx.bots?.list?.() || []) {
+    if (bot?.status === undefined || bot.status === 'online')
+      safeFollow({ platform: bot.platform, botId: bot.id, selfId: bot.selfId })
   }
 
   const registerReminder = ctx.reminder?.add ?? ctx.prompt

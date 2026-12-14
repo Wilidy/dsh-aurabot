@@ -51,7 +51,7 @@ interface InternalBotScope<C extends RawConfig = RawConfig> {
   dispose(): void
 }
 
-function safeSegment(value: string): string {
+export function safeSegment(value: string): string {
   const cleaned = String(value || '_default').trim()
   if (!cleaned) return '_default'
   return cleaned.replace(
