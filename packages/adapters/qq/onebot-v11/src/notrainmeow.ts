@@ -16,14 +16,21 @@ import { dirname, join, resolve } from 'node:path'
 import { crc32, inflateRawSync } from 'node:zlib'
 import {
   GITHUB_MIRRORS,
+  customMirrorAddress,
+  customMirrorsFor,
   proxyOptions,
   type GithubMirrorOptions,
 } from '../../../../../src/core/config/github-mirrors.ts'
 import { dataDir } from '../../../../../src/core/store/index.ts'
 
-export const NOTRAINMEOW_REPO_URL = 'https://git.snownative.dpdns.org/slowsnowwww/NotRainMeow'
+/** NotRainMeow 的发布站。第一个是现在的主站，后面的是旧域名，作为备选。 */
+export const NOTRAINMEOW_HOSTS = ['https://rainmeow.de', 'https://git.snownative.dpdns.org']
+const NOTRAINMEOW_REPO_PATH = '/slowsnowwww/NotRainMeow'
+export const NOTRAINMEOW_REPO_URL = NOTRAINMEOW_HOSTS[0] + NOTRAINMEOW_REPO_PATH
 export const NOTRAINMEOW_RELEASES_API =
-  'https://git.snownative.dpdns.org/api/v1/repos/slowsnowwww/NotRainMeow/releases?limit=5'
+  NOTRAINMEOW_HOSTS[0] + '/api/v1/repos/slowsnowwww/NotRainMeow/releases?limit=5'
+/** 主站没有回应时，隔多久再并行试下一个来源。 */
+const SOURCE_STAGGER_MS = 2000
 export const NOTRAINMEOW_MIN_NODE = '24.0.0'
 export const NOTRAINMEOW_DEV_PASSWORD = 'notrainmeow-dev'
 export const NOTRAINMEOW_DEFAULT_WS_NAME = 'aurabot'
@@ -703,8 +710,32 @@ function apifoxEndpoint(): string {
   )
 }
 
+/**
+ * 一个 NotRainMeow 地址的全部来源，按先后排：原地址、换到其他发布站的同一路径、
+ * 用户自定义的镜像。
+ */
+export function notRainMeowSourceUrls(url: string, mirrors?: GithubMirrorOptions): string[] {
+  const out = [url]
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return out
+  }
+  if (NOTRAINMEOW_HOSTS.includes(parsed.origin)) {
+    for (const host of NOTRAINMEOW_HOSTS) {
+      if (host !== parsed.origin) out.push(host + parsed.pathname + parsed.search)
+    }
+  }
+  for (const mirror of customMirrorsFor(mirrors, 'notrainmeow')) {
+    const address = customMirrorAddress(mirror, parsed)
+    if (address && !out.includes(address)) out.push(address)
+  }
+  return out
+}
+
 export async function fetchWithApifoxFallback<T>(
-  url: string,
+  url: string | string[],
   accept: (response: Response, viaApifox: boolean) => Promise<T>,
   opts?: {
     mirrors?: GithubMirrorOptions
@@ -712,26 +743,64 @@ export async function fetchWithApifoxFallback<T>(
     fetcher?: typeof fetch
     timeoutMs?: number
     retries?: number
+    staggerMs?: number
   },
 ): Promise<T> {
   const fetcher = opts?.fetcher ?? fetch
+  const urls = (Array.isArray(url) ? url : [url]).filter(Boolean)
+  if (!urls.length) throw new Error('没有可用的下载地址')
   const selected = proxyOptions(opts?.mirrors)
   const useApifox = selected.proxyEnabled && selected.proxies.includes('apifox')
   const timeoutMs = opts?.timeoutMs ?? 20000
+  const staggerMs = opts?.staggerMs ?? SOURCE_STAGGER_MS
   const maxAttempts = Math.max(1, (opts?.retries ?? 1) + 1)
   opts?.signal?.throwIfAborted()
 
-  const runOnce = async () => {
-    const stops: AbortController[] = []
-    let winner: AbortController | undefined
-    const run = async (address: string, init: RequestInit, viaApifox: boolean) => {
-      const stop = new AbortController()
-      stops.push(stop)
-      const signals: AbortSignal[] = [stop.signal]
-      if (opts?.signal) signals.push(opts.signal)
-      if (timeoutMs > 0) signals.push(AbortSignal.timeout(timeoutMs))
-      const signal = AbortSignal.any(signals)
-      try {
+  type Candidate = { address: string; init: RequestInit; viaApifox: boolean }
+  const direct = (address: string): Candidate => ({
+    address,
+    init: { method: 'GET', headers: { accept: '*/*' } },
+    viaApifox: false,
+  })
+  // 主地址（和 Apifox）立刻开始；其余来源错开启动，前面全部失败时立刻补上。
+  const immediate: Candidate[] = []
+  if (useApifox) {
+    immediate.push({
+      address: apifoxEndpoint(),
+      init: {
+        method: 'POST',
+        headers: {
+          'api-u': urls[0],
+          'api-o0': 'method=GET',
+          'content-type': 'application/json',
+        },
+        body: '{}',
+      },
+      viaApifox: true,
+    })
+  }
+  immediate.push(direct(urls[0]))
+  const delayed = urls.slice(1).map(direct)
+
+  const runOnce = () =>
+    new Promise<T>((resolve, reject) => {
+      const stops: AbortController[] = []
+      const timers: ReturnType<typeof setTimeout>[] = []
+      const errors: unknown[] = []
+      let started = 0
+      let failed = 0
+      let next = 0
+      let done = false
+      const finish = (winner?: AbortController) => {
+        done = true
+        for (const timer of timers) clearTimeout(timer)
+        for (const stop of stops) if (stop !== winner) stop.abort()
+      }
+      const run = async ({ address, init, viaApifox }: Candidate, stop: AbortController) => {
+        const signals: AbortSignal[] = [stop.signal]
+        if (opts?.signal) signals.push(opts.signal)
+        if (timeoutMs > 0) signals.push(AbortSignal.timeout(timeoutMs))
+        const signal = AbortSignal.any(signals)
         const response = await fetcher(address, { ...init, signal })
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
         if (viaApifox) {
@@ -742,53 +811,36 @@ export async function fetchWithApifoxFallback<T>(
         }
         const result = await accept(response, viaApifox)
         signal.throwIfAborted()
-        return { result, stop }
-      } catch (error) {
-        stop.abort()
-        throw error
+        return result
       }
-    }
-
-    const tasks: Array<Promise<{ result: T; stop: AbortController }>> = []
-    if (useApifox) {
-      tasks.push(
-        run(
-          apifoxEndpoint(),
-          {
-            method: 'POST',
-            headers: {
-              'api-u': url,
-              'api-o0': 'method=GET',
-              'content-type': 'application/json',
-            },
-            body: '{}',
+      const start = (candidate: Candidate) => {
+        const stop = new AbortController()
+        stops.push(stop)
+        started++
+        run(candidate, stop).then(
+          (result) => {
+            if (done) return
+            finish(stop)
+            resolve(result)
           },
-          true,
-        ),
-      )
-    }
-    tasks.push(
-      run(
-        url,
-        {
-          method: 'GET',
-          headers: { accept: '*/*' },
-        },
-        false,
-      ),
-    )
-
-    try {
-      const first = await Promise.any(tasks)
-      winner = first.stop
-      return first.result
-    } catch (error) {
-      opts?.signal?.throwIfAborted()
-      throw error instanceof AggregateError ? error.errors[0] : error
-    } finally {
-      for (const stop of stops) if (stop !== winner) stop.abort()
-    }
-  }
+          (error) => {
+            stop.abort()
+            if (done) return
+            errors.push(error)
+            failed++
+            if (failed < started) return
+            if (next < delayed.length && !opts?.signal?.aborted) return startNext()
+            finish()
+            reject(errors[0])
+          },
+        )
+      }
+      const startNext = () => {
+        if (!done && next < delayed.length) start(delayed[next++])
+      }
+      for (const candidate of immediate) start(candidate)
+      delayed.forEach((_, i) => timers.push(setTimeout(startNext, (i + 1) * staggerMs)))
+    })
 
   let lastError: unknown
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -891,10 +943,11 @@ export async function downloadNotRainMeowZip(
     }
   }
 
+  const [primary, ...alternates] = notRainMeowSourceUrls(url, opts?.mirrors)
   const directStop = new AbortController()
   let directBytes = 0
   const direct = runCandidate(
-    url,
+    primary,
     { method: 'GET', headers: { accept: '*/*' } },
     false,
     directStop,
@@ -902,7 +955,7 @@ export async function downloadNotRainMeowZip(
       directBytes = bytes
     },
   )
-  if (!useApifox) return direct
+  if (!useApifox && !alternates.length) return direct
 
   const proxyStop = new AbortController()
   let startProxy!: () => void
@@ -925,23 +978,35 @@ export async function downloadNotRainMeowZip(
   }
   sampling = setTimeout(checkSpeed, stallCheckMs)
   direct.catch(startProxy)
-  const proxy = fallback.then(() => {
-    clearTimeout(sampling)
-    proxyStop.signal.throwIfAborted()
-    opts?.signal?.throwIfAborted()
-    return runCandidate(
-      apifoxEndpoint(),
-      {
+  // 直连没动静或太慢时，其他发布站、自定义镜像和 Apifox 一起并行下载，谁先下完用谁。
+  const backups: Array<{ address: string; init: RequestInit; viaApifox: boolean }> =
+    alternates.map((address) => ({
+      address,
+      init: { method: 'GET', headers: { accept: '*/*' } },
+      viaApifox: false,
+    }))
+  if (useApifox) {
+    backups.push({
+      address: apifoxEndpoint(),
+      init: {
         method: 'POST',
-        headers: { 'api-u': url, 'api-o0': 'method=GET', 'content-type': 'application/json' },
+        headers: { 'api-u': primary, 'api-o0': 'method=GET', 'content-type': 'application/json' },
         body: '{}',
       },
-      true,
-      proxyStop,
-    )
-  })
+      viaApifox: true,
+    })
+  }
+  const backupStops = backups.map(() => new AbortController())
+  const proxies = backups.map((backup, i) =>
+    fallback.then(() => {
+      clearTimeout(sampling)
+      proxyStop.signal.throwIfAborted()
+      opts?.signal?.throwIfAborted()
+      return runCandidate(backup.address, backup.init, backup.viaApifox, backupStops[i])
+    }),
+  )
   try {
-    return await Promise.any([direct, proxy])
+    return await Promise.any([direct, ...proxies])
   } catch (error) {
     opts?.signal?.throwIfAborted()
     throw error instanceof AggregateError ? error.errors[0] : error
@@ -950,6 +1015,7 @@ export async function downloadNotRainMeowZip(
     clearTimeout(sampling)
     directStop.abort()
     proxyStop.abort()
+    for (const stop of backupStops) stop.abort()
     startProxy()
   }
 }
@@ -962,7 +1028,7 @@ export async function resolveLatestNotRainMeowRelease(opts?: {
 }): Promise<NotRainMeowRelease> {
   const apiUrl = opts?.apiUrl || NOTRAINMEOW_RELEASES_API
   const release = await fetchWithApifoxFallback(
-    apiUrl,
+    notRainMeowSourceUrls(apiUrl, opts?.mirrors),
     async (response) => {
       const text = await response.text()
       if (!text.trim()) throw new Error('版本接口返回空响应')

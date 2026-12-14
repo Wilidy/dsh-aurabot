@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 import { ROOT } from '../../../../src/core/support/util/root.ts'
 import { dshHome } from '../../../../src/core/store/index.ts'
 import { setTimeout as delay } from 'node:timers/promises'
-import { proxyOptions } from '../../../../src/core/config/github-mirrors.ts'
+import { customMirrorsFor, proxyOptions } from '../../../../src/core/config/github-mirrors.ts'
 import { compareVersions } from '../../../../src/core/runtime/update.ts'
 import { installedCommit } from '../../../../src/core/runtime/revision.ts'
 import { githubDownload } from '../../../../src/core/net/github-download.ts'
@@ -58,14 +58,20 @@ function readJson(mirrors, url, signal, accept) {
 
 export async function latestV1(mirrors) {
   const selected = proxyOptions(mirrors)
-  if (!selected.proxyEnabled || !selected.proxies.length) throw Error('未启用 GitHub 镜像')
+  const custom = customMirrorsFor(mirrors, 'github')
+  if (!selected.proxyEnabled || (!selected.proxies.length && !custom.length))
+    throw Error('未启用 GitHub 镜像')
+  const routes = [
+    ...selected.proxies.map((id) => ({ proxies: [id] })),
+    ...custom.map((mirror) => ({ proxies: [], custom: [mirror] })),
+  ]
   const round = new AbortController()
   const signal = AbortSignal.any([round.signal, AbortSignal.timeout(10000)])
   const versions: string[] = []
   let grace
   const results = await Promise.allSettled(
-    selected.proxies.map(async (id) => {
-      const version = await readJson({ proxies: [id] }, manifest, signal, (body) => {
+    routes.map(async (route) => {
+      const version = await readJson(route, manifest, signal, (body) => {
         if (body.name !== name || !supported(body.version))
           throw new V1Unavailable('无效的 V1 清单')
         return body.version

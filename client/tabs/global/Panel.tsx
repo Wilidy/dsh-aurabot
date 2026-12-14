@@ -1,6 +1,11 @@
 import { VersionDialog } from '../../core/ui/VersionDialog.tsx'
 import { availableFeatures, features, normalizePermissions, rankNames } from '../../../src/core/config/permissions.ts'
-import { GITHUB_MIRRORS, proxyOptions } from '../../../src/core/config/github-mirrors.ts'
+import {
+  GITHUB_MIRRORS,
+  MAX_CUSTOM_MIRRORS,
+  customMirrorProblem,
+  proxyOptions,
+} from '../../../src/core/config/github-mirrors.ts'
 import React from '../../core/ui/react.ts'
 import { Schema, schemaToField } from '../../../src/core/config/shape/schema.ts'
 import { SchemaField } from '../system/schema-field.ts'
@@ -9,7 +14,7 @@ import { useState, useEffect } from '../../core/ui/react.ts'
 import { get, post } from '../../core/api/api.ts'
 import { getPath, setPath } from '../../core/ui/format.ts'
 import { confirmAction } from '../../core/ui/dialog.ts'
-import { Btn, Card, Choices, MultiSelect, Row, cx, useField } from '../../core/ui/ui.ts'
+import { Btn, Card, Choices, MultiSelect, Row, Select, cx, useField } from '../../core/ui/ui.ts'
 import styles from './panel.css'
 import { PocketLanPin } from './PocketLanPin.tsx'
 import { RollbackProgress, useRollbackProgress } from '../../shell/V1Rollback.tsx'
@@ -50,6 +55,64 @@ function OwnersField({ draft, setDraft, go }) {
       <Btn small onClick={() => go('bots')}>
         通过机器人私聊验证绑定
       </Btn>
+    </div>
+  )
+}
+
+const MIRROR_SCOPES = [
+  { value: 'all', label: '全部下载' },
+  { value: 'github', label: '仅 GitHub' },
+  { value: 'notrainmeow', label: '仅内置协议端' },
+]
+
+function CustomMirrorsField({ draft, setDraft }) {
+  const rows = Array.isArray(draft.github?.custom) ? draft.github.custom : []
+  const write = (next) => setDraft(setPath(draft, 'github.custom', next))
+  const update = (index, patch) =>
+    write(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
+  return (
+    <div className="ab-grid" style={{ minWidth: 0 }}>
+      {!rows.length && <span className="ab-muted">还没有自定义镜像</span>}
+      {rows.map((row, index) => {
+        const problem = row.url?.trim() ? customMirrorProblem(row.url) : ''
+        return (
+          <div key={index} style={{ display: 'grid', gap: 4, minWidth: 0 }}>
+            <div className="ab-flex" style={{ flexWrap: 'wrap' }}>
+              <input
+                className={cx('ab-input')}
+                style={{ flex: '1 1 220px' }}
+                aria-label={`自定义镜像 ${index + 1}`}
+                value={row.url || ''}
+                placeholder="https://gh-proxy.example.com/"
+                spellCheck={false}
+                onChange={(e) => update(index, { url: e.target.value })}
+              />
+              <Select
+                ariaLabel={`自定义镜像 ${index + 1} 的用途`}
+                compact
+                value={row.scope || 'all'}
+                options={MIRROR_SCOPES}
+                onChange={(scope) => update(index, { scope })}
+              />
+              <Btn small onClick={() => write(rows.filter((_, i) => i !== index))}>
+                移除
+              </Btn>
+            </div>
+            {problem && (
+              <span className="ab-small" style={{ color: 'var(--ab-err)' }}>
+                {problem}，保存时会忽略这一条
+              </span>
+            )}
+          </div>
+        )
+      })}
+      {rows.length < MAX_CUSTOM_MIRRORS && (
+        <div>
+          <Btn small onClick={() => write([...rows, { url: '', scope: 'all' }])}>
+            添加镜像地址
+          </Btn>
+        </div>
+      )}
     </div>
   )
 }
@@ -425,10 +488,10 @@ function GlobalAccess({ st, draft, setDraft, toast, save, go, reloadAccounts }) 
           onClosed={() => setCheck((n) => n + 1)}
         />
       </Card>
-      <Card title="GitHub 下载镜像">
+      <Card title="下载镜像">
         <Row
           label="并行使用镜像"
-          hint="插件市场和模型下载共用。直连与所选镜像并行，使用第一个通过校验的文件。"
+          hint="插件市场、模型下载和内置协议端（NotRainMeow）共用。直连与所选镜像并行，使用第一个通过校验的文件。"
         >
           {f.sw('github.proxyEnabled')}
         </Row>
@@ -444,6 +507,14 @@ function GlobalAccess({ st, draft, setDraft, toast, save, go, reloadAccounts }) 
                 )
               }
             />
+          </Row>
+        )}
+        {draft.github?.proxyEnabled && (
+          <Row
+            label="自定义镜像"
+            hint="自己找到能用的镜像时加在这里，和上面的线路一起并行。直接填代理前缀（如 https://gh-proxy.example.com/），原地址会接在后面；也可以用 {url} 指定原地址放的位置；用 {path} 只换域名，适合同步了同一仓库的服务器，例如 https://mirror.example.com{path}。只支持 https。"
+          >
+            <CustomMirrorsField draft={draft} setDraft={setDraft} />
           </Row>
         )}
       </Card>

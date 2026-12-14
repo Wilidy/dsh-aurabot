@@ -15,6 +15,10 @@ import {
   extractNotRainMeowZip,
   fetchWithApifoxFallback,
   findConflictingProcesses,
+  NOTRAINMEOW_HOSTS,
+  NOTRAINMEOW_RELEASES_API,
+  NOTRAINMEOW_REPO_URL,
+  notRainMeowSourceUrls,
   formatNotRainMeowConflictError,
   normalizeProcessInfo,
   notRainMeowWebuiLink,
@@ -530,4 +534,108 @@ test('pluginChange toggles reusable adapter base and sub-instances independently
   assert.equal(startSubOnly.patch.modules['adapter-onebot'].enabled, true)
   assert.equal(startSubOnly.patch.modules['adapter-onebot'].baseEnabled, false)
   assert.equal(startSubOnly.patch.ext['adapter-onebot'].instances[0].enabled, true)
+})
+
+test('NotRainMeow 以 rainmeow.de 为主站，旧域名作备选', () => {
+  assert.equal(NOTRAINMEOW_HOSTS[0], 'https://rainmeow.de')
+  assert.equal(NOTRAINMEOW_REPO_URL, 'https://rainmeow.de/slowsnowwww/NotRainMeow')
+  assert.equal(
+    NOTRAINMEOW_RELEASES_API,
+    'https://rainmeow.de/api/v1/repos/slowsnowwww/NotRainMeow/releases?limit=5',
+  )
+  assert.deepEqual(notRainMeowSourceUrls(NOTRAINMEOW_RELEASES_API), [
+    NOTRAINMEOW_RELEASES_API,
+    'https://git.snownative.dpdns.org/api/v1/repos/slowsnowwww/NotRainMeow/releases?limit=5',
+  ])
+  const legacyZip =
+    'https://git.snownative.dpdns.org/slowsnowwww/NotRainMeow/releases/download/v0.17.0/a-lite.zip'
+  assert.deepEqual(notRainMeowSourceUrls(legacyZip), [
+    legacyZip,
+    'https://rainmeow.de/slowsnowwww/NotRainMeow/releases/download/v0.17.0/a-lite.zip',
+  ])
+  assert.deepEqual(notRainMeowSourceUrls('https://example.test/a.zip'), ['https://example.test/a.zip'])
+})
+
+test('自定义镜像按写法拼地址，只用于对应的下载，关掉镜像时不用', () => {
+  const zip = 'https://rainmeow.de/slowsnowwww/NotRainMeow/releases/download/v0.17.0/a-lite.zip'
+  const custom = [
+    { url: 'https://proxy.example/', scope: 'all' },
+    { url: 'https://mirror.example/{path}', scope: 'notrainmeow' },
+    { url: 'https://only-gh.example/', scope: 'github' },
+    { url: 'http://insecure.example/', scope: 'all' },
+  ]
+  assert.deepEqual(notRainMeowSourceUrls(zip, { proxyEnabled: true, proxies: [], custom }), [
+    zip,
+    'https://git.snownative.dpdns.org/slowsnowwww/NotRainMeow/releases/download/v0.17.0/a-lite.zip',
+    'https://proxy.example/' + zip,
+    'https://mirror.example/slowsnowwww/NotRainMeow/releases/download/v0.17.0/a-lite.zip',
+  ])
+  assert.deepEqual(notRainMeowSourceUrls(zip, { proxyEnabled: false, custom }), [
+    zip,
+    'https://git.snownative.dpdns.org/slowsnowwww/NotRainMeow/releases/download/v0.17.0/a-lite.zip',
+  ])
+})
+
+test('主站连不上时版本信息从旧域名取到', async () => {
+  const calls = []
+  const release = await resolveLatestNotRainMeowRelease({
+    mirrors: { proxyEnabled: false, proxies: [] },
+    fetcher: async (url) => {
+      calls.push(String(url))
+      if (String(url).startsWith('https://rainmeow.de/')) throw new Error('ETIMEDOUT')
+      return Response.json([
+        {
+          tag_name: 'v0.17.0',
+          assets: [
+            {
+              name: 'NotRainMeow-v0.17.0-lite.zip',
+              browser_download_url: 'https://rainmeow.de/x/NotRainMeow-v0.17.0-lite.zip',
+              size: 10,
+            },
+          ],
+        },
+      ])
+    },
+  })
+  assert.equal(release.tag, 'v0.17.0')
+  assert.ok(calls[0].startsWith('https://rainmeow.de/api/v1/'))
+  assert.ok(calls.some((url) => url.startsWith('https://git.snownative.dpdns.org/api/v1/')))
+})
+
+test('主站慢时错开启动备选来源，先成功的胜出并取消其余', async () => {
+  const signals = new Map()
+  const result = await fetchWithApifoxFallback(
+    ['https://a.test/x', 'https://b.test/x', 'https://c.test/x'],
+    (res) => res.text(),
+    {
+      staggerMs: 20,
+      retries: 0,
+      fetcher: async (url, init) => {
+        signals.set(String(url), init.signal)
+        if (url === 'https://b.test/x') return new Response('b')
+        return new Promise((_, reject) =>
+          init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true }),
+        )
+      },
+    },
+  )
+  assert.equal(result, 'b')
+  assert.equal(signals.get('https://a.test/x').aborted, true)
+  assert.equal(signals.has('https://c.test/x'), false)
+})
+
+test('直连下载失败时用自定义镜像下完压缩包', async () => {
+  const zip = makeStoredZip([['sample.txt', 'hello']])
+  const url = 'https://example.test/NotRainMeow-lite.zip'
+  const seen = []
+  const buf = await downloadNotRainMeowZip(url, zip.length, {
+    mirrors: { proxyEnabled: true, proxies: [], custom: [{ url: 'https://mirror.example/{url}' }] },
+    fetcher: async (address) => {
+      seen.push(String(address))
+      if (address === url) return new Response('nope', { status: 502 })
+      return new Response(zip)
+    },
+  })
+  assert.deepEqual(buf, zip)
+  assert.deepEqual(seen, [url, 'https://mirror.example/' + url])
 })

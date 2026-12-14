@@ -1,4 +1,10 @@
-import { GITHUB_MIRRORS, proxyOptions, type GithubMirrorOptions } from '../config/github-mirrors.ts'
+import {
+  GITHUB_MIRRORS,
+  customMirrorAddress,
+  customMirrorsFor,
+  proxyOptions,
+  type GithubMirrorOptions,
+} from '../config/github-mirrors.ts'
 
 export type DownloadFetch = (url: string, init: RequestInit) => Promise<Response>
 export interface DownloadTransport {
@@ -55,9 +61,14 @@ export async function githubDownload<T>(
   directUrl = url,
 ): Promise<T> {
   const selected = proxyOptions(mirrors)
+  const custom = customMirrorsFor(mirrors, 'github')
   const target = new URL(url)
   init.signal?.throwIfAborted()
-  if (!selected.proxyEnabled || !selected.proxies.length || !publicFile(target, init)) {
+  if (
+    !selected.proxyEnabled ||
+    (!selected.proxies.length && !custom.length) ||
+    !publicFile(target, init)
+  ) {
     if (mirrorOnly) throw Error('回退需要 GitHub 镜像，请在全局设置中启用至少一条线路。')
     return accept(await fetcher(directUrl, init), false, false)
   }
@@ -88,6 +99,11 @@ export async function githubDownload<T>(
       tasks.push(attempt(mirror.base, { ...init, headers, method: 'POST', body: '{}' }, true))
     } else tasks.push(attempt(mirror.base + target.href, { ...init, headers }, true))
   }
+  for (const mirror of custom) {
+    const address = customMirrorAddress(mirror, target)
+    if (address) tasks.push(attempt(address, { ...init, headers: new Headers(init.headers) }, true))
+  }
+  if (!tasks.length) throw Error('没有可用的镜像线路，请检查全局设置中的自定义镜像地址。')
   try {
     const first = await Promise.any(tasks)
     winner = first.stop
