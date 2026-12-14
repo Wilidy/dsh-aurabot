@@ -111,6 +111,30 @@ export function townConnection(api, transport) {
 
 export const changedConnection = () => ({ ok: false, message: '接鱼线路或角色已更改，请重新查询角色状态后再操作' })
 
+export function createRequestSignal(timeoutMs, signal) {
+  const controller = new AbortController()
+  let timedOut = false
+  const ms = Number.isFinite(timeoutMs) && timeoutMs > 0 ? Math.max(1, Math.floor(timeoutMs)) : 15_000
+  const onExternalAbort = () => controller.abort(signal.reason)
+  if (signal) {
+    if (signal.aborted) {
+      controller.abort(signal.reason)
+      return { signal: controller.signal, isTimedOut: () => false, cleanup: () => {} }
+    }
+    signal.addEventListener('abort', onExternalAbort, { once: true })
+  }
+  // 正在被 await 的一次性请求超时禁止 .unref?.()，且清理外部监听（Node 22 的 AbortSignal.timeout 为 unref）。
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError'))
+  }, ms)
+  const cleanup = () => {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', onExternalAbort)
+  }
+  return { signal: controller.signal, isTimedOut: () => timedOut, cleanup }
+}
+
 export function registerTownPanel(api, moduleId, test) {
   if (!api.route) return
   api.route(`/${moduleId}/test-connection`, async (req) => {

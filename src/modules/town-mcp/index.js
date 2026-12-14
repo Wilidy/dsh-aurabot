@@ -14,7 +14,7 @@
 //   是一段 JSON 字符串，要再 parse 一次；异常走 {error:{code:-32000,...}}。
 // - 凭据用长期角色令牌（actor_credentials），MCP 入口双凭据都认，不用每小时换 OAuth 令牌。
 // - 契约坑：roomId / turnId 必须 JSON number（传字符串服务端会炸），本模块统一强转。
-import { registerTownPanel, townBase, townConnection, changedConnection, isVerifiedOwnerTurn } from '../town-fish/connection.js'
+import { registerTownPanel, townBase, townConnection, changedConnection, isVerifiedOwnerTurn, createRequestSignal } from '../town-fish/connection.js'
 import { actionTools, gardenTools, rideTools, castTool, observation, rodStatus, pullResult } from '../town-fish/actions.js'
 import { defineTool } from '../../tools/tools.js'
 
@@ -133,35 +133,87 @@ export default {
       return null
     }
 
+    function raceInitWithBudget(promise, { signal, deadline } = {}) {
+      if (!signal && !Number.isFinite(deadline)) return promise
+      if (signal?.aborted) return Promise.resolve({ ok: false, kind: 'aborted', aborted: true, message: '请求已取消' })
+      if (Number.isFinite(deadline) && deadline - Date.now() <= 0) {
+        return Promise.resolve({ ok: false, kind: 'timeout', timedOut: true, message: '状态查询超过等待上限' })
+      }
+      Promise.resolve(promise).catch(() => {})
+      return new Promise((resolve) => {
+        let settled = false
+        let timer = null
+        const cleanup = () => {
+          if (timer !== null) {
+            clearTimeout(timer)
+            timer = null
+          }
+          signal?.removeEventListener('abort', onAbort)
+        }
+        const finish = (value) => {
+          if (settled) return
+          settled = true
+          cleanup()
+          resolve(value)
+        }
+        const onAbort = () => finish({ ok: false, kind: 'aborted', aborted: true, message: '请求已取消' })
+        if (signal) signal.addEventListener('abort', onAbort, { once: true })
+        if (Number.isFinite(deadline)) {
+          const rem = Math.max(1, Math.floor(deadline - Date.now()))
+          timer = setTimeout(() => finish({ ok: false, kind: 'timeout', timedOut: true, message: '状态查询超过等待上限' }), rem)
+        }
+        Promise.resolve(promise).then(finish, (error) => finish({
+          ok: false,
+          kind: 'net',
+          message: `连不上镇服（${endpoint()}）：${error?.message || error}`,
+        }))
+      })
+    }
+
     // 发一次 JSON-RPC。网络错/HTTP 错/解析错都摊平成 {ok:false, message, kind}，
     // 让上层能区分「不该重试」(auth=401/403) 和「其余可重连」。
-    async function rpc(method, params, { notify = false, gen = session.gen } = {}) {
-      if (!connection.active()) return changedConnection()
+    async function rpc(method, params, { notify = false, gen = session.gen, signal, timeoutMs, deadline } = {}) {
+      if (!connection.active()) return { ...changedConnection(), connectionChanged: true }
+      if (signal?.aborted) return { ok: false, kind: 'aborted', aborted: true, message: '请求已取消' }
+      let effectiveTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : REQUEST_TIMEOUT_MS
+      if (Number.isFinite(deadline)) {
+        const rem = deadline - Date.now()
+        if (rem <= 0) return { ok: false, kind: 'timeout', timedOut: true, message: '状态查询超过等待上限' }
+        effectiveTimeout = Math.min(effectiveTimeout, rem)
+      }
+      const reqSig = createRequestSignal(effectiveTimeout, signal)
       const body = { jsonrpc: '2.0', method }
       if (!notify) body.id = session.nextId = (session.nextId || 0) + 1
       if (params !== undefined) body.params = params
       let res
+      let text
       try {
         res = await fetch(endpoint(), {
           method: 'POST',
           headers: headers(),
           body: JSON.stringify(body),
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          signal: reqSig.signal,
           redirect: 'manual',
         })
-      } catch (error) {
-        return { ok: false, kind: 'net', message: `连不上镇服（${endpoint()}）：${error?.message || error}` }
-      }
-      if (!res.ok) {
-        if (res.status === 401 || res.status === 403) {
-          return { ok: false, kind: 'auth', message: `镇服拒绝了请求（HTTP ${res.status}）：检查角色令牌是否有效（设置页 credential）` }
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 403) {
+            return { ok: false, kind: 'auth', message: `镇服拒绝了请求（HTTP ${res.status}）：检查角色令牌是否有效（设置页 credential）` }
+          }
+          return { ok: false, kind: 'http', message: `镇服 MCP 返回 HTTP ${res.status}` }
         }
-        return { ok: false, kind: 'http', message: `镇服 MCP 返回 HTTP ${res.status}` }
+        const sid = res.headers.get('mcp-session-id')
+        // 迟到的旧响应：期间会话被重置过（代际变了），过期 sessionId 不回写
+        if (sid && gen === session.gen) session.sessionId = sid
+        text = await res.text()
+      } catch (error) {
+        if (signal?.aborted) return { ok: false, kind: 'aborted', aborted: true, message: '请求已取消' }
+        if (reqSig.isTimedOut() || error?.name === 'TimeoutError') {
+          return { ok: false, kind: 'timeout', timedOut: true, message: `连不上镇服（${endpoint()}）：${error?.message || error}` }
+        }
+        return { ok: false, kind: 'net', message: `连不上镇服（${endpoint()}）：${error?.message || error}` }
+      } finally {
+        reqSig.cleanup()
       }
-      const sid = res.headers.get('mcp-session-id')
-      // 迟到的旧响应：期间会话被重置过（代际变了），过期 sessionId 不回写
-      if (sid && gen === session.gen) session.sessionId = sid
-      const text = await res.text()
       if (notify) return { ok: true }
       let msg = null
       if ((res.headers.get('content-type') || '').includes('text/event-stream')) {
@@ -228,8 +280,12 @@ export default {
     // 调一个镇服 MCP 工具：自动握手；断线时重置会话重连再试一次。http（非 401/403，
     // 如网关 502/504）也重试——镇服前面的网关抖动时后端会话多半已丢，重连能自愈；
     // 令牌问题（auth）重试也不会好，直接把人话交出去。
-    async function callTool(name, args = {}, retried = false) {
-      if (!connection.active()) return changedConnection()
+    async function callTool(name, args = {}, retried = false, opts = {}) {
+      if (!connection.active()) return { ...changedConnection(), connectionChanged: true }
+      if (opts?.signal?.aborted) return { ok: false, kind: 'aborted', aborted: true, message: '请求已取消' }
+      if (Number.isFinite(opts?.deadline) && opts.deadline - Date.now() <= 0) {
+        return { ok: false, kind: 'timeout', timedOut: true, message: '状态查询超过等待上限' }
+      }
       const bad = configCheck()
       if (bad) return bad
       const { credential } = connection.settings()
@@ -239,28 +295,32 @@ export default {
         session.endpoint = endpoint()
         session.credential = credential
       }
-      const init = await ensureInitialized()
-      if (!connection.active()) return changedConnection()
+      const init = await raceInitWithBudget(ensureInitialized(), opts)
+      if (!connection.active()) return { ...changedConnection(), connectionChanged: true }
       if (!init.ok) {
-        if (init.kind === 'auth' || retried) return init
+        if (init.kind === 'auth' || init.kind === 'aborted' || init.aborted || init.timedOut || opts?.noRetry || retried
+          || opts?.signal?.aborted || (Number.isFinite(opts?.deadline) && opts.deadline - Date.now() <= 0)) return init
         resetSession()
-        return callTool(name, args, true)
+        return callTool(name, args, true, opts)
       }
-      const r = await rpc('tools/call', { name, arguments: args })
+      const r = await rpc('tools/call', { name, arguments: args }, { signal: opts?.signal, timeoutMs: opts?.timeoutMs, deadline: opts?.deadline })
       if (!r.ok) {
-        // 手动提竿、聊天和无幂等键的切房不能在断线后盲目重放。
-        if (r.kind === 'auth' || r.kind === 'rpc' || name === 'town_pull' || name === 'town_chat'
+        // 手动提竿、聊天、无幂等键的切房，以及已取消/超时/禁重试请求不能盲目重放。
+        if (r.kind === 'auth' || r.kind === 'rpc' || r.kind === 'aborted' || r.aborted || r.connectionChanged || opts?.noRetry
+          || opts?.signal?.aborted || (Number.isFinite(opts?.deadline) && opts.deadline - Date.now() <= 0)
+          || name === 'town_pull' || name === 'town_chat'
           || name === 'town_world_travel'
           || (name === 'town_action' && args.kind === 'stop' && args.actionId === 'current')) return r
         if (retried) return r
         resetSession()
-        return callTool(name, args, true)
+        return callTool(name, args, true, opts)
       }
       return unfold(r.result)
     }
 
     const observe = () => callTool('town_observe')
-    const action = body => callTool('town_action', body)
+    const action = (body, opts) => callTool('town_action', body, false, opts)
+    const pollStatus = (actionId, opts) => callTool('town_action', { kind: 'status', actionId }, false, { ...opts, noRetry: true })
     const seat = (v) => (v === 'observe' ? 'observe' : 'action')
 
     // claim：凭一次性接入码换长期角色令牌。REST 端点（免鉴权、非 JSON-RPC），
@@ -528,15 +588,16 @@ export default {
     const travel = body => callTool('town_world_travel', body)
     const invite = body => callTool('town_world_travel', { ...body, mode: body?.revoke ? 'revoke' : 'invite' })
     const inspect = body => callTool('town_garden_inspect', body)
-    const work = body => callTool('town_garden_work', body)
-    const worldEdit = body => callTool('town_world_edit', body)
-    const ride = body => callTool('town_ride', body)
+    const work = (body, opts) => callTool('town_garden_work', body, false, opts)
+    const worldEdit = (body, opts) => callTool('town_world_edit', body, false, opts)
+    const ride = (body, opts) => callTool('town_ride', body, false, opts)
+    const isActive = () => connection.active()
 
     const recheck = () => connection.verifyExecution()
     api.tool((where) => {
       return connection.mount(
         where,
-        [...tools, ...actionTools({ api, where, observe, action, recheck }), ...gardenTools({ api, where, observe, travel, invite, inspect, work, worldEdit, recheck }), ...rideTools({ api, where, observe, ride, recheck })],
+        [...tools, ...actionTools({ api, where, observe, action, pollStatus, isActive, recheck }), ...gardenTools({ api, where, observe, travel, invite, inspect, work, worldEdit, pollStatus, isActive, recheck }), ...rideTools({ api, where, observe, ride, pollStatus, isActive, recheck })],
         claimTool(where),
       )
     })
