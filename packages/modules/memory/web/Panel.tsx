@@ -1092,6 +1092,22 @@ function MemoryInherit({ toast, onDone, accounts }) {
     setPreview(null)
     return run(plan, 0, [], { stop: false })
   }
+  const mergeSame = async () => {
+    const name = others.find((b) => b.key === from)
+    if (
+      !(await confirmAction(
+        '「' +
+          (name ? name.platform + ' · ' + name.botId : from) +
+          '」和当前账号是同一个号（只是换了连接方式）？\n会把那边的记忆原样并进当前账号，不调用模型；那边的记忆保持不变。',
+      ))
+    )
+      return
+    setBusy(true)
+    const r = await post('/memory/account/merge', { from, to: current })
+    setBusy(false)
+    toast(r.message, r.ok ? 'ok' : 'err')
+    if (r.ok) onDone()
+  }
   const set = (i, patch) =>
     setPreview({ ...preview, list: preview.list.map((x, j) => (j === i ? { ...x, ...patch } : x)) })
   const picked = preview
@@ -1115,7 +1131,7 @@ function MemoryInherit({ toast, onDone, accounts }) {
   return (
     <Card
       title="从其他机器人导入"
-      desc="将另一个机器人账号的记忆导入当前账号。预览后再勾选保存，来源账号的记忆保持不变。"
+      desc="将另一个机器人账号的记忆导入当前账号。预览后再勾选保存，来源账号的记忆保持不变。同一个号只是换了连接方式时，用「直接合并」，不调用模型。"
     >
       <div className="ab-flex">
         <Select
@@ -1134,6 +1150,9 @@ function MemoryInherit({ toast, onDone, accounts }) {
           ) : (
             '从这个机器人导入'
           )}
+        </Btn>
+        <Btn small kind="ghost" disabled={busy || !!job || !from} onClick={mergeSame}>
+          同一个号，直接合并
         </Btn>
       </div>
       {job ? (

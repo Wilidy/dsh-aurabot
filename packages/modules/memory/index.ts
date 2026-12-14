@@ -12,6 +12,13 @@ import {
 import { parseAffinityTags } from '../../../src/chat/reply/format/affinity-tag.ts'
 
 import { createSuperAgent } from './super-agent.ts'
+import {
+  ACCOUNT_META,
+  MERGE_META,
+  followSources,
+  mergeMemoryStates,
+  rekeyState,
+} from './account-follow.ts'
 import { roomMemory } from './rooms.ts'
 import {
   createMemoryStore,
@@ -23,7 +30,7 @@ import {
 } from './engine/index.ts'
 export { looksLikeRuleMemory } from './engine/index.ts'
 import { openBotMemories } from './engine/store/store.ts'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { join, resolve as resolvePath } from 'node:path'
 import { dataDir } from '../../../src/core/store/index.ts'
@@ -86,12 +93,31 @@ export const Config = Schema.object({
 export const inject = ['database']
 
 export async function apply(ctx, config) {
+  // 默认机器人要在每次启动时都挑同一个：先挑在线的正式账号，主人绑定的那个优先，
+  // 再按平台和实例名排，不看连接先后。以前取列表第一个，连接顺序一变默认就跟着变。
   const defaultBotRef = (): BotRef => {
-    const list = ctx.bots?.list?.() || []
-    const primary = list.find((b) => b.platform !== 'sandbox') || list[0]
+    const list = (ctx.bots?.list?.() || []).filter((b) => b?.platform && b?.id)
+    const owners = (ctx.root.config.owners || []).filter((o) => o?.platform && o?.botId)
+    const ownerRank = (b) => {
+      const index = owners.findIndex((o) => o.platform === b.platform && o.botId === b.id)
+      return index < 0 ? owners.length : index
+    }
+    const pick = (rows) =>
+      [...rows].sort(
+        (a, b) =>
+          ownerRank(a) - ownerRank(b) ||
+          String(a.platform).localeCompare(String(b.platform)) ||
+          String(a.id).localeCompare(String(b.id)),
+      )[0]
+    const real = list.filter((b) => b.platform !== 'sandbox')
+    const primary =
+      pick(real.filter((b) => b.status === undefined || b.status === 'online')) ||
+      pick(real)
     if (primary) return { platform: primary.platform, botId: primary.id }
-    const owner = (ctx.root.config.owners || []).find((o) => o?.platform && o?.botId)
+    const owner = owners[0]
     if (owner) return { platform: owner.platform, botId: owner.botId }
+    const fallback = pick(list)
+    if (fallback) return { platform: fallback.platform, botId: fallback.id }
     return undefined
   }
   const initialRef = resolveBotRef(defaultBotRef())
@@ -246,6 +272,136 @@ export async function apply(ctx, config) {
     return entry
   }
   const storeFor = (bot?: BotRef): MemoryStore => storeEntryFor(bot).store
+
+  // 记忆跟着账号走：同一个号（平台 + selfId）换了连接实例名后，把它在旧实例下的记忆
+  // 并进当前实例。旧的那份原样留着，当前这份有内容时先备份一份到 memory-backups。
+  const selfIdOf = (platform: string, botId: string) => {
+    const live = ctx.bots?.get?.(botId, platform)?.selfId
+    if (live) return String(live)
+    const rows = ctx.services?.get?.('bot-profiles')?.all?.() || []
+    const row = rows.find(
+      (r) => r?.platform === platform && (r.botId === botId || r.instance === botId) && r.selfId,
+    )
+    return row ? String(row.selfId) : ''
+  }
+  const peek = (scope: string) => {
+    const handle = repository.open(scope)
+    try {
+      return handle.snapshot()
+    } finally {
+      handle.close()
+    }
+  }
+  const backupDir = () =>
+    typeof ctx.dataDir === 'function' ? ctx.dataDir('memory-backups') : dataDir('memory-backups')
+  async function mergeInto(
+    ref: { platform: string; botId: string; key: string },
+    sources: { scope: string; fromBotIds: Set<string> }[],
+    { selfId = '', force = false }: { selfId?: string; force?: boolean } = {},
+  ) {
+    const handle = repository.open(ref.key)
+    try {
+      const current = handle.snapshot()
+      const seen = { ...(current[MERGE_META] || {}) }
+      const todo = force
+        ? sources
+        : sources.filter((s) => seen[s.scope] !== repository.version(s.scope))
+      const account = current[ACCOUNT_META]
+      const recordAccount =
+        Boolean(selfId) && (account?.platform !== ref.platform || account?.selfId !== selfId)
+      if (!todo.length && !recordAccount) return { added: 0, merged: [] as string[] }
+      let next = current
+      let added = 0
+      for (const source of todo) {
+        const merged = mergeMemoryStates(
+          next,
+          rekeyState(peek(source.scope), ref.platform, source.fromBotIds, ref.botId),
+        )
+        next = merged.state
+        added += merged.added
+        seen[source.scope] = repository.version(source.scope)
+      }
+      if (todo.length) next[MERGE_META] = seen
+      if (recordAccount) next[ACCOUNT_META] = { platform: ref.platform, selfId }
+      if (added) {
+        next.rev = (current.rev || 0) + 1
+        if ((current.items || []).length || Object.keys(current.profiles || {}).length) {
+          const dir = backupDir()
+          mkdirSync(dir, { recursive: true })
+          const name = `${ref.key}-${Date.now()}.json`.replace(/[^a-zA-Z0-9._-]+/g, '_')
+          writeFileSync(join(dir, name), JSON.stringify({ scope: ref.key, state: current }))
+        }
+      }
+      await handle.run(() => handle.save(next))
+      const merged = todo.map((s) => s.scope)
+      if (added)
+        ctx.logger?.info?.(
+          `[记忆] 已把 ${merged.map((s) => s || '默认机器人').join('、')} 的 ${added} 项记忆并进 ${ref.platform}/${ref.botId}，原来那份没动`,
+        )
+      return { added, merged }
+    } finally {
+      handle.close()
+    }
+  }
+  async function followAccountNow(bot: BotRef) {
+    if (!ctx.scope.isActive) return
+    const ref = resolveBotRef(bot)
+    if (!ref || ref.platform === 'sandbox') return
+    const given = bot && typeof bot === 'object' && typeof bot.selfId === 'string' ? bot.selfId : ''
+    const selfId = given.trim() || selfIdOf(ref.platform, ref.botId)
+    if (!selfId) return
+    const sources = followSources({
+      target: { ...ref, selfId },
+      scopes: repository.scopes(),
+      selfIdOf,
+      stateOf: peek,
+    })
+    await mergeInto(ref, sources, { selfId })
+  }
+  let followTail: Promise<unknown> = Promise.resolve()
+  const queue = <T>(work: () => Promise<T>): Promise<T> => {
+    const run = followTail.then(work)
+    followTail = run.catch(() => {})
+    return run
+  }
+  // 合并和正在聊天的写入撞上时，记忆库会拒绝旧版本的写入，稍后重试几次。
+  const retrying = async <T>(work: () => Promise<T>): Promise<T> => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await work()
+      } catch (error) {
+        if (attempt >= 3 || !String(error?.message || '').includes('已被其他操作更新')) throw error
+        await new Promise((resolve) => setTimeout(resolve, 200 * attempt))
+      }
+    }
+  }
+  const followAccount = Object.assign(
+    (bot: BotRef) =>
+      queue(() => retrying(() => followAccountNow(bot))).catch((error) =>
+        ctx.logger?.warn?.(`[记忆] 合并同一个号的记忆没成功：${error?.message || error}`),
+      ),
+    {
+      direct: (
+        ref: { platform: string; botId: string; key: string },
+        sources: { scope: string; fromBotIds: Set<string> }[],
+      ) => queue(() => retrying(() => mergeInto(ref, sources, { force: true }))),
+    },
+  )
+  const onLogin = (event) => {
+    const status = event?.bot?.status
+    if (status && status !== 'online') return
+    void followAccount({
+      platform: event?.platform ?? event?.bot?.platform,
+      botId: event?.botId ?? event?.bot?.id,
+      selfId: event?.selfId ?? event?.bot?.selfId,
+    })
+  }
+  ctx.on('login-added', onLogin)
+  ctx.on('login-updated', onLogin)
+  for (const bot of ctx.bots?.list?.() || []) {
+    if (bot?.status === undefined || bot.status === 'online')
+      await followAccount({ platform: bot.platform, botId: bot.id, selfId: bot.selfId })
+  }
   ctx.provide('group-interests', {
     own(session) {
       const { target, userId, selfId } = session
@@ -1046,6 +1202,32 @@ export async function apply(ctx, config) {
       Array.isArray(b.items) ? b.items : [],
       pair.from.key,
     )
+  })
+  ctx.server.post('/memory/account/merge', async (req) => {
+    const pair = inheritPair(await http.body(req))
+    if (!pair.ok) return pair
+    if (pair.from.platform !== pair.to.platform)
+      return { ok: false, message: '只有同一个平台的账号才能直接合并' }
+    const accountOf = (ref: { platform: string; botId: string; key: string }) => {
+      const recorded = peek(ref.key)[ACCOUNT_META]
+      return (
+        selfIdOf(ref.platform, ref.botId) ||
+        (recorded?.platform === ref.platform ? String(recorded.selfId || '') : '')
+      )
+    }
+    const fromSelf = accountOf(pair.from)
+    const toSelf = accountOf(pair.to)
+    if (fromSelf && toSelf && fromSelf !== toSelf)
+      return { ok: false, message: '这两个不是同一个号，请用「从这个机器人导入」' }
+    const { added } = await followAccount.direct(pair.to, [
+      { scope: pair.from.key, fromBotIds: new Set([pair.from.botId]) },
+    ])
+    return {
+      ok: true,
+      message: added
+        ? `已把「${nameOf(pair.from)}」的 ${added} 项记忆并进来，原来那份没动`
+        : '没有需要合并的新记忆',
+    }
   })
   ctx.server.post('/style/save', async (req) => {
     const b = await http.body(req)

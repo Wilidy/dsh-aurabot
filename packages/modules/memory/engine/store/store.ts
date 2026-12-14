@@ -110,6 +110,7 @@ async function openScopedMemories(
   return {
     open,
     scopes: () => [...data.keys()],
+    version: (scope: string) => data.get(scope)?.version ?? 0,
     async remove(scope: string) {
       if (!scope) throw Error('不能删除默认记忆')
       await db.remove(table, { scope })
