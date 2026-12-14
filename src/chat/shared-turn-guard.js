@@ -14,6 +14,8 @@ export function isSharedHostContext(message) {
     case 'time-context':
     case 'tmux-context':
       return source.form === 'snapshot' && Array.isArray(source.sections)
+    case 'repeat-tool-reminder':
+      return source.form === 'notice' && typeof source.summary === 'string' && source.summary.length > 0
     default:
       return false
   }
