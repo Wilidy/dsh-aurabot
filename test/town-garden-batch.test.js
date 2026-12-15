@@ -108,6 +108,68 @@ test('town_look / town_observe 保留 gardenBatchVersion 能力位', async (t) =
   assert.equal(obsMcp.data.gardenBatchVersion, 1)
 })
 
+for (const transport of ['HTTP', 'MCP']) {
+  test(`${transport} 庭院支持四种作物播种、水稻上桌与挂单，背包显示水稻库存`, async (t) => {
+    const crops = { radish: '红白萝卜', carrot: '胡萝卜', wheat: '小麦', rice: '水稻' }
+    const cropIds = Object.keys(crops)
+    const snapshot = { ok: true, roomId: 9, actorId: 2, seatKind: 'action', garden: true, actionsEnabled: true, gardenAgentVersion: 1, worldAgentVersion: 1, members: [] }
+    const writes = []
+    const complete = (input) => {
+      writes.push(input)
+      return { ok: true, data: { actionId: input.requestId, status: 'completed', result: input } }
+    }
+    let bag = { ok: true, data: { crops: { radish: 2, carrot: 1, wheat: 3, rice: 4 } } }
+    const m = transport === 'HTTP'
+      ? setupHttp({
+          routes: {
+            'GET /v1/agent/room/snapshot': snapshot,
+            'POST /v1/agent/actions': ({ body: { kind, ...input } }) => complete(input),
+            'GET /v1/agent/garden/inspect': () => bag,
+          },
+        })
+      : setupMcp({
+          handlers: {
+            town_observe: snapshot,
+            town_garden_work: complete,
+            town_world_edit: complete,
+            town_garden_inspect: () => bag,
+          },
+        })
+    t.after(m.restore)
+
+    const work = m.tool('town_garden_work')
+    const edit = m.tool('town_world_edit')
+    const inspect = m.tool('town_garden_inspect')
+    assert.deepEqual(work.parameters.properties.crop.enum, cropIds)
+    assert.deepEqual(edit.parameters.properties.offer.enum, cropIds)
+    assert.deepEqual(edit.parameters.properties.wanted.enum, cropIds)
+    for (const [slot, [crop, name]] of Object.entries(crops).entries()) {
+      const input = { op: 'sow', slot, crop, requestId: `sow-${crop}` }
+      const res = await work.execute(input)
+      assert.equal(res.ok, true, res.message)
+      assert.ok(res.message.includes(`已完成「播种」（${name}）`), res.message)
+      assert.deepEqual(writes.at(-1), input)
+    }
+    const place = { op: 'place', crop: 'rice', requestId: 'place-rice' }
+    const placed = await work.execute(place)
+    assert.equal(placed.ok, true, placed.message)
+    assert.deepEqual(writes.at(-1), place)
+    for (const [offer, wanted] of [['rice', 'wheat'], ['carrot', 'rice']]) {
+      const list = { op: 'list', itemId: 1, offer, wanted, requestId: `list-${offer}` }
+      const listed = await edit.execute(list)
+      assert.equal(listed.ok, true, listed.message)
+      assert.deepEqual(writes.at(-1), list)
+    }
+    const unknown = await work.execute({ op: 'sow', slot: 0, crop: 'corn' })
+    assert.equal(unknown.ok, false)
+    assert.match(unknown.message, /rice/)
+    assert.equal(writes.length, 7)
+    assert.match((await inspect.execute({ scope: 'bag' })).message, /背包作物\[萝卜=2, 胡萝卜=1, 小麦=3, 水稻=4\]/)
+    bag = { ok: true, data: { crops: { radish: 2, carrot: 1, wheat: 3 } } }
+    assert.match((await inspect.execute({ scope: 'bag' })).message, /水稻=0/)
+  })
+}
+
 test('town_garden_work 三选一校验、gb: 前缀拦截与旧镇服缺少 gardenBatchVersion 显式报错不降级', async (t) => {
   let snapshot = { ok: true, roomId: 9, actorId: 2, seatKind: 'action', garden: true, actionsEnabled: true, gardenAgentVersion: 1, members: [] }
   const m = setupHttp({

@@ -101,7 +101,8 @@ export default {
       const legacyDirectMode = plat === 'qq' && gwCaps === null
       const inst = parseChatId(current)?.instance || plat
       const userFeatCfg = api.config?.()?.platforms?.[inst]?.caps?.features
-      const canSend = api.config()?.stickers?.enabled !== false && (!caps || caps.sticker !== false || caps.image !== false)
+      const settings = api.config()?.stickers
+      const canSend = settings?.enabled !== false && (settings?.textFallback === true || !caps || caps.sticker !== false || caps.image !== false)
       const canCollect = legacyDirectMode
         ? userFeatCfg?.['sticker.collect'] !== false
         : (feat ? Boolean(feat['sticker.collect']) : true)
@@ -118,7 +119,7 @@ export default {
       const current = chat.chatId
       const { plat, canSend, canCollect, canImportQq } = stickerCapsState(current, chat?.platform, features)
       const tools = [
-        // 表情包关着或平台既不支持原生表情也不支持发图时，不挂「发表情」
+        // 总开关关闭，或目标平台发不了媒体且未启用文字替代时，不挂「发表情」。
         ...(canSend ? [defineTool({
           name: 'send_sticker',
           description: '在当前聊天里发一张表情包。name 写表情的名字或情绪（如「委屈」「开心」「早晚安」），会在表情库里模糊匹配。一般直接在回复里写 <sticker:名字> 就行，这个工具用于回复之外单独补发。',

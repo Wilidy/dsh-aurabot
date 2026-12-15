@@ -230,11 +230,11 @@ export default {
           required: ['platform', 'text'],
           execute: (args, exec) => hub.sendToSharedPlatform(sessionId, chat.chatId, args, exec),
           render: (_args, result) => {
-            const note = result.degraded === 'voice-fallback'
-              ? '（语音已降级为文字发送）'
-              : result.degraded === 'sticker-image'
-                ? '（表情已降级为图片发送）'
-                : ''
+            const note = {
+              'voice-fallback': '（语音已降级为文字发送）',
+              'sticker-image': '（表情已降级为图片发送）',
+              'sticker-text': '（表情已降级为文字发送）',
+            }[result.degraded] || ''
             return [{ type: 'text', text: result.ok
               ? `已发送到 ${result.platform}（${result.instance}，账号 ${result.account}）${note}`
               : result.message }]

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHub } from '../src/chat/hub.js'
 import { normalize, mergeFromPanel } from '../src/core/config.js'
+import { OneBotError } from '../src/onebot/client.js'
 import { rulesText } from '../src/persona/personas.js'
 
 const item = { name: '开心', md5: '1234567890abcdef' }
@@ -22,8 +23,12 @@ function setup(t, patch = {}, options = {}) {
     moodEffects: () => ({ sticker: options.mood ?? 1, voice: 1, delay: 0, chatty: 1 }),
     hooks: options.hooks,
     log: Object.fromEntries(['info', 'debug', 'warn', 'error'].map(k => [k, (...args) => logs.push(args.join(' '))])),
-    onebot: { async call(action, params) { calls.push({ action, params }); return { message_id: calls.length } } },
-    stickers: { match: () => item, pickForReply: () => { picks++; return item }, markUsed() {},
+    onebot: { async call(action, params) {
+      calls.push({ action, params })
+      if (options.reject && params.message?.some((segment) => segment.type === 'image')) throw options.reject
+      return { message_id: calls.length }
+    } },
+    stickers: { match: options.match ?? (() => item), pickForReply: () => { picks++; return item }, markUsed() {},
       segmentFor: () => ({ type: 'image', data: { file: 'base64://test', sub_type: 1 } }) } })
   t.after(() => { hub.dispose(); if (old === undefined) delete process.env.AURABOT_DATA_DIR; else process.env.AURABOT_DATA_DIR = old; rmSync(dir, { recursive: true, force: true }) })
   return { cfg, hub, calls, logs, draws: () => draws, picks: () => picks,
@@ -120,6 +125,36 @@ test('表情总开关和试运行原有约束照常生效', async t => {
   s.cfg.stickers.enabled = true; s.cfg.dryRun = true
   await s.hub.deliver('private:1', '<sticker:开心>')
   assert.equal(images(s).length, 0)
+})
+
+test('面板可关闭文字降级；缺失表情回复保留引用并记录实际发送的文字', async t => {
+  const s = setup(t, { stickers: { autoChance: 0 } }, { match: () => null })
+  assert.equal(s.cfg.stickers.textFallback, true)
+  const reply = () => s.hub.deliver('group:2', '<sticker:开心>', { autoReply: { mid: '9', uid: '3' } })
+  const result = await reply()
+  assert.equal(result.sent, '（开心）')
+  assert.equal(result.degraded, 'sticker-text')
+  assert.equal(words(s).trim(), '（开心）')
+  assert.ok(s.segments().some((seg) => seg.type === 'reply' && seg.data.id === '9'))
+  assert.equal(images(s).length, 0)
+
+  const saved = mergeFromPanel(s.cfg, { stickers: { textFallback: false } })
+  assert.equal(normalize(saved).stickers.textFallback, false)
+  s.cfg.stickers = saved.stickers
+  await reply()
+  assert.equal(s.calls.length, 1)
+})
+
+test('OneBot 明确拒绝表情时只改发一次文字，结果不确定时不重复发送', async t => {
+  const rejected = new OneBotError('send_private_msg', { status: 'failed', retcode: 100, message: '表情上传失败' })
+  const s = setup(t, { stickers: { autoChance: 0 } }, { reject: rejected })
+  assert.equal(await s.hub.sendSticker('private:1', '开心'), true)
+  assert.equal(s.calls.length, 2)
+  assert.equal(words(s), '（开心）')
+  rejected.uncertain = true
+  assert.equal(await s.hub.sendSticker('private:1', '开心'), false)
+  assert.equal(s.calls.length, 3)
+  assert.equal(words(s), '（开心）')
 })
 
 test('规则只在功能开启时解释限流，不让模型用工具补发绕过', () => {
