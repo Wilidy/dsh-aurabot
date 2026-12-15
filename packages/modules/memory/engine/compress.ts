@@ -96,7 +96,7 @@ export function createCompression(deps: Record<string, any>) {
         ? saved.parts.slice(0, chunks.length)
         : []
     const summarize = async (input) => {
-      if (!takeBatch('gist')) return null
+      if (!(await takeBatch('gist'))) return null
       const version = shared.forgetVersion()
       let text
       try {
@@ -226,7 +226,7 @@ export function createCompression(deps: Record<string, any>) {
     const [chatId, about, scope] = JSON.parse(key)
     for (let i = 0; i < items.length; i += EXTRACT_LINES) {
       const part = items.slice(i, i + EXTRACT_LINES)
-      if (!takeBatch('gist')) return false
+      if (!(await takeBatch('gist'))) return false
       const version = shared.forgetVersion()
       const identity = chatSignature([])
       let text

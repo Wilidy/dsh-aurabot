@@ -61,6 +61,9 @@ export function createExtraction(deps: Record<string, any>) {
     selfIds,
   } = deps
   const dayKey = (...args) => deps.dayKey(...args)
+  // persist：立刻单独落盘，冲突时基于最新状态重放（不重新调模型）。没有事务存储时直接执行。
+  const persist: <T>(apply: () => T) => Promise<T> = deps.persist ?? (async (apply) => apply())
+  const flush: () => Promise<boolean> = deps.flush ?? (async () => true)
 
   const routinePattern = /今日运势|抽卡|打卡|签到|词云|发言龙王|今日龙王|昨日龙王|群日报/
   const routineDays = new Map<string, Map<string, Set<number>>>()
@@ -251,7 +254,7 @@ export function createExtraction(deps: Record<string, any>) {
       .map((l) => ({ ...l, text: stripMemoryHints(l.text) }))
       .filter((l) => l.text)
     if (!talk.length) {
-      checkpoint()
+      await persist(checkpoint)
       return { ok: true, added: 0, insights: 0 }
     }
     const human = talk.filter((l) => l.who !== 'bot' && !isSelf(l.uid))
@@ -292,13 +295,19 @@ export function createExtraction(deps: Record<string, any>) {
       log.info(`从 ${chatId} 里提炼了 ${n} 条新记忆`)
       if (!human.length || version !== shared.forgetVersion())
         return { ok: true, added: n, insights: 0 }
-      const state = load()
-      const reflected = state.reflectedAt?.[chatId]
       const resetAt = isPrivateRoom(chatId) ? hub.memoryResetAt?.(roomId(chatId)) || 0 : 0
-      if (reflected > resetAt && dayKey(new Date(reflected)) === dayKey())
-        return { ok: true, added: n, insights: 0 }
-      state.reflectedAt = { ...(state.reflectedAt || {}), [chatId]: Date.now() }
-      save(state)
+      const reflectedToday = () => {
+        const reflected = load().reflectedAt?.[chatId]
+        return reflected > resetAt && dayKey(new Date(reflected)) === dayKey()
+      }
+      if (reflectedToday()) return { ok: true, added: n, insights: 0 }
+      // 先把「今天已回顾」落盘再调模型，写入冲突也不会让同一个聊天一天回顾很多次。
+      await persist(() => {
+        const state = load()
+        if (reflectedToday()) return
+        state.reflectedAt = { ...(state.reflectedAt || {}), [chatId]: Date.now() }
+        save(state)
+      })
       let ins = 0
       try {
         const room = roomOf(chatId)
@@ -327,6 +336,7 @@ export function createExtraction(deps: Record<string, any>) {
       } catch (error) {
         log.warn('回顾相处经验失败：', error.message)
       }
+      await flush()
       return { ok: true, added: n, insights: ins }
     } catch (error) {
       log.warn('提炼记忆失败：', error.message)
@@ -521,127 +531,171 @@ export function createExtraction(deps: Record<string, any>) {
       if (version !== shared.forgetVersion()) throw Error('聊天中有新的忘记请求，稍后重新提炼')
     }
     const arr = result.facts
-    let n = 0
+    // 模型结果已经拿到；下面的写入是同步、可重放的。冲突时 persist 会读最新记忆再重放一遍，
+    // 不会为了一次写入冲突再调一次模型。
+    let touched = new Set<string>()
+    const n = await persist(() => applyFacts())
+    for (const id of touched) deps.syncCard?.(id)
+    return n
 
-    shared.begin()
-    try {
-      const touched = saveImpressions(chatId, result, human, routines.length > 0)
-      for (const x of arr.slice(0, 12)) {
-        if (!x || !x.text || !hasHuman) continue
-        if (isSelfFact(x, getConfig(), selfIds())) continue
-        if (!ownerScope && looksLikeRuleMemory(x.text)) continue
-        const rawSpeaker = String(x.speaker ?? '').trim()
-        if (rawSpeaker && !isChatId(rawSpeaker)) continue
-        if (rawSpeaker && (isSelf(rawSpeaker) || !speakers.has(rawSpeaker))) continue
-        if (!rawSpeaker && speakers.size > 1) continue
-        const speaker =
-          rawSpeaker ||
-          (isPrivateRoom(chatId)
-            ? roomId(chatId)
-            : speakers.size === 1
-              ? String([...speakers][0])
-              : '')
-        const scope =
-          x.scope === 'group' && isSharedRoom(chatId) && cfg.memory.groupMemory !== false
-            ? 'group'
-            : ''
-        if (
-          x.scope === 'group' &&
-          (!scope ||
-            x.about_qq ||
-            x.about ||
-            /主人/.test(String(x.text)) ||
-            [...owners].some((id) => String(x.text).includes(id)) ||
-            (cfg.ownerName && String(x.text).includes(cfg.ownerName)) ||
-            ownerNames.some((name) => String(x.text).includes(name)))
-        )
-          continue
-        const qq = String(x.about_qq ?? '').trim()
-        if (qq && !isChatId(qq)) continue
-        if (isSelf(qq)) continue
-        const about = scope ? '' : qq ? qq : isPrivateRoom(chatId) ? roomId(chatId) : ''
-        let status = ['fact', 'hearsay', 'guess'].includes(x.status) ? x.status : 'fact'
-        if (speaker && about && speaker !== about && !owners.has(speaker)) status = 'hearsay'
-
-        const ownerFact = ownerScope && owners.has(speaker) && status === 'fact'
-        if (
-          !remembers(speaker) ||
-          !rememberedItem({ about, chatId }) ||
-          (!scope && !ownerFact && !canProfile(about || speaker))
-        )
-          continue
-        const op = String(x.op || 'add')
-        const saidAt = parseSaidAt(x.said, firstAt, lastAt) || Date.now()
-
-        if (about && Math.max(saidAt, firstAt) <= (hub.memoryResetAt?.(about) || 0)) continue
-        const validity = Object.fromEntries(
-          ['validFrom', 'validUntil'].flatMap((key) => {
-            const value = parseValidityDate(x[key], saidAt || Date.now())
-            return value === undefined ? [] : [[key, value]]
-          }),
-        )
-        const target = known.get(String(x.id || '').replace(/^#/, ''))
-
-        if (
-          !ownerScope &&
-          about &&
-          (owners.has(about) ||
-            !ppl.has(about) ||
-            (isPrivateRoom(chatId) && about !== roomId(chatId)))
-        ) {
-          log.warn(`整理结果丢弃：${chatId} 试图写关于 ${about} 的记忆`)
-          continue
-        }
-
-        if (
-          (op === 'update' || op === 'outdated') &&
-          (!canRevise(target) ||
-            (target.scope === 'group') !== (scope === 'group') ||
-            (target.scope !== 'group' && about && String(target.about || '') !== about))
-        ) {
-          log.warn(`整理结果丢弃：${chatId} 试图改不属于本轮候选的记忆 ${x && x.id}`)
-          continue
-        }
-        if (op === 'update') {
+    function applyFacts() {
+      let n = 0
+      shared.begin()
+      try {
+        touched = saveImpressions(chatId, result, human, routines.length > 0)
+        for (const x of arr.slice(0, 12)) {
+          if (!x || !x.text || !hasHuman) continue
+          if (isSelfFact(x, getConfig(), selfIds())) continue
+          if (!ownerScope && looksLikeRuleMemory(x.text)) continue
+          const rawSpeaker = String(x.speaker ?? '').trim()
+          if (rawSpeaker && !isChatId(rawSpeaker)) continue
+          if (rawSpeaker && (isSelf(rawSpeaker) || !speakers.has(rawSpeaker))) continue
+          if (!rawSpeaker && speakers.size > 1) continue
+          const speaker =
+            rawSpeaker ||
+            (isPrivateRoom(chatId)
+              ? roomId(chatId)
+              : speakers.size === 1
+                ? String([...speakers][0])
+                : '')
+          const scope =
+            x.scope === 'group' && isSharedRoom(chatId) && cfg.memory.groupMemory !== false
+              ? 'group'
+              : ''
           if (
-            status !== 'fact' ||
-            (!ownerScope &&
-              ['hearsay', 'guess'].includes(target.status) &&
-              speaker !== String(target.about || ''))
+            x.scope === 'group' &&
+            (!scope ||
+              x.about_qq ||
+              x.about ||
+              /主人/.test(String(x.text)) ||
+              [...owners].some((id) => String(x.text).includes(id)) ||
+              (cfg.ownerName && String(x.text).includes(cfg.ownerName)) ||
+              ownerNames.some((name) => String(x.text).includes(name)))
           )
             continue
+          const qq = String(x.about_qq ?? '').trim()
+          if (qq && !isChatId(qq)) continue
+          if (isSelf(qq)) continue
+          const about = scope ? '' : qq ? qq : isPrivateRoom(chatId) ? roomId(chatId) : ''
+          let status = ['fact', 'hearsay', 'guess'].includes(x.status) ? x.status : 'fact'
+          if (speaker && about && speaker !== about && !owners.has(speaker)) status = 'hearsay'
+
+          const ownerFact = ownerScope && owners.has(speaker) && status === 'fact'
           if (
-            revise(
-              target.id,
-              x.text,
-              x.importance,
+            !remembers(speaker) ||
+            !rememberedItem({ about, chatId }) ||
+            (!scope && !ownerFact && !canProfile(about || speaker))
+          )
+            continue
+          const op = String(x.op || 'add')
+          const saidAt = parseSaidAt(x.said, firstAt, lastAt) || Date.now()
+
+          if (about && Math.max(saidAt, firstAt) <= (hub.memoryResetAt?.(about) || 0)) continue
+          const validity = Object.fromEntries(
+            ['validFrom', 'validUntil'].flatMap((key) => {
+              const value = parseValidityDate(x[key], saidAt || Date.now())
+              return value === undefined ? [] : [[key, value]]
+            }),
+          )
+          const target = known.get(String(x.id || '').replace(/^#/, ''))
+
+          if (
+            !ownerScope &&
+            about &&
+            (owners.has(about) ||
+              !ppl.has(about) ||
+              (isPrivateRoom(chatId) && about !== roomId(chatId)))
+          ) {
+            log.warn(`整理结果丢弃：${chatId} 试图写关于 ${about} 的记忆`)
+            continue
+          }
+
+          if (
+            (op === 'update' || op === 'outdated') &&
+            (!canRevise(target) ||
+              (target.scope === 'group') !== (scope === 'group') ||
+              (target.scope !== 'group' && about && String(target.about || '') !== about))
+          ) {
+            log.warn(`整理结果丢弃：${chatId} 试图改不属于本轮候选的记忆 ${x && x.id}`)
+            continue
+          }
+          if (op === 'update') {
+            if (
+              status !== 'fact' ||
+              (!ownerScope &&
+                ['hearsay', 'guess'].includes(target.status) &&
+                speaker !== String(target.about || ''))
+            )
+              continue
+            if (
+              revise(
+                target.id,
+                x.text,
+                x.importance,
+                saidAt,
+                speaker,
+                status,
+                x.tier,
+                validity,
+                x.follow_up,
+              )
+            )
+              n++
+            continue
+          }
+
+          if (op === 'outdated') {
+            if (
+              status !== 'fact' ||
+              (!ownerScope &&
+                ['hearsay', 'guess'].includes(target.status) &&
+                speaker !== String(target.about || ''))
+            )
+              continue
+            const before = load()
+            invalidate(target.id, '', saidAt)
+            const r = add({
+              text: x.text,
+              aboutName: x.about || target.aboutName || '',
+              about: about || target.about || '',
+              importance: x.importance ?? target.importance ?? 0.5,
+              source: 'auto',
+              chatId,
               saidAt,
               speaker,
               status,
-              x.tier,
-              validity,
-              x.follow_up,
-            )
-          )
-            n++
-          continue
-        }
-
-        if (op === 'outdated') {
-          if (
-            status !== 'fact' ||
-            (!ownerScope &&
-              ['hearsay', 'guess'].includes(target.status) &&
-              speaker !== String(target.about || ''))
-          )
+              scope,
+              ...origin,
+              tier: x.tier ?? target.tier,
+              followUp: x.follow_up,
+              ...validity,
+              guard: canRevise,
+            })
+            if (r.id || r.updated) {
+              if (target.followUp && x.follow_up !== null) {
+                const state = load()
+                const next = state.items.find((m) => m.id === (r.id || r.updated))
+                if (next && followUpPerson(next, cfg)) {
+                  next.followUp = {
+                    ...target.followUp,
+                    question: next.followUp?.question || target.followUp.question,
+                  }
+                  save(state)
+                }
+              }
+              invalidate(target.id, r.id || r.updated, saidAt)
+              log.info(`记忆更新：「${target.text}」过时了 → 「${String(x.text).slice(0, 60)}」`)
+              n++
+            } else {
+              save(before)
+            }
             continue
-          const before = load()
-          invalidate(target.id, '', saidAt)
+          }
           const r = add({
             text: x.text,
-            aboutName: x.about || target.aboutName || '',
-            about: about || target.about || '',
-            importance: x.importance ?? target.importance ?? 0.5,
+            aboutName: x.about || '',
+            about,
+            importance: x.importance ?? 0.5,
             source: 'auto',
             chatId,
             saidAt,
@@ -649,57 +703,20 @@ export function createExtraction(deps: Record<string, any>) {
             status,
             scope,
             ...origin,
-            tier: x.tier ?? target.tier,
+            tier: x.tier,
             followUp: x.follow_up,
             ...validity,
             guard: canRevise,
           })
-          if (r.id || r.updated) {
-            if (target.followUp && x.follow_up !== null) {
-              const state = load()
-              const next = state.items.find((m) => m.id === (r.id || r.updated))
-              if (next && followUpPerson(next, cfg)) {
-                next.followUp = {
-                  ...target.followUp,
-                  question: next.followUp?.question || target.followUp.question,
-                }
-                save(state)
-              }
-            }
-            invalidate(target.id, r.id || r.updated, saidAt)
-            log.info(`记忆更新：「${target.text}」过时了 → 「${String(x.text).slice(0, 60)}」`)
-            n++
-          } else {
-            save(before)
-          }
-          continue
+          if (r.ok && r.id) n++
         }
-        const r = add({
-          text: x.text,
-          aboutName: x.about || '',
-          about,
-          importance: x.importance ?? 0.5,
-          source: 'auto',
-          chatId,
-          saidAt,
-          speaker,
-          status,
-          scope,
-          ...origin,
-          tier: x.tier,
-          followUp: x.follow_up,
-          ...validity,
-          guard: canRevise,
-        })
-        if (r.ok && r.id) n++
+        checkpoint()
+        shared.commit()
+      } finally {
+        shared.end()
       }
-      checkpoint()
-      shared.commit()
-      for (const id of touched) deps.syncCard?.(id)
-    } finally {
-      shared.end()
+      return n
     }
-    return n
   }
   return { extractLines }
 }
