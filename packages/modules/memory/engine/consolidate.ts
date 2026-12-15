@@ -5,6 +5,7 @@ import { selfName } from '../../../../src/persona/personas.ts'
 import { isFactTier, isPermanentTier } from './query/rules.ts'
 import type { ConsolidateOptions } from './types.ts'
 import { isCurrent, shouldForget, RETENTION_BASE, COMPRESS } from './query/query.ts'
+import { isMemoryConflict } from './store/store.ts'
 
 export const EXTRACT_LIMIT = 12
 
@@ -14,7 +15,14 @@ export interface ConsolidationState {
   begin(): void
   commit(): void
   end(): void
+  /** 立刻提交当前操作里攒下的改动（没有事务存储时可省略）。 */
+  checkpoint?(): Promise<void>
+  /** 冲突后丢掉未提交的改动，改读最新已提交的状态。 */
+  refresh?(): void
 }
+
+/** 冲突时只重放写入、不重跑模型的最多次数。 */
+export const CONFLICT_RETRIES = 4
 
 import { createExtraction } from './extract.ts'
 import { createCompression } from './compress.ts'
@@ -56,7 +64,46 @@ export function createConsolidation(deps: Record<string, any>, shared: Consolida
   } = deps
   const shortTermFresh = (state, now?) => deps.shortTermFresh(state, now)
   const updateShortTerms = (...args) => deps.updateShortTerms(...args)
+
+  /**
+   * 把之前攒在当前操作里的改动先提交掉；撞上冲突就丢掉它们、改读最新状态。
+   * 返回 false 表示有改动因为冲突没能保存。
+   */
+  async function flush() {
+    if (!shared.checkpoint) return true
+    try {
+      await shared.checkpoint()
+      return true
+    } catch (error) {
+      if (!isMemoryConflict(error)) throw error
+      shared.refresh?.()
+      log.debug?.('后台整理有一部分改动和别的操作冲突，已丢弃，按最新记忆继续')
+      return false
+    }
+  }
+
+  /**
+   * 立刻把 apply 做的改动单独落盘。冲突时读最新状态再重放 apply（apply 必须是同步、可重放的，
+   * 不能在里面调模型），所以模型的结果不会因为别的操作先写了记忆就白跑一遍。
+   */
+  async function persist<T>(apply: () => T): Promise<T> {
+    if (!shared.checkpoint) return apply()
+    await flush()
+    for (let attempt = 0; ; attempt++) {
+      const value = apply()
+      try {
+        await shared.checkpoint()
+        return value
+      } catch (error) {
+        shared.refresh?.()
+        if (!isMemoryConflict(error) || attempt >= CONFLICT_RETRIES) throw error
+      }
+    }
+  }
+
   const { extractLines } = createExtraction({
+    persist,
+    flush,
     inferBot: deps.inferBot,
     syncCard: deps.syncCard,
     shared,
@@ -88,23 +135,27 @@ export function createConsolidation(deps: Record<string, any>, shared: Consolida
   const EXTRACT_WINDOW = 240
   const BAD_BATCH_LIMIT = 3
 
-  function recordBatchFailure(key, result) {
-    const state = load()
-    const previous = state.badBatches?.[key]
-    if (!result.formatError) {
-      if (previous !== undefined) {
-        delete state.badBatches[key]
+  async function recordBatchFailure(key, result) {
+    const streak = await persist(() => {
+      const state = load()
+      const previous = state.badBatches?.[key]
+      if (!result.formatError) {
+        if (previous !== undefined) {
+          delete state.badBatches[key]
+          save(state)
+        }
+        return 0
+      }
+      const next = (previous?.formatErrors || 0) + 1
+      if (next < BAD_BATCH_LIMIT) {
+        state.badBatches ??= {}
+        state.badBatches[key] = { formatErrors: next }
         save(state)
       }
-      throw new Error(result.message || '提炼记忆失败')
-    }
-    const streak = (previous?.formatErrors || 0) + 1
-    if (streak < BAD_BATCH_LIMIT) {
-      state.badBatches ??= {}
-      state.badBatches[key] = { formatErrors: streak }
-      save(state)
-      throw new Error(result.message)
-    }
+      return next
+    })
+    if (!streak) throw new Error(result.message || '提炼记忆失败')
+    if (streak < BAD_BATCH_LIMIT) throw new Error(result.message)
     return streak
   }
 
@@ -163,6 +214,12 @@ export function createConsolidation(deps: Record<string, any>, shared: Consolida
     save(s)
     return true
   }
+  /** 先把这一批的预算扣掉并落盘，再去调模型。 */
+  // 计数落盘成功之后才算拿到这一批；冲突时基于最新计数重扣一次，重试用尽就直接放弃这一批。
+  // 这样就算写入一直冲突，也不会出现「模型调用了、计数却没扣」的情况。
+  async function reserveBatch(kind = 'extract') {
+    return persist(() => takeBatch(kind))
+  }
 
   const digest = (value) =>
     createHash('sha256')
@@ -208,7 +265,7 @@ export function createConsolidation(deps: Record<string, any>, shared: Consolida
       getConfig,
       log,
       EXTRACT_LINES,
-      takeBatch,
+      takeBatch: reserveBatch,
       digest,
       chatSignature,
       currentChat,
@@ -304,7 +361,7 @@ export function createConsolidation(deps: Record<string, any>, shared: Consolida
                 stopped = true
                 break
               }
-              if (!takeBatch()) {
+              if (!(await reserveBatch())) {
                 stopped = true
                 budgetExhausted = true
                 break
@@ -338,15 +395,17 @@ export function createConsolidation(deps: Record<string, any>, shared: Consolida
                 },
               )
               if (!r.ok) {
-                const fails = recordBatchFailure(key, r)
+                const fails = await recordBatchFailure(key, r)
                 log.warn(
                   `${chatId} 第 ${n} 行起的 ${part.length} 行连续 ${fails} 次提炼不出来，跳过（流水还在）`,
                 )
-                const s = load()
-                if (s.badBatches) delete s.badBatches[key]
-                s.processed = s.processed || {}
-                s.processed[day] = { ...progress, chats: { ...progress.chats, [chatId]: end } }
-                save(s)
+                await persist(() => {
+                  const s = load()
+                  if (s.badBatches) delete s.badBatches[key]
+                  s.processed = s.processed || {}
+                  s.processed[day] = { ...progress, chats: { ...progress.chats, [chatId]: end } }
+                  save(s)
+                })
               }
               added += r.added || 0
               insights += r.insights ? 1 : 0
@@ -364,10 +423,13 @@ export function createConsolidation(deps: Record<string, any>, shared: Consolida
             chats: {},
             idle: markIdle({ ...progress, offset: done }, []),
           }
-          const s = load()
-          s.processed = s.processed || {}
-          s.processed[day] = progress
-          save(s)
+          const finished = progress
+          await persist(() => {
+            const s = load()
+            s.processed = s.processed || {}
+            s.processed[day] = finished
+            save(s)
+          })
         }
 
         const keepDays = Number(getConfig().memory.keepChatlogDays)
@@ -694,7 +756,7 @@ export function createConsolidation(deps: Record<string, any>, shared: Consolida
               noteTurnYield()
               return { ok: true, batches, yielded: true }
             }
-            if (!takeBatch()) return { ok: true, batches }
+            if (!(await reserveBatch())) return { ok: true, batches }
             const version = shared.forgetVersion()
             const key = `idle:${task.day}:${q.chatId}:${part[0].index}`
             const checkpoint = () => {
@@ -727,9 +789,9 @@ export function createConsolidation(deps: Record<string, any>, shared: Consolida
               checkpoint,
             )
             if (!r.ok) {
-              const fails = recordBatchFailure(key, r)
+              const fails = await recordBatchFailure(key, r)
               log.warn(`${q.chatId} 的空闲批次连续 ${fails} 次提炼不出来，跳过（流水还在）`)
-              checkpoint()
+              await persist(checkpoint)
             }
             batches++
             progressed = true
@@ -829,13 +891,24 @@ export function createConsolidation(deps: Record<string, any>, shared: Consolida
     failures = r.ok ? 0 : failures + 1
     retryAt = r.ok ? 0 : Date.now() + Math.min(120, 10 * 2 ** (failures - 1)) * 60_000
 
-    if (r.ok && due.length && (!r.incomplete || r.budgetExhausted)) {
-      const s2 = load()
-      s2.runs = { ...(s2.runs || {}) }
-      for (const t of due) s2.runs[t] = today
-      save(s2)
-      if (r.budgetExhausted)
-        log.info('今天的提炼预算用完了，剩下的流水留到明天或手动「现在整理一次」')
+    try {
+      if (r.ok && due.length && (!r.incomplete || r.budgetExhausted)) {
+        await persist(() => {
+          const s2 = load()
+          s2.runs = { ...(s2.runs || {}) }
+          for (const t of due) s2.runs[t] = today
+          save(s2)
+        })
+        if (r.budgetExhausted)
+          log.info('今天的提炼预算用完了，剩下的流水留到明天或手动「现在整理一次」')
+      }
+      if (!(await flush())) throw Object.assign(Error('记忆写入冲突'), { code: 'MEMORY_CONFLICT' })
+    } catch (error) {
+      if (!isMemoryConflict(error)) throw error
+      // 写入一直撞上别的操作：不要下一分钟立刻再来一轮，按失败退避。
+      failures++
+      retryAt = Date.now() + Math.min(120, 10 * 2 ** (failures - 1)) * 60_000
+      log.warn('后台整理的结果和别的记忆操作冲突，先暂停一会儿再试')
     }
   }
 

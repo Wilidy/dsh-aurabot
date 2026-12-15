@@ -15,6 +15,17 @@ declare module 'minato' {
   }
 }
 
+/** 乐观并发冲突：别的操作先提交了同一份记忆。调用方可以重新读最新状态再重放写入。 */
+export class MemoryConflictError extends Error {
+  readonly code = 'MEMORY_CONFLICT'
+  constructor() {
+    super('记忆已被其他操作更新，请重试')
+  }
+}
+export const isMemoryConflict = (error: unknown) =>
+  error instanceof MemoryConflictError ||
+  (error as { code?: string } | null)?.code === 'MEMORY_CONFLICT'
+
 async function openScopedMemories(
   db: Database,
   table: 'bot_memory' | 'persona_memory',
@@ -65,8 +76,8 @@ async function openScopedMemories(
       const next = { scope, version: draft.version + 1, state: draft.state }
       await db.withTransaction(async (tx) => {
         const [row] = await tx.get(table, { scope }, { fields: ['version'] })
-        if (closed || (row?.version ?? 0) !== draft.version)
-          throw Error('记忆已被其他操作更新，请重试')
+        if (closed) throw Error('记忆库已关闭')
+        if ((row?.version ?? 0) !== draft.version) throw new MemoryConflictError()
         await tx.upsert(table, [next])
       })
       data.set(scope, next)
@@ -93,6 +104,15 @@ async function openScopedMemories(
       async checkpoint() {
         const draft = drafts.getStore()
         if (draft?.changed) await commit(draft)
+      },
+      /** 丢掉当前操作里还没提交的改动，改为基于最新已提交的状态继续（冲突后重放写入用）。 */
+      refresh() {
+        const draft = drafts.getStore()
+        if (!draft) return
+        const latest = current()
+        draft.state = latest.state
+        draft.version = latest.version
+        draft.changed = false
       },
       load: () => structuredClone(drafts.getStore()?.state ?? current().state),
       snapshot: () => structuredClone(current().state),

@@ -1224,6 +1224,15 @@ export function createMemoryStore({
       transaction = null
       indexCache = null
     },
+    checkpoint: async () => {
+      await storage.checkpoint?.()
+    },
+    refresh: () => {
+      storage.refresh?.()
+      indexCache = null
+      noMemoryCache = null
+      hintCache.tail = null
+    },
   })
 
   function topicScore(text) {
