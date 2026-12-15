@@ -826,7 +826,7 @@ test('send_to_platform 富内容扩展：|||<wbr>、voice 降级、sticker、图
   assert.equal(voiceCapFail.toolResult.degraded, 'voice-fallback')
   assert.deepEqual(bridge.sent[0].payload.parts, [{ type: 'text', text: '平台不支持语音' }])
 
-  // 5) <sticker:名字>：支持并命中时发送 sticker part；不存在或平台不支持 sticker 时直接报错且不发标签文本
+  // 5) 保留表情转图片，无法发送图片或表情不存在时发送替代文字。
   feishu.sent.length = 0
   const stickerOk = await runTurnWithTool('m-sticker-ok', { platform: 'feishu', text: '<sticker:开心>' })
   assert.equal(stickerOk.toolResult.ok, true)
@@ -835,15 +835,24 @@ test('send_to_platform 富内容扩展：|||<wbr>、voice 降级、sticker、图
 
   feishu.sent.length = 0
   const stickerMissing = await runTurnWithTool('m-sticker-miss', { platform: 'feishu', text: '<sticker:不存在的表情>' })
-  assert.equal(stickerMissing.toolResult.ok, false)
-  assert.match(stickerMissing.toolResult.message, /未找到/)
-  assert.equal(feishu.sent.length, 0)
+  assert.equal(stickerMissing.toolResult.ok, true)
+  assert.equal(stickerMissing.toolResult.degraded, 'sticker-text')
+  assert.match(stickerMissing.rendered, /表情已降级为文字发送/)
+  assert.deepEqual(feishu.sent.map((x) => x.payload.parts), [[{ type: 'text', text: '（不存在的表情）' }]])
 
   bridge.sent.length = 0
   const stickerUnsupported = await runTurnWithTool('m-sticker-cap', { platform: 'bridge', text: '<sticker:开心>' })
-  assert.equal(stickerUnsupported.toolResult.ok, false)
-  assert.match(stickerUnsupported.toolResult.message, /不支持发送表情包/)
+  assert.equal(stickerUnsupported.toolResult.ok, true)
+  assert.equal(stickerUnsupported.toolResult.degraded, 'sticker-text')
+  assert.deepEqual(bridge.sent.map((x) => x.payload.parts), [[{ type: 'text', text: '（开心）' }]])
+
+  cfg.stickers.textFallback = false
+  bridge.sent.length = 0
+  const fallbackOff = await runTurnWithTool('m-sticker-no-fallback', { platform: 'bridge', text: '<sticker:开心>' })
+  assert.equal(fallbackOff.toolResult.ok, false)
+  assert.match(fallbackOff.toolResult.message, /不支持发送表情包/)
   assert.equal(bridge.sent.length, 0)
+  cfg.stickers.textFallback = true
 
   // 6) 图片：富内容支持 markdown 图片；目标平台不支持图片时直接报错
   feishu.sent.length = 0
@@ -880,7 +889,7 @@ test('send_to_platform 富内容扩展：|||<wbr>、voice 降级、sticker、图
   assert.equal(partialRes.toolResult.failedCount, 1)
   assert.equal(feishu.sent.length, 1)
 
-  // 6.5) 先发文字再发表情被丢弃 / 失败：绝不能把前序文字的 sentCount 回退成 0
+  // 先发文字再遇到表情被丢弃或拒绝，降级只增加一次发送回执。
   feishu.sent.length = 0
   const origGwSend = gateway.send.bind(gateway)
   gateway.send = async (req, guard) => {
@@ -890,11 +899,10 @@ test('send_to_platform 富内容扩展：|||<wbr>、voice 降级、sticker、图
     return origGwSend(req, guard)
   }
   const textThenDroppedSticker = await runTurnWithTool('m-text-sticker-drop', { platform: 'feishu', text: '先发一条文字 ||| <sticker:开心>' })
-  assert.equal(textThenDroppedSticker.toolResult.ok, false)
-  assert.equal(textThenDroppedSticker.toolResult.partial, true)
-  assert.equal(textThenDroppedSticker.toolResult.sentCount, 1, '表情被丢弃时绝不能减少前序文字的 sentCount')
-  assert.equal(textThenDroppedSticker.toolResult.failedCount, 1)
-  assert.equal(feishu.sent.length, 1)
+  assert.equal(textThenDroppedSticker.toolResult.ok, true)
+  assert.equal(textThenDroppedSticker.toolResult.sentCount, 2)
+  assert.equal(feishu.sent.length, 2)
+  assert.deepEqual(feishu.sent[1].payload.parts, [{ type: 'text', text: '（开心）' }])
 
   feishu.sent.length = 0
   gateway.send = async (req, guard) => {
@@ -905,11 +913,10 @@ test('send_to_platform 富内容扩展：|||<wbr>、voice 降级、sticker、图
   }
   const textThenRejectedSticker = await runTurnWithTool('m-text-sticker-rej', { platform: 'feishu', text: '先发第二条文字 ||| <sticker:开心>' })
   gateway.send = origGwSend
-  assert.equal(textThenRejectedSticker.toolResult.ok, false)
-  assert.equal(textThenRejectedSticker.toolResult.partial, true)
-  assert.equal(textThenRejectedSticker.toolResult.sentCount, 1, '表情发送抛错时也绝不能回退前序文字的 sentCount')
-  assert.equal(textThenRejectedSticker.toolResult.failedCount, 1)
-  assert.equal(feishu.sent.length, 1)
+  assert.equal(textThenRejectedSticker.toolResult.ok, true)
+  assert.equal(textThenRejectedSticker.toolResult.sentCount, 2)
+  assert.equal(feishu.sent.length, 2)
+  assert.deepEqual(feishu.sent[1].payload.parts, [{ type: 'text', text: '（开心）' }])
 
   // 7) 中途撤销（第 1 条发出后撤销主账号绑定）立即停止第 2 条，并验证当前共享轮次回复及 checkpoint 不被改变
   feishu.sent.length = 0
@@ -931,7 +938,7 @@ test('send_to_platform 富内容扩展：|||<wbr>、voice 降级、sticker、图
   assert.equal(feishu.sent.length, 1)
 
   // 来源平台 QQ 仍正常收到每轮最终回复且 generation/checkpoint 完整一致
-  assert.equal(qq.sent.length, 15)
+  assert.equal(qq.sent.length, 16)
   assert.equal(qq.sent.every((x) => x.payload.parts[0].text === '好的，帮你看了'), true)
   const sessionsState = hub.sharedStatus().state
   assert.ok(sessionsState)

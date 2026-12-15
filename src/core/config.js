@@ -220,6 +220,7 @@ export const DEFAULTS = {
   },
   stickers: {
     enabled: true,
+    textFallback: true, // 表情不可用时用「（表情名）」表达
     faces: true, // 回复里能夹 QQ 自带的小黄脸（<face:名字>）
     autoAppend: true, // 纯文字回复是否按概率自动补图；默认保留原行为
     autoChance: 0.35, // 自动配表情的概率；limitTagged 开启时也限制回复自带的表情
@@ -963,6 +964,7 @@ export function normalize(raw) {
   asrApi.prefer = ['qq', 'cloud'].includes(asrApi.prefer) ? asrApi.prefer : 'qq'
   c.voice.http.fallback = ['edge', 'text'].includes(c.voice.http.fallback) ? c.voice.http.fallback : 'windows'
   c.stickers.autoAppend = bool(c.stickers.autoAppend, true)
+  c.stickers.textFallback = bool(c.stickers.textFallback, true)
   c.stickers.autoChance = num(c.stickers.autoChance, 0.35, 0, 1)
   c.stickers.limitTagged = bool(c.stickers.limitTagged, false)
   c.stickers.keywordExemption = bool(c.stickers.keywordExemption, false)

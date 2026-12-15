@@ -811,7 +811,7 @@ test('宿主同构目录约定：createGateway 外层拼接 gateway 后与 wuduD
   assert.equal(gw.instances().find((x) => x.instance === 'wudu')?.state, 'connected')
 })
 
-test('向仅支持纯文字的 wudu 发送含表情的多段回复时跳过不支持媒体且不打 warn 报错日志', async (t) => {
+test('向仅支持纯文字的雾都私聊发送多段回复时，表情降级为文字且保持顺序', async (t) => {
   const town = makeTownHarness()
   const infos = []
   const warns = []
@@ -843,12 +843,11 @@ test('向仅支持纯文字的 wudu 发送含表情的多段回复时跳过不�
   await until(() => h.gateway.instances().find((x) => x.instance === 'wudu')?.state === 'connected', 'wudu connected')
 
   town.pushOwnerChat('给我连着说几句带表情的话')
-  await until(() => town.sent.length === 3, 'all 3 text segments delivered', 15000)
+  await until(() => town.sent.length === 4, 'all 4 text segments delivered', 20000)
   await sleep(80)
-  assert.deepEqual(town.sent.map((x) => x.content), ['第一段', '第二段', '第三段'])
+  assert.deepEqual(town.sent.map((x) => x.content), ['第一段', '（开心）', '第二段', '第三段'])
   assert.equal(warns.some((w) => /共享私聊投递异常|没发出去/.test(w)), false, `不应再打 warn: ${JSON.stringify(warns)}`)
-  assert.equal(infos.some((m) => /目标平台不支持该段媒体，已跳过/.test(m)), true)
-  assert.equal(infos.some((m) => /已跳过 1\/4 段目标平台不支持的媒体，其余 3 段已正常送达/.test(m)), true)
+  assert.equal(infos.some((m) => /目标平台不支持该段媒体，已跳过/.test(m)), false)
 })
 
 test('雾都主人绑定统一走 /bind 与 /bind-code 流程，兼容重连与切换镇服', async (t) => {

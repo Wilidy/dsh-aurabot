@@ -3816,7 +3816,8 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
     } catch (error) {
       // 网关预热/短暂不可达：确定没发出去的消息放进补发队列，连上后按 TTL 补发。
       // 超时（uncertain）不入队，避免同一条消息发两次。
-      if (!sensitive && queue && generation === legacyTransportGeneration && !isDefaultQqPaused(chatId) && isDefiniteFailure(error)) {
+      if (!sensitive && queue && generation === legacyTransportGeneration && !isDefaultQqPaused(chatId)
+        && isDefiniteFailure(error) && (!opts.fallbackOnRejectedMedia || error.transport)) {
         const q = queue.add({
           action, params, chatId, note, kind: queueKind, ttlMs: queueTtlMs, deliveryScope,
           // #327：入队时记下「这条是主动发言」，补发成功后由宿主回调补流水，不能因为断线就当没说过。
@@ -4393,60 +4394,89 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
 
   async function sendSticker(chatId, query, replyId, userId, opts = {}) {
     // 面板里把表情包关了：回复里的 <sticker:…>、工具、扩展模块要发的一律不发（#31）
-    if (!getConfig().stickers.enabled) {
+    const cfg = getConfig().stickers
+    if (!cfg.enabled) {
       log.debug(`表情包关着，「${typeof query === 'object' ? query?.name || '' : query}」不发`)
       return false
     }
-    const item = query && typeof query === 'object' ? query : stickers.match(query)
-    if (!item) {
-      log.debug(`没找到「${query}」这张表情，跳过`)
-      return false
+    const textFallback = cfg.textFallback === true
+    const lead = userId ? [{ type: 'mention', account: String(userId) }] : []
+    const sendOptions = {
+      replyTo: replyId,
+      replyId,
+      throwOnError: Boolean(opts.throwOnError || textFallback),
+      quiet: Boolean(opts.quiet),
+      isCurrent: opts.isCurrent,
+      inResponseTo: opts.inResponseTo,
+      sensitive: opts.sensitive,
+      sharedReply: opts.sharedReply,
     }
-    let part = typeof stickers.partFor === 'function' ? stickers.partFor(item) : null
-    if (!part && typeof stickers.segmentFor === 'function') {
-      const seg = stickers.segmentFor(item)
-      if (seg) {
-        const m = mediaFromSeg(seg.data || {})
-        part = {
-          type: 'sticker',
-          ...(Object.keys(m).length ? { media: m } : {}),
-          ...(seg.data?.summary ? { label: String(seg.data.summary) } : {}),
-          native: seg,
-        }
-      }
+    const sendAsText = async () => {
+      const name = query && typeof query === 'object' ? query.name || '表情' : query
+      const label = cleanOutboundText(String(name ?? ''), cleaningFor(chatId)).trim()
+      if (!label) return false
+      const text = `（${label}）`
+      const result = await sendParts(chatId, [...lead, { type: 'text', text }], { ...sendOptions, note: text })
+      if (result) opts.onDegraded?.('sticker-text', text)
+      return Boolean(result)
     }
-    if (!part) return false
-    const parts = [
-      ...(userId ? [{ type: 'mention', account: String(userId) }] : []),
-      part,
-    ]
     const sentBefore = outputScope.getStore()?.sent || 0
+    const resetSentCount = () => {
+      const store = outputScope.getStore()
+      if (store && store.sent > sentBefore) store.sent = sentBefore
+    }
     try {
-      const r = await sendParts(chatId, parts, {
-        replyTo: replyId,
-        replyId,
-        note: `[表情] ${item.name || item.md5.slice(0, 8)}`,
-        throwOnError: Boolean(opts.throwOnError),
-        quiet: Boolean(opts.quiet),
-        isCurrent: opts.isCurrent,
-        inResponseTo: opts.inResponseTo,
-        sensitive: opts.sensitive,
-        sharedReply: opts.sharedReply,
-      })
-      if (!r || (Array.isArray(r.degraded) && r.degraded.includes('sticker dropped'))) {
-        const store = outputScope.getStore()
-        if (store && store.sent > sentBefore) store.sent = sentBefore
+      const caps = textFallback ? gateway?.caps?.(chatId) : null
+      if (caps?.sticker === false && caps.image !== true) return await sendAsText()
+      const item = query && typeof query === 'object' ? query : stickers.match(query)
+      if (!item) {
+        if (textFallback) return await sendAsText()
+        log.debug(`没找到「${query}」这张表情，跳过`)
         return false
       }
-      if (Array.isArray(r.degraded) && r.degraded.includes('sticker→image')) {
-        opts.onDegraded?.('sticker-image')
+      let part
+      try {
+        part = typeof stickers.partFor === 'function' ? stickers.partFor(item) : null
+        const seg = !part && stickers.segmentFor?.(item)
+        if (seg) {
+          const media = mediaFromSeg(seg.data || {})
+          part = {
+            type: 'sticker',
+            ...(Object.keys(media).length ? { media } : {}),
+            ...(seg.data?.summary ? { label: String(seg.data.summary) } : {}),
+            native: seg,
+          }
+        }
+      } catch (error) {
+        if (!textFallback) throw error
+        log.debug('读取表情失败，改发文字：', error.message)
+        return await sendAsText()
       }
+      if (!part || (caps?.sticker === false && !part.media)) return textFallback ? await sendAsText() : false
+      let result
+      try {
+        result = await sendParts(chatId, [...lead, part], {
+          ...sendOptions,
+          note: `[表情] ${item.name || item.md5.slice(0, 8)}`,
+          fallbackOnRejectedMedia: textFallback,
+        })
+      } catch (error) {
+        const rejected = (error?.certainty === 'not-sent' && sharedDeliveryFailureReason(error) === 'send-failed')
+          || (isDefiniteFailure(error) && !error.transport)
+        if (!textFallback || !rejected) throw error
+        resetSentCount()
+        return await sendAsText()
+      }
+      if (!result || result.degraded?.includes('sticker dropped')) {
+        resetSentCount()
+        return result && textFallback ? await sendAsText() : false
+      }
+      if (result.degraded?.includes('sticker→image')) opts.onDegraded?.('sticker-image')
       stickers.markUsed?.(item.md5)
       bump('stickers')
       return true
     } catch (error) {
-      const store = outputScope.getStore()
-      if (store && store.sent > sentBefore) store.sent = sentBefore
+      resetSentCount()
       if (opts.throwOnError) throw error
       if (!opts.quiet) failStore.getStore()?.push(error?.message || String(error))
       return false
@@ -4879,6 +4909,7 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
           return
         }
         const it = items[i]
+        let sentItem = it
         const { replyId, userId, sourceUserId } = targets[i]
         if (it.replyTo && !replyId) log.debug(`${chatId}：引用的编号 ${it.replyTo} 对不上，正常发`)
         // 这条真发出去没有，看 outputScope 的 sent 计数有没有涨（sendSegments 只在真发/捕获时计数；
@@ -4898,32 +4929,34 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
               if (rich && outputScope.getStore().sent > sentBefore) degraded ||= 'voice-fallback'
             }
           } else if (it.kind === 'sticker') {
-            if (rich) {
-              if (!cfg.stickers?.enabled) {
-                failures.push('表情包功能已关闭，无法发送表情。')
-                return
-              }
+            if (rich && !cfg.stickers?.enabled) {
+              failures.push('表情包功能已关闭，无法发送表情。')
+              return
+            }
+            let sticker = it.value
+            if (rich && !cfg.stickers.textFallback) {
               const stickerCaps = gateway?.caps?.(chatId)
               // sticker=false 但 image=true 时，网关会把表情降级成图片；不能提前拒绝。
               if (stickerCaps?.sticker === false && stickerCaps?.image !== true) {
                 failures.push('目标平台不支持发送表情包。')
                 return
               }
-              const matchedSticker = (it.value && typeof it.value === 'object') ? it.value : stickers.match?.(it.value)
-              if (!matchedSticker) {
+              sticker = sticker && typeof sticker === 'object' ? sticker : stickers.match?.(sticker)
+              if (!sticker) {
                 failures.push(`表情库中未找到「${it.value}」。`)
                 return
               }
-              const ok = await sendSticker(chatId, matchedSticker, replyId, userId, {
-                throwOnError: true,
-                ...(opts.isCurrent ? { isCurrent: opts.isCurrent } : {}),
-                onDegraded: kind => { if (kind === 'sticker-image') degraded ||= 'sticker-image' },
-              })
-              if (!ok && outputScope.getStore().sent <= sentBefore) {
-                failures.push(`表情「${matchedSticker.name || it.value}」发送失败。`)
-              }
-            } else {
-              await sendSticker(chatId, it.value, replyId, userId)
+            }
+            const ok = await sendSticker(chatId, sticker, replyId, userId, {
+              throwOnError: rich,
+              isCurrent: opts.isCurrent,
+              onDegraded: (kind, text) => {
+                degraded ||= kind
+                if (kind === 'sticker-text') sentItem = { ...it, kind: 'text', value: text }
+              },
+            })
+            if (rich && !ok && outputScope.getStore().sent <= sentBefore) {
+              failures.push(`表情「${sticker?.name || it.value}」发送失败。`)
             }
           } else if (it.kind === 'poke') {
             if (!opts.simulate) await pokeBack(chatId)
@@ -4960,7 +4993,7 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
           } catch (error) {
             lastItemError = error
             failures.push(error?.message || String(error))
-            if (outputScope.getStore().sent > sentBefore) sentItems.push(it)
+            if (outputScope.getStore().sent > sentBefore) sentItems.push(sentItem)
             if (error?.certainty === 'unknown' || sharedDeliveryFailureReason(error) === 'offline') {
               const skipped = Math.max(0, items.length - i - 1)
               for (let k = 0; k < skipped; k++) failures.push('前面消息未确认送达，后续气泡已停止发送')
@@ -4969,9 +5002,9 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
             continue
           }
           if (outputScope.getStore().sent > sentBefore) {
-            sentItems.push(it)
+            sentItems.push(sentItem)
             if (sourceUserId) interacted.add(String(sourceUserId))
-            if ((it.kind === 'text' || it.kind === 'voice') && String(it.value || '').trim()) sentTexts.push(it.value)
+            if ((sentItem.kind === 'text' || sentItem.kind === 'voice') && String(sentItem.value || '').trim()) sentTexts.push(sentItem.value)
           } else if (failures.length === failLenBefore) {
             if (opts.isCurrent && !opts.isCurrent()) {
               interrupted = true
@@ -4982,9 +5015,9 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
         } else {
           await runItem()
           if (outputScope.getStore().sent > sentBefore) {
-            sentItems.push(it)
+            sentItems.push(sentItem)
             if (sourceUserId) interacted.add(String(sourceUserId))
-            if ((it.kind === 'text' || it.kind === 'voice') && String(it.value || '').trim()) sentTexts.push(it.value)
+            if ((sentItem.kind === 'text' || sentItem.kind === 'voice') && String(sentItem.value || '').trim()) sentTexts.push(sentItem.value)
           }
           if (i < items.length - 1 && !opts.simulate) await pause(bubbleDelay(items[i + 1].kind === 'text' ? items[i + 1].value : '') * mood().delay)
         }
@@ -8596,7 +8629,8 @@ export function createHub({ dsh, getConfig, log, onebot, outbox, stickers, tts, 
 
   function replyTargets(items, options = {}) {
     return resolveReplyTargets(items, { ...options, canSendSticker: (value) =>
-      getConfig().stickers.enabled && Boolean(value && typeof value === 'object' ? value : stickers.match?.(value)) })
+      getConfig().stickers.enabled && (getConfig().stickers.textFallback === true
+        || Boolean(value && typeof value === 'object' ? value : stickers.match?.(value))) })
   }
 
   function releaseSessionBindings(sessionId) {

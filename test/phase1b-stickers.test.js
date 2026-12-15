@@ -247,11 +247,13 @@ test('Step 1B 纯飞书：无 QQ 零报错启动 stickers / 按图片降级发�
   assert.equal(sentReqs.length, 3)
   assert.equal(sentReqs[2].body.msg_type, 'image')
 
-  // 飞书发送失败时工具给明确失败回执，不假装成功
+  // 飞书明确拒绝图片时改发一次文字，工具报告发送成功。
   failSendOnce = true
-  const sendFail = await sendTool.execute({ name: '开心猫猫' })
-  assert.equal(sendFail.ok, false)
-  assert.match(sendFail.message, /发送表情失败/)
+  const fallback = await sendTool.execute({ name: '开心猫猫' })
+  assert.equal(fallback.ok, true, fallback.message)
+  assert.equal(sentReqs.length, 4)
+  assert.equal(sentReqs[3].body.msg_type, 'text')
+  assert.deepEqual(JSON.parse(sentReqs[3].body.content), { text: '（开心猫猫）' })
 
   // 飞书官方 sticker（资源不可下载）自动 collect 应优雅降级且不污染库
   const libBeforeOfficialSticker = mods.use('stickers').library().items.length
@@ -278,6 +280,7 @@ test('Step 1B 双平台 coexistence + QQ native 懒降级 + 不可 collect 平�
 
   const favPng = makePng(11)
   const sentOb = []
+  const sentText = []
   let failAddCustomFaceUnsupported = false
   let favCalls = 0
   const fakeClient = {
@@ -336,7 +339,10 @@ test('Step 1B 双平台 coexistence + QQ native 懒降级 + 不可 collect 平�
     async start(ctx) { ctx.state('connected') },
     async stop() {},
     async whoami() { return { account: 't_bot', name: 'T' } },
-    async send() { return { messageId: 'm1' } },
+    async send(message) {
+      sentText.push(message.parts)
+      return { messageId: 'm1' }
+    },
   })
 
   const cfg = normalize({
@@ -344,7 +350,7 @@ test('Step 1B 双平台 coexistence + QQ native 懒降级 + 不可 collect 平�
     dryRun: false,
     botQQ: '',
     ownerQQ: '',
-    stickers: { enabled: true, collect: true, caption: false, autoChance: 0 },
+    stickers: { enabled: true, collect: true, caption: false, autoChance: 0, textFallback: false },
     platforms: {
       qq: { enabled: true },
       feishu: { enabled: true, transport: 'webhook', verificationToken: 'vt', appId: 'cli_f', appSecret: 'sec_f' },
@@ -410,6 +416,12 @@ test('Step 1B 双平台 coexistence + QQ native 懒降级 + 不可 collect 平�
   assert.equal(await hub.sendSticker('qq:private:10000001', '双平台兔'), true)
   assert.equal(sentOb.at(-1).params.message[0].data.sub_type, 1, 'QQ 发送标准化 Part(sticker) 必须保持 sub_type=1')
   assert.equal(await hub.sendSticker('textonly:private:u1', '双平台兔'), false, '纯文本平台发送表情返回 false')
+  assert.deepEqual(sentText, [])
+  cfg.stickers.textFallback = true
+  const textTool = mods.buildTools({ chat: textChat, sessionId: 's_t', level: 'chat' }).find((x) => x.name === 'send_sticker')
+  assert.ok(textTool, '启用降级后纯文本平台也可用工具发表情')
+  assert.equal((await textTool.execute({ name: '双平台兔' })).ok, true)
+  assert.deepEqual(sentText, [[{ type: 'text', text: '（双平台兔）' }]])
 
   // 3) 运行期懒降级：add_custom_face 返回 1404 unsupported 后，capsChanged 触发，sticker.sync.native 降成 false 且 qq_import_stickers 自动撤销
   failAddCustomFaceUnsupported = true
@@ -487,6 +499,7 @@ test('Step 1B 面板 client/client.js#Stickers：纯飞书隐藏 QQ 专属按钮
     platforms: [{ instance: 'feishu', platform: 'feishu', enabled: true, state: 'connected', caps: CAPS_FEISHU }],
   })
   assert.match(feishuOnlyText, /不支持原生表情包的/, '纯飞书下应提示自动按图片降级发出')
+  assert.match(feishuOnlyText, /表情发送失败时改发文字/)
   assert.doesNotMatch(feishuOnlyText, /从 QQ 收藏导入/, '纯飞书下必须隐藏 QQ 导入按钮')
   assert.doesNotMatch(feishuOnlyText, /夹 QQ 小黄脸/, '纯飞书下应隐藏 QQ 小黄脸设置')
   assert.doesNotMatch(feishuOnlyText, /贴表情/, '纯飞书下应隐藏 QQ 专属贴表情卡')
