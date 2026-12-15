@@ -299,7 +299,7 @@ test('行动席提交走路任务，按回执区分在途与到达，查询和�
   const m = loadModule({
     routes: {
       'GET /v1/agent/room/snapshot': { ok: true, roomId: 4005, actionsEnabled: true, members: [] },
-      'POST /v1/agent/actions': { ok: true, data: { ...action, status: 'moving', remaining: 9 } },
+      'POST /v1/agent/actions': { ok: true, data: { ...action, status: 'moving', remaining: 80 } },
       'GET /v1/agent/actions/act-1': { ok: true, data: { ...action, status: 'arrived', remaining: 0 } },
       'POST /v1/agent/actions/current/stop': { ok: true, data: { ...action, status: 'cancelled' } },
       'DELETE /v1/agent/room': { ok: true },
@@ -308,7 +308,7 @@ test('行动席提交走路任务，按回执区分在途与到达，查询和�
   t.after(m.restore)
   const move = await m.tool('town_move').execute({ x: -15, y: 11, facing: 0.5, requestId: 'req-1' })
   assert.equal(move.data.status, 'moving')
-  assert.match(move.message, /正在走.*act-1.*9 米/)
+  assert.match(move.message, /正在走.*act-1.*80 米/)
   assert.doesNotMatch(move.message, /已到达/)
   assert.deepEqual(m.calls[1].body, { kind: 'move', x: -15, y: 11, f: 0.5, requestId: 'req-1' })
   const status = await m.tool('town_action_status').execute({ actionId: 'act-1' })

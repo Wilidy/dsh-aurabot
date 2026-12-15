@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { defineTool } from '../../tools/tools.js'
+import { isVerifiedOwnerTurn } from './connection.js'
 
 const STATUS_THROTTLE_MS = 3000
 const IN_PROGRESS_STATUSES = new Set(['moving', 'following', 'waiting', 'fishing'])
@@ -8,6 +9,148 @@ const statusClock = { now: () => Date.now() }
 export function _setStatusClockForTest(fn) {
   statusClock.now = typeof fn === 'function' ? fn : () => Date.now()
   statusPollCache.clear()
+}
+
+const DEFAULT_WAIT_CONFIG = {
+  singleBudgetMs: 15_000,
+  batchBudgetMs: 35_000,
+  perRequestTimeoutMs: 4_000,
+  minPollRemainingMs: 250,
+  backoffMs: [350, 700, 1000],
+  shortMoveMaxMeters: 50,
+}
+let waitConfig = { ...DEFAULT_WAIT_CONFIG }
+export function _setWaitConfigForTest(patch) {
+  waitConfig = patch && typeof patch === 'object' ? { ...DEFAULT_WAIT_CONFIG, ...patch } : { ...DEFAULT_WAIT_CONFIG }
+}
+
+function sleepAbortable(ms, signal) {
+  if (signal?.aborted) return Promise.resolve(false)
+  if (ms <= 0) return Promise.resolve(true)
+  // 正在被 await 的一次性定时器禁止调用 .unref?.()，避免 Node 22 事件循环提前排空退出。
+  return new Promise((resolve) => {
+    let settled = false
+    let timer = null
+    const cleanup = () => {
+      if (timer !== null) {
+        clearTimeout(timer)
+        timer = null
+      }
+      signal?.removeEventListener('abort', onAbort)
+    }
+    const onAbort = () => {
+      if (settled) return
+      settled = true
+      cleanup()
+      resolve(false)
+    }
+    if (signal) signal.addEventListener('abort', onAbort, { once: true })
+    timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      cleanup()
+      resolve(true)
+    }, ms)
+  })
+}
+
+function progressSignature(d) {
+  const rem = Number.isFinite(d?.remaining) ? Math.round(d.remaining * 10) : ''
+  const completed = Array.isArray(d?.result?.completed) ? d.result.completed.length : ''
+  const skipped = Array.isArray(d?.result?.skipped) ? d.result.skipped.length : ''
+  return `${d?.status || ''}|${d?.phase || ''}|${rem}|${completed}|${skipped}`
+}
+
+function withWaitNotice(latest, requestId, reason) {
+  const aid = latest?.data?.actionId
+  const note = reason === 'aborted'
+    ? `（本轮等待已取消，已提交的镇服动作仍可能继续执行，如需停下请调用 town_stop，后续可用 actionId=${aid || '?'} 查询结果）`
+    : reason === 'connection_changed'
+      ? '（接鱼线路或配置已变更，已停止等待该动作，后续请重新确认角色状态）'
+      : `（已等待至本轮上限，动作仍在进行中，可后续用 actionId=${aid || '?'} 查询进展）`
+  return {
+    ...latest,
+    ...(aid ? { actionId: aid } : {}),
+    ...(requestId ? { requestId } : {}),
+    waitEnded: reason,
+    message: `${latest.message}${note}`,
+  }
+}
+
+async function waitActionSettle(initialReply, { kind, requestId, budgetMs, signal, pollStatus, isActive }) {
+  if (!initialReply?.ok || !initialReply.data?.actionId || !IN_PROGRESS_STATUSES.has(initialReply.data?.status)) {
+    return initialReply
+  }
+  if (!Number.isFinite(budgetMs) || budgetMs <= 0 || typeof pollStatus !== 'function') {
+    return initialReply
+  }
+  const actionId = String(initialReply.data.actionId)
+  const deadline = statusClock.now() + budgetMs
+  let latest = initialReply
+  let step = 0
+  let lastSig = progressSignature(latest.data)
+  let consecutiveErrors = 0
+
+  while (true) {
+    if (signal?.aborted) return withWaitNotice(latest, requestId, 'aborted')
+    if (typeof isActive === 'function' && !isActive()) return withWaitNotice(latest, requestId, 'connection_changed')
+
+    const remainingBeforeSleep = deadline - statusClock.now()
+    if (remainingBeforeSleep < waitConfig.minPollRemainingMs) {
+      return withWaitNotice(latest, requestId, 'timeout')
+    }
+
+    const backoff = waitConfig.backoffMs[Math.min(step, waitConfig.backoffMs.length - 1)]
+    const delay = Math.min(backoff, Math.max(0, remainingBeforeSleep - waitConfig.minPollRemainingMs))
+    if (delay > 0) {
+      const slept = await sleepAbortable(delay, signal)
+      if (!slept || signal?.aborted) return withWaitNotice(latest, requestId, 'aborted')
+    }
+
+    if (typeof isActive === 'function' && !isActive()) return withWaitNotice(latest, requestId, 'connection_changed')
+
+    const remaining = deadline - statusClock.now()
+    if (remaining < waitConfig.minPollRemainingMs) {
+      return withWaitNotice(latest, requestId, 'timeout')
+    }
+
+    const reqTimeout = Math.min(remaining, waitConfig.perRequestTimeoutMs)
+    const raw = await pollStatus(actionId, { signal, timeoutMs: reqTimeout, deadline })
+
+    if (signal?.aborted || raw?.aborted) return withWaitNotice(latest, requestId, 'aborted')
+    if (raw?.connectionChanged || (typeof isActive === 'function' && !isActive())) {
+      return withWaitNotice(latest, requestId, 'connection_changed')
+    }
+
+    if (!raw?.ok) {
+      if (raw?.code === 'NOT_FOUND' || raw?.kind === 'rpc' || raw?.kind === 'auth') {
+        return latest
+      }
+      consecutiveErrors++
+      if (consecutiveErrors >= 2 || (deadline - statusClock.now()) < waitConfig.minPollRemainingMs) {
+        return withWaitNotice(latest, requestId, 'timeout')
+      }
+      step++
+      continue
+    }
+
+    consecutiveErrors = 0
+    const next = describe(raw, kind)
+    if (!next?.data?.actionId) return latest
+    latest = next
+
+    if (!IN_PROGRESS_STATUSES.has(latest.data.status)) {
+      return latest
+    }
+
+    const sig = progressSignature(latest.data)
+    if (sig !== lastSig) {
+      lastSig = sig
+      step = Math.min(step, 1)
+    } else {
+      step++
+    }
+  }
 }
 
 const requestId = { type: 'string', description: '留空自动生成，重试同一动作时复用原值' }
@@ -40,6 +183,34 @@ function outcome(d) {
   if (d?.outcome === 'escaped') return `${outcomes[d.reason] || '未能钓起'}，鱼跑掉了`
   if (d?.action === 'sit') return `已坐上${RIDE_VEHICLE_NAMES[d.vehicle] || d.vehicle || '载具'}`
   if (d?.action === 'leave') return '已下车'
+  if (d?.batch === true && Object.hasOwn(GARDEN_OP_NAMES, d.op)) {
+    const opName = GARDEN_OP_NAMES[d.op]
+    const replay = d.replayed ? '（幂等回放）' : ''
+    const ver = d.finalVersion != null ? `庭院版本 v${d.finalVersion}` : ''
+    if (d.total === 0) {
+      return `本次批量「${opName}」没有符合条件的地块${ver ? `（${ver}）` : ''}${replay}`
+    }
+    const comp = Array.isArray(d.completed) ? d.completed : []
+    const skip = Array.isArray(d.skipped) ? d.skipped : []
+    const failList = Array.isArray(d.failed) ? d.failed : []
+    const unproc = Array.isArray(d.unprocessed) ? d.unprocessed : []
+    const parts = [`批量「${opName}」共 ${d.total} 块：已完成 ${comp.length} 块${comp.length ? `（${comp.map(c => `#${c.slot}${c.crop ? `(${CROP_NAMES[c.crop] || c.crop})` : ''}`).join('、')}）` : ''}`]
+    if (skip.length) {
+      parts.push(`跳过 ${skip.length} 块（${skip.map(s => `#${s.slot}:${actionReason(s.reason, 'garden_act') || s.message || s.reason}`).join('、')}）`)
+    }
+    if (failList.length) {
+      parts.push(`失败 ${failList.length} 块（${failList.map(f => `#${f.slot}:${actionReason(f.reason, 'garden_act') || f.message || f.reason}`).join('、')}）`)
+    }
+    if (unproc.length) {
+      parts.push(`未处理 ${unproc.length} 块（${unproc.map(u => `#${typeof u === 'object' && u !== null ? u.slot : u}`).join('、')}）`)
+    }
+    if (d.abortReason) {
+      parts.push(`中断原因：${actionReason(d.abortReason, 'garden_act') || d.abortReason}`)
+    }
+    if (ver) parts.push(ver)
+    const incomplete = Boolean(d.abortReason || unproc.length || failList.length)
+    return `${parts.join('，')}${incomplete ? '（批次未全部完成，查询回执仅供核对后续动作）' : ''}${replay}`
+  }
   if (d?.op && Object.hasOwn(GARDEN_OP_NAMES, d.op)) {
     const crop = d.crop ? `（${CROP_NAMES[d.crop] || d.crop}）` : ''
     return `已完成「${GARDEN_OP_NAMES[d.op]}」${crop}${d.replayed ? '（幂等回放）' : ''}`
@@ -116,6 +287,7 @@ export function observation(r) {
     roomId: d.roomId, actorId: d.actorId, seatKind: d.seatKind, garden: d.garden === true,
     cursor: d.cursor, actionsEnabled: d.actionsEnabled === true,
     nearbyFishingVersion: d.nearbyFishingVersion, gardenAgentVersion: d.gardenAgentVersion,
+    gardenBatchVersion: d.gardenBatchVersion,
     worldAgentVersion: d.worldAgentVersion,
     rideSyncVersion: d.rideSyncVersion, rideAgentVersion: d.rideAgentVersion, rideSeq: d.rideSeq,
     rides, members,
@@ -149,6 +321,10 @@ const reasons = {
   MISSING_CROP: '背包里没有足够的指定作物',
   RIDE_OCCUPIED: '这辆车已经有人在坐了',
   RIDE_POSE_UNSUPPORTED: '这套造型暂时没有坐姿',
+  SERVER_RESTART: '镇服已重启，批次已中断',
+  BATCH_CHANGED: '地块作物已变化或已换茬',
+  STEAL_DAY_LIMIT: '今天全镇的偷菜次数已用完',
+  STEAL_HOME_LIMIT: '今天在这家的偷菜次数已用完',
 }
 function actionReason(code, kind) {
   if (kind === 'fish_once' && code === 'NO_PATH') return '附近有岸，但找不到可通行的路线'
@@ -216,10 +392,10 @@ function clearStatusCacheFor(api, where, id) {
   }
 }
 
-export function actionTools({ api, where, observe, action, recheck }) {
+export function actionTools({ api, where, observe, action, pollStatus, isActive, recheck }) {
   const clearStatusCache = (id) => clearStatusCacheFor(api, where, id)
 
-  async function start(kind, args) {
+  async function start(kind, args, exec) {
     const { x, y, facing, height, surface, placeId } = args
     const body = { kind, requestId: args.requestId || randomUUID() }
     if (!validId(body.requestId)) return fail('请求标识应为 1 至 128 个字符')
@@ -283,7 +459,20 @@ export function actionTools({ api, where, observe, action, recheck }) {
       }
     }
     clearStatusCache()
-    return receipt(describe(await action(body), kind), body.requestId)
+    const initial = describe(await action(body, { signal: exec?.signal }), kind)
+    if (kind === 'move' && initial.ok && initial.data?.status === 'moving'
+      && Number.isFinite(initial.data?.remaining) && initial.data.remaining <= waitConfig.shortMoveMaxMeters) {
+      const settled = await waitActionSettle(initial, {
+        kind,
+        requestId: body.requestId,
+        budgetMs: waitConfig.singleBudgetMs,
+        signal: exec?.signal,
+        pollStatus,
+        isActive,
+      })
+      return receipt(settled, body.requestId)
+    }
+    return receipt(initial, body.requestId)
   }
 
   async function control(kind, { actionId = 'current' }) {
@@ -322,13 +511,13 @@ export function actionTools({ api, where, observe, action, recheck }) {
       name: 'town_move',
       description: '沿可走路线前往指定地点或坐标。只提交一次，后台持续行走不会立刻返回到达，可直接回复玩家已出发，下一轮再用 town_action_status 查是否到达。',
       properties: { ...destination, facing: { type: 'number', description: '可选的到达朝向' } },
-      execute: args => start('move', args),
+      execute: (args, exec) => start('move', args, exec),
     }),
     defineTool({
       name: 'town_follow',
       description: '持续跟随同房玩家，调用一次即可。「跟着我」省略 target 读取主人绑定，不能按昵称猜。用 town_stop 停下。',
       properties: { target: memberTarget, requestId },
-      execute: args => start('follow', args),
+      execute: (args, exec) => start('follow', args, exec),
     }),
     defineTool({
       name: 'town_fish_once',
@@ -337,7 +526,7 @@ export function actionTools({ api, where, observe, action, recheck }) {
         ...destination, target: memberTarget,
         nearOwner: { type: 'boolean', description: '仅当主人明确要求来我这里钓时传 true，按当前接鱼线路的主人游戏身份定位' },
       },
-      execute: args => start('fish_once', args),
+      execute: (args, exec) => start('fish_once', args, exec),
     }),
     defineTool({
       name: 'town_action_status', description: '查看当前或指定动作的进度、终止原因与渔获。后台动作进行中时同一轮最多查询一次，勿连续重复调用；请先回复玩家当前进度，下一轮再查终态。',
@@ -363,6 +552,7 @@ const ROOF_NAMES = { clay: '陶瓦', slate: '青石瓦', jade: '碧玉瓦' }
 const GARDEN_STAGE_NAMES = { grass: '草地', soil: '已翻土', seed: '已播种', sprout: '发芽中', growing: '生长中', mature: '已成熟' }
 const CROP_NAMES = { radish: '红白萝卜', carrot: '胡萝卜', wheat: '小麦' }
 const PLOT_OPS = new Set(['expand', 'till', 'sow', 'water', 'harvest', 'steal'])
+const BATCH_PLOT_OPS = new Set(['till', 'sow', 'water', 'harvest', 'steal'])
 const VALID_CROPS = new Set(['radish', 'carrot', 'wheat'])
 const VALID_WORLD_KINDS = new Set(['bench', 'lantern', 'tree', 'planter', 'rug', 'stall'])
 const VALID_ROOFS = new Set(['clay', 'slate', 'jade'])
@@ -436,7 +626,7 @@ function summarizeInspect(d) {
   return sections.join('\n') || '已取得庭院信息'
 }
 
-export function gardenTools({ api, where, observe, travel, invite, inspect, work, worldEdit, recheck }) {
+export function gardenTools({ api, where, observe, travel, invite, inspect, work, worldEdit, pollStatus, isActive, recheck }) {
   const clearStatusCache = (id) => clearStatusCacheFor(api, where, id)
   return [
     defineTool({
@@ -482,19 +672,40 @@ export function gardenTools({ api, where, observe, travel, invite, inspect, work
           const tid = Number(args?.targetRoomId)
           if (!Number.isSafeInteger(tid) || tid < 1) return fail('accept 模式须提供正整数 targetRoomId')
         }
+        let preferredTarget
+        if (mode === 'return' && args?.preferredRoomId == null) {
+          const originChatId = where?.sourceChatId || where?.chat?.chatId || ''
+          if (isVerifiedOwnerTurn(api, where, originChatId)) {
+            const rawOwner = String(api?.settings?.()?.ownerTarget || '').trim()
+            const match = /^actor#([^\s#]+)$/.exec(rawOwner)
+            if (match) preferredTarget = { memberKind: 'actor', memberId: match[1] }
+          }
+        }
         const r = normalizeGardenError(
           await travel({
             mode,
             ...(args?.targetRoomId != null ? { targetRoomId: Number(args.targetRoomId) } : {}),
             ...(args?.preferredRoomId != null ? { preferredRoomId: Number(args.preferredRoomId) } : {}),
+            ...(preferredTarget ? { preferredTarget } : {}),
           }),
           '当前镇服暂不支持机器人世界切换，请升级镇服',
         )
         if (!r.ok) return r
         clearStatusCache()
         const d = r.data || {}
+        const fallbackText = d.matchedOwner === true
+          ? '（已回到主人所在公共房）'
+          : d.fallbackReason === 'OWNER_IN_PRIVATE_ROOM'
+            ? '（主人当前在私人房间，已回到公共房）'
+            : d.fallbackReason === 'OWNER_OFFLINE'
+              ? '（主人当前不在公共房，已回到公共房）'
+              : d.fallbackReason === 'OWNER_ROOM_FULL'
+                ? '（主人所在公共房已满，已回退到其他公共房）'
+                : d.fallbackReason === 'OWNER_UNAUTHORIZED'
+                  ? '（未匹配到可同房主人目标，已回到公共房）'
+                  : ''
         const desc = mode === 'return'
-          ? `已回到公共世界房间 ${d.roomId}`
+          ? `已回到公共世界房间 ${d.roomId}${fallbackText}`
           : mode === 'open'
             ? `已进入己方私人世界（庭院）房间 ${d.roomId}`
             : `已进入好友庭院房间 ${d.roomId}`
@@ -530,30 +741,63 @@ export function gardenTools({ api, where, observe, travel, invite, inspect, work
     }),
     defineTool({
       name: 'town_garden_work',
-      description: '在庭院中自动绕开房屋、围栏与鱼池走到目标位置旁并执行农作/餐桌/鱼池操作。动作在后台持续进行，同一轮内勿反复调用 town_action_status。',
+      description: '在庭院中自动绕开房屋、围栏与鱼池走到目标位置旁并执行农作/餐桌/鱼池操作。till/sow/water/harvest/steal 支持传 all=true 或 slots 列表一次批量完成；工具会自动短等待结算（单步最多 15 秒，批量最多 35 秒）。',
       properties: {
         op: {
           type: 'string',
           enum: ['expand', 'till', 'sow', 'water', 'harvest', 'steal', 'place', 'clear', 'deposit', 'withdraw'],
           description: '操作类型',
         },
-        slot: { type: 'integer', minimum: 0, maximum: 11, description: '地块编号 0~11（expand 须为 6~11）' },
+        slot: { type: 'integer', minimum: 0, maximum: 11, description: '单块地块编号 0~11（expand 须为 6~11；与 slots、all 互斥）' },
+        slots: {
+          type: 'array',
+          items: { type: 'integer', minimum: 0, maximum: 11 },
+          description: '批量操作地块编号列表 0~11（仅 till/sow/water/harvest/steal 支持，与 slot、all 互斥）',
+        },
+        all: {
+          type: 'boolean',
+          description: '传 true 自动处理当前庭院全部符合条件的地块（仅 till/sow/water/harvest/steal 支持，与 slot、slots 互斥）',
+        },
         crop: { type: 'string', enum: ['radish', 'carrot', 'wheat'], description: 'sow/place 时的作物或菜肴种类' },
         catchId: { type: 'string', description: 'deposit/withdraw 时的渔获编号（用 town_garden_inspect 查询）' },
         expectedVersion: { type: 'integer', minimum: 1, description: '可选：期望的庭院版本号，防并发覆盖' },
         requestId,
       },
       required: ['op'],
-      execute: async (args) => {
+      execute: async (args, exec) => {
         const op = args?.op
         if (!Object.hasOwn(GARDEN_OP_NAMES, op)) return fail('无效的庭院操作类型 op')
+        const hasSlot = args?.slot !== undefined && args?.slot !== null
+        const hasSlots = args?.slots !== undefined && args?.slots !== null
+        const hasAll = args?.all !== undefined && args?.all !== null
         const firstSlot = op === 'expand' ? 6 : 0
-        if (PLOT_OPS.has(op)) {
+        if (BATCH_PLOT_OPS.has(op)) {
+          if (Number(hasSlot) + Number(hasSlots) + Number(hasAll) !== 1) {
+            return fail('批量支持的地块操作须在 slot、slots 与 all: true 中且仅选择一种')
+          }
+          if (hasAll && args.all !== true) return fail('all 参数仅支持传入 true')
+          if (hasSlots) {
+            if (!Array.isArray(args.slots) || args.slots.length < 1 || args.slots.length > 12) {
+              return fail('slots 须为长度 1~12 的地块编号数组')
+            }
+            const seen = new Set()
+            for (const s of args.slots) {
+              if (!Number.isInteger(s) || s < 0 || s > 11 || seen.has(s)) {
+                return fail('slots 中不能包含越界或重复的地块编号（0~11）')
+              }
+              seen.add(s)
+            }
+          }
+          if (hasSlot && (!Number.isInteger(args.slot) || args.slot < 0 || args.slot > 11)) {
+            return fail('请提供有效的地块编号 slot（0~11）')
+          }
+        } else if (op === 'expand') {
+          if (hasSlots || hasAll) return fail('expand 仅支持单块 slot 指定')
           if (!Number.isInteger(args?.slot) || args.slot < firstSlot || args.slot > 11) {
             return fail(`请提供有效的地块编号 slot（${firstSlot}~11）`)
           }
-        } else if (args?.slot !== undefined) {
-          return fail('餐桌与鱼池操作不需要传 slot')
+        } else if (hasSlot || hasSlots || hasAll) {
+          return fail('餐桌与鱼池操作不需要传 slot、slots 或 all')
         }
         if ((op === 'sow' || op === 'place') && !VALID_CROPS.has(args?.crop)) {
           return fail('sow/place 操作须指定 crop（radish、carrot 或 wheat）')
@@ -563,7 +807,9 @@ export function gardenTools({ api, where, observe, travel, invite, inspect, work
         }
         const id = args?.requestId || randomUUID()
         if (!validId(id)) return fail('请求标识应为 1 至 128 个字符')
+        if (id.startsWith('gb:')) return fail('请求标识不能使用系统保留前缀 gb:')
 
+        const isBatch = hasSlots || hasAll
         const snap = await observe()
         if (!snap.ok) return snap
         if (typeof recheck === 'function') {
@@ -576,18 +822,31 @@ export function gardenTools({ api, where, observe, travel, invite, inspect, work
         if (!Number.isInteger(snap.data?.gardenAgentVersion) || snap.data.gardenAgentVersion < 1) {
           return fail('当前镇服暂不支持智能体庭院动作（缺少 gardenAgentVersion），请升级镇服')
         }
+        if (isBatch && (!Number.isInteger(snap.data?.gardenBatchVersion) || snap.data.gardenBatchVersion < 1)) {
+          return fail('当前镇服暂不支持批量庭院作业（缺少 gardenBatchVersion），请升级镇服或改为单块操作')
+        }
 
         clearStatusCache()
         const body = {
           op,
           requestId: id,
-          ...(args?.slot !== undefined ? { slot: args.slot } : {}),
+          ...(hasSlot ? { slot: args.slot } : {}),
+          ...(hasSlots ? { slots: args.slots } : {}),
+          ...(hasAll ? { all: true } : {}),
           ...(args?.crop !== undefined ? { crop: args.crop } : {}),
           ...(args?.catchId !== undefined ? { catchId: String(args.catchId) } : {}),
           ...(args?.expectedVersion !== undefined ? { expectedVersion: Number(args.expectedVersion) } : {}),
         }
-        const res = normalizeGardenError(await work(body))
-        return receipt(describe(res, 'garden_act'), id)
+        const initial = describe(normalizeGardenError(await work(body, { signal: exec?.signal })), 'garden_act')
+        const settled = await waitActionSettle(initial, {
+          kind: 'garden_act',
+          requestId: id,
+          budgetMs: isBatch ? waitConfig.batchBudgetMs : waitConfig.singleBudgetMs,
+          signal: exec?.signal,
+          pollStatus,
+          isActive,
+        })
+        return receipt(settled, id)
       },
     }),
     ...(typeof worldEdit === 'function' ? [defineTool({
@@ -612,7 +871,7 @@ export function gardenTools({ api, where, observe, travel, invite, inspect, work
         requestId,
       },
       required: ['op'],
-      execute: async (args) => {
+      execute: async (args, exec) => {
         const op = args?.op
         if (!Object.hasOwn(WORLD_OP_NAMES, op)) return fail('无效的私人世界操作类型 op')
         if (op === 'roof' && !VALID_ROOFS.has(args?.roof)) {
@@ -670,14 +929,22 @@ export function gardenTools({ api, where, observe, travel, invite, inspect, work
           ...(args?.wanted !== undefined ? { wanted: args.wanted } : {}),
           ...(args?.expectedVersion !== undefined ? { expectedVersion: Number(args.expectedVersion) } : {}),
         }
-        const res = normalizeGardenError(await worldEdit(body))
-        return receipt(describe(res, 'world_edit'), id)
+        const initial = describe(normalizeGardenError(await worldEdit(body, { signal: exec?.signal })), 'world_edit')
+        const settled = await waitActionSettle(initial, {
+          kind: 'world_edit',
+          requestId: id,
+          budgetMs: waitConfig.singleBudgetMs,
+          signal: exec?.signal,
+          pollStatus,
+          isActive,
+        })
+        return receipt(settled, id)
       },
     })] : []),
   ]
 }
 
-export function rideTools({ api, where, observe, ride, recheck }) {
+export function rideTools({ api, where, observe, ride, pollStatus, isActive, recheck }) {
   return [
     defineTool({
       name: 'town_ride',
@@ -688,7 +955,7 @@ export function rideTools({ api, where, observe, ride, recheck }) {
         requestId,
       },
       required: ['action'],
-      execute: async (args) => {
+      execute: async (args, exec) => {
         const action = args?.action
         const vehicle = args?.vehicle
         if (action !== 'sit' && action !== 'leave') {
@@ -716,12 +983,21 @@ export function rideTools({ api, where, observe, ride, recheck }) {
         }
 
         clearStatusCacheFor(api, where)
-        const res = await ride({
+        const rideKind = action === 'leave' ? 'dismount' : 'ride'
+        const initial = describe(await ride({
           action,
           ...(vehicle !== undefined ? { vehicle } : {}),
           requestId: id,
+        }, { signal: exec?.signal }), rideKind)
+        const settled = await waitActionSettle(initial, {
+          kind: rideKind,
+          requestId: id,
+          budgetMs: waitConfig.singleBudgetMs,
+          signal: exec?.signal,
+          pollStatus,
+          isActive,
         })
-        return receipt(describe(res, action === 'leave' ? 'dismount' : 'ride'), id)
+        return receipt(settled, id)
       },
     }),
   ]

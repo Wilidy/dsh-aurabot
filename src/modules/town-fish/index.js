@@ -11,7 +11,7 @@
 //   宿主的 SSRF 闸（security.ssrfMode=strict）会把它判成内网地址直接拦掉。此处只访问
 //   用户自己填的镇服地址，不存在「被钓鱼链接带去内网」的风险面。
 // - 不注册任何定时推送：她只在被问到、或主人让她「去看看」时才发请求，避免刷屏与空转。
-import { registerTownPanel, townBase, townConnection, changedConnection } from './connection.js'
+import { registerTownPanel, townBase, townConnection, changedConnection, createRequestSignal } from './connection.js'
 import { actionTools, gardenTools, rideTools, observation, castTool, rodStatus, pullResult } from './actions.js'
 import { defineTool } from '../../tools/tools.js'
 
@@ -45,14 +45,17 @@ export default {
   setup(api) {
     const connection = townConnection(api, 'http')
 
-    async function call(method, path, body, { settings: s = connection.settings(), testConnection = false } = {}) {
-      if (!testConnection && !connection.active()) return changedConnection()
+    async function call(method, path, body, { settings: s = connection.settings(), testConnection = false, signal, timeoutMs } = {}) {
+      if (!testConnection && !connection.active()) return { ...changedConnection(), connectionChanged: true }
+      if (signal?.aborted) return { ok: false, aborted: true, message: '请求已取消' }
       const address = String(s.baseUrl || '').trim()
       const token = String(s.credential || '').trim()
       if (!address) return { ok: false, message: '还没配置镇服地址（设置页 baseUrl）' }
       const base = townBase(address)
       if (!base) return { ok: false, message: '镇服地址须为有效的 HTTP 或 HTTPS 地址' }
       if (!token) return { ok: false, message: '还没配置角色令牌（设置页 credential）' }
+      const reqTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? Math.max(1, Math.floor(timeoutMs)) : 15_000
+      const reqSig = createRequestSignal(reqTimeout, signal)
       let res
       let text
       try {
@@ -60,7 +63,7 @@ export default {
           method,
           headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
           body: body === undefined ? undefined : JSON.stringify(body),
-          signal: AbortSignal.timeout(15_000),
+          signal: reqSig.signal,
           redirect: 'manual',
         })
         if (testConnection && !res.ok) {
@@ -70,8 +73,14 @@ export default {
         }
         text = await res.text()
       } catch (error) {
+        if (signal?.aborted) return { ok: false, aborted: true, message: '请求已取消' }
         if (testConnection) return { ok: false, message: '连不上镇服，请检查地址和网络' }
+        if (reqSig.isTimedOut() || error?.name === 'TimeoutError') {
+          return { ok: false, timedOut: true, message: `连不上镇服（${base}）：${error?.message || error}` }
+        }
         return { ok: false, message: `连不上镇服（${base}）：${error?.message || error}` }
+      } finally {
+        reqSig.cleanup()
       }
       if (res.status === 401 || res.status === 403 && !text) return { ok: false, message: '角色令牌无效、已撤销或角色不可用' }
       let data = null
@@ -111,11 +120,13 @@ export default {
 
     api.tool((where) => {
       const observe = () => call('GET', '/v1/agent/room/snapshot')
-      const action = ({ kind, actionId, ...body }) => {
-        if (kind === 'status') return call('GET', `/v1/agent/actions/${actionId}`)
-        if (kind === 'stop') return call('POST', `/v1/agent/actions/${actionId}/stop`, {})
-        return call('POST', '/v1/agent/actions', { kind, ...body })
+      const action = ({ kind, actionId, ...body }, opts) => {
+        if (kind === 'status') return call('GET', `/v1/agent/actions/${actionId}`, undefined, opts)
+        if (kind === 'stop') return call('POST', `/v1/agent/actions/${actionId}/stop`, {}, opts)
+        return call('POST', '/v1/agent/actions', { kind, ...body }, opts)
       }
+      const pollStatus = (actionId, opts) => call('GET', `/v1/agent/actions/${actionId}`, undefined, opts)
+      const isActive = () => connection.active()
       const travel = body => call('POST', '/v1/agent/world/travel', body)
       const invite = body => call('POST', '/v1/agent/garden/invite', body)
       const inspect = ({ scope, page, species }) => {
@@ -126,15 +137,15 @@ export default {
         const qs = q.toString()
         return call('GET', `/v1/agent/garden/inspect${qs ? `?${qs}` : ''}`)
       }
-      const work = body => call('POST', '/v1/agent/actions', { kind: 'garden_act', ...body })
-      const worldEdit = ({ kind: furnitureKind, ...rest }) =>
-        call('POST', '/v1/agent/actions', { kind: 'world_edit', ...(furnitureKind !== undefined ? { furnitureKind } : {}), ...rest })
-      const ride = ({ action: act, vehicle, requestId }) =>
+      const work = (body, opts) => call('POST', '/v1/agent/actions', { kind: 'garden_act', ...body }, opts)
+      const worldEdit = ({ kind: furnitureKind, ...rest }, opts) =>
+        call('POST', '/v1/agent/actions', { kind: 'world_edit', ...(furnitureKind !== undefined ? { furnitureKind } : {}), ...rest }, opts)
+      const ride = ({ action: act, vehicle, requestId }, opts) =>
         call('POST', '/v1/agent/actions', {
           kind: act === 'leave' ? 'dismount' : 'ride',
           ...(vehicle !== undefined ? { vehicle } : {}),
           requestId,
-        })
+        }, opts)
       const recheck = () => connection.verifyExecution()
       const tools = [
         defineTool({
@@ -170,7 +181,7 @@ export default {
             return r.ok ? { ok: true, message: '已离开房间' } : r
           },
         }),
-        ...actionTools({ api, where, observe, action, recheck }),
+        ...actionTools({ api, where, observe, action, pollStatus, isActive, recheck }),
         defineTool({
           name: 'town_look',
           description: '查看同房成员、昵称、在线状态、地图坐标和支撑层。只观察，不进房或切房。跟随时用返回的成员标识。',
@@ -216,8 +227,8 @@ export default {
           properties: {},
           execute: async () => pullResult(await call('POST', '/v1/agent/activity/fishing/pull', {})),
         }),
-        ...gardenTools({ api, where, observe, travel, invite, inspect, work, worldEdit, recheck }),
-        ...rideTools({ api, where, observe, ride, recheck }),
+        ...gardenTools({ api, where, observe, travel, invite, inspect, work, worldEdit, pollStatus, isActive, recheck }),
+        ...rideTools({ api, where, observe, ride, pollStatus, isActive, recheck }),
       ]
       return connection.mount(where, tools)
     })
