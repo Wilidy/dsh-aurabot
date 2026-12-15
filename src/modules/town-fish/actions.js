@@ -550,10 +550,11 @@ const WORLD_OP_NAMES = {
 const WORLD_ITEM_NAMES = { bench: '长椅', planter: '花箱', lantern: '街灯', tree: '花树', stall: '市集摊位', rug: '地毯' }
 const ROOF_NAMES = { clay: '陶瓦', slate: '青石瓦', jade: '碧玉瓦' }
 const GARDEN_STAGE_NAMES = { grass: '草地', soil: '已翻土', seed: '已播种', sprout: '发芽中', growing: '生长中', mature: '已成熟' }
-const CROP_NAMES = { radish: '红白萝卜', carrot: '胡萝卜', wheat: '小麦' }
+const CROP_NAMES = { radish: '红白萝卜', carrot: '胡萝卜', wheat: '小麦', rice: '水稻' }
+const CROP_IDS = Object.keys(CROP_NAMES)
+const VALID_CROPS = new Set(CROP_IDS)
 const PLOT_OPS = new Set(['expand', 'till', 'sow', 'water', 'harvest', 'steal'])
 const BATCH_PLOT_OPS = new Set(['till', 'sow', 'water', 'harvest', 'steal'])
-const VALID_CROPS = new Set(['radish', 'carrot', 'wheat'])
 const VALID_WORLD_KINDS = new Set(['bench', 'lantern', 'tree', 'planter', 'rug', 'stall'])
 const VALID_ROOFS = new Set(['clay', 'slate', 'jade'])
 
@@ -613,7 +614,7 @@ function summarizeInspect(d) {
     const c = d.bag.crops || {}
     const bagFish = Array.isArray(d.bag.fish) ? d.bag.fish.map((f) => `#${f.id}:${f.name || f.species}${f.canDeposit ? '' : '(不可入池)'}`).slice(0, 12).join(', ') : ''
     const pondList = Array.isArray(d.bag.pond) ? d.bag.pond.map((f) => `#${f.id}:${f.name || f.species}`).slice(0, 12).join(', ') : ''
-    sections.push(`背包作物[萝卜=${c.radish ?? 0}, 胡萝卜=${c.carrot ?? 0}, 小麦=${c.wheat ?? 0}]；背包鱼[${bagFish || '无'}]；池中鱼[${pondList || '无'}]`)
+    sections.push(`背包作物[萝卜=${c.radish ?? 0}, 胡萝卜=${c.carrot ?? 0}, 小麦=${c.wheat ?? 0}, 水稻=${c.rice ?? 0}]；背包鱼[${bagFish || '无'}]；池中鱼[${pondList || '无'}]`)
   }
   if (Array.isArray(d.invites)) {
     const inv = d.invites.map((x) => `房间${x.roomId}(${x.name}${x.water ? '/浇水' : ''}${x.steal ? '/偷菜' : ''}${x.decorate ? '/布置' : ''})`).join('；')
@@ -758,7 +759,7 @@ export function gardenTools({ api, where, observe, travel, invite, inspect, work
           type: 'boolean',
           description: '传 true 自动处理当前庭院全部符合条件的地块（仅 till/sow/water/harvest/steal 支持，与 slot、slots 互斥）',
         },
-        crop: { type: 'string', enum: ['radish', 'carrot', 'wheat'], description: 'sow/place 时的作物或菜肴种类' },
+        crop: { type: 'string', enum: CROP_IDS, description: 'sow/place 时的作物或菜肴种类' },
         catchId: { type: 'string', description: 'deposit/withdraw 时的渔获编号（用 town_garden_inspect 查询）' },
         expectedVersion: { type: 'integer', minimum: 1, description: '可选：期望的庭院版本号，防并发覆盖' },
         requestId,
@@ -800,7 +801,7 @@ export function gardenTools({ api, where, observe, travel, invite, inspect, work
           return fail('餐桌与鱼池操作不需要传 slot、slots 或 all')
         }
         if ((op === 'sow' || op === 'place') && !VALID_CROPS.has(args?.crop)) {
-          return fail('sow/place 操作须指定 crop（radish、carrot 或 wheat）')
+          return fail(`sow/place 操作须指定 crop（${CROP_IDS.join('、')}）`)
         }
         if ((op === 'deposit' || op === 'withdraw') && (!args?.catchId || !/^[1-9]\d{0,18}$/.test(String(args.catchId)))) {
           return fail('deposit/withdraw 操作须提供有效的渔获编号 catchId')
@@ -865,8 +866,8 @@ export function gardenTools({ api, where, observe, travel, invite, inspect, work
         turn: { type: 'integer', minimum: 0, maximum: 3, description: 'op=build 时的旋转方向 0~3（默认 0）' },
         itemId: { type: 'integer', minimum: 1, description: 'remove/assign/list/unlist/swap 时的目标物件编号' },
         residentActorId: { type: 'string', description: 'op=assign 时要安排的本账号角色编号，传空串 "" 清空住民' },
-        offer: { type: 'string', enum: ['radish', 'carrot', 'wheat'], description: 'list/swap 时摊位给出的作物' },
-        wanted: { type: 'string', enum: ['radish', 'carrot', 'wheat'], description: 'list/swap 时摊位换入的作物' },
+        offer: { type: 'string', enum: CROP_IDS, description: 'list/swap 时摊位给出的作物' },
+        wanted: { type: 'string', enum: CROP_IDS, description: 'list/swap 时摊位换入的作物' },
         expectedVersion: { type: 'integer', minimum: 0, description: '可选：期望的私人世界版本号 world.revision，防并发覆盖' },
         requestId,
       },
@@ -890,7 +891,7 @@ export function gardenTools({ api, where, observe, travel, invite, inspect, work
           const itemId = Number(args?.itemId ?? args?.id)
           if (!Number.isSafeInteger(itemId) || itemId < 1) return fail('请提供有效的物件编号 itemId')
           if ((op === 'list' || op === 'swap') && (!VALID_CROPS.has(args?.offer) || !VALID_CROPS.has(args?.wanted) || args.offer === args.wanted)) {
-            return fail('list/swap 操作须指定不同的 offer 与 wanted 作物（radish、carrot 或 wheat）')
+            return fail(`list/swap 操作须指定不同的 offer 与 wanted 作物（${CROP_IDS.join('、')}）`)
           }
           if (op === 'assign') {
             const rawRes = args?.residentActorId !== undefined ? args.residentActorId : args?.resident
