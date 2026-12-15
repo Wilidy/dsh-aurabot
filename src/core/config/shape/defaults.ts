@@ -12,6 +12,7 @@ import type { PersonaBinding } from '../../../persona/bindings.ts'
 import { consoleNetworkDefaults } from '../listen.ts'
 import { GLOBAL_CONFIG_DEFAULTS } from '../global.ts'
 import type { BotOverrideTable } from '../bot-overrides.ts'
+import type { ProfileBinding } from '../../bot/profile-bindings.ts'
 import type { CommandOverrideConfig } from '../../../types/plugin/pipeline.ts'
 import type { PluginFilterConfig } from '../../module/filter.ts'
 
@@ -524,6 +525,8 @@ export const DEFAULTS = {
   safeMode: false,
   ext: {} as ModuleSettings,
   botOverrides: {} as BotOverrideTable,
+  // 连接手动绑定的机器人档案；没有绑定的连接按账号自动接档案。
+  profileBindings: [] as ProfileBinding[],
 
   bridge: {
     dshTools: false,

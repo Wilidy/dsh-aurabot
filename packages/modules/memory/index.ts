@@ -15,10 +15,19 @@ import { createSuperAgent } from './super-agent.ts'
 import {
   ACCOUNT_META,
   MERGE_META,
+  boundSources,
   followSources,
   mergeMemoryStates,
   rekeyState,
 } from './account-follow.ts'
+import {
+  PROFILE_DEFAULT,
+  PROFILE_SELF,
+  changedProfileBindings,
+  profileBindingOf,
+  profileSource,
+  withProfileBinding,
+} from '../../../src/core/bot/profile-bindings.ts'
 import { roomMemory } from './rooms.ts'
 import {
   createMemoryStore,
@@ -327,6 +336,18 @@ export async function apply(ctx, config) {
     if (!ref || ref.platform === 'sandbox') return
     const given = bot && typeof bot === 'object' && typeof bot.selfId === 'string' ? bot.selfId : ''
     const selfId = given.trim() || selfIdOf(ref.platform, ref.botId)
+    // 手动绑定了档案就只接那一份，不再按账号自动找；没绑定才按账号自动接。
+    const bound = profileSource(profileBindingOf(ctx.root.config, ref.platform, ref.botId))
+    if (bound) {
+      const sources = boundSources({
+        target: ref,
+        source: bound,
+        scopes: repository.scopes(),
+        stateOf: peek,
+      })
+      await mergeInto(ref, sources, { selfId })
+      return
+    }
     if (!selfId) return
     const sources = followSources({
       target: { ...ref, selfId },
@@ -376,6 +397,16 @@ export async function apply(ctx, config) {
   }
   ctx.on('login-added', onLogin)
   ctx.on('login-updated', onLogin)
+  // 设置里改了档案绑定：马上按新的绑定接一次（清空绑定就回到按账号自动接）。
+  ctx.on('config', (next, previous) => {
+    for (const changed of changedProfileBindings(
+      next?.profileBindings,
+      previous?.profileBindings,
+    )) {
+      const live = ctx.bots?.get?.(changed.botId, changed.platform)
+      void followAccount({ ...changed, ...(live?.selfId ? { selfId: String(live.selfId) } : {}) })
+    }
+  })
   for (const bot of ctx.bots?.list?.() || []) {
     if (bot?.status === undefined || bot.status === 'online')
       await followAccount({ platform: bot.platform, botId: bot.id, selfId: bot.selfId })
@@ -454,8 +485,16 @@ export async function apply(ctx, config) {
       platform,
       botId,
       isDefault: resolveBotRef(defaultBotRef())?.key === key,
+      // 手动绑定的档案：空串表示没绑定，按账号自动接。
+      profile: profileBindingOf(ctx.root.config, platform, botId)?.profile || '',
       stats: storeFor({ platform, botId }).stats(),
     }))
+  }
+  // 旧的共享记忆（作用域为空）里有东西时，才可以把它选成某个连接的档案。
+  const hasDefaultProfile = () => {
+    if (!repository.scopes().includes('')) return false
+    const state = peek('')
+    return Boolean((state?.items || []).length || Object.keys(state?.profiles || {}).length)
   }
 
   async function handleCommand(chat, text, explicit = false, bot?: BotRef) {
@@ -761,7 +800,51 @@ export async function apply(ctx, config) {
     ]
   })
 
-  ctx.server.get('/memory/bots', async () => ({ ok: true, bots: listBots() }))
+  ctx.server.get('/memory/bots', async () => ({
+    ok: true,
+    bots: listBots(),
+    defaultProfile: hasDefaultProfile(),
+  }))
+  // 给某个连接手动绑定档案；profile 传空清掉绑定，回到按账号自动接。
+  ctx.server.post('/memory/profile-binding', async (req) => {
+    const b = await http.body(req)
+    const target = resolveBotRef(
+      typeof b?.platform === 'string' && typeof b?.botId === 'string'
+        ? { platform: b.platform, botId: b.botId }
+        : undefined,
+    )
+    if (!target || target.platform === 'sandbox' || target.platform === '_default')
+      return { ok: false, message: '请选择要绑定档案的机器人' }
+    const profile = b?.profile === null || b?.profile === undefined ? '' : b.profile
+    if (typeof profile !== 'string') return { ok: false, message: '档案无效' }
+    if (profile) {
+      const source = profileSource({ platform: target.platform, botId: target.botId, profile })
+      if (!source) return { ok: false, message: '只能绑定同一个平台下另一个机器人的档案' }
+      if (source.kind === 'default' && !hasDefaultProfile())
+        return { ok: false, message: '默认机器人还没有可以接的记忆' }
+      if (source.kind === 'bot' && !listBots().some((row) => row.key === source.key))
+        return { ok: false, message: '没有找到这份档案' }
+    }
+    ctx.root.update((cfg) => ({
+      ...cfg,
+      profileBindings: withProfileBinding(
+        cfg.profileBindings,
+        target.platform,
+        target.botId,
+        profile,
+      ),
+    }))
+    const message =
+      profile === PROFILE_SELF
+        ? `${nameOf(target)} 只用自己的档案，不再自动接别的`
+        : profile === PROFILE_DEFAULT
+          ? `${nameOf(target)} 已接上默认机器人的记忆，那份记忆本身不会被改动`
+          : profile
+            ? `${nameOf(target)} 已接上「${nameOf(parseBotOverrideKey(profile)!)}」的档案，` +
+              '那份档案本身不会被改动'
+            : `${nameOf(target)} 已回到自动：同一个号换了连接方式会自动接上旧档案`
+    return { ok: true, profile, message }
+  })
   ctx.server.get('/memories', async (req) => {
     const q = http.query(req)
     const targetMemory = storeFor(botFromReq(req))

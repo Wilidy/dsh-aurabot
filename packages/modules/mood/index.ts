@@ -8,6 +8,11 @@ import { listPersonas, personaDataDir, personaNow } from '../../../src/persona/p
 import { createMood } from './state.ts'
 import { MOOD_ACCOUNT, mergeMoods } from './account-follow.ts'
 import { safeSegment } from '../../../src/core/module/context/bot-scope.ts'
+import {
+  changedProfileBindings,
+  profileBindingOf,
+  profileSource,
+} from '../../../src/core/bot/profile-bindings.ts'
 import { readJson, writeJson } from '../../../src/core/store/index.ts'
 
 export const name = '心情'
@@ -207,29 +212,40 @@ export function apply(ctx, config) {
     if (!ref || ref.platform === 'sandbox' || ref.botId === sandboxAdapterId) return
     const given = bot && typeof bot === 'object' && typeof bot.selfId === 'string' ? bot.selfId : ''
     const selfId = given.trim() || selfIdOf(ref.platform, ref.botId)
-    if (!selfId) return
+    // 手动绑定了档案就只接那一份的心情；「只用自己的」和默认机器人都没有可接的心情。
+    const bound = profileSource(profileBindingOf(ctx.root.config, ref.platform, ref.botId))
+    if (!bound && !selfId) return
     const file = moodFor(ref).path()
     const own = dirname(file)
     const root = dirname(own)
-    const known = accountInstances(ref.platform, selfId)
     const sources = []
-    for (const entry of existsSync(root) ? readdirSync(root, { withFileTypes: true }) : []) {
-      if (!entry.isDirectory() || entry.name === basename(own)) continue
-      const state = readJson(join(root, entry.name, 'mood.json'), null)
-      if (!state || typeof state !== 'object') continue
-      const account = state[MOOD_ACCOUNT]
-      const same = account?.selfId
-        ? account.platform === ref.platform && String(account.selfId) === selfId
-        : known.has(entry.name)
-      if (same) sources.push(state)
+    if (bound) {
+      if (bound.kind === 'bot' && bound.platform === ref.platform) {
+        const dir = safeSegment(bound.botId)
+        const state = dir === basename(own) ? null : readJson(join(root, dir, 'mood.json'), null)
+        if (state && typeof state === 'object') sources.push(state)
+      }
+    } else {
+      const known = accountInstances(ref.platform, selfId)
+      for (const entry of existsSync(root) ? readdirSync(root, { withFileTypes: true }) : []) {
+        if (!entry.isDirectory() || entry.name === basename(own)) continue
+        const state = readJson(join(root, entry.name, 'mood.json'), null)
+        if (!state || typeof state !== 'object') continue
+        const account = state[MOOD_ACCOUNT]
+        const same = account?.selfId
+          ? account.platform === ref.platform && String(account.selfId) === selfId
+          : known.has(entry.name)
+        if (same) sources.push(state)
+      }
     }
     const current = readJson(file, null)
     const merged = mergeMoods(current, sources, ref)
     const next = merged.state
     const account = next[MOOD_ACCOUNT]
-    const recordAccount = account?.platform !== ref.platform || account?.selfId !== selfId
+    const recordAccount =
+      Boolean(selfId) && (account?.platform !== ref.platform || account?.selfId !== selfId)
     if (!merged.changed && (!recordAccount || !current)) return
-    next[MOOD_ACCOUNT] = { platform: ref.platform, selfId }
+    if (recordAccount) next[MOOD_ACCOUNT] = { platform: ref.platform, selfId }
     if (merged.changed && current && (current.history || []).length) {
       writeJson(join(own, `mood.backup-${Date.now()}.json`), current)
     }
@@ -257,6 +273,16 @@ export function apply(ctx, config) {
   }
   ctx.on('login-added', onLogin)
   ctx.on('login-updated', onLogin)
+  // 设置里改了档案绑定：马上按新的绑定接一次心情。
+  ctx.on('config', (next, previous) => {
+    for (const changed of changedProfileBindings(
+      next?.profileBindings,
+      previous?.profileBindings,
+    )) {
+      const live = ctx.bots?.get?.(changed.botId, changed.platform)
+      safeFollow({ ...changed, ...(live?.selfId ? { selfId: String(live.selfId) } : {}) })
+    }
+  })
   for (const bot of ctx.bots?.list?.() || []) {
     if (bot?.status === undefined || bot.status === 'online')
       safeFollow({ platform: bot.platform, botId: bot.id, selfId: bot.selfId })

@@ -57,9 +57,10 @@ function bot(id, { selfId = SELF, status = 'online' } = {}) {
   return { platform: 'qq', id, selfId, status }
 }
 
-async function boot(t, bots, { profiles = [] } = {}) {
+async function boot(t, bots, { profiles = [], bindings = [] } = {}) {
   const cfg = normalize({
     enabled: true,
+    profileBindings: bindings,
     persona: { current: 'dafeiyu', dataOwner: 'dafeiyu' },
     mood: { enabled: true, halfLifeHours: 24, base: 60, judge: false },
   })
@@ -177,4 +178,33 @@ test('默认机器人不随连接先后变化：在线的真实账号优先，�
   )
   assert.deepEqual(stableDefaultBot([offline, b]), { platform: 'qq', botId: b.id })
   assert.deepEqual(stableDefaultBot([sandbox]), { platform: 'sandbox', botId: 'sandbox-bot' })
+})
+
+const bindTo = (botId, profile) => ({ platform: 'qq', botId, profile })
+
+test('手动绑定档案：换了号也能接上选定那一份的心情', async (t) => {
+  withTempDataDir(t)
+  seed(OLD, oldMood())
+  const before = readFileSync(moodFile(OLD), 'utf8')
+  const mods = await boot(t, [bot(NEW, { selfId: '10086' })], {
+    profiles: [profile(OLD), profile(NEW, '10086')],
+    bindings: [bindTo(NEW, JSON.stringify(['qq', OLD]))],
+  })
+  const s = mods.use('mood').state({ platform: 'qq', botId: NEW })
+  assert.equal(s.reason, '子曰说她画得丑')
+  assert.equal(s.reasonChat, `group:777#qq/${NEW}`)
+  assert.deepEqual(read(NEW).account, { platform: 'qq', selfId: '10086' })
+  assert.equal(readFileSync(moodFile(OLD), 'utf8'), before, '选定的那份不动')
+})
+
+test('手动绑定成「只用自己的」：同一个号也不再自动接旧心情', async (t) => {
+  withTempDataDir(t)
+  seed(OLD, oldMood())
+  const mods = await boot(t, [bot(NEW)], {
+    profiles: [profile(OLD), profile(NEW)],
+    bindings: [bindTo(NEW, '@self')],
+  })
+  const s = mods.use('mood').state({ platform: 'qq', botId: NEW })
+  assert.notEqual(s.reason, '子曰说她画得丑')
+  assert.equal((s.history || []).length, 0)
 })

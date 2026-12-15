@@ -18,12 +18,32 @@ function bot(id, { platform = 'qq', selfId = SELF, status = 'online' } = {}) {
   return { platform, id, selfId, status, supports: () => true }
 }
 
-async function boot(t, db, dir, bots, { profiles = [], owners, handlers = {} } = {}) {
+async function boot(
+  t,
+  db,
+  dir,
+  bots,
+  { profiles = [], owners, handlers = {}, bindings = [] } = {},
+) {
   const routes = new Map()
   const cfg = normalize({
     owners: owners ?? [{ platform: 'qq', botId: bots[0]?.id || 'adapter-onebot', userId: OWNER }],
     memory: { enabled: true, dailyConsolidate: false },
+    profileBindings: bindings,
   })
+  // 模拟面板改根配置：换掉 config，再通知订阅了 config 的模块
+  const root = {
+    config: cfg,
+    read: () => root.config,
+    update(patch) {
+      const before = root.config
+      root.config = normalize(
+        typeof patch === 'function' ? patch(structuredClone(before)) : { ...before, ...patch },
+      )
+      for (const fn of handlers.config || []) fn(root.config, before)
+      return root.config
+    },
+  }
   const list = () => bots.slice()
   const svc = await applyMemory(
     {
@@ -42,7 +62,7 @@ async function boot(t, db, dir, bots, { profiles = [], owners, handlers = {} } =
         return p
       },
       config: cfg.memory,
-      root: { config: cfg, read: () => cfg },
+      root,
       logger: silent,
       harness: {},
       services: { get: (name) => (name === 'bot-profiles' ? { all: () => profiles } : undefined) },
@@ -77,7 +97,7 @@ async function boot(t, db, dir, bots, { profiles = [], owners, handlers = {} } =
     {},
   )
   t.after(() => svc.close?.())
-  return { svc, routes, cfg }
+  return { svc, routes, cfg, root }
 }
 
 const texts = async (routes, botId, platform = 'qq') =>
@@ -297,4 +317,107 @@ test('默认机器人每次启动都挑同一个在线的号，不看连接先�
     const { bots } = await routes.get('GET /memory/bots')({ query: {} })
     assert.equal(bots.find((b) => b.isDefault)?.botId, 'adapter-onebot-notrainmeow')
   }
+})
+
+const bindTo = (botId, profile) => ({ platform: 'qq', botId, profile })
+const settle = () => new Promise((r) => setTimeout(r, 50))
+
+test('手动绑定档案：换了号也接上选定的那一份，那一份不动', async (t) => {
+  const db = await testDatabase(t)
+  const dir = mkdtempSync(join(tmpdir(), 'aurabot-mem-follow-'))
+  t.after(() => cleanupDir(dir))
+  await seed(db, oldKey('adapter-onebot'), {
+    items: [groupItem('x1', '群里周五开黑', '10086')],
+  })
+  const { routes } = await boot(t, db, dir, [bot('adapter-onebot-notrainmeow')], {
+    profiles: [profile('adapter-onebot', '10086')],
+    bindings: [bindTo('adapter-onebot-notrainmeow', oldKey('adapter-onebot'))],
+  })
+  const items = (
+    await routes.get('GET /memories')({
+      query: { platform: 'qq', botId: 'adapter-onebot-notrainmeow' },
+    })
+  ).items
+  assert.deepEqual(
+    items.map((i) => i.text),
+    ['群里周五开黑'],
+  )
+  assert.equal(items[0].chatId, room('adapter-onebot-notrainmeow', '777', 'group'))
+  const rows = await db.get('bot_memory', { scope: oldKey('adapter-onebot') })
+  assert.equal(rows[0].version, 1, '选定的那份没被改动')
+})
+
+test('手动绑定成「只用自己的」：同一个号也不再自动并旧记忆', async (t) => {
+  const db = await testDatabase(t)
+  const dir = mkdtempSync(join(tmpdir(), 'aurabot-mem-follow-'))
+  t.after(() => cleanupDir(dir))
+  await seed(db, oldKey('adapter-onebot'), {
+    items: [{ id: 'a1', text: '主人怕冷', about: OWNER, chatId: room('adapter-onebot'), at: 1 }],
+  })
+  const { routes } = await boot(t, db, dir, [bot('adapter-onebot-notrainmeow')], {
+    profiles: [profile('adapter-onebot', SELF)],
+    bindings: [bindTo('adapter-onebot-notrainmeow', '@self')],
+  })
+  assert.deepEqual(await texts(routes, 'adapter-onebot-notrainmeow'), [])
+})
+
+test('面板里绑定档案马上生效，清空后回到自动', async (t) => {
+  const db = await testDatabase(t)
+  const dir = mkdtempSync(join(tmpdir(), 'aurabot-mem-follow-'))
+  t.after(() => cleanupDir(dir))
+  await seed(db, oldKey('adapter-onebot'), {
+    items: [groupItem('x1', '别的号的记忆', '10086')],
+  })
+  const handlers = {}
+  const { routes, root } = await boot(t, db, dir, [bot('adapter-onebot-notrainmeow')], {
+    profiles: [profile('adapter-onebot', '10086')],
+    handlers,
+  })
+  assert.deepEqual(await texts(routes, 'adapter-onebot-notrainmeow'), [], '不同的号默认不并')
+  const listed = async () =>
+    (await routes.get('GET /memory/bots')({ query: {} })).bots.find(
+      (b) => b.botId === 'adapter-onebot-notrainmeow',
+    )
+  assert.equal((await listed()).profile, '')
+
+  const bind = (profile) =>
+    routes.get('POST /memory/profile-binding')({
+      body: { platform: 'qq', botId: 'adapter-onebot-notrainmeow', profile },
+    })
+  const r = await bind(oldKey('adapter-onebot'))
+  assert.equal(r.ok, true, r.message)
+  await settle()
+  assert.deepEqual(await texts(routes, 'adapter-onebot-notrainmeow'), ['别的号的记忆'])
+  assert.equal((await listed()).profile, oldKey('adapter-onebot'))
+  assert.deepEqual(root.config.profileBindings, [
+    bindTo('adapter-onebot-notrainmeow', oldKey('adapter-onebot')),
+  ])
+
+  const cleared = await bind(null)
+  assert.equal(cleared.ok, true, cleared.message)
+  await settle()
+  assert.deepEqual(root.config.profileBindings, [])
+  assert.equal((await listed()).profile, '')
+})
+
+test('绑定档案只能选同一个平台下另一个已有的档案', async (t) => {
+  const db = await testDatabase(t)
+  const dir = mkdtempSync(join(tmpdir(), 'aurabot-mem-follow-'))
+  t.after(() => cleanupDir(dir))
+  const { routes, root } = await boot(t, db, dir, [bot('adapter-onebot-notrainmeow')])
+  const bind = (profile) =>
+    routes.get('POST /memory/profile-binding')({
+      body: { platform: 'qq', botId: 'adapter-onebot-notrainmeow', profile },
+    })
+  for (const profile of [
+    JSON.stringify(['discord', 'x']),
+    oldKey('adapter-onebot-notrainmeow'),
+    oldKey('nobody'),
+    '@default',
+    42,
+  ]) {
+    const r = await bind(profile)
+    assert.equal(r.ok, false, String(profile))
+  }
+  assert.deepEqual(root.config.profileBindings, [])
 })

@@ -196,3 +196,31 @@ export function followSources({
   }
   return out
 }
+
+/**
+ * 连接手动绑定了档案时要接的记忆库：只有选定的那一份。
+ * 绑定成「只用自己的」、或者选的那份还没有记忆库时，返回空列表。
+ */
+export function boundSources({
+  target,
+  source,
+  scopes,
+  stateOf,
+}: {
+  target: { platform: string; botId: string; key: string }
+  source:
+    | { kind: 'self' }
+    | { kind: 'default' }
+    | { kind: 'bot'; platform: string; botId: string; key: string }
+  scopes: string[]
+  stateOf: (scope: string) => MemoryState | undefined
+}): FollowSource[] {
+  if (source.kind === 'self') return []
+  if (source.kind === 'default') {
+    if (!scopes.includes('') || target.key === '') return []
+    return [{ scope: '', fromBotIds: roomBotIds(stateOf(''), target.platform) }]
+  }
+  if (source.platform !== target.platform || source.key === target.key) return []
+  if (!scopes.includes(source.key)) return []
+  return [{ scope: source.key, fromBotIds: new Set([source.botId]) }]
+}

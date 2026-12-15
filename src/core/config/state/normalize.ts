@@ -11,6 +11,7 @@ import { normalizeMemberFilter } from '../../../chat/inbound/filter/member-filte
 import { normalizeChatEfforts } from '../chat-effort.ts'
 import { normalizeChatModels } from '../chat-model.ts'
 import { normalizeBotOverrides } from '../bot-overrides.ts'
+import { normalizeProfileBindings } from '../../bot/profile-bindings.ts'
 import { normalizeCommandOverrides } from '../../pipeline/overrides.ts'
 import { normalizePluginFilters } from '../../module/filter.ts'
 import { inputWaitLimit, normalizeRoomSettings } from '../../../chat/policy/room-settings.ts'
@@ -995,6 +996,7 @@ export function normalize(raw: RawConfig | null | undefined): AurabotConfig {
   }
   for (const k of Object.keys(c.ext)) if (!isObj(c.ext[k])) delete c.ext[k]
   c.botOverrides = normalizeBotOverrides(c.botOverrides)
+  c.profileBindings = normalizeProfileBindings(c.profileBindings)
   c.commands = normalizeCommandOverrides(c.commands)
   c.pluginFilters = normalizePluginFilters(c.pluginFilters)
   delete (c as RawConfig).toolLoading

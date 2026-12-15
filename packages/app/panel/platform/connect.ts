@@ -440,6 +440,8 @@ export function registerConnectionRoutes({
         },
       }),
       owners: cfg.owners.filter((owner) => !removedScope(owner)),
+      // 移除连接时去掉它自己的档案绑定；别的连接绑到它那份档案的保留，档案数据还在。
+      profileBindings: (cfg.profileBindings || []).filter((row) => !removedScope(row)),
     })
     mods.disposeBotScopes?.({
       adapterInstance: instance,

@@ -1,7 +1,7 @@
 import React from '../../../../client/core/ui/react.ts'
 import { askDialog, confirmAction, askText } from '../../../../client/core/ui/dialog.ts'
 import { useState, useEffect } from '../../../../client/core/ui/react.ts'
-import { bustCache, get } from '../../../../client/core/api/api.ts'
+import { bustCache, get, post } from '../../../../client/core/api/api.ts'
 import { MemoryAccounts, PersonBot, usePersonApi } from './person-api.ts'
 import { timeAgo } from '../../../../client/core/ui/format.ts'
 import {
@@ -18,13 +18,19 @@ import { InsightCard } from './MemoryCards.tsx'
 
 function BotPersonaMemory({ toast, children = null }) {
   const [bots, setBots] = useState([])
+  const [defaultProfile, setDefaultProfile] = useState(false)
   const [key, setKey] = useState('')
-  useEffect(() => {
+  const loadBots = () =>
     get('/memory/bots').then((r) => {
-      if (r.ok) setBots(r.bots)
+      if (!r.ok) return
+      setBots(r.bots)
+      setDefaultProfile(Boolean(r.defaultProfile))
     })
+  useEffect(() => {
+    loadBots()
   }, [])
   const current = key || bots.find((b) => b.isDefault)?.key || ''
+  const currentBot = bots.find((b) => b.key === current)
   return (
     <PersonBot.Provider value={bots.find((b) => b.key === key)}>
       {bots.length > 0 && (
@@ -39,12 +45,68 @@ function BotPersonaMemory({ toast, children = null }) {
               ]}
             />
           </Row>
+          {currentBot && (
+            <ProfileBinding
+              bot={currentBot}
+              bots={bots}
+              defaultProfile={defaultProfile}
+              toast={toast}
+              onDone={loadBots}
+            />
+          )}
         </Card>
       )}
       <MemoryAccounts.Provider value={{ bots, current }} key={current}>
         {children || <PersonaMemory toast={toast} />}
       </MemoryAccounts.Provider>
     </PersonBot.Provider>
+  )
+}
+
+// 这个连接接哪一份档案（记忆和心情）。默认自动：同一个号换了连接方式会自动接上旧档案；
+// 手动选了就只接选的那一份，选回「自动」就清掉绑定。
+function ProfileBinding({ bot, bots, defaultProfile, toast, onDone }) {
+  const [busy, setBusy] = useState(false)
+  const options = [
+    { value: '', label: '自动（同一个号换连接方式时自动接上）' },
+    { value: '@self', label: '只用自己的档案' },
+    ...(defaultProfile || bot.profile === '@default'
+      ? [{ value: '@default', label: '默认机器人的旧记忆' }]
+      : []),
+    ...bots
+      .filter((b) => b.platform === bot.platform && b.key !== bot.key)
+      .map((b) => ({ value: b.key, label: '接 ' + b.platform + ' · ' + b.botId + ' 的档案' })),
+  ]
+  const change = async (profile) => {
+    if (busy || profile === (bot.profile || '')) return
+    setBusy(true)
+    try {
+      const r = await post('/memory/profile-binding', {
+        platform: bot.platform,
+        botId: bot.botId,
+        profile: profile || null,
+      })
+      toast(r.message || (r.ok ? '已保存' : '保存失败'), r.ok ? 'ok' : 'err')
+      if (r.ok) await onDone()
+    } catch (error) {
+      toast(error.message || '保存失败', 'err')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Row
+      label="绑定档案"
+      hint="默认自动。手动选一份后，这个机器人只接那一份的记忆和心情，选的那份本身不会被改动；选回「自动」就恢复默认。"
+    >
+      <Select
+        value={bot.profile || ''}
+        options={options}
+        disabled={busy}
+        ariaLabel={'给 ' + bot.platform + ' · ' + bot.botId + ' 绑定档案'}
+        onChange={change}
+      />
+    </Row>
   )
 }
 
