@@ -373,6 +373,7 @@ export function createModules({
     contextFor,
     addTurnReminder,
     clearTurnReminders,
+    takeTurnReminders,
     rules,
     dshTools,
   } = createContributions(live, getConfig, rejectConflict, note)
@@ -1818,6 +1819,7 @@ export function createModules({
     listen: (event, fn) => events.subscribe('@core', event, fn),
     contextFor,
     clearTurnReminders,
+    takeTurnReminders,
     rules,
     commands,
     dshTools,

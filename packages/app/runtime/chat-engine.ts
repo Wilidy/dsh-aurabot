@@ -58,6 +58,7 @@ export function createChatHub({
       groupDecide: (decision, info) => modules().filter('group/decide', decision, info),
       prompt: (content, info) => modules().filter('prompt', content, info),
       clearTurnReminders: (chatId: string) => modules()?.clearTurnReminders?.(chatId),
+      takeTurnReminders: (chatId: string) => modules()?.takeTurnReminders?.(chatId) ?? [],
       items: (items, info) => modules().filter('reply/items', items, info),
       send: (message, info) => modules().filter('chat/before-send', message, info),
       beforeVoice: async (chatId, text) => {

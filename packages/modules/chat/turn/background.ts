@@ -166,10 +166,14 @@ export function createBackgroundTurns({
       Promise.resolve()
         .then(() => {
           assertActive()
+          const preamble = bindings.turnPreamble?.({ sessionId, chat }) || ''
           return agent.followup({
             id: randomUUID(),
             role: 'user',
-            content: [{ type: 'text', text: say }],
+            content: [
+              ...(preamble ? [{ type: 'text', text: preamble }] : []),
+              { type: 'text', text: say },
+            ],
             source: { kind: SOURCE_KIND },
           })
         })
@@ -286,11 +290,15 @@ export function createBackgroundTurns({
         .then(() => {
           assertActive()
           const sources = sourcesFor(chat.chatId)
+          const preamble = bindings.turnPreamble?.({ sessionId, chat }) || ''
           return withPromptCapture(sources, () =>
             agent.followup({
               id: randomUUID(),
               role: 'user',
-              content: [{ type: 'text', text: cleanText(prompt) }],
+              content: [
+                ...(preamble ? [{ type: 'text', text: preamble }] : []),
+                { type: 'text', text: cleanText(prompt) },
+              ],
               source: { kind: SOURCE_KIND, speaker: { role: 'none' } },
             }),
           )

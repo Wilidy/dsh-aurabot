@@ -57,10 +57,17 @@ function setup(t, beforeCall) {
   const captures = [],
     previousTexts = []
   const fake = createFakeDsh({
-    brain: async ({ text, source, ctxText, callTool, toolNames }) => {
+    brain: async ({ text, inputText, source, ctxText, callTool, toolNames }) => {
       const sid = [...fake.agents.keys()][0]
       await beforeCall?.()
-      captures.push({ text, source, ctxText, toolNames, allowed: hub.turnSendersAllOwner(sid) })
+      captures.push({
+        text,
+        inputText,
+        source,
+        ctxText,
+        toolNames,
+        allowed: hub.turnSendersAllOwner(sid),
+      })
       await callTool('test_action', {})
       return '[沉默]'
     },
@@ -173,24 +180,28 @@ test('群友失败→主人→群友：来源随新请求更新，工具权限�
     s.fake.turns.map((c) => c.toolCalls[0].result.ok),
     [false, true, false],
   )
-  assert.match(s.captures[1].ctxText, /管理者/)
+  assert.match(s.captures[1].text, /本轮来源：管理者/)
   assert.ok(
     s.previousTexts.every((text) => !text.includes('本轮来源：')),
     '内部来源提示不能变成下轮记忆检索正文',
   )
   for (const c of s.captures) {
-    assert.ok(!c.text.includes('本轮来源：'), '来源说明位于系统提醒，不再污染用户消息正文')
-    assert.equal(c.ctxText.split('本轮来源：').length, 2)
+    // 来源说明每轮都变，放在本轮附注里随消息下发，不进运行时上下文，也不混进对方原话。
+    assert.ok(c.text.startsWith('【本轮附注'), '来源说明位于本轮附注')
+    assert.equal(c.text.split('本轮来源：').length, 2)
+    assert.ok(!c.inputText.includes('本轮来源：'), '对方原话里没有来源说明')
+    assert.ok(!c.ctxText.includes('本轮来源：'), '运行时上下文不随来源变化')
     assert.deepEqual(c.toolNames, s.captures[0].toolNames)
   }
+  assert.equal(new Set(s.captures.map((c) => c.ctxText)).size, 1, '三轮的运行时上下文完全一样')
 })
 
 test('混合触发者和无来源不误标 owner，不改变原权限门', async (t) => {
   const s = setup(t)
   await s.send(OWNER, { extraSenders: [GUEST] })
   await s.send(undefined)
-  assert.match(s.captures[0].ctxText, /多人混合/)
-  assert.match(s.captures[1].ctxText, /来源：未确认/)
+  assert.match(s.captures[0].text, /多人混合/)
+  assert.match(s.captures[1].text, /来源：未确认/)
   assert.ok(s.fake.turns.every((c) => c.source.speaker.role === 'guest'))
   assert.ok(s.captures.every((c) => !c.allowed))
 })
@@ -224,5 +235,6 @@ test('排队的 owner 来源不能授权正在执行的 guest；每条来源由�
     s.captures.map((c) => c.allowed),
     [false, true],
   )
-  assert.match(s.captures[1].ctxText, /管理者/)
+  assert.doesNotMatch(s.captures[0].text, /管理者/)
+  assert.match(s.captures[1].text, /管理者/)
 })

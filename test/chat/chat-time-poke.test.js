@@ -5,7 +5,22 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createFakeDsh } from '../helpers/fake-dsh.js'
 import { normalize } from '../../src/core/config/index.ts'
-import { currentTimeLine } from '../../src/chat/reply/context/time-context.ts'
+import {
+  currentTimeLine,
+  currentTimeStamp,
+  TIME_CONTEXT_GUIDE,
+} from '../../src/chat/reply/context/time-context.ts'
+
+// 每轮的具体时刻放在消息开头的本轮附注里；运行时上下文只留固定的时间说明，
+// 这样它每轮都一样，dsh 不会因为分钟变了就把整份上下文重发一遍。
+const timeInTurn = (turn, at = new Date()) => {
+  assert.ok(turn.userText.startsWith('【本轮附注'), '时间在本轮附注里')
+  if (at) assert.ok(turn.userText.includes(currentTimeStamp(at)), '附注带当前时间')
+  else assert.match(turn.userText, /^【本轮附注[^\n]*\n\n【当前本机时间】\d{4}-\d\d-\d\d /)
+  assert.ok(turn.ctxText.includes(TIME_CONTEXT_GUIDE), '上下文留固定的时间说明')
+  assert.doesNotMatch(turn.ctxText, /【当前本机时间】20\d\d-/, '上下文里没有具体时刻')
+  assert.doesNotMatch(turn.inputText, /当前本机时间/, '对方原话不被时间污染')
+}
 
 const root = mkdtempSync(join(tmpdir(), 'aurabot-time-poke-'))
 process.env.AURABOT_WORKSPACE = join(root, 'workspace')
@@ -144,8 +159,7 @@ for (const kind of ['private', 'group'])
     t.mock.timers.tick(15001)
     await until(() => s.fake.turns.length === 1 && s.sent().length === 1)
     await settle()
-    assert.ok(s.fake.turns[0].ctxText.includes(currentTimeLine()))
-    assert.doesNotMatch(s.fake.turns[0].userText, /当前本机时间/)
+    timeInTurn(s.fake.turns[0])
     const image = {
       type: 'image',
       data: {
@@ -158,10 +172,10 @@ for (const kind of ['private', 'group'])
     await s.hub.onMessage(event(kind, '这张睡觉图好可爱', kind === 'group' ? [at, image] : [image]))
     t.mock.timers.tick(15001)
     await until(() => s.fake.turns.length === 2)
-    assert.ok(s.fake.turns[1].ctxText.includes(currentTimeLine()))
-    assert.match(s.fake.turns[1].ctxText, /晚上 19:05/)
+    timeInTurn(s.fake.turns[1])
+    assert.match(s.fake.turns[1].userText, /晚上 19:05/)
     assert.equal(s.fake.turns[1].images, 1)
-    assert.doesNotMatch(s.fake.turns[1].userText, /当前本机时间/)
+    assert.equal(s.fake.turns[0].ctxText, s.fake.turns[1].ctxText, '五小时后上下文仍是同一份')
   })
 
 test('主动搭话与目的引擎后台轮次都带当前时间（P5：speakup 侧已删，purpose 侧保留）', async (t) => {
@@ -172,8 +186,7 @@ test('主动搭话与目的引擎后台轮次都带当前时间（P5：speakup �
     },
   })
   await s.hub.runSystemTurn('purpose', '主动搭话', '想主动说一句', { noTools: true })
-  assert.ok(s.fake.turns[0].ctxText.includes(currentTimeLine()))
-  assert.doesNotMatch(s.fake.turns[0].userText, /当前本机时间/)
+  timeInTurn(s.fake.turns[0])
 })
 
 test('戳一戳轮次结束于插话准备期间，后续私聊改为 followup，不留在空闲 steer 队列', async (t) => {
@@ -253,14 +266,12 @@ test('私聊原轮次仍在运行时保留 steer，用户正文纯净且系统�
   t.mock.timers.tick(15001)
   await until(() => agent.steered.length === 1)
   assert.ok(agent.steered[0].content.some((c) => c.type === 'text' && c.text.includes('继续聊')))
-  assert.ok(
-    agent.steered[0].content.every(
-      (c) => c.type !== 'text' || !c.text.includes('【当前本机时间】'),
-    ),
-  )
+  const said = agent.steered[0].content.filter((c) => c.type === 'text' && c.text.includes('继续聊'))
+  assert.ok(said.every((c) => !c.text.includes('【当前本机时间】')), '插话原文不带时间')
+  assert.match(agent.steered[0].content[0].text, /【当前本机时间】\d{4}-/, '插话自己的本轮附注带时间')
   reply.resolve()
   await settle()
-  assert.ok(s.fake.turns[0].ctxText.includes(currentTimeLine()))
+  timeInTurn(s.fake.turns[0], null)
 })
 
 for (const kind of ['private', 'group'])

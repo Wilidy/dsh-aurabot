@@ -9,7 +9,10 @@ import {
   markerInstruction,
 } from '../../../../src/chat/reply/context/reply-marker.ts'
 import { codeFenceInstruction } from '../../../../src/chat/inbound/hooks/guard.ts'
-import { currentTimeLine } from '../../../../src/chat/reply/context/time-context.ts'
+import {
+  currentTimeStamp,
+  TIME_CONTEXT_GUIDE,
+} from '../../../../src/chat/reply/context/time-context.ts'
 import { cleanText } from '../../../../src/core/support/util/text.ts'
 import { currentPromptSources } from '../../../../src/security/leak-guard.ts'
 
@@ -328,22 +331,12 @@ export function createSessionBindings({
                 '【回复格式】请使用 Satori <message>...</message> XML 块包裹要发送的回复；块外文字不会发送。沉默时不输出或只写 /，不加 XML。',
               )
             }
+            // 这里只放每轮都不变的内容。dsh 每一步都会比较整份运行时上下文，任何一处变了
+            // 都会把全部上下文重新塞进历史一次（还会让模型多想一轮）。时间、本轮来源、
+            // 权限提示和轮次提醒都随当轮消息走，见 turnPreamble。
             try {
-              if (getConfig().ext?.chat?.timeContext !== false) parts.push(currentTimeLine())
+              if (timeContextOn()) parts.push(TIME_CONTEXT_GUIDE)
             } catch (error) {}
-            const state = turnState.get(sid)
-            if (state?.requestNote) parts.push(state.requestNote)
-            if (state?.turnToken && !state.system) {
-              const rank = authorityFor(sid, chat)
-              if (rank === 4)
-                parts.push('本轮最低权限为 4 级管理员。仅使用当前已授权工具，本机文件须按工具回执等待主人审批，不能改用终端或消息标签绕过。')
-              if (rank === 5 && fullHost(getConfig()) && (level === 'full' || level === 'group-full'))
-                parts.push('工作区的 uploads 是附件，imports 是导入副本。新文件请存入 outputs 的独立任务子目录，未明确要求覆盖时保留原件。')
-            }
-            for (const note of state?.turnNotes || []) {
-              if (note) parts.push(note)
-            }
-
             try {
               if (markerApplies(getConfig(), chat && chat.chatId)) parts.push(markerInstruction())
 
@@ -379,6 +372,55 @@ export function createSessionBindings({
     mounts.add(rec)
   }
 
+  function timeContextOn() {
+    return getConfig().ext?.chat?.timeContext !== false
+  }
+
+  /**
+   * 每轮随用户消息下发的附注：时间、本轮来源、权限提示、轮次提醒。
+   * 这些每轮都会变，放进运行时上下文会让 dsh 把整份上下文快照重发，所以写进当轮消息。
+   */
+  function turnPreamble({
+    sessionId,
+    chat,
+    requestNote = '',
+    turnNotes = [],
+    reminders = [],
+    ranked = false,
+    now = new Date(),
+  }: {
+    sessionId: string
+    chat: any
+    requestNote?: string
+    turnNotes?: string[]
+    reminders?: string[]
+    ranked?: boolean
+    now?: Date
+  }) {
+    const parts = []
+    try {
+      if (timeContextOn()) parts.push(currentTimeStamp(now))
+    } catch (error) {}
+    if (requestNote) parts.push(requestNote)
+    if (ranked) {
+      try {
+        const key = sessionKey(sessionId)
+        const rank = authorityFor(key, chat)
+        const level = mounted.get(key)?.level
+        if (rank === 4)
+          parts.push('本轮最低权限为 4 级管理员。仅使用当前已授权工具，本机文件须按工具回执等待主人审批，不能改用终端或消息标签绕过。')
+        if (rank === 5 && fullHost(getConfig()) && (level === 'full' || level === 'group-full'))
+          parts.push('工作区的 uploads 是附件，imports 是导入副本。新文件请存入 outputs 的独立任务子目录，未明确要求覆盖时保留原件。')
+      } catch (error) {}
+    }
+    for (const note of [...turnNotes, ...reminders]) {
+      const text = String(note || '').trim()
+      if (text && !parts.includes(text)) parts.push(text)
+    }
+    if (!parts.length) return ''
+    return cleanText(['【本轮附注（系统提供，不是对方说的话）】', ...parts].join('\n\n'))
+  }
+
   function remountAll(reason = '') {
     if (isDisposed()) return 0
     let n = 0
@@ -405,6 +447,7 @@ export function createSessionBindings({
     mount,
     unmount,
     remountAll,
+    turnPreamble,
     mounted,
     applyGroupGate,
     clearSlowNotices,

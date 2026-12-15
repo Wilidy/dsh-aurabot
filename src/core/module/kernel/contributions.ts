@@ -58,6 +58,17 @@ export function createContributions(
     else turnReminders.clear()
   }
 
+  // 本轮已登记的提醒交给当轮消息带走：写进用户消息只出现一次，不再进运行时上下文快照，
+  // 免得每轮内容一变，dsh 就把整份上下文快照重发一遍。轮内（工具执行期间）新登记的提醒
+  // 仍按原样走 contextFor。
+  function takeTurnReminders(chatId: string): string[] {
+    const room = String(chatId || '').trim()
+    const list = room ? turnReminders.get(room) : undefined
+    if (!list) return []
+    turnReminders.delete(room)
+    return list.filter((entry) => live.has(entry.owner) && entry.text).map((entry) => entry.text)
+  }
+
   function rememberDefinition(builder, tool) {
     if (!tool?.name) return
     const name = withAuraToolPrefix(tool.name)
@@ -327,7 +338,11 @@ export function createContributions(
   }
   function contextFor(args) {
     const parts = []
-    for (const rec of live.values()) {
+    // 按模块 key 排序，插件重载后顺序也不变，运行时上下文才能保持一致。
+    const recs = [...live.values()].sort((a, b) =>
+      a.key < b.key ? -1 : a.key > b.key ? 1 : 0,
+    )
+    for (const rec of recs) {
       for (const fn of rec.contexts) {
         try {
           const raw = typeof fn === 'function' ? fn(args) : fn
@@ -378,6 +393,7 @@ export function createContributions(
     contextFor,
     addTurnReminder,
     clearTurnReminders,
+    takeTurnReminders,
     rules,
     dshTools,
   }

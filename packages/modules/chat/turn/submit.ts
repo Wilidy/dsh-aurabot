@@ -30,6 +30,7 @@ export function createTurnSubmission({
   refreshTools,
   applyGroupGate,
   turnSendersAllOwner,
+  turnPreamble = undefined,
 }) {
   const { filterHistory, memoryResetAt } = store
   const { checkTurn, groupChatAllowed, running, busySessions, markRunning } = turnGuard
@@ -367,6 +368,19 @@ export function createTurnSubmission({
       st.toolRound = Symbol()
     }
     turnState.set(key, st)
+    // 时间、本轮来源、权限提示和轮次提醒都随这条消息下发，运行时上下文保持不变。
+    const preamble = turnPreamble?.({
+      sessionId,
+      chat,
+      requestNote: st.requestNote,
+      turnNotes,
+      reminders: hooks?.takeTurnReminders?.(chat.chatId) || [],
+      ranked: Boolean(turnToken || st.turnToken) && !st.system,
+    })
+    if (preamble) {
+      message.content = [{ type: 'text', text: preamble }, ...message.content]
+      sources.memory.push(preamble)
+    }
     refreshTools?.(key)
     if (chat.kind === 'group') applyGroupGate(key, turnSendersAllOwner(sessionId, st))
     outputSources.set(chat.chatId, sources)

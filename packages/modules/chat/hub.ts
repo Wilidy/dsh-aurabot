@@ -681,6 +681,7 @@ export function createHub({
     refreshTools,
     applyGroupGate,
     turnSendersAllOwner,
+    turnPreamble: bindings.turnPreamble,
   })
   async function agentFor(...args: Parameters<typeof manager.agentFor>) {
     if (resettingSessions) throw new Error('该机器人正在归档会话，请稍后再试')
