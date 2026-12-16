@@ -8,6 +8,7 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  rmdirSync,
   rmSync,
 } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
@@ -37,10 +38,8 @@ export function importPreviousV2(root: string) {
   )
     return
 
-  if (existing) {
-    if (readdirSync(root).length) throw Error('发现未初始化的 v2 目录，请先备份并移出：' + root)
-    return
-  }
+  if (existing && readdirSync(root).length)
+    throw Error('发现未初始化的 v2 目录，请先备份并移出：' + root)
   const stage = mkdtempSync(join(parent, '.v2-import-'))
   const snapshots = new Map<string, string>()
   const stamp = (info: ReturnType<typeof lstatSync>) =>
@@ -73,6 +72,7 @@ export function importPreviousV2(root: string) {
         throw Error('迁移期间旧版数据发生变化，请停止旧实例后重试：' + path)
     }
     try {
+      if (existing) rmdirSync(root)
       renameSync(stage, root)
     } catch (error) {
       if (!existsSync(join(root, 'config', '.layout-v2'))) throw error
