@@ -6295,7 +6295,13 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark{--ab-shadow:0 1px 2px rgba(0,
           h('div', { style: { marginTop: 8 } }, h(InsightCard, { p: { key: chat.chatId, list: chat.insights || [] }, style: chat.styles || [], toast, onSaved: onChanged }))),
         h('div', { className: 'foot' }, h('span', null, memoryDate(chat.updatedAt) + ' 更新'),
           h('span', null, h('button', { type: 'button', className: 'ab-pm-link', onClick: () => setEditing(true) }, '编辑'),
-            h('button', { type: 'button', className: 'ab-pm-link danger', onClick: () => { if (confirm('清空这个群的印象？')) return save({ vibe: '', topics: '', impression: '' }) } }, '清空'))))
+            h('button', { type: 'button', className: 'ab-pm-link danger', onClick: () => {
+              // 先问是否连再生一起挡掉；是=不再生，否=只把全字段清空。
+              if (confirm('清空这个群的印象？\n\n点「确定」就不再让它自动生成群印象；点「取消」只清空、以后还能再生成。'))
+                return save({ clearAll: true, noRegen: true })
+              if (confirm('只清空这个群的印象？\n\n气氛、常聊、印象、相处经验、说话习惯都会清掉，以后还可能自动生成。'))
+                return save({ clearAll: true })
+            } }, '清空'))))
     }
 
     function PersonaTimeline({ toast }) {

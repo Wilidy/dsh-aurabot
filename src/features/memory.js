@@ -1998,14 +1998,26 @@ export function createMemoryStore({ dsh, getConfig, hub, log, fetchImpl, setConf
     const id = String(chatId || '')
     if (!/^group:\d+$/.test(id)) return { ok: false, message: '群号不对' }
     const fields = ['vibe', 'topics', 'impression']
-    if (!patch || !fields.some((key) => Object.hasOwn(patch, key))) return { ok: false, message: '没有要保存的内容' }
+    const clearAll = Boolean(patch?.clearAll)
+    if (!patch || (!fields.some((key) => Object.hasOwn(patch, key)) && !clearAll)) return { ok: false, message: '没有要保存的内容' }
     const s = load()
     s.chats = s.chats || {}
     const chat = { ...(s.chats[id] || {}) }
     for (const key of fields) if (Object.hasOwn(patch, key)) chat[key] = String(patch[key] ?? '').trim()
+    if (clearAll) {
+      // 面板「清空」以前只清三字段，相处经验/说话习惯/群名没动，刷新又被顶回来。
+      // 这里一次清干净，勾了 noRegen 就留标记挡消化再生。
+      for (const key of fields) chat[key] = ''
+      if (s.insights?.[id]) delete s.insights[id]
+      if (s.styles?.[id]) delete s.styles[id]
+      if (s.insightNames?.[id]) delete s.insightNames[id]
+      if (patch?.noRegen) chat.noRegen = true
+      else delete chat.noRegen
+    }
     s.chats[id] = { ...chat, updatedAt: Date.now() }
     s.rev = (s.rev || 0) + 1
     save(s)
+    if (clearAll) return { ok: true, message: chat.noRegen ? '群印象已清空，且不再自动生成' : '群印象已清空' }
     return { ok: true, message: fields.some((key) => chat[key]) ? '群印象已保存' : '群印象已清空' }
   }
 
@@ -2589,7 +2601,7 @@ export function createMemoryStore({ dsh, getConfig, hub, log, fetchImpl, setConf
       if (!relation) continue
       if (putRelation(state, relation)) changed = true
     }
-    if (chatId.startsWith('group:') && cfg.memory.chatImpression !== false && result.chat && typeof result.chat === 'object') {
+    if (chatId.startsWith('group:') && cfg.memory.chatImpression !== false && !state.chats?.[chatId]?.noRegen && result.chat && typeof result.chat === 'object') {
       const updates = {}
       for (const key of ['vibe', 'topics', 'impression']) {
         const value = typeof result.chat[key] === 'string' ? result.chat[key].trim() : ''
