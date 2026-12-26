@@ -300,6 +300,7 @@ export const DEFAULTS = {
       '约好',
       '那时候',
     ],
+    extractionModel: { provider: '', model: '' },
     dailyConsolidate: true,
     reviewFallback: true,
     keepChatlogDays: 7,

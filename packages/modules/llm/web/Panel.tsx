@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { ModelLatency } from './ModelLatency.tsx'
-import { useModels } from '../../../../client/core/ui/ModelAvailability.tsx'
+import { useModels, useModelOptions } from '../../../../client/core/ui/ModelAvailability.tsx'
 import { setPath } from '../../../../client/core/ui/format.ts'
 import { BoundField, Card, FieldSaved, Row, Select } from '../../../../client/core/ui/ui.ts'
 
@@ -134,23 +134,12 @@ export function GlobalModel({ draft, setDraft, toast }) {
 }
 
 export function ScopedModelFields({ values, change, scope = '分组', inherit = '跟随上级或全局设置' }) {
-  const { list, notice } = useModels()
-  const key = model => JSON.stringify([model.provider, model.model])
-  const value = values.provider && values.model ? key(values) : ''
-  const selected = list?.find(model => key(model) === value)
+  const { value, selected, options, resolve, notice } = useModelOptions(values, inherit)
   return <>
     {notice}
     <Row label="聊天模型">
-      <Select ariaLabel={scope + '聊天模型'} value={value}
-        options={[
-          { value: '', label: inherit },
-          ...(value && !selected ? [{ value, label: values.model, desc: list ? '当前不可用' : '正在检查' }] : []),
-          ...(list || []).map(model => ({ value: key(model), label: model.name || model.model, group: model.provider, desc: model.provider })),
-        ]}
-        onChange={next => {
-          const match = list?.find(model => key(model) === next)
-          change({ provider: match?.provider || '', model: match?.model || '', reasoningEffort: '' })
-        }} />
+      <Select ariaLabel={scope + '聊天模型'} value={value} options={options}
+        onChange={next => change({ ...resolve(next), reasoningEffort: '' })} />
     </Row>
     <Row label="思考强度" hint={selected?.reasoning === null ? '该模型不支持设置思考强度' : undefined}>
       <Select ariaLabel={scope + '思考强度'} value={values.reasoningEffort || ''}

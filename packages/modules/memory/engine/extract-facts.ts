@@ -148,6 +148,7 @@ export function createFactExtractor(deps: Record<string, any>, { dayKey, persist
       generate({
         module: 'memory',
         usageTask: autonomous ? '按需整理印象与记忆' : '提炼聊天事实',
+        model: cfg.memory.extractionModel,
         singleAttempt: autonomous,
         cfg,
         system:
@@ -189,7 +190,8 @@ export function createFactExtractor(deps: Record<string, any>, { dayKey, persist
             : '') +
           (routines.length ? '本群近期重复活动线索（仅说明重复出现，结合原话区分参与和播报，不推断每天）。仅当该发言人本人的内容确实是固定格式的自动播报、且多日规律明确时，在其 people 条目附 automated:true。人类打卡、触发命令、昵称、玩笑、自称或转述都不算证据，存疑省略。\n' + JSON.stringify(routines) + '\n' : '') +
           (recent ? '本批私聊发言：\n' : '') + transcript,
-        maxTokens: 1500,
+        maxTokens: autonomous ? EXTRACT_RETRY_TOKENS : 1500,
+        ...(autonomous && { reasoningEffort: 'off' }),
         temperature: 0.2,
         ...extra,
       })

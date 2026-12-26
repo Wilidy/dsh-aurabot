@@ -1,3 +1,4 @@
+import { useModelOptions } from '../../../../client/core/ui/ModelAvailability.tsx'
 import { PageEdits } from '../../../../client/core/ui/page-edits.ts'
 import styles from './panel.css'
 import React from '../../../../client/core/ui/react.ts'
@@ -9,7 +10,7 @@ import {
   MEMORY_PAGE_SIZE, SOURCE, memoryCapacity, memoryEnded, resizeMemoryCapacity,
 } from '../../../../client/core/memory.ts'
 import { ModOff, modOn } from '../../../../client/core/nav.ts'
-import { Btn, Card, Empty, Fold, Row, Seg, Select, useField } from '../../../../client/core/ui/ui.ts'
+import { Btn, Card, Empty, FieldSaved, Fold, Row, Seg, Select, useField } from '../../../../client/core/ui/ui.ts'
 import { BotPersonaMemory, RecallLog } from './People.tsx'
 import { MemoryImport, MemoryInherit } from './MemoryTransfer.tsx'
 import { MemoryRecallSettings } from './MemoryRecallSettings.tsx'
@@ -41,6 +42,9 @@ function MemoryTab({ memoryView, setMemoryView, st, draft, setDraft, toast }) {
 }
 
 function MemoryPage({ st, draft, setDraft, toast }) {
+  const saved = React.useContext(FieldSaved) as Record<string, any>
+  const extraction = useModelOptions(draft.memory?.extractionModel)
+  const previous = saved?.memory?.extractionModel
   const accounts = React.useContext(MemoryAccounts)
   const { get, post } = usePersonApi()
   const f = useField(draft, setDraft)
@@ -199,6 +203,16 @@ function MemoryPage({ st, draft, setDraft, toast }) {
           </div>
         </div>
         <div className="ab-preference-rows">
+          <Row
+            label="记忆提炼模型"
+            hint="仅影响从聊天中提炼事实。选择其他服务商后，待整理的聊天内容会发给该服务商。"
+            dirty={!!saved && extraction.value !== (previous?.provider && previous.model
+              ? JSON.stringify([previous.provider, previous.model]) : '')}
+          >
+            <Select ariaLabel="记忆提炼模型" value={extraction.value} options={extraction.options}
+              onChange={next => setDraft(setPath(draft, 'memory.extractionModel', extraction.resolve(next)))} />
+          </Row>
+          {extraction.notice}
           <Row
             label="允许模型自主整理记忆"
             hint="模型形成或修正人物、群聊印象时，可同时提炼当前会话的长期记忆。每次最多处理最近 80 条新发言，消耗一个整理批次。"

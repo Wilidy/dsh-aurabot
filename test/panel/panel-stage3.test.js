@@ -88,6 +88,8 @@ test('记忆条目只加载条目数据，四个标签反映当前选择', () =>
   const tabs = findAll(tree, (n) => n.props?.role === 'tab')
   assert.deepEqual(tabs.map(text), ['人物墙', '群印象', '时间轴', '记忆条目'])
   assert.equal(tabs[3].props['aria-selected'], true)
+  assert.match(text(tree), /记忆提炼模型/)
+  assert.ok(p.calls.some((c) => c.url.endsWith('/models')))
   assert.ok(p.calls.some((c) => c.url.includes('/memories?')))
   assert.ok(p.calls.every((c) => !c.url.includes('/persona/')))
 })

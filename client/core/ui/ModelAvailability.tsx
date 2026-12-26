@@ -45,3 +45,22 @@ export function useModels() {
 export function ModelAvailability() {
   return useModels().notice
 }
+
+export function useModelOptions(values, inherit = '跟随全局模型') {
+  const { list, notice } = useModels()
+  const key = model => JSON.stringify([model?.provider, model?.model])
+  const value = values?.provider && values.model ? key(values) : ''
+  const selected = list?.find(model => key(model) === value)
+  const options = [
+    { value: '', label: inherit },
+    ...(value && !selected ? [{ value, label: values.model, desc: list ? '当前不可用' : '正在检查' }] : []),
+    ...(list || []).map(model => ({
+      value: key(model), label: model.name || model.model, group: model.provider, desc: model.provider,
+    })),
+  ]
+  function resolve(next) {
+    const match = list?.find(model => key(model) === next)
+    return { provider: match?.provider || '', model: match?.model || '' }
+  }
+  return { value, selected, options, resolve, notice }
+}

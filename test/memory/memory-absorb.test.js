@@ -248,6 +248,9 @@ function panelHarness(name, props, respond = async () => ({ ok: true })) {
     edits,
     api,
     requests,
+    unmount() {
+      for (const slot of slots) slot?.cleanup?.()
+    },
     render: () => {
       hook = 0
       const tree = api[name](props)
@@ -304,7 +307,7 @@ test('推荐面板展开才 GET，关闭丢弃在途结果，内容只读且当�
   assert.ok(!allNodes(tree).some((n) => n.props.dangerouslySetInnerHTML || n.type === 'textarea'))
 })
 
-test('设置面板用后端档位表生成天数输入，门槛和天数写回同一配置草稿', async () => {
+test('设置面板用后端档位表生成天数输入，门槛和天数写回同一配置草稿', async (t) => {
   const props = {
     st: {
       modules: [{ id: 'memory', running: true }],
@@ -320,13 +323,20 @@ test('设置面板用后端档位表生成天数输入，门槛和天数写回�
   }
   const ui = panelHarness('MemoryPage', props, async () => ({
     ok: true,
+    list: [{ provider: 'example', model: 'small' }],
     items: [],
     styles: {},
     stats: { factTiers: FACT_TIERS },
   }))
+  t.after(() => ui.unmount())
   ui.render()
   await ui.flush()
   let tree = ui.render()
+  const selector = allNodes(tree).find((n) => n.props.ariaLabel === '记忆提炼模型')
+  const original = props.draft.model
+  selector.props.onChange(JSON.stringify(['example', 'small']))
+  assert.equal(props.draft.memory.extractionModel.model, 'small')
+  assert.deepEqual({ ...props.draft.model }, original)
   let row = allNodes(tree).find((n) => n.props.label === '召回最低相关度')
   allNodes(row)
     .find((node) => typeof node.props.onChange === 'function')

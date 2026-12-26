@@ -39,6 +39,10 @@ export function normalizeConversation(c: AurabotConfig, rawMemory: RawConfig) {
   c.chat.maxInputWaitSec = inputWaitLimit(c.chat.maxInputWaitSec, DEFAULTS.chat.maxInputWaitSec)
   c.chat.inputWait = normalizeInputWait(c.chat.inputWait)
   c.chat.turnTimeoutMinutes = num(c.chat.turnTimeoutMinutes, 30, 0, 180)
+  const extraction = c.memory.extractionModel
+  const provider = typeof extraction?.provider === 'string' ? extraction.provider.trim() : ''
+  const model = typeof extraction?.model === 'string' ? extraction.model.trim() : ''
+  c.memory.extractionModel = provider && model ? { provider, model } : { provider: '', model: '' }
   c.memory.recallCount = num(c.memory.recallCount, 6, 0, BIG)
 
   c.memory.recallTotal = Math.round(num(c.memory.recallTotal, 0, 0, BIG))

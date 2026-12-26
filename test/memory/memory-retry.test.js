@@ -11,17 +11,23 @@ before(async () => {
   ;({ normalize } = await import('../../src/core/config/index.ts'))
 })
 
-function setup(answer) {
+function setup(answer, extractionModel) {
   process.env.AURABOT_DATA_DIR = mkdtempSync(join(tmpdir(), 'aurabot-memretry-'))
   const calls = []
+  const models = []
   const dsh = {
     get: () => null,
     llm: {
       resolveModelInfo: async () => ({ reasoning: { efforts: [{ id: 'off' }, { id: 'low' }] } }),
-      async *stream({ system, reasoningEffort, maxTokens }) {
+      async *stream({ system, reasoningEffort, maxTokens, provider, model }) {
         if (system.includes('整理长期记忆')) {
+          models.push({ provider, model })
           calls.push({ reasoningEffort, maxTokens })
-          const out = answer(calls.length, reasoningEffort)
+          const out = answer(calls.length, reasoningEffort, maxTokens)
+          if (Array.isArray(out)) {
+            yield* out
+            return
+          }
           if (out instanceof Error) throw out
           if (out) yield { type: 'text-delta', text: out }
         } else yield { type: 'text-delta', text: '[]' }
@@ -47,6 +53,7 @@ function setup(answer) {
   const warns = []
   const cfg = normalize({
     model: { provider: 'p', model: 'm' },
+    memory: { extractionModel },
     owners: [{ platform: 'qq', userId: '1' }],
   })
   const make = () =>
@@ -56,7 +63,7 @@ function setup(answer) {
       hub,
       log: { info() {}, warn: (...a) => warns.push(a.join('')), debug() {} },
     })
-  return { mem: make(), make, calls, warns }
+  return { mem: make(), make, calls, warns, models, cfg }
 }
 
 test('模型没写出东西：关掉思考、预算放到 16000 再问一次', async () => {
@@ -134,4 +141,30 @@ test('未闭合的提炼对象即使已有空 facts 数组，也不算整批处�
   assert.equal(r.ok, true, r.message)
   assert.equal(calls.length, 2)
   assert.ok(mem.list('').some((m) => m.text.includes('喜欢画山水')))
+})
+
+test('自主提炼首次就关闭可选思考并预留正文预算，思考中的事实不入库', async () => {
+  const { mem, calls } = setup((_, effort, limit) => [
+    { type: 'reasoning-delta', text: '{"facts":[{"text":"阿花喜欢钓鱼","speaker":"2","about_qq":"2"}]}' },
+    ...(effort !== 'off' || limit < 16000
+      ? [{ type: 'finish', reason: { kind: 'max-tokens' } }]
+      : [{ type: 'text-delta', text: '{"facts":[{"text":"阿花喜欢画画","speaker":"2","about_qq":"2"}]}' }]),
+  ])
+  const result = await mem.organizeMemory('private:2#qq/adapter-onebot')
+  assert.equal(result.ok, true, result.message)
+  assert.deepEqual(calls, [{ reasoningEffort: 'off', maxTokens: 16000 }])
+  assert.ok(mem.list('').some((m) => m.text === '阿花喜欢画画'))
+  assert.ok(!mem.list('').some((m) => m.text.includes('钓鱼')))
+})
+
+test('记忆可指定提炼模型，不替换聊天模型，提供商或模型缺失时跟随全局', async () => {
+  const global = { provider: 'p', model: 'm' }
+  const alternate = { provider: 'other', model: 'small' }
+  for (const value of [alternate, { model: 'partial' }, undefined]) {
+    const { mem, models, cfg } = setup(() => '[]', value)
+    await mem.consolidate({ includeToday: true })
+    assert.deepEqual(models, [value === alternate ? alternate : global])
+    assert.equal(cfg.model.model, global.model)
+    assert.equal(cfg.model.provider, global.provider)
+  }
 })
