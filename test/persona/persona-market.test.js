@@ -104,7 +104,7 @@ test('从市场预览、下载新卡，立即列出并切换，同时保留本�
     file = text
     card.sha256 = createHash('sha256').update(file).digest('hex')
     card.size = Buffer.byteLength(file)
-    return (await call('/persona/market', {force:'1'})).cards[0]
+    return (await call('/persona/market', { force: '1' })).cards[0]
   }
   const update = await release(raw.replace('看海', '听风'))
   assert.equal(update.update, true)
@@ -114,7 +114,7 @@ test('从市场预览、下载新卡，立即列出并切换，同时保留本�
   const pending = await release(raw)
   assert.equal(pending.update, true)
   savePersona(id, { name: '海风', body: '本机修改' })
-  assert.equal((await call('/persona/market/install', { ...card, from: pending.installedSha256 })).ok,false)
+  assert.equal((await call('/persona/market/install', { ...card, from: pending.installedSha256 })).ok, false)
   const downloads = await Promise.all([
     call('/persona/market/install', card),
     call('/persona/market/install', card),

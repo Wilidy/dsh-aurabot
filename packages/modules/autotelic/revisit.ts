@@ -68,7 +68,6 @@ export function registerRevisits(ctx, now = () => Date.now()) {
       const room = plan.room
       if (pending.get(key) !== plan) continue
       if (!ctx.scope.isActive || plan.due > now() || active.has(key)) continue
-      // Claim on disk before generation. Never repeat a send with an uncertain receipt.
       update(key)
       if (now() > plan.due + grace || !current(plan) || quiet(now())) continue
       const target = targetOfRoom(room)!

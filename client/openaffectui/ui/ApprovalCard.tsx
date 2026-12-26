@@ -14,30 +14,19 @@ type DenyReason = 'user' | 'timeout';
 export interface ApprovalDetail { label: string; value: ReactNode }
 
 export interface ApprovalCardProps {
-  /** The action, e.g. «ارسال ایمیل کمپین». Also the card's accessible name. */
   title: string;
-  /** One line of context under the title; truncates. */
   description?: ReactNode;
-  /** Tinted badge in the header (gray, amber, red). Leave out to hide it. */
   risk?: Risk;
-  /** Icon in the 32px header tile. */
   icon?: ReactNode;
-  /** Key-value rows in the preview panel. */
   details?: ApprovalDetail[];
-  /** Custom content above the details (recipients, a diff…). `children` work the same. */
   preview?: ReactNode;
   children?: ReactNode;
-  /** Controlled status. Setting it back to «pending» starts a fresh request. */
   status?: Status;
   defaultStatus?: Status;
-  /** Return a promise to show the spinner and lock the card. A rejection keeps the card pending. */
   onApprove?: (info: { always: boolean }) => void | Promise<unknown>;
   onDeny?: (info: { reason: DenyReason }) => void;
-  /** Shows an edit button before Deny. */
   onEdit?: () => void;
-  /** Shows a quiet undo button on the resolved row. */
   onUndo?: () => void;
-  /** Seconds until the request expires. Pauses while hovered or focused. */
   expiresIn?: number;
   onExpire?: () => void;
   allowAlways?: boolean;
@@ -53,15 +42,10 @@ export interface ApprovalCardProps {
   alwaysWord?: string;
   justNowLabel?: string;
   expiresLabel?: string;
-  /** Show the Ctrl+Enter / Esc hints on the buttons (the shortcuts work either way). */
   shortcuts?: boolean;
-  /** Turn the Ctrl+Enter / Esc keys off completely (for cards that write to a live site). */
   keys?: boolean;
-  /** Let a long title and description wrap instead of cutting with «…». */
   wrap?: boolean;
-  /** Small label on the gray tray above the card, e.g. «مرحله‌ی ۴ · gmail.send». */
   label?: ReactNode;
-  /** Where the buttons sit: «card» (last row of the card) or «tray» (gray tray below it). */
   actions?: 'card' | 'tray';
   className?: string;
 }
@@ -79,7 +63,6 @@ function Spinner() {
   );
 }
 
-/** Avatars + names helper for the preview slot. */
 export function ApprovalPeople({ names, more, moreLabel }: { names: string[]; more?: number; moreLabel?: string }) {
   return (
     <div className="apc-people">
@@ -94,7 +77,6 @@ export function ApprovalPeople({ names, more, moreLabel }: { names: string[]; mo
   );
 }
 
-/** An agent asks before it acts: risk badge, preview, approve/deny with shortcuts, an optional countdown, and a morph into a resolved row. */
 export function ApprovalCard(props: ApprovalCardProps) {
   const {
     title, description, risk, icon, details, preview, children, status, defaultStatus = 'pending',
@@ -116,7 +98,6 @@ export function ApprovalCard(props: ApprovalCardProps) {
   const [paused, setPaused] = useState(false);
   const [left, setLeft] = useState(expiresIn ?? 0);
 
-  // view morph: the previous view stays mounted (absolute) while the new one fades in
   const [view, setView] = useState<View>(want);
   const [leaving, setLeaving] = useState<View | null>(null);
   const [height, setHeight] = useState<number | null>(null);
@@ -146,7 +127,6 @@ export function ApprovalCard(props: ApprovalCardProps) {
   }, [want, view]);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  // a fresh request: reset local state
   const prev = useRef(current);
   useEffect(() => {
     if (prev.current !== 'pending' && current === 'pending') { setAlways(false); setBusy(false); setLeft(expiresIn ?? 0); }
@@ -176,7 +156,6 @@ export function ApprovalCard(props: ApprovalCardProps) {
     settle('approved');
   }, [current, busy, allowAlways, always, onApprove, settle]);
 
-  // countdown
   const denyRef = useRef(deny);
   denyRef.current = deny;
   const expireRef = useRef(onExpire);

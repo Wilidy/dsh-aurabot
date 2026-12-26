@@ -171,7 +171,6 @@ export function apply(ctx, config) {
   }
 }
 
-// 次实例的试听路由由内核挂在 /ext/voice/i/<实例名> 下。
 function registerPanel(ctx, readVoiceConfig, speak, secondary, python) {
   const { server: http } = ctx
   function voiceFromBody(body) {
@@ -203,7 +202,6 @@ function registerPanel(ctx, readVoiceConfig, speak, secondary, python) {
   ctx.server.post('/voice/test', async (req) => previewVoice(await http.body(req)))
   ctx.server.post('/voice/volcano-preview', async (req) => {
     const b = await http.body(req)
-    // 空字符串表示清空复刻 ID，未提交的字段才沿用已保存的值。
     const volcano: Record<string, unknown> = {}
     for (const key of [
       'voiceSource', 'voiceType', 'resourceId', 'customVoiceType', 'customResourceId', 'speedRatio',

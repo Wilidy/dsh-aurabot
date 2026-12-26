@@ -1,4 +1,3 @@
-// 以启动时刻的 UTC 日历周年、月界为准。月底落在短月时取该月最后一天。
 export function uptimeParts(start: number, now: number) {
   if (!start || !Number.isFinite(start)) return null
   const origin = new Date(start)

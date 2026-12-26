@@ -43,6 +43,7 @@ function makeReact() {
       else fn()
     },
     useRef: (initial) => ({ current: initial }),
+    useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
     useCallback: (fn) => fn,
     useMemo: (fn) => fn(),
   }

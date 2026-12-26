@@ -38,7 +38,6 @@ export function migrateSandbox(config: RawConfig) {
       enabled: isObj(current) && typeof current.enabled === 'boolean' ? current.enabled : false,
     }
   }
-  // 旧 sandbox 入口始终随宿主启用，只有新实例的开关具有停用语义。
   else if (isObj(modules.sandbox) && !Object.hasOwn(modules, sandboxAdapterId))
     next[sandboxAdapterId] = { ...modules.sandbox, enabled: true }
   next[sandboxAdapterId] ??= { enabled: true }

@@ -1,11 +1,6 @@
 import * as React from 'react';
 import type { ReactNode } from 'react';
 
-/**
- * A big or small count that never shows a lone Persian zero (۰ reads like a dot or radio button).
- * value 0 / null: big size shows `empty` as a calm sentence; small size shows a muted «—» (or `empty` if given).
- * Otherwise the number in Persian digits with an optional unit and label.
- */
 export function StatNumber({ value, label, unit, empty, size = 'big', className }: {
   value: number | null | undefined;
   label?: ReactNode;

@@ -1,5 +1,3 @@
-/* Ported from affectUI Change Summary (MIT). Panel tokens, no 1px borders. */
-
 :where(.ab-root) .ui-cs {
   --ui-cs-tray: var(--oa-soft);
   --ui-cs-card: var(--oa-panel);
@@ -11,9 +9,7 @@
   width: 100%;
   max-width: 480px;
   container-type: inline-size;
-  /* Like the Chat Composer: a gray tray with the heading, the white card sits on top of it */
   background: var(--ui-cs-tray);
-  /* The gray tray frames the white card on every side */
   padding: 6px;
   border-radius: calc(var(--oa-radius-card) + 6px);
   font-family: var(--oa-font, inherit);
@@ -40,10 +36,8 @@
   color: var(--ui-cs-accent);
 }
 :where(.ab-root) .ui-cs__icon { display: grid; place-items: center; flex: none; width: 16px; height: 16px; overflow: hidden; }
-/* A custom icon – an image too – fits the 16px tile */
 :where(.ab-root) .ui-cs__icon > :is(img, svg) { display: block; width: 16px; height: 16px; object-fit: contain; }
 :where(.ab-root) .ui-cs__title-text { min-width: 0; overflow-wrap: anywhere; }
-/* The period shortens before it squeezes the title */
 :where(.ab-root) .ui-cs__period { flex: 0 1 auto; min-width: 0; max-width: 50%; overflow: hidden; font-size: 13px; white-space: nowrap; text-overflow: ellipsis; color: var(--ui-cs-muted); }
 
 :where(.ab-root) .ui-cs__card {
@@ -88,9 +82,7 @@
   line-height: 20px;
   color: var(--ui-cs-muted);
 }
-/* The change keeps its numbers: it wraps up to three lines instead of being cut off */
 :where(.ab-root) .ui-cs__text { display: -webkit-box; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; text-align: start; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-/* Narrow: each metric stacks above its change, so the text wraps instead of being cut off */
 @container (max-width: 400px) {
   :where(.ab-root) .ui-cs__row { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 11px 16px; }
   :where(.ab-root) .ui-cs__label { white-space: normal; }
@@ -111,8 +103,6 @@
 @keyframes ab-oa-ui-cs-in {
   from { opacity: 0; transform: translateY(4px); }
 }
-
-/* RTL: the trend arrows are vertical, so nothing to mirror; empty state */
 :where(.ab-root) .ui-cs__empty { margin: 0; padding: 18px 20px; background: var(--ui-cs-card); font-size: 14px; line-height: 1.7; color: var(--ui-cs-muted); }
 :where(.ab-root) .ui-cs__title { color: var(--ui-cs-accent); }
 :where(.ab-root)[data-oa-dark] .ui-cs { --ui-cs-accent: var(--cs-accent, #5b9bff); }

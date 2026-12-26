@@ -1,3 +1,4 @@
+import { FlowNumber } from '../../core/ui/CountText.tsx'
 import styles from './panel.css'
 import React, { useEffect, useRef, useState } from '../../core/ui/react.ts'
 import { Button } from '../../openaffectui/ui/Button.tsx'
@@ -137,7 +138,7 @@ export function Groups({ st, canvas, openPlugin }) {
       <header className="ab-canvas-section-head">
         <div>
           <h3>组内项目{busy && <small role="status" className="ab-muted"> · 正在同步…</small>}</h3>
-          <p className="ab-desc">{groupCount} 个子分组 · {instanceCount} 份插件配置{view.current.sharedRoot && ' · 与全局设置共享服务、聊天策略和渲染器'}</p>
+          <p className="ab-desc"><FlowNumber value={groupCount} /> 个子分组 · <FlowNumber value={instanceCount} /> 份插件配置{view.current.sharedRoot && ' · 与全局设置共享服务、聊天策略和渲染器'}</p>
         </div>
       </header>
       {!view.children.length ? (

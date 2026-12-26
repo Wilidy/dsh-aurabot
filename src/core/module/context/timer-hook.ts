@@ -34,10 +34,8 @@ function timersFor(scope: TimerScope, signal: AbortSignal) {
   return bucket.timers
 }
 
-// 每个有在途定时器的实例只占用一个取消监听器。保留原生句柄、ref/unref 与回调 this。
 function track(scope: TimerScope, signal: AbortSignal, timer: Handle) {
   let id: string | undefined
-  // 已完成的单次定时器会在 refresh 调用方的异步上下文中重新创建。
   const refresh = AsyncLocalStorage.bind(timer.refresh)
   const close = timer.close
   const primitive = timer[Symbol.toPrimitive]
@@ -83,7 +81,6 @@ function track(scope: TimerScope, signal: AbortSignal, timer: Handle) {
     refresh: { configurable: true, writable: true, value() {
       if (scope.closed || signal.aborted || cleared) return timer
       const result = refresh.call(timer)
-      // Node 允许已执行的单次定时器通过 refresh 再次生效。
       if (!detach.has(timer)) {
         attach()
         if (id !== undefined) timer[Symbol.toPrimitive]()

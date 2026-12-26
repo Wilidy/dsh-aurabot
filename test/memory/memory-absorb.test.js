@@ -598,7 +598,7 @@ function panelHarness(name, props, respond = async () => ({ ok: true })) {
   new PanelScript(
     injectExports(
       source,
-      '{ absorbTest: { PersonaDetail, RelatedMemories, PersonaFact, MemoryPlatforms, Mood, MemoryPage } }',
+      '{ absorbTest: { PageEdits, PersonaDetail, RelatedMemories, PersonaFact, MemoryPlatforms, Mood, MemoryPage } }',
     ),
   ).runInNewContext({
     setTimeout,
@@ -617,7 +617,10 @@ function panelHarness(name, props, respond = async () => ({ ok: true })) {
     },
   })
   const api = loader.factory(() => React).absorbTest
+  const edits = new Set()
+  api.PageEdits.value = { register(ref) { edits.add(ref); return () => edits.delete(ref) } }
   return {
+    edits,
     api,
     requests,
     render: () => {
@@ -733,9 +736,8 @@ test('人物事实改档提交选择值，平台表显示后端的三类数量',
     .find((n) => n.props?.ariaLabel === '事实档位')
     .props.onChange('5')
   tree = ui.render()
-  await allNodes(tree)
-    .find((n) => n.children.includes('保存'))
-    .props.onClick()
+  assert.equal(ui.edits.size, 1)
+  await [...ui.edits][0].current.save()
   assert.equal(JSON.parse(ui.requests[0].options.body).tier, 5)
   const stats = panelHarness('MemoryPlatforms', {}, async () => ({
     ok: true,

@@ -1,7 +1,3 @@
-/* Certificate: the printable landscape sheet (about 1.414:1). Panel surface on screen, flat white on paper.
-   No frame lines: space, one highlighter stroke under the name and a soft cover glow in one corner.
-   Sizes scale with the sheet width (container units), so it reads the same small or large.
-   Page knobs: --crt-mark (highlighter colour), --crt-radius. */
 :where(.ab-root) .crt {
   --crt-mark: var(--g-accent, var(--oa-soft));
   --crt-radius: 20px;
@@ -13,8 +9,6 @@
   border-radius: var(--crt-radius);
   break-inside: avoid; page-break-inside: avoid;
 }
-
-/* The cover, blown up and blurred, as a quiet light in the top end corner (screen only). */
 :where(.ab-root) .crt-glow {
   position: absolute; z-index: -1;
   inset-block-start: -38%; inset-inline-end: -22%;
@@ -78,8 +72,6 @@
   font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   font-size: clamp(0.75rem, 1.6cqw, 0.9375rem); line-height: 1.9; letter-spacing: 0.08em; color: var(--oa-text);
 }
-
-/* A narrow sheet (phones): stop forcing the landscape ratio, stack the bottom row. */
 @container (max-width: 520px) {
   :where(.ab-root) .crt-name { font-size: clamp(2rem, 11cqw, 2.75rem); }
 }

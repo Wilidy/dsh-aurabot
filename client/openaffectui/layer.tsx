@@ -1,7 +1,5 @@
 import * as React from 'react'
 
-// Harness exposes React, not a second copy of react-dom. A native top layer
-// escapes clipping while keeping the theme, language and lifecycle of the panel.
 function TopLayer({ children }: { children: React.ReactNode }) {
   const host = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => {

@@ -71,8 +71,6 @@ export function createContributions(
     else turnReminders.clear()
   }
 
-  // 本轮已登记的提醒交给当轮消息带走：写进用户消息只出现一次，不再进运行时上下文快照，
-  // 免得每轮内容一变，dsh 就把整份上下文快照重发一遍。提交后新登记的提醒留给下轮消息。
   function takeTurnReminders(chatId: string): string[] {
     const room = String(chatId || '').trim()
     const list = room ? turnReminders.get(room) : undefined
@@ -176,7 +174,6 @@ export function createContributions(
     if (!entries) claims.set(rec, (entries = new Map()))
     if (entries.get(builder)?.has(name)) return
     for (const other of live.values()) {
-      // 内置会话工具只装进自己负责的会话，同一会话不会装入两套。
       if (other !== rec && other.source === 'builtin' && rec.source === 'builtin' &&
           other.moduleId === rec.moduleId && (rec.moduleId === 'chat' || rec.moduleId === 'persona')) continue
       for (const [factory, names] of claims.get(other) ?? []) {
@@ -187,7 +184,6 @@ export function createContributions(
         )
           continue
         if (other === rec) throw new RegistrationConflict('AI 工具', name, other.key, rec.key)
-        // 只在当前代次内保留别名，避免另一实例退出时旧调用突然指向幸存者。
         mark(other, name)
         mark(rec, name)
       }
@@ -330,7 +326,6 @@ export function createContributions(
         }
       }
     }
-    // 真实会话中才声明的工具也要先收集完毕，随后统一分配名称。
     return out.filter(({ rec }) => live.get(rec.key) === rec).map(({ rec, tool }) => {
       const base = tool.name
       const name = publishedName(rec, base)

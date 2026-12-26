@@ -268,7 +268,6 @@ test('备份恢复和启动使用同一份开发源码优先级，读取声明�
   assert.equal(restorePolicy([])('team/uninstalled'), undefined)
 })
 
-
 function maintain(args, input = '') {
   const result = spawnSync(process.execPath, ['scripts/maintenance.mjs', ...args], {
     input, encoding: 'utf8', timeout: 10_000,

@@ -2,33 +2,32 @@ import React from '../../../../client/core/ui/react.ts'
 import { AreaControl } from '../../../../client/openaffectui/ui/FieldControl.tsx'
 import { useState, useEffect } from '../../../../client/core/ui/react.ts'
 import { usePersonApi } from './person-api.ts'
-import { Btn } from '../../../../client/core/ui/ui.ts'
+import { usePageEdit } from '../../../../client/core/ui/page-edits.ts'
+
+function useMemoryText(label, route, key, saved, text, setText, post, onSaved) {
+  usePageEdit(text !== saved, {
+    label,
+    discard: () => setText(saved),
+    async save() {
+      const result = await post(route, { key, list: text.split('\n') })
+      if (!result.ok) throw Error(result.message || '记忆保存失败')
+      await onSaved()
+      return true
+    },
+  })
+}
 
 function StyleEditor({ k, label, list, toast, onSaved }) {
   const { post } = usePersonApi()
   const [text, setText] = useState(list.join('\n'))
   useEffect(() => setText(list.join('\n')), [list.join('\n')])
-  const changed = text !== list.join('\n')
+  useMemoryText(label, '/style/save', k, list.join('\n'), text, setText, post, onSaved)
   return (
     <div style={{ marginTop: 8 }}>
       <div className="ab-flex" style={{ marginBottom: 4 }}>
         <span className="ab-small" style={{ color: 'var(--ab-sub)' }}>
           {label}
         </span>
-        <div className="ab-spacer" />
-        {changed ? (
-          <Btn
-            small
-            kind="primary"
-            onClick={async () => {
-              const r = await post('/style/save', { key: k, list: text.split('\n') })
-              toast(r.message, r.ok ? 'ok' : 'err')
-              if (r.ok) onSaved()
-            }}
-          >
-            保存
-          </Btn>
-        ) : null}
       </div>
       <AreaControl
         className="ab-textarea"
@@ -46,27 +45,13 @@ function InsightCard({ p, toast, onSaved, style }) {
   const saved = p.list.map((x) => x.text).join('\n')
   const [text, setText] = useState(saved)
   useEffect(() => setText(saved), [saved])
-  const changed = text !== saved
+  useMemoryText('相处经验', '/insights/save', p.key, saved, text, setText, post, onSaved)
   return (
     <div>
       <div className="ab-flex" style={{ marginBottom: 6 }}>
         <span className="ab-small" style={{ color: 'var(--ab-sub)' }}>
           {'相处经验 ' + p.list.length + ' 条'}
         </span>
-        <div className="ab-spacer" />
-        {changed ? (
-          <Btn
-            small
-            kind="primary"
-            onClick={async () => {
-              const r = await post('/insights/save', { key: p.key, list: text.split('\n') })
-              toast(r.message, r.ok ? 'ok' : 'err')
-              if (r.ok) onSaved()
-            }}
-          >
-            保存
-          </Btn>
-        ) : null}
       </div>
       <AreaControl
         className="ab-textarea"

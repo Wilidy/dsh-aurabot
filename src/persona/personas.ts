@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { organized, storageRoot } from '../core/store/layout.ts'
-import { dataDir } from '../core/store/index.ts'
+import { dataDir, readJson } from '../core/store/index.ts'
 import { deleteLook, saveLookImage } from './persona-look.ts'
 import { ROOT } from '../core/support/util/root.ts'
 import { GLOBAL_CONFIG_DEFAULTS } from '../core/config/global.ts'
@@ -33,6 +33,26 @@ import type { Target } from '../types/core/target.ts'
 type RulesTextOptions = Partial<Record<'off' | 'extra', any>>
 
 const BUNDLED = join(ROOT, 'data', 'personas')
+const BUNDLED_IMAGE_RE = /\.(?:png|jpe?g|gif|webp)$/i
+const whaleFolder = join(BUNDLED, 'dafeiyu')
+const whaleVariants = ['dafeiyu-qq', 'dafeiyu-blue', 'dafeiyu-proplus']
+const bundledFolder = (id: string) => whaleVariants.includes(id)
+  ? join(whaleFolder, 'variants', id)
+  : join(BUNDLED, id)
+
+function bundledImages(id: string, folder: string) {
+  if (id === 'dafeiyu' || whaleVariants.includes(id)) {
+    return [
+      id === 'dafeiyu' ? join(ROOT, 'data', 'assets', 'dafeiyu.jpg') : join(folder, 'cover.png'),
+      join(whaleFolder, '3526.webp'),
+      join(whaleFolder, 'deepseek.webp'),
+    ]
+  }
+  return readdirSync(folder)
+    .filter(file => BUNDLED_IMAGE_RE.test(file))
+    .sort((left, right) => left.localeCompare(right))
+    .map(file => join(folder, file))
+}
 const dir = () => dataDir('personas')
 const MAX_PERSONA_SUPPLEMENT_CHARS = 12000
 
@@ -110,6 +130,7 @@ export const personaDir = () => {
 
 const previousBundledDigests: Record<string, string[]> = {
   'dafeiyu.md': [
+    '9f3ee5752ee3e73afe06ff735c0c931a595326da8d0e9481d2d22df9290b7200',
     '28034db45580d232a2416b0222af5f6cfb170add8d5b67c7909f7a339c7b4145',
     'e5c1c718d37aae1dd6d88422e46b1cb71a7f787cb6f97267f93e0eb185ad3bd0',
     'c67698d74b83cab43953f3d8128511eb294b1cc6c4337d0ec6a6cc046af22ed1',
@@ -127,8 +148,6 @@ const previousBundledDigests: Record<string, string[]> = {
     'f097b41d20c0d676af3b026aae718628b5d7a59c8ecedb09af77df2b2b7c316a',
   ],
 }
-
-const BUNDLED_IMAGE_RE = /\.(?:png|jpe?g|gif|webp)$/i
 
 export function seedPersonas(refreshDefault = false) {
   try {
@@ -148,44 +167,38 @@ export function seedPersonas(refreshDefault = false) {
         }
       }
     } catch {}
-    for (const entry of readdirSync(BUNDLED, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue
-      const id = safeId(entry.name)
-      if (!id || id !== entry.name || existsSync(join(dir(), `.deleted-${id}`))) continue
-      const srcFolder = join(BUNDLED, id)
+    const roots = readdirSync(BUNDLED, { withFileTypes: true })
+      .filter(entry => entry.isDirectory())
+      .map(entry => entry.name)
+    for (const id of new Set([...roots, ...whaleVariants])) {
+      if (!id || id !== safeId(id) || existsSync(join(dir(), `.deleted-${id}`))) continue
+      const srcFolder = bundledFolder(id)
       const cardName = `${id}.md`
       const srcCard = join(srcFolder, cardName)
       if (!existsSync(srcCard)) continue
       const destFolder = join(dir(), id)
       mkdirSync(destFolder, { recursive: true })
       const destCard = join(destFolder, cardName)
-      if (!existsSync(destCard)) {
+      const lookMeta = join(destFolder, 'look.json')
+      const isNew = !existsSync(destCard)
+      if (isNew) {
         copyFileSync(srcCard, destCard)
       } else if (refreshDefault && previousBundledDigests[cardName]) {
         const saved = readFileSync(destCard, 'utf8').replace(/\r\n/g, '\n')
         if (
           previousBundledDigests[cardName].includes(
             createHash('sha256').update(saved).digest('hex'),
-          )
+          ) && !readJson(lookMeta, {})?.appearance
         ) {
           copyFileSync(srcCard, destCard)
         }
       }
-      const lookMeta = join(destFolder, 'look.json')
+      if (!isNew && whaleVariants.includes(id)) continue
       const legacyLook = join(destFolder, 'look.img')
       if (!existsSync(lookMeta) && !existsSync(legacyLook)) {
-        const images = readdirSync(srcFolder)
-          .filter((file) => BUNDLED_IMAGE_RE.test(file))
-          .sort((left, right) => left.localeCompare(right))
-        if (id === 'dafeiyu') {
-          const avatar = join(ROOT, 'data', 'assets', 'dafeiyu.jpg')
-          if (existsSync(avatar)) {
-            try { saveLookImage(id, readFileSync(avatar), { append: true }) } catch {}
-          }
-        }
-        for (const imageFile of images) {
+        for (const imageFile of bundledImages(id, srcFolder)) {
           try {
-            saveLookImage(id, readFileSync(join(srcFolder, imageFile)), { append: true })
+            saveLookImage(id, readFileSync(imageFile), { append: true })
           } catch {}
         }
       }
@@ -265,7 +278,7 @@ export function listPersonas() {
       })
     } catch (error) {}
   }
-  return out
+  return out.sort((a, b) => whaleVariants.indexOf(a.id) - whaleVariants.indexOf(b.id))
 }
 
 export function readPersona(id) {
@@ -287,6 +300,7 @@ export function savePersona(
     wakeWords,
     interests,
     referenceImages,
+    appearance,
     minRecentMessages,
     activeWindowSec,
     body,
@@ -300,6 +314,7 @@ export function savePersona(
     wakeWords?: string[] | string
     interests?: string[] | string
     referenceImages?: string[] | string
+    appearance?: string
     minRecentMessages?: number | string
     activeWindowSec?: number | string
     body?: string
@@ -331,7 +346,11 @@ export function savePersona(
     activeWindowSec === undefined
       ? existing?.activeWindowSec
       : normalizeActiveWindowSec(activeWindowSec)
+  const legacyLook = existing && existing.appearance === undefined && appearance === undefined
+    ? readJson(join(folder, 'look.json'), {})?.appearance
+    : undefined
   const content = serializePersonaFrontMatter({
+    appearance: appearance ?? existing?.appearance ?? (typeof legacyLook === 'string' ? legacyLook : undefined),
     sourceHeader: existing
       ? personaHeader(existing.raw)?.[0]
       : typeof sourceHeader === 'string'
@@ -357,8 +376,7 @@ export function deletePersona(id) {
   const sid = safeId(id)
   if (!sid || sid !== id) throw new Error('人格 id 无效')
   const folder = join(dir(), sid)
-  // A bundled or legacy card must not be re-created on the very next list/read.
-  if (existsSync(join(BUNDLED, sid, sid + '.md')) || existsSync(join(dir(), sid + '.md')))
+  if (existsSync(join(bundledFolder(sid), sid + '.md')) || existsSync(join(dir(), sid + '.md')))
     writeFileSync(join(dir(), '.deleted-' + sid), '', { flag: 'a' })
   deleteLook(sid)
   if (existsSync(folder)) rmSync(folder, { recursive: true, force: true })
@@ -444,7 +462,6 @@ export function resolvePersonaId(currentId) {
   return currentPersona(currentId)?.id || ''
 }
 
-// 角色卡属于长期指令，真实时钟由每轮消息提供。模板只引用字段，避免逐秒改写前缀。
 export function renderPersonaText(body: string) {
   const fields = { date: '日期', time: '时刻', timezone: '时区', weekday: '星期' }
   return body.replace(

@@ -7,8 +7,6 @@ export type EscalationPart =
   | { kind: 'list'; items: { text: string; icon?: ReactNode }[]; numbered?: boolean }
   | { kind: 'end'; text: string; icon?: ReactNode };
 
-/** Quiet "if -> these -> then" sentence for marketing pages: words, stacked lists and one end mark joined by thin arrows.
- *  One row on wide screens (reads in the page direction), one column on phones. No borders, no boxes. */
 export function EscalationFlow({ parts, label }: { parts: EscalationPart[]; label?: string }) {
   return (
     <div className="lp-esc" role="group" aria-label={label}>

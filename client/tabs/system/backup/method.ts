@@ -7,7 +7,6 @@ export const methods = [
 type State = Record<string, any>
 export function backupMethod(remote: State = {}) {
   if (remote.provider === 'local' || remote.provider === 'webdav') return remote.provider
-  // Older installations stored "gitee" even when cloud backup was never used.
   return remote.enabled || remote.owner || remote.repo || remote.hasToken ? 'gitee' : 'local'
 }
 
@@ -30,8 +29,6 @@ export function backupForm(remote: State = {}) {
   }
 }
 
-// Only the chosen provider's patch leaves the browser. A blank secret means
-// "keep the saved value", never "copy a secret from another provider".
 export function backupPatch(form: ReturnType<typeof backupForm>) {
   const common = { provider: form.provider, enabled: form.enabled, time: form.time }
   if (form.provider === 'local') return common

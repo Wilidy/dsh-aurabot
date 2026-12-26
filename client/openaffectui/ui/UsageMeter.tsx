@@ -1,9 +1,4 @@
 import * as React from 'react';
-/*
- * Usage Meter. Written from scratch to match the look and motion of the public affectUI "Usage Meter" demo
- * (https://www.affectui.com/components/usage-meter). No vendor code was used: sizes, colours and timings
- * were read from the public demo like a user would (screenshots / frames) and the API follows its public docs.
- */
 import {
   useEffect, useId, useLayoutEffect, useRef, useState,
   type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent,
@@ -16,45 +11,33 @@ export type UsagePeriod = { id: string; label: string };
 export type UsageState = 'ok' | 'warn' | 'limit';
 
 export type UsageMeterProps = {
-  /** Credits included in the plan: the full width of the bar. */
   total?: number;
-  /** What the credits went into in the shown period. */
   used?: UsagePart[];
-  /** Thin meters below (seats, storage...). No total (or null) = unlimited. */
   limits?: UsageLimit[];
-  /** Options of the period switch; no switch when left out. */
   periods?: UsagePeriod[];
   period?: string;
   defaultPeriod?: string;
   onPeriodChange?: (id: string) => void;
-  /** When the credits reset; shown as "N days left", the date as a tooltip. */
   resetAt?: Date | string | number;
-  /** Usage per day; null = a day still to come (flat stub). */
   daily?: UsageDay[];
   onUpgrade?: (state: UsageState) => void;
   title?: string;
   plan?: string;
   unit?: string;
-  /** Share (0-1) from which the meter and the limits warn. */
   warnAt?: number;
   upgradeLabel?: string;
   topUpLabel?: string;
   className?: string;
-  /** Clock override (tests/demos): used to count the days to `resetAt`. */
   now?: number;
 };
-
-/* ---------- small helpers ---------- */
 
 const fmt = (n: number, d = 0, min = d): string =>
   n.toLocaleString('fa-IR', { minimumFractionDigits: min, maximumFractionDigits: d });
 
-const DURATION = 720; // numbers and widths share this one loop (estimated from frames)
+const DURATION = 720;
 const FOLD_MS = 420;
 const DAY_MS = 86_400_000;
 
-
-/** One frame loop for every number and width: values glide from where they are to the new targets. */
 function useTween(target: Record<string, number>, ms: number): Record<string, number> {
   const sig = Object.entries(target).map(([k, v]) => `${k}:${v}`).join('|');
   const [cur, setCur] = useState<Record<string, number>>(() => ({}));
@@ -90,7 +73,6 @@ function useTween(target: Record<string, number>, ms: number): Record<string, nu
 
 type Row = { label: string; color?: string; open: boolean; fresh?: boolean };
 
-/** Keeps rows that dropped out (they fold away) and inserts new ones next to their neighbour. */
 function mergeRows(prev: Row[], parts: UsagePart[]): Row[] {
   const names = parts.map((p) => p.label);
   const next: Row[] = prev.map((r) => {
@@ -106,8 +88,6 @@ function mergeRows(prev: Row[], parts: UsagePart[]): Row[] {
   });
   return next;
 }
-
-/* ---------- period switch ---------- */
 
 function PeriodSwitch({ periods, value, onChange, label }: {
   periods: UsagePeriod[]; value: string; onChange: (id: string) => void; label: string;
@@ -174,14 +154,11 @@ function PeriodSwitch({ periods, value, onChange, label }: {
   );
 }
 
-/* ---------- the button that speaks up ---------- */
-
 function StateButton({ solid, label, onClick }: { solid: boolean; label: string; onClick: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   const lastW = useRef<number | null>(null);
   const wasSolid = useRef(solid);
 
-  // the width glides to the new label; the new label fades in once the width has mostly arrived
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -195,7 +172,6 @@ function StateButton({ solid, label, onClick }: { solid: boolean; label: string;
     el.style.width = `${w}px`;
   }, [label]);
 
-  // a gentle nudge when the button turns solid
   useEffect(() => {
     const el = ref.current;
     if (solid && !wasSolid.current && el && typeof el.animate === 'function') {
@@ -221,37 +197,30 @@ function StateButton({ solid, label, onClick }: { solid: boolean; label: string;
   );
 }
 
-/* ---------- main component ---------- */
-
 export function UsageMeter({
   total: totalProp, used: usedProp, limits = [], periods, period, defaultPeriod, onPeriodChange, resetAt, daily, onUpgrade,
   title = 'مصرف', plan, unit = 'اعتبار', warnAt = 0.8, upgradeLabel = 'ارتقا', topUpLabel = 'افزودن اعتبار', className, now,
 }: UsageMeterProps) {
   const uid = useId();
   const rootRef = useRef<HTMLElement>(null);
-  /* no credit total = only the thin meters (counters with their own limits) */
   const bare = totalProp === undefined;
   const total = totalProp ?? 0;
   const used = usedProp ?? [];
 
-  /* period (controlled or not) */
   const [inner, setInner] = useState(defaultPeriod ?? periods?.[0]?.id ?? '');
   const activePeriod = period ?? inner;
   const pick = (id: string) => { if (period === undefined) setInner(id); onPeriodChange?.(id); };
 
-  /* shades: each label keeps its own for good */
   const shades = useRef(new Map<string, number>());
   used.forEach((u) => { if (!shades.current.has(u.label)) shades.current.set(u.label, shades.current.size); });
   const colorOf = (label: string, color?: string) => color ?? `var(--um-c${(shades.current.get(label) ?? 0) % 7})`;
 
-  /* rows (legend + segments): leaving rows stay until they have folded away */
   const [rows, setRows] = useState<Row[]>(() => used.map((u) => ({ label: u.label, color: u.color, open: true })));
   const usedKey = used.map((u) => u.label).join('\u0001');
   const firstRows = useRef(true);
   useEffect(() => {
     if (firstRows.current) { firstRows.current = false; return; }
     setRows((prev) => mergeRows(prev, used));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [usedKey]);
   useEffect(() => {
     if (!rows.some((r) => r.fresh)) return;
@@ -266,7 +235,6 @@ export function UsageMeter({
     return () => window.clearTimeout(id);
   }, [rows]);
 
-  /* every animated number in one loop */
   const sumT = used.reduce((s, u) => s + Math.max(0, u.value), 0);
   const dayVals = (daily ?? []).filter((d) => d.value !== null).map((d) => d.value as number);
   const avgT = dayVals.length ? dayVals.reduce((a, b) => a + b, 0) / dayVals.length : 0;
@@ -283,13 +251,11 @@ export function UsageMeter({
   const scale = sumC > total && sumC > 0 ? total / sumC : 1;
   const safeTotal = total > 0 ? total : 1;
 
-  /* states follow the target values, not the counting ones */
   const ratio = sumT / safeTotal;
   const state: UsageState = ratio >= 0.995 ? 'limit' : ratio >= warnAt ? 'warn' : 'ok';
   const remaining = Math.max(0, total - sumC);
   const pctC = Math.round(Math.min(1, sumC / safeTotal) * 100);
 
-  /* hover / focus readouts */
   const [seg, setSeg] = useState<string | null>(null);
   const [dayIdx, setDayIdx] = useState<number | null>(null);
   const lastSeg = useRef<string | null>(null);
@@ -340,7 +306,6 @@ export function UsageMeter({
     setSeg(openRows[n].label);
   };
 
-  /* sparkline */
   const sparkRef = useRef<HTMLDivElement>(null);
   const dailyMax = Math.max(1, ...dayVals);
   const days = daily ?? [];
@@ -369,7 +334,6 @@ export function UsageMeter({
   };
   const shownDay = dayIdx !== null && days[dayIdx] && days[dayIdx].value !== null ? days[dayIdx] : null;
 
-  /* reset text */
   let resetText = '';
   let resetTitle: string | undefined;
   if (resetAt !== undefined) {
@@ -381,7 +345,6 @@ export function UsageMeter({
     }
   }
 
-  /* footer */
   const statusText = state === 'limit'
     ? 'اعتبار تمام شد'
     : state === 'warn' ? `رو به اتمام · ${fmt(Math.round(remaining))} ${unit} مانده` : `${fmt(Math.round(remaining))} ${unit} مانده`;

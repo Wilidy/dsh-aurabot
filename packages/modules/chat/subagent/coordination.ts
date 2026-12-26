@@ -21,8 +21,6 @@ const ok = (message: string) => ({ ok: true, message })
 const text = (s: unknown, max: number): s is string =>
   typeof s === 'string' && !!s.trim() && s.length <= max && !/[<>\x00-\x1f]/.test(s)
 
-// The scope checker sees only the grant and requested change. Its result is
-// untrusted data, never a source of tool permissions or routing information.
 async function scopedChange(askModel, brief: string, request: string) {
   if (!askModel) throw Error('暂时无法核对协作范围，本次未执行')
   const raw = await askModel({
@@ -43,8 +41,6 @@ async function scopedChange(askModel, brief: string, request: string) {
   return result.change.trim()
 }
 
-// Grants are attached to the original job. They cannot create or resume a job,
-// inherit the parent's session, or change the member's platform permissions.
 export function createCoordination(deps) {
   const { botOf, getConfig, rankOf, eligible, available, save, steer, sendText, sendFile,
     checkSendableFile, askModel, muted, now = Date.now } = deps
@@ -124,7 +120,6 @@ export function createCoordination(deps) {
       busy.add(t.id)
       try {
         if (grant.choices.length) {
-          // Only a value pre-approved by the owner may enter a privileged worker.
           const choice = grant.choices.find(option => option === value)
           if (!choice) throw Error('仅可选择主人授权的选项，其他要求需主人确认')
           await steer(t, choice, '已授权群友选择')
@@ -155,7 +150,6 @@ export function createCoordination(deps) {
             checkSendableFile(cfg, path).external) deny()
       }
       check()
-      // Claim before sending. An uncertain platform receipt must not cause replay.
       t.delivery = { room, description: a.message.trim() }
       save()
       if (!available()) deny()
@@ -174,7 +168,7 @@ export function createCoordination(deps) {
       name: 'task_collaborate', summary: '主人临时授权指定群友参与一个已有任务，直接提交范围内的修改，撤销授权、交付结果。',
       description: '用 jobs 查授权。主人在原会话对现有任务 grant，指定群、成员和可公开的任务范围。默认只填 brief，群友用 submit 自行决定范围内的具体改动，核对通过就交给当前任务执行，无需主人再次确认。仅当主人明确限定可选项时设置 choices。主人 revoke 收回，publish 将已验收任务的公开说明或指定产物投递到群。不能修改用户等级。',
       properties: {
-        action: { type: 'string', enum: ['grant','revoke','jobs','submit','publish'] },
+        action: { type: 'string', enum: ['grant', 'revoke', 'jobs', 'submit', 'publish'] },
         id: str('原任务编号，除 jobs 外必填'), uid: str('协作者平台 ID'),
         to: str('group:群号或唯一群名，默认当前群，重名先问主人'),
         duration: int('授权有效分钟，默认 120，任务结束自动失效'),
@@ -239,7 +233,7 @@ export function createCoordination(deps) {
           text: JSON.stringify({ record: results[0], question }),
         })
         if (actor().token !== c.token || !handoffs(c.room, c.user, String(id), results[0].receipt).length) deny()
-        return ok(JSON.stringify({ answer: String(answer).slice(0,1200), record: results[0] }))
+        return ok(JSON.stringify({ answer: String(answer).slice(0, 1200), record: results[0] }))
       },
     })
     return { collaborate, inquire }
@@ -250,7 +244,6 @@ export function createCoordination(deps) {
     const target = targetForAccount(g.room, botOf())
     if (target && delegated(t, { room: g.room, user: g.uid }) &&
         permits(getConfig(), rankOf(target, g.uid), 'tools')) return
-    // Restoring access to the group must not restore an old temporary grant.
     delete t.grant
     save()
   }

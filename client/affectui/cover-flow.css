@@ -19,8 +19,6 @@
   font-family: inherit;
   -webkit-font-smoothing: antialiased;
 }
-
-/* Soft fade on both sides, so the stacks run out instead of being cut off */
 .ab-root .ui-cf__viewport {
   position: relative;
   overflow: hidden;
@@ -42,7 +40,6 @@
 }
 
 .ab-root .ui-cf__stage {
-  /* The stage plane sits in front of the recessed covers. */
   pointer-events: none;
   position: relative;
   height: var(--ui-cf-h);
@@ -81,7 +78,6 @@
   object-fit: cover;
   pointer-events: none;
 }
-/* A soft shadow on the floor that fades as a cover turns away */
 .ab-root .ui-cf__ground {
   position: absolute;
   left: 10%;
@@ -94,7 +90,6 @@
   opacity: calc(1 - var(--ui-cf-t, 0) * 0.7);
   pointer-events: none;
 }
-/* Hairline edge, a dim that grows as a cover turns away, and a sheen on the side facing the light */
 .ab-root .ui-cf__card::before,
 .ab-root .ui-cf__card::after {
   content: "";
@@ -117,8 +112,6 @@
   background: var(--ui-cf-dim);
   opacity: var(--ui-cf-t, 0);
 }
-
-/* The floor: a flipped copy that fades out – a mask, so it works on any background */
 .ab-root .ui-cf__reflection {
   position: absolute;
   top: 100%;
@@ -142,8 +135,6 @@
   bottom: auto;
   top: 0;
 }
-
-/* Caption with previous / next on either side, position ticks below */
 .ab-root .ui-cf__footer {
   position: relative;
   z-index: 1;
@@ -245,8 +236,6 @@
 @media (pointer: coarse) {
   .ab-root .ui-cf__nav { width: 40px; height: 40px; }
 }
-
-/* The caption rises in from the direction of travel */
 @keyframes ab-cf-in {
   from { opacity: 0; transform: translate(14px, 4px); filter: blur(3px); }
   to { opacity: 1; transform: none; filter: none; }

@@ -1,40 +1,21 @@
 import * as React from 'react';
 import { useMemo, useState, type PointerEvent as RPointerEvent } from 'react';
 
-/*
- * Heart rate over a day. Time axis in Asia/Tehran (the labels always show Tehran clock, whatever the browser zone).
- * Night 22:00-07:00 is a soft grey band; sleep (light / deep / rem spans) is a blue band behind the line.
- * The line breaks where data is missing for longer than `gapMinutes`. Written for the ring user web; plain SVG, no chart library.
- * The line is a soft average of nearby readings (±`smoothMinutes`) drawn as a curve that never overshoots; every real
- * reading stays as a faint dot and the hover readout always shows the real value. The person's own usual range
- * (`normalLow`..`normalHigh`) is an optional soft band; `note` is a muted line under the chart.
- * Styles in src/styles/hrday.css.
- */
-
 export type HrDayPoint = { ts: string; value: number };
 export type HrDaySleep = { start: string; end: string; stage: 'awake' | 'light' | 'deep' | 'rem' | string };
 export type HrDayChartProps = {
-  /** Heart-rate points (ISO times with offset). */
   points: HrDayPoint[];
-  /** Window start and end (ISO). Usually one Tehran day, 00:00 to 24:00. */
   from: string;
   to: string;
-  /** Sleep spans (the day object's sleep.stages). Awake spans draw nothing. */
   sleep?: HrDaySleep[];
   title?: string;
   emptyText?: string;
-  /** A hole in the data longer than this breaks the line (default 45). */
   gapMinutes?: number;
-  /** Time runs from the right edge (reading direction of Persian). Default true. */
   rtl?: boolean;
-  /** Half-width of the averaging window in minutes; 0 draws the raw readings (default 20). */
   smoothMinutes?: number;
-  /** The person's usual range. Both set = soft band behind the line; either missing = no band. */
   normalLow?: number | null;
   normalHigh?: number | null;
-  /** Legend text for the band (default «محدوده‌ی همیشگی»). */
   bandLabel?: string;
-  /** Muted line under the chart, e.g. why there is no band yet. */
   note?: string;
   className?: string;
 };
@@ -49,7 +30,6 @@ const GUTTER = 38;
 const TZ = 'Asia/Tehran';
 
 const tehranParts = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-/** Tehran offset from UTC in ms at that instant (+3.5 h today; read from the zone so it stays right if the rule changes). */
 export function tehranOffsetMs(ms: number): number {
   const p: Record<string, number> = {};
   for (const x of tehranParts.formatToParts(new Date(ms))) if (x.type !== 'literal') p[x.type] = Number(x.value);
@@ -58,10 +38,9 @@ export function tehranOffsetMs(ms: number): number {
 const clockFmt = new Intl.DateTimeFormat('fa-IR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const fa = (n: number) => Math.round(n).toLocaleString('fa-IR');
 
-/** Night bands (22:00 to 07:00 Tehran) clipped to [a, b]. Exported for tests. */
 export function nightBands(a: number, b: number): [number, number][] {
   const off = tehranOffsetMs(a);
-  const m0 = Math.floor((a + off) / DAY) * DAY - off; // Tehran midnight of the day holding `a`
+  const m0 = Math.floor((a + off) / DAY) * DAY - off;
   const out: [number, number][] = [];
   for (let k = -1; m0 + k * DAY <= b; k++) {
     const s = m0 + k * DAY + 22 * HOUR;
@@ -74,7 +53,6 @@ export function nightBands(a: number, b: number): [number, number][] {
 
 type TV = { t: number; v: number };
 
-/** Triangular-weighted average of the readings within ±half ms of each one. Exported for tests. */
 export function smoothRun(run: TV[], half: number): TV[] {
   if (half <= 0 || run.length < 3) return run;
   return run.map((p, i) => {
@@ -85,7 +63,6 @@ export function smoothRun(run: TV[], half: number): TV[] {
   });
 }
 
-/** SVG path through the points with monotone cubic curves (Fritsch-Carlson): smooth, never above/below its neighbours. Exported for tests. */
 export function monotonePath(xy: [number, number][]): string {
   const n = xy.length;
   if (n < 2) return '';
@@ -149,7 +126,6 @@ export function HrDayChart({ points, from, to, sleep = [], title = 'ضربان',
     .map((s) => ({ s: Math.max(Date.parse(s.start), a), e: Math.min(Date.parse(s.end), b), stage: s.stage }))
     .filter((s) => s.e > s.s), [sleep, a, b]);
 
-  // axis: every 3 Tehran hours
   const ticks = useMemo(() => {
     const off = tehranOffsetMs(a);
     const out: number[] = [];

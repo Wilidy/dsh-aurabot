@@ -1,5 +1,4 @@
-/* Layout and interaction primitives. Themes supply surfaces, accents and chart colors. */
-.ab-root .ab-steps[data-ui="steps"] { display:flex; flex-direction:row; gap:5px; margin-block:12px 14px; color:var(--acc) }
+.ab-root .ab-steps[data-ui="steps"] { display: flex; flex-direction: row; gap: 5px; margin-block: 12px 14px; color: var(--acc) }
 .ab-root .ab-steps > i {
   flex: 1 1 0; height: 4px; border-radius: 4px; overflow: hidden; background: var(--t-line);
 }
@@ -38,8 +37,8 @@
 }
 .ab-root .ab-pointer-layer > span::before {
   content: '';
-  position:absolute;
-  inset:0;
+  position: absolute;
+  inset: 0;
   transition: scale .28s var(--ab-ease);
   background: var(--ab-spotlight);
 }
@@ -210,8 +209,6 @@
 @keyframes ab-distribution-in { from { opacity: .55; transform: translateY(4px); } }
 
 .ab-root .ab-deck { min-width: 0; container: card-deck / inline-size; }
-
-/* Only style console dialogs. Drawers, the tour and plugin-owned modals have their own geometry. */
 .ab-root[data-scheme] dialog:is(.ab-dialog,.ab-add-bot,.ab-path-dialog,.ab-welcome-appearance,.v2-palette) {
   background: var(--surface);
   color: var(--ink);
@@ -249,8 +246,6 @@
   to {opacity: 1; transform: none}
 }
 @keyframes ab-scrim-in { from { opacity: 0; } }
-
-/* Instant responses bypass the loading visual. No timer delays the real content. */
 .ab-root .ab-load-skeleton {
   display: grid;
   gap: 18px;

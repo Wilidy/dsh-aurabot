@@ -11,7 +11,7 @@ import {
 import { sidebarBounds, sidebarWidth } from '../../client/core/nav-resize.ts'
 import { activeAccent, readAppearance, resolvedKey, writeAppearance } from '../../client/tabs/system/theme-state.ts'
 import { themes, tokens } from '../../src/core/config/themes.ts'
-import { validTheme } from '../../src/core/config/plugin-themes.ts'
+import { validTheme, themeVariant } from '../../src/core/config/plugin-themes.ts'
 import { paletteCss, schemeIds } from '../../src/core/config/appearance-css.ts'
 
 test('恢复顺序，保留手动排序，合并后来安装与已卸载的插件', () => {
@@ -193,4 +193,15 @@ test('主题接受旧色板和受限 SVG 路径，拒绝外链填充及超大图
   assert.equal(valid([{ ...path, fill: 'url(#external)' }]), false)
   assert.equal(valid([{ ...path, d: '<svg />' }]), false)
   assert.equal(valid(Array(17).fill(path)), false)
+})
+
+test('扩展主题支持成对模式，拒绝同色模式及主题目录以外的图片', () => {
+  const alternate = { ...themes['mono-light'], scene: '/ext/community/festival/theme/paper.svg' }
+  const pair = { ...themes['mono-dark'], alternate }
+  assert.ok(validTheme('ext-check', pair))
+  assert.equal(themeVariant(pair, 'light'), alternate)
+  assert.equal(themeVariant(pair, 'dark'), pair)
+  assert.equal(validTheme('ext-check', { ...pair, alternate: themes['mono-dark'] }), false)
+  for (const scene of ['https://example.org/a.webp', '/ext/x/theme/../a.svg', '/ext/x/theme/a.svg?param'])
+    assert.equal(validTheme('ext-check', { ...pair, alternate: { ...alternate, scene } }), false)
 })

@@ -57,4 +57,3 @@ export function changePermissions(
   }
   return { ok: true, config: next }
 }
-

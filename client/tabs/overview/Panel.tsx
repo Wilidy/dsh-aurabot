@@ -19,7 +19,7 @@ import { useState, useEffect, useRef, Fragment } from '../../core/ui/react.ts'
 import { get, panelGet, post } from '../../core/api/api.ts'
 import { timeAgo } from '../../core/ui/format.ts'
 import { modOn } from '../../core/nav.ts'
-import { Btn, Card, Select, ValueSwap } from '../../core/ui/ui.ts'
+import { Btn, Card, Select, ValueSwap, FlowNumber, VersionText } from '../../core/ui/ui.ts'
 import { UsageSummary } from './usage.ts'
 import { ModelAvailability } from '../../core/ui/ModelAvailability.tsx'
 import { Activity } from './Activity.tsx'
@@ -108,12 +108,12 @@ function UpdateNotes({ st, toast }) {
       {!!checkingSince && !update.task && <FrameworkUpdate update={update} checkingSince={checkingSince} />}
       {!checkingSince && <div className="release-headline" role="status" data-new={showUpdate || undefined}>
         <strong>{checking || !upd ? '正在检查更新' : installed ? '安装完成' : !upd.ok ? '检查更新失败' : showUpdate ? (upd.switchable ? '可切换开发版' : '检测到新版本') : upd.newer ? '已忽略此版本' : '已是最新版本'}</strong>
-        {showUpdate && upd.latest && <span>{upd.latest}</span>}
+        {showUpdate && upd.latest && <VersionText value={upd.latest} from={upd.current || st.version} />}
       </div>}
       {notes ? (
         <div className="ab-note">
           <div className="ab-flex">
-            <b>{'已更新到 v' + st.version}</b>
+            <b>已更新到 v<VersionText value={st.version} /></b>
             <div className="ab-spacer" />
             <Btn small kind="ghost" onClick={dismiss}>
               知道了
@@ -126,8 +126,8 @@ function UpdateNotes({ st, toast }) {
         <div className="release-info">
           {showUpdate && (upd.count || upd.changes?.length || upd.releases) ? (
             <details className="release-changes"><summary>更新内容</summary>
-              {upd.commit && <code>{upd.commit.slice(0,8)}</code>}
-              {upd.count ? <strong>新增 {upd.count} 次提交</strong> : null}
+              {upd.commit && <code>{upd.commit.slice(0, 8)}</code>}
+              {upd.count ? <strong>新增 <FlowNumber value={upd.count} /> 次提交</strong> : null}
               {upd.changes?.map((change, i) => (
                 <div key={i}>{change}</div>
               ))}
@@ -167,7 +167,7 @@ function UpdateNotes({ st, toast }) {
         </div>
       ) : null}
       {update.task && <FrameworkUpdate update={update} />}
-      <small className="current-release">当前版本 {upd?.current || st.version}{upd?.currentCommit && ' · ' + upd.currentCommit.slice(0,8)}</small>
+      <small className="current-release">当前版本 <VersionText value={upd?.current || st.version} />{upd?.currentCommit && ' · ' + upd.currentCommit.slice(0, 8)}</small>
     </Fragment>
   )
 }
@@ -405,7 +405,7 @@ function Overview({
                         >
                           <span className="ab-ov-mood-head">
                             <b>{row.mood.label}</b>
-                            <span className="ab-ov-mood-value">{moodLevel + ' / 100'}</span>
+                            <span className="ab-ov-mood-value"><FlowNumber value={moodLevel} /> / 100</span>
                           </span>
                           <div
                             className="ab-ov-mood-bar"
@@ -474,8 +474,7 @@ function Overview({
                 </div>
               )}
               {sessionCount > 0 && <p className="ab-quick-hint">
-                {sessionCount +
-                  ' 个会话，可在 DSH 侧栏的「Aurabot」工作区查看记录和工具调用。'}
+                <FlowNumber value={sessionCount} /> 个会话，可在 DSH 侧栏的「Aurabot」工作区查看记录和工具调用。
               </p>}
             </Card>
           </div>
@@ -505,7 +504,7 @@ function Overview({
           </div>
         ) : null}
         {st.outbox && st.outbox.count ? (
-          <div className="ab-note warn">{`网关还没就绪：已有 ${st.outbox.count} 条消息排队，连接后会自动补发。`}</div>
+          <div className="ab-note warn">网关还没就绪：已有 <FlowNumber value={st.outbox.count} /> 条消息排队，连接后会自动补发。</div>
         ) : null}
       </div>
       </Fragment>}
@@ -526,7 +525,7 @@ function MediaCounts({ stats }) {
         ['视频', stats.videos],
       ].map(([label, amount]) => (
         <span key={label}>
-          {label} {(amount || 0).toLocaleString()}
+          {label} <FlowNumber value={amount || 0} />
         </span>
       ))}
     </div>
@@ -555,8 +554,8 @@ function Companion({ st, go, compose, refresh, toast }) {
           {stats.activity ? <Activity stats={stats} /> : (
             <div className="companion-line">
               <blockquote>
-                <span>共收到 <b>{(stats.totalReceived ?? stats.received ?? 0).toLocaleString()}</b> 条消息，</span>{' '}
-                <span>发出 <b>{(stats.totalSent ?? stats.sent ?? 0).toLocaleString()}</b> 条。</span>
+                <span>共收到 <b><FlowNumber value={stats.totalReceived ?? stats.received ?? 0} /></b> 条消息，</span>{' '}
+                <span>发出 <b><FlowNumber value={stats.totalSent ?? stats.sent ?? 0} /></b> 条。</span>
               </blockquote>
             </div>
           )}

@@ -1,6 +1,3 @@
-/* Yara v2 health pieces, part 1: shared tokens-with-fallbacks, type, InitialAvatar, LiveDot, BigButton, RoundIconButton, Sparkline.
-   Every colour is read from the host app's CSS variables with a fallback, so apps that do not define them look fine too.
-   No borders: separation is tone, space and a soft shadow. Logical properties only. */
 :where(.ab-root) .yv {
   --yv-surface: var(--oa-surface, var(--oa-panel, #fff));
   --yv-sunk: var(--oa-sunk, var(--oa-soft, #eeeeea));
@@ -40,8 +37,6 @@
   box-sizing: border-box;
 }
 :where(.ab-root) .yv *, :where(.ab-root) .yv *::before, :where(.ab-root) .yv *::after { box-sizing: border-box; }
-
-/* The area an element belongs to picks its tint. Works on the root and on any inner piece. */
 :where(.ab-root) .yv[data-area='primary'], :where(.ab-root) .yv [data-area='primary'] { --yv-tint: var(--yv-primary); --yv-tint-soft: var(--yv-primary-soft); }
 :where(.ab-root) .yv[data-area='heart'], :where(.ab-root) .yv [data-area='heart'] { --yv-tint: var(--yv-heart); --yv-tint-soft: var(--yv-heart-soft); }
 :where(.ab-root) .yv[data-area='oxygen'], :where(.ab-root) .yv [data-area='oxygen'] { --yv-tint: var(--yv-oxygen); --yv-tint-soft: var(--yv-oxygen-soft); }
@@ -52,8 +47,6 @@
 :where(.ab-root) .yv[data-area='attn'], :where(.ab-root) .yv [data-area='attn'] { --yv-tint: var(--yv-attn); --yv-tint-soft: var(--yv-attn-soft); }
 :where(.ab-root) .yv[data-area='help'], :where(.ab-root) .yv [data-area='help'] { --yv-tint: var(--yv-help); --yv-tint-soft: var(--yv-help-soft); }
 :where(.ab-root) .yv[data-area='neutral'], :where(.ab-root) .yv [data-area='neutral'] { --yv-tint: var(--yv-muted); --yv-tint-soft: var(--yv-sunk); }
-
-/* type scale */
 :where(.ab-root) .yv-display { font-size: var(--t-display, 2.75rem); line-height: 1.1; font-weight: 700; letter-spacing: -0.5px; margin: 0; }
 :where(.ab-root) .yv-title { font-size: var(--t-title, 1.625rem); line-height: 1.3; font-weight: 700; margin: 0; }
 :where(.ab-root) .yv-head { font-size: var(--t-head, 1.125rem); line-height: 1.5; font-weight: 700; margin: 0; }
@@ -62,21 +55,15 @@
 :where(.ab-root) .yv-cap { font-size: var(--t-cap, 0.8125rem); line-height: 1.4; color: var(--yv-muted); margin: 0; }
 :where(.ab-root) .yv-num { font-variant-numeric: tabular-nums; }
 :where(.ab-root) .yv-accent { color: var(--yv-tint); }
-
-/* InitialAvatar */
 :where(.ab-root) .yv-avatar {
   flex: none; display: inline-grid; place-items: center; border-radius: 999px; font-weight: 700; line-height: 1;
   inline-size: var(--yv-av, 48px); block-size: var(--yv-av, 48px); font-size: calc(var(--yv-av, 48px) * 0.375);
   background: var(--yv-tint-soft); color: var(--yv-tint);
 }
 :where(.ab-root) .yv-avatar[data-solid] { background: var(--yv-tint); color: var(--yv-surface); }
-
-/* LiveDot: small dot with a soft halo and a gentle pulse */
 :where(.ab-root) .yv-live { position: relative; display: inline-block; flex: none; inline-size: var(--yv-dot, 8px); block-size: var(--yv-dot, 8px); border-radius: 999px; background: var(--yv-tint); box-shadow: 0 0 0 4px color-mix(in srgb, var(--yv-tint) 18%, transparent); }
 :where(.ab-root) .yv-live[data-pulse='true']::after { content: ''; position: absolute; inset: 0; border-radius: 999px; background: color-mix(in srgb, var(--yv-tint) 30%, transparent); animation: ab-oa-yv-pulse 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
 @keyframes ab-oa-yv-pulse { from { transform: scale(1); opacity: 1; } to { transform: scale(3.2); opacity: 0; } }
-
-/* BigButton: 56px pill. primary / soft / quiet */
 :where(.ab-root) .yv-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-block-size: 56px; padding-inline: 24px; border: 0; border-radius: 999px;
   font: inherit; font-size: var(--t-body, 1rem); font-weight: 700; line-height: 1.2; cursor: pointer; text-decoration: none;
@@ -89,13 +76,9 @@
 :where(.ab-root) .yv-btn:hover:not(:disabled) { opacity: 0.88; }
 :where(.ab-root) .yv-btn:disabled { opacity: 0.5; cursor: default; }
 :where(.ab-root) .yv-btn-ic { display: inline-grid; place-items: center; }
-
-/* RoundIconButton: 44px round, on the surface, soft shadow, optional amber badge dot */
 :where(.ab-root) .yv-iconbtn {
   position: relative; flex: none; display: inline-grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: 999px;
   background: var(--yv-surface); color: var(--yv-text); box-shadow: var(--yv-shadow); cursor: pointer; text-decoration: none;
 }
 :where(.ab-root) .yv-iconbtn-badge { position: absolute; inset-block-start: 7px; inset-inline-start: 7px; inline-size: 10px; block-size: 10px; border-radius: 999px; background: var(--yv-attn); box-shadow: 0 0 0 2.5px var(--yv-surface); }
-
-/* Sparkline */
 :where(.ab-root) .yv-spark { display: block; inline-size: 100%; block-size: auto; overflow: visible; color: var(--yv-tint, currentColor); }

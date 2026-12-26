@@ -1,6 +1,6 @@
 import React from '../../core/ui/react.ts'
 import { PieBreakdown } from '../../core/ui/PieBreakdown.tsx'
-import { exactCount as exact } from '../../core/ui/CountText.tsx'
+import { FlowNumber, exactCount as exact } from '../../core/ui/CountText.tsx'
 export { distribution } from '../../core/ui/distribution.ts'
 import { fmtTokens } from '../../core/ui/format.ts'
 
@@ -58,7 +58,7 @@ export function UsageBreakdown({
     <div className="ab-usage-plots">
       <PieBreakdown
         title="Token 构成"
-        footer={'输入缓存命中率 ' + hitRate}
+        footer={<>输入缓存命中率 <FlowNumber value={hitRate} /></>}
         modes={[
           { label: '全部', unit: 'Token', rows: slices },
           { label: '输入', unit: '输入 Token', rows: slices.slice(0, 2) },
@@ -66,7 +66,7 @@ export function UsageBreakdown({
       />
       <PieBreakdown
         title="插件占比"
-        footer={rows.length + ' 个来源 · ' + exact(count(totals.runs)) + ' 次调用'}
+        footer={<><FlowNumber value={rows.length} /> 个来源 · <FlowNumber value={count(totals.runs)} /> 次调用</>}
         modes={[
           { label: '用量', unit: 'Token', rows: sources(false) },
           { label: '调用', unit: '次调用', rows: sources(true) },

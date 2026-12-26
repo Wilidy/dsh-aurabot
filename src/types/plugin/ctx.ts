@@ -395,9 +395,7 @@ export interface PluginContext extends ScopeFactory {
   readonly bilibili?: import('../../../packages/sdk/types/bilibili.js').BilibiliService
   readonly ffmpeg: FfmpegService | null
   readonly instanceId: string
-  /** 当前配置是否在根作用域内。 */
   readonly inRootGroup: boolean
-  /** 配置实例的持久身份。未挂载到 Canvas 的临时上下文可能没有映射。 */
   readonly instanceUuid?: string
   readonly id: string
   readonly version: string
@@ -522,7 +520,7 @@ export interface PluginContext extends ScopeFactory {
     handoffs(room: string, userId: string, taskId?: string): Array<{ id: string, description: string, receipt: string }>
   }
   readonly assets: {
-    list(room: string, mid?: string, uid?: string, before?: number, id?: string): Array<{id:string,mid:string,uid:string,kind:string,slot:number,name:string,at:number,size:number}>
+    list(room: string, mid?: string, uid?: string, before?: number, id?: string): Array<{ id: string, mid: string, uid: string, kind: string, slot: number, name: string, at: number, size: number }>
     read(room: string, id: string): Promise<Buffer | undefined>
   }
   http: HttpHelpers | undefined

@@ -1,13 +1,21 @@
 import React from './react.ts'
 
-// Replaced by theme artwork through --ab-brand-image, without adding page-wide listeners.
 export function BrandMark({ size = 34 }: { size?: number }) {
   return (
     <span className="ab-brand-mark" data-ui="brand" aria-hidden="true" style={{ width: size, height: size }}>
-      <svg viewBox="0 0 40 40" fill="none">
-        <path d="M6.5 31 18 7.8Q19.4 5.4 21 7.8L28 19 25 24H10" stroke="currentColor"
-          strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M30.2 22.4c1.2 2.1 4.1 5 4.1 7a4.1 4.1 0 1 1-8.2 0c0-2 3-4.9 4.1-7Z" fill="currentColor" />
+      <svg viewBox="0 0 40 40" fill="currentColor">
+        { }
+        <path fillRule="evenodd" d="
+          M3 23C3 15.8 8.6 11.6 15.2 11.6C22.9 11.6 24.9 18.3 29.9 18.7
+          C29.9 16.7 29.6 15.5 28.1 14.8C24.6 13.3 23.1 10.4 23.2 7.5
+          Q23.2 6.4 24.3 6.6C27.6 7.1 29.5 8.6 30.5 10.7
+          C31.4 7.8 33.7 5.4 36.8 4.6Q38 4.3 38 5.6C38 10.1 36.4 13.3 32.9 15
+          C34.4 26.5 27.2 33.3 15.8 33.3Q14 33.3 12.3 33L6.1 35.9
+          Q4.6 36.6 4.9 34.9L6 30.1Q3 27.3 3 23Z
+          M8.6 20a1.75 1.75 0 0 1 3.5 0v2.5a1.75 1.75 0 0 1-3.5 0Z
+          M16 20a1.75 1.75 0 0 1 3.5 0v2.5a1.75 1.75 0 0 1-3.5 0Z
+          M16 29.7Q25.4 29.7 29.2 22.1Q29.6 21.1 28.6 21.9Q23.7 26.4 16 28.7Q14.8 29.2 16 29.7Z" />
+        <path d="M12.8 2.4Q13.3 1.2 13.8 2.4Q14.6 4.7 17 5.3Q18.1 5.8 17 6.3Q14.6 7 13.8 9.2Q13.3 10.4 12.8 9.2Q12 7 9.6 6.3Q8.5 5.8 9.6 5.3Q12 4.7 12.8 2.4Z" />
       </svg>
     </span>
   )

@@ -1,7 +1,6 @@
 import { instanceSettings, mergePluginSettings } from '../../../src/core/config/plugin-settings.ts'
 import { alternativeConfigured } from '../../../src/core/config/shape/required.ts'
 
-// Use the runtime's snapshot/inheritance rules for both the form and the start guard.
 export function pluginInstanceValues(mod, ext, instance: string) {
   const fields = mod.settings || []
   const values = instanceSettings(ext, fields, instance)

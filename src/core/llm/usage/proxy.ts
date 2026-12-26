@@ -66,7 +66,6 @@ function modelRequest(options, visibleTool?: (id: string, name: string) => boole
   const history = options.toolHistory
   if (history) {
     const excludeStale = ({ name }) => {
-      // Native tools can also disappear when the speaker or execution mode changes.
       if (!active.has(name)) hidden.add(name)
     }
     history.tools.forEach(excludeStale)

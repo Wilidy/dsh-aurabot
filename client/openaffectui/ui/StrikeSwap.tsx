@@ -1,7 +1,6 @@
 import * as React from 'react';
 import { useEffect, useState, type CSSProperties } from 'react';
 
-/** A voice-like wave: one period of uneven bumps, drawn twice so it can loop without a seam. */
 const AMPS = [0.35, 0.8, 0.55, 1, 0.4, 0.9, 0.3, 0.7, 0.95, 0.5, 0.25, 0.75, 0.6, 0.9, 0.45, 0.85, 0.3, 0.65, 1, 0.4];
 const WAVE = (() => {
   const step = 100 / AMPS.length;
@@ -16,22 +15,12 @@ const WAVE = (() => {
   return d;
 })();
 
-/**
- * Headline rewrite: a pen strikes out `from`, a caret types `to` in its place beside it,
- * then a sound wave draws under the new word and keeps flowing.
- * Space for `to` is reserved from the first paint, so nothing reflows. Screen readers and
- * search engines get only `to`.
- */
 export function StrikeSwap({ from, to, delay = 500, typeSpeed = 60, wave = true, quiet = false, className }: {
   from: string;
   to: string;
-  /** ms before the pen starts. */
   delay?: number;
-  /** ms per typed letter. */
   typeSpeed?: number;
-  /** Draw the sound wave under the new word. */
   wave?: boolean;
-  /** Plain version: one slanted hand stroke across `from`, `to` shown at once, no caret, no wave. */
   quiet?: boolean;
   className?: string;
 }) {
@@ -41,11 +30,10 @@ export function StrikeSwap({ from, to, delay = 500, typeSpeed = 60, wave = true,
 
   useEffect(() => {
     if (quiet) return;
-    const start = delay + 950; // pen (two passes) + one caret blink
+    const start = delay + 950;
     const timers = letters.map((_, i) => window.setTimeout(() => setTyped(i + 1), start + i * typeSpeed));
     timers.push(window.setTimeout(() => setDone(true), start + letters.length * typeSpeed + 250));
     return () => timers.forEach(clearTimeout);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [to, delay, typeSpeed, quiet]);
 
   if (quiet) {

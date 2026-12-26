@@ -3,28 +3,13 @@ import { useEffect, useReducer, useRef, type ReactNode } from 'react';
 import { Check, Minus, X } from '../icons';
 import { faNum } from './digits';
 
-/*
- * Live steps and live checks: a job that runs on a real system, shown while it happens.
- * LiveSteps is a short vertical list of steps (wait / run / ok / fail / skip). The running step spins, finished ones
- * get a green check, a failed one turns red with one plain sentence under it. A step can hold children (e.g. the
- * LiveChecks of that step). `compact` folds the whole list into one wrapping row, for a summary after the run.
- * LiveChecks is a grouped list of checks with the same five states. `compact` shows one line per group with a count
- * and keeps only the failed ones visible.
- * useStaggeredStates turns states that arrive in bursts (polling) into a one-by-one reveal in the order of `at`.
- * It only ever delays a final state; anything else (and any correction of a final state) shows at once, so it never
- * shows "ok" for something whose real state is not ok.
- * Written from scratch for this kit. Styles in src/styles/livesteps.css.
- */
-
 export type LiveState = 'wait' | 'run' | 'ok' | 'fail' | 'skip';
 
 export type LiveStep = {
   key: string;
   label: string;
   state: LiveState;
-  /** One plain sentence; shown under a failed step, or muted under others */
   detail?: string | null;
-  /** Shown under the step (any state), e.g. the checks of this step */
   children?: ReactNode;
 };
 
@@ -32,10 +17,8 @@ export type LiveCheck = {
   key: string;
   label: string;
   state: LiveState;
-  /** Group key; groups come in the order of `groups`, then in the order they first appear */
   group?: string | null;
   detail?: string | null;
-  /** When the check really finished (ISO or ms) – the reveal order */
   at?: string | number | null;
 };
 
@@ -50,7 +33,6 @@ const atMs = (a: LiveCheck['at']) => {
 };
 const SR: Record<LiveState, string> = { wait: 'منتظر', run: 'در حال انجام', ok: 'انجام شد', fail: 'رد شد', skip: 'لازم نبود' };
 
-/** The state icon: a quiet dot, a spinner, a check, a cross or a dash. */
 export function LiveIcon({ state, size = 'md' }: { state: LiveState; size?: 'sm' | 'md' }) {
   return (
     <span className="lvs-ico" data-state={state} data-size={size} aria-hidden="true">
@@ -66,18 +48,12 @@ export function LiveIcon({ state, size = 'md' }: { state: LiveState; size?: 'sm'
   );
 }
 
-/**
- * Delays final states that arrive together so they show one by one, `gap` ms apart, in the order of `at`.
- * `from` = the states shown last time (e.g. before a remount); changes from those are revealed too.
- * Returns the states to show and how many are still waiting to be revealed.
- */
 export function useStaggeredStates(items: LiveCheck[], { gap = 200, from }: { gap?: number; from?: Record<string, LiveState> | null } = {}) {
   const shown = useRef<Record<string, LiveState> | null>(null);
   if (shown.current === null) {
     const init: Record<string, LiveState> = {};
     for (const it of items) {
       const was = from?.[it.key];
-      // start from what was on screen, but never from a final state the real one no longer has
       init[it.key] = was !== undefined && !FINAL(was) && FINAL(it.state) ? was : it.state;
     }
     shown.current = init;
@@ -97,12 +73,11 @@ export function useStaggeredStates(items: LiveCheck[], { gap = 200, from }: { ga
     let changed = false;
     for (const it of items) {
       const cur = s[it.key];
-      // not final yet, or a final state that changed: show the real one at once
       if (cur === undefined) { s[it.key] = FINAL(it.state) ? 'wait' : it.state; changed = true; }
       else if (cur !== it.state && (!FINAL(it.state) || FINAL(cur))) { s[it.key] = it.state; changed = true; }
     }
     if (changed) bump();
-    if (timer.current) return; // a reveal is already walking; it reads the latest items on each tick
+    if (timer.current) return;
     const tick = () => {
       const next = pendingOf(latest.current, shown.current!)[0];
       if (!next) { timer.current = null; return; }
@@ -111,7 +86,7 @@ export function useStaggeredStates(items: LiveCheck[], { gap = 200, from }: { ga
       timer.current = setTimeout(tick, gap);
     };
     tick();
-  }, [sig, gap]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sig, gap]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
   const s = shown.current!;
@@ -124,7 +99,6 @@ export function useStaggeredStates(items: LiveCheck[], { gap = 200, from }: { ga
   return { states, pending };
 }
 
-/** The steps of one live run. */
 export function LiveSteps({ steps, compact, label = 'مرحله‌ها', className }: { steps: LiveStep[]; compact?: boolean; label?: string; className?: string }) {
   const cls = ['lvs', compact ? 'lvs-compact' : '', className ?? ''].filter(Boolean).join(' ');
   if (compact) {
@@ -166,10 +140,6 @@ function grouped(items: LiveCheck[], groups: LiveGroup[] | undefined, otherLabel
   return order.filter((k) => by.has(k)).map((k) => ({ key: k, label: known.get(k) ?? (k || otherLabel), items: by.get(k)! }));
 }
 
-/**
- * A grouped list of checks. Pass `states` (from useStaggeredStates) to show delayed states; otherwise each check's
- * own state is shown. `compact`: one line per group with a count, plus the failed ones.
- */
 export function LiveChecks({
   items, groups, states, compact, label = 'چک‌ها', otherLabel = 'بقیه', okWord = 'سالم', className,
 }: {

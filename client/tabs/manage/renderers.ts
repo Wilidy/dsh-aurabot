@@ -1,4 +1,3 @@
-/** 按账号提供的服务共用同一后缀时，预览省略绑定信息。混合账号仍展示原名。 */
 export function accountServicePreview(names: string[]) {
   const suffix = names[0]?.match(/\/\[.+\]$/)?.[0]
   if (!suffix || !names.every(name => name.endsWith(suffix) && name.length > suffix.length)) return

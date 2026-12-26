@@ -1,7 +1,6 @@
 const minimum = 140
 
 export function sidebarBounds(available: number, mobile = false) {
-  // 手机抽屉覆盖内容，留出一条可见的页面边缘，并为图标、文字与归档操作预留宽度。
   if (mobile) {
     const max = Math.max(1, Math.min(360, Math.floor(available - 48)))
     return { min: Math.min(244, max), max }

@@ -377,7 +377,6 @@ test('主人私聊按平台、机器人登录身份及人格投递，失效的�
   }
   assert.equal(await generateDraft(), false)
   cfg.persona.current = initialPersona
-  // 全局人格变动影响两边，只有换号这一操作应保持另一个账号的引擎不变。
   const aliceEngine = purpose.select(alice)
   during = () => {
     bots[0].selfId = 'new-login'

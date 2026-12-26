@@ -7,8 +7,6 @@ export interface Feed {
 
 type Page = { messages: SandboxMessage[]; hasEarlier: boolean }
 
-// Client-only in-flight bubbles have no platform ID and never enter the server
-// history. Keep the rendered key stable across the receipt and a later poll.
 export type PendingBubble = {
   key: string
   at: number
@@ -21,8 +19,6 @@ export function settleBubble(keys: Map<string, string>, key: string, message: Sa
   if (keys.size > HISTORY_LIMIT) keys.delete(keys.keys().next().value)
 }
 
-// A timeout can happen after the server already accepted a command. Never
-// concatenate a command with the next message, or send it again automatically.
 export function recoverDraft(attempt: PendingBubble, typing: string) {
   return typing
     ? { draft: typing, files: [], unsent: attempt }
@@ -30,7 +26,6 @@ export function recoverDraft(attempt: PendingBubble, typing: string) {
 }
 
 export function entranceDistance(height: number, bottom: number, mine: boolean) {
-  // A short reply near the bottom should still feel different from a scroll.
   if (height <= 0) return 0
   return Math.round(Math.min(height * .92, Math.max(mine ? 64 : 36, height - bottom + 16)))
 }
@@ -39,8 +34,6 @@ function limitFeed(rows: SandboxMessage[], more: boolean): Feed {
   return { rows: rows.slice(-HISTORY_LIMIT), more: rows.length < HISTORY_LIMIT && more }
 }
 
-// The database sequence defines display order, including messages with identical timestamps.
-// Keep older pages and acknowledged sends outside the overlapping portion of a poll.
 export function mergePage(feed: Feed, { messages, hasEarlier }: Page, before?: string): Feed {
   const { rows } = feed
   if (before && rows[0]?.id !== before) return feed
@@ -69,7 +62,6 @@ export function appendReceipt(feed: Feed, message: SandboxMessage): Feed {
   return limitFeed([...feed.rows, message], feed.more)
 }
 
-// A history read should never animate the whole transcript.
 export function newBubbleIds(previous: Feed, next: Feed, initial: boolean): string[] {
   if (previous === next) return []
   const tail = previous.rows.at(-1)

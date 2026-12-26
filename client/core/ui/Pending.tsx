@@ -3,7 +3,6 @@ import { Skeleton, ShimmerText } from '../../affectui/ShimmerLoader.tsx'
 import { Spinner } from '../../affectui/Spinner.tsx'
 import { Btn } from './Controls.tsx'
 
-/** A pending request, never a substitute for empty or failed data. */
 export function Pending({ label, inline = false }: { label: string; inline?: boolean }) {
   return <span role="status" aria-atomic="true" data-ui="pending" className={'ab-pending' + (inline ? ' inline' : '')}>
     <ShimmerText>{label}</ShimmerText>
@@ -11,7 +10,6 @@ export function Pending({ label, inline = false }: { label: string; inline?: boo
   </span>
 }
 
-/** Reserve space immediately. CSS defers the shimmer so fast requests never flash it. */
 export function LoadSkeleton({ label, layout = 'rows' }: {
   label: string
   layout?: 'cards' | 'rows' | 'database'

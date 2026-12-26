@@ -81,7 +81,6 @@ export function wrapAdapterBot(bot: AdapterBot, options: WrapAdapterBotOptions):
       if (!valid && !input.length) return [input]
       const nodes = plain && input.every(el => el.type === 'text') ? input : await render(input, data)
       if (!nodes.length) return []
-      // 同一段语音有多份合成结果时逐条发送，每份回执只关联实际发送的元素。
       if (nodes.filter(el => el.type === 'voice').length < 2) return [nodes]
       const parts: Element[][] = []
       for (const node of nodes) {

@@ -1,4 +1,3 @@
-/* SleepBar. No borders and no inset shadows: stages are told apart by tint (and by the legend). */
 :where(.ab-root) .sleepbar { margin: 0; display: flex; flex-direction: column; gap: var(--oa-s2); inline-size: 100%; }
 :where(.ab-root) .sleepbar-chart { display: flex; flex-direction: column; gap: var(--oa-s1); }
 :where(.ab-root) .sleepbar-track { position: relative; block-size: 40px; border-radius: 10px; background: var(--oa-soft-2); overflow: hidden; }

@@ -2,7 +2,6 @@ import * as React from 'react';
 import { useId, type ReactNode } from 'react';
 import { AreaControl } from './FieldControl'
 
-/** Several-line text box. Same look and props as TextField (see Fields.tsx). Styles in src/styles/choice.css. */
 export function TextArea({ label, value, onChange, placeholder, maxLength, rows = 3, hint, error, disabled, id, className, grow = false }: {
   label: string;
   value: string;
@@ -15,7 +14,6 @@ export function TextArea({ label, value, onChange, placeholder, maxLength, rows 
   disabled?: boolean;
   id?: string;
   className?: string;
-  /** The box grows with the text (up to 40% of the screen height), then scrolls. */
   grow?: boolean;
 }) {
   const uid = useId();

@@ -1,6 +1,5 @@
 import { readJson, writeJson } from '../../store/index.ts'
 
-// 平台占位符和识别失败的兜底话术没有画面信息，不能用来替代原图。
 export function stickerLabel(raw: unknown) {
   if (typeof raw !== 'string') return ''
   const text = raw
@@ -27,7 +26,6 @@ export interface StickerLabel {
   noVision?: boolean
 }
 
-// 以原图 SHA-256 为键。图库删除、收藏开关和聊天识别互不影响。
 export function createStickerLabels(file?: string) {
   const entries = new Map<string, StickerLabel>()
   const saved = file && readJson(file, [])

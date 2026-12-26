@@ -1,4 +1,3 @@
-/* Pricing plans: cards in a responsive grid, no borders. */
 :where(.ab-root) .prc { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 :where(.ab-root) .prc-card {
   display: flex; flex-direction: column; gap: 6px; padding: 18px 16px 16px; border-radius: 16px;

@@ -157,3 +157,5 @@
     grid-column: 1/-1;
   }
 }
+
+.ab-database .ab-db-cell[data-pending] {color: var(--acc);text-decoration: underline dotted;text-underline-offset: 4px}

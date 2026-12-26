@@ -1,5 +1,3 @@
-// The console is often embedded in Harness. Size to its actual scrollport,
-// including the space taken by the mobile toolbar and the translated title.
 function offsetTop(node: HTMLElement) {
   let top = 0
   for (let p = node; p; p = p.offsetParent as HTMLElement | null) top += p.offsetTop

@@ -627,7 +627,6 @@ function startAuraBot(ctx) {
         (provider, error) => credentialFailure(ctx, provider, error),
         request => ctx.llm.stream(request),
         contextUsage.remember,
-        // DSH can add program tools directly to the agent, outside inherited restrictions.
         (id, name) => childGuard(id)?.visible?.(name) ?? (!hostProgram(name) || !hub.checkChatTool?.(id, name)),
       ),
     ),
@@ -872,7 +871,6 @@ function startAuraBot(ctx) {
       } catch (error) {}
     }
   }, 'aurabot: QQ 审批')
-  // DSH captures the first step's tool list before agent/pre-step.
   onRunning(() => ctx.on('agent/created', ({ agent }) => {
     const sid = agent.session?.id ?? agent.id
     if (sid) childGuard(sid)?.prepare(agent)
@@ -905,7 +903,6 @@ function startAuraBot(ctx) {
     }
   }, 'aurabot: 危险命令确认')
 
-  // Older hosts still have the pre-execute and approval hooks above.
   if (typeof ctx.tools?.guard === 'function')
     onRunning(() => ctx.tools.guard(exec => toolDenial(hub, exec)), 'aurabot: 工具执行前复核')
 
@@ -1480,7 +1477,6 @@ function startAuraBot(ctx) {
   const warmFont = registerFontRoute({
     http, log,
     getClient: async () => {
-      // 首次打开面板可能早于 HTTP 服务注册。只等待字体请求，不阻塞面板或启动过程。
       if (!modsReady) await booted
       return mods.services.get('http')?.client?.('console', 'console')
     },

@@ -106,7 +106,6 @@ export function createDirectTurns({
     if ((revisit || review) && turnGuard.pending.has(id)) return { ok: false, reason: 'busy' }
 
     if (isBusy(id) || running.has(id)) return { ok: false, reason: 'busy' }
-    // Proactive drafts never change the foreground agent's tool set or enter its history.
     if (noTools) {
       const target = targetForRoom(id)
       if (!target) return { ok: false, reason: 'unsupported-chat' }

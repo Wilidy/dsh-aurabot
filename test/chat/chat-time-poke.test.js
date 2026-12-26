@@ -11,8 +11,6 @@ import {
   TIME_CONTEXT_GUIDE,
 } from '../../src/chat/reply/context/time-context.ts'
 
-// 每轮的具体时刻放在消息开头的本轮附注里；运行时上下文只留固定的时间说明，
-// 这样它每轮都一样，dsh 不会因为分钟变了就把整份上下文重发一遍。
 const timeInTurn = (turn, at = new Date()) => {
   assert.ok(turn.userText.startsWith('【本轮附注'), '时间在本轮附注里')
   if (at) assert.ok(turn.userText.includes(currentTimeStamp(at)), '附注带当前时间')

@@ -53,7 +53,7 @@ function mount(component, props, respond) {
   }
   const instrumented = injectExports(
     source,
-    '{ panelTest: { PersonaLook, Persona, PersonaImageSettings } }',
+    '{ panelTest: { PersonaLook, Persona, PersonaImageSettings, PageEdits } }',
   )
   new PanelScript(instrumented).runInNewContext({
     window: {
@@ -90,6 +90,19 @@ function mount(component, props, respond) {
     clearTimeout,
   })
   const panel = loader.factory(() => React).panelTest
+  const { PageEdits } = panel
+  const edits = new Set()
+  PageEdits.value = {
+    register(ref) {
+      edits.add(ref)
+      return () => edits.delete(ref)
+    },
+    confirmLeave: async () => !edits.size,
+  }
+  const save = async () => {
+    for (const ref of edits) if (!(await ref.current.save())) return false
+    return true
+  }
   const render = () => {
     cursor = 0
     tree = panel[component](props)
@@ -101,7 +114,7 @@ function mount(component, props, respond) {
   const unmount = () => {
     for (const cell of cells) cell?.cleanup?.()
   }
-  return { render, unmount, props, calls, storage }
+  return { render, unmount, props, calls, storage, edits, save }
 }
 function nodes(tree) {
   if (Array.isArray(tree)) return tree.flatMap(nodes)
@@ -142,28 +155,27 @@ function lookProps() {
   return props
 }
 
-test('逐图开关与备注独立保存，备注输入不触发网络写入', async () => {
+test('逐图开关与备注一起通过全局保存，备注输入不触发网络写入', async () => {
   const saves = []
   const props = {
     image: { id: 'one', reference: true, note: '常服' },
     disabled: false,
-    onSave: (value) => saves.push(value),
+    onSave: (value) => { saves.push(value); return { images: [{ id: 'one', ...value }] } },
   }
   const ui = mount('PersonaImageSettings', props, () => ({}))
   let tree = ui.render()
   nodes(tree)
     .find((n) => n.props.type === 'checkbox')
     .props.onChange({ target: { checked: false } })
-  assert.equal(saves[0].reference, false)
+  assert.equal(saves.length, 0)
   const input = nodes(tree).find((n) => n.type === 'input' && n.props.placeholder)
   input.props.onChange({ target: { value: '工作服' } })
   tree = ui.render()
-  assert.equal(saves.length, 1)
-  button(tree, '保存备注').props.onClick()
-  assert.equal(saves[1].note, '工作服')
-  props.disabled = true
-  tree = ui.render()
-  assert.equal(button(tree, '保存备注').props.disabled, true)
+  assert.equal(saves.length, 0)
+  assert.equal(ui.edits.size, 1)
+  assert.equal(await ui.save(), true)
+  assert.equal(saves[0].reference, false)
+  assert.equal(saves[0].note, '工作服')
   ui.unmount()
 
   const look = lookProps()
@@ -198,17 +210,17 @@ test('备注保存去空格回显；失败时保留未保存输入', async () =>
   const input = () => nodes(tree).find((n) => n.type === 'input' && n.props.placeholder)
   input().props.onChange({ target: { value: ' 常服 ' } })
   tree = ui.render()
-  await button(tree, '保存备注').props.onClick()
+  await ui.save()
   tree = ui.render()
   assert.equal(input().props.value, '常服')
-  assert.equal(button(tree, '保存备注').props.disabled, true)
+  assert.equal(ui.edits.size, 0)
   succeed = false
   input().props.onChange({ target: { value: '工作服' } })
   tree = ui.render()
-  await button(tree, '保存备注').props.onClick()
+  await ui.save()
   tree = ui.render()
   assert.equal(input().props.value, '工作服')
-  assert.equal(button(tree, '保存备注').props.disabled, false)
+  assert.equal(ui.edits.size, 1)
   ui.unmount()
 })
 
@@ -542,7 +554,7 @@ test('Persona 外貌进入 dirty、草稿和保存请求；保存途中继续编
   look.props.patch({ appearance: '新外貌', appearanceSource: 'manual', appearanceDirty: true })
   tree = ui.render()
   assert.equal(JSON.parse(ui.storage.get('aurabot.persona.draft.a')).appearance, '新外貌')
-  const saving = button(tree, '保存人格').props.onClick()
+  const saving = ui.save()
   await flush()
   assert.equal(ui.calls.find((c) => c.path === '/persona/save').body.appearance, '新外貌')
   tree = ui.render()
@@ -552,7 +564,7 @@ test('Persona 外貌进入 dirty、草稿和保存请求；保存途中继续编
   completeSave({ ok: true, look: { imageHash: 'one', stale: false } })
   await saving
   tree = ui.render()
-  assert.ok(button(tree, '保存人格'))
+  assert.equal(ui.edits.size, 1)
   assert.equal(
     nodes(tree).find((n) => n.type?.name === 'PersonaLook').props.edit.appearance,
     '保存期间修改',

@@ -175,7 +175,6 @@ test('后端 /save 在必填配置项未填写时直接拦截启用，不修改�
   })
 
   const save = routes.get('/save')
-  // 旧配置没有 server-satori。实际启用和写入凭据仍需主人权限。
   for (const body of [
     { modules: { 'server-satori': { enabled: true } } },
     { ext: { 'server-satori': { token: 'unauthorized-update' } } },

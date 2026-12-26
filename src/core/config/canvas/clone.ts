@@ -93,7 +93,6 @@ export function planClone(current: CanvasTree, request: CloneRequest, catalog: R
 
 const privateKey = /password|passwd|secret|token|cookie|credential|authorization|api[_-]?key|private[_-]?key|^session(?:id|key|data)?$|ticket|^__proto__$|^prototype$|^constructor$/i
 
-// 主语音使用内置配置段，副本只读自己的设置。拒绝复制凭据、密钥池和带认证的 URL。
 export function copyVoiceSettings(primary: RawConfig, settings: RawConfig, instance: string) {
   const input = instance ? instanceSettings(settings, [], instance) : primary
   const result: RawConfig = {}
@@ -109,7 +108,6 @@ export function copyVoiceSettings(primary: RawConfig, settings: RawConfig, insta
   return result
 }
 
-// 只取插件声明的配置，不搬运账号文件、运行状态或主配置的实例列表。
 export function copySettings(
   settings: RawConfig, instance: string, fields: readonly SettingsField[], ids: ReadonlyMap<string, string>,
   markBindings = false,

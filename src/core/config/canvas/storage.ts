@@ -39,7 +39,6 @@ function records(dir: string, section: Section) {
   return result
 }
 
-// 调用方持有本档案的配置事务锁。索引由独立文件重建，禁止因缺失记录而把实例提升到根。
 export function loadTree(dir: string, entries?: Mapping[], onUpgrade?: () => void): CanvasTree | undefined {
   const path = join(dir, 'root.json')
   regularFile(path)
@@ -61,7 +60,6 @@ export function loadTree(dir: string, entries?: Mapping[], onUpgrade?: () => voi
   return tree
 }
 
-// 仅在首次写入、成员变化或显式编辑树时进入事务日志。重放只替换实际改变的文件。
 export function planTree(dir: string, previous: Mapping[], entries: Mapping[], restored?: CanvasTree) {
   const current = loadTree(dir, previous)
   if (restored) checkBindings(restored, entries)

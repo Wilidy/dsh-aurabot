@@ -185,7 +185,6 @@ export async function gifBufferToGrid(
   try {
     writeFileSync(inFile, input)
 
-    // 两次解码必须保留相同的原始帧序号。旧版只在明确不认识新选项时回退。
     const inputArgs = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', inFile]
     let legacy = false
     async function render(output: string[]) {

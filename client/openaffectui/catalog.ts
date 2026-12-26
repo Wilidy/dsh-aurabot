@@ -1,5 +1,3 @@
-// Separate local entry. The host has already installed tokens and the base sheets.
-// Keep the rest inside the active plugin panel. Consumers share the host React.
 export * from './ui/index.ts'
 import approvalCss from './styles/approval.css'
 import bellCss from './styles/bell.css'

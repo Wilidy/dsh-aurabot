@@ -1,8 +1,5 @@
-/* LiveSteps / LiveChecks: a live run, step by step. No lines or borders; state is colour and icon. */
 :where(.ab-root) .lvs, :where(.ab-root) .lvc { --lvs-ease: cubic-bezier(0.22, 1, 0.36, 1); margin: 0; padding: 0; list-style: none; min-inline-size: 0; }
 :where(.ab-root) .lvs-sr { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-/* icon */
 :where(.ab-root) .lvs-ico {
   --lvs-ico: 22px;
   display: grid; place-items: center; flex: none; inline-size: var(--lvs-ico); block-size: var(--lvs-ico); border-radius: 50%;
@@ -19,8 +16,6 @@
 :where(.ab-root) .lvs-spin line { stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; opacity: 0.18; animation: ab-oa-lvs-ray 800ms linear infinite; }
 @keyframes ab-oa-lvs-ray { 0% { opacity: 1; } 100% { opacity: 0.18; } }
 @keyframes ab-oa-lvs-pop { 0% { transform: scale(0.55); } 60% { transform: scale(1.12); } 100% { transform: none; } }
-
-/* steps, vertical */
 :where(.ab-root) .lvs { display: flex; flex-direction: column; gap: var(--oa-s3, 12px); }
 :where(.ab-root) .lvs-step { display: flex; align-items: flex-start; gap: var(--oa-s3, 12px); min-inline-size: 0; }
 :where(.ab-root) .lvs-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-inline-size: 0; padding-block-start: 1px; }
@@ -31,15 +26,11 @@
 :where(.ab-root) .lvs-detail { color: var(--oa-muted); font-size: var(--oa-fs-sm, 12.5px); line-height: 1.7; overflow-wrap: anywhere; }
 :where(.ab-root) .lvs-step[data-state='fail'] .lvs-detail { color: var(--oa-bad); }
 :where(.ab-root) .lvs-kids { margin-block-start: var(--oa-s2, 8px); min-inline-size: 0; }
-
-/* steps, compact row */
 :where(.ab-root) .lvs-compact { flex-direction: row; flex-wrap: wrap; gap: var(--oa-s2, 8px) var(--oa-s3, 12px); }
 :where(.ab-root) .lvs-chip { display: inline-flex; align-items: center; gap: 6px; color: var(--oa-text); font-size: var(--oa-fs-sm, 12.5px); line-height: 1.6; }
 :where(.ab-root) .lvs-chip[data-state='wait'], :where(.ab-root) .lvs-chip[data-state='skip'] { color: var(--oa-muted); }
 :where(.ab-root) .lvs-chip[data-state='fail'] { color: var(--oa-bad); }
 :where(.ab-root) .lvs-compact .lvs-ico { animation: none; }
-
-/* checks, grouped */
 :where(.ab-root) .lvc { display: flex; flex-direction: column; gap: var(--oa-s3, 12px); padding: var(--oa-s3, 12px); border-radius: var(--oa-radius-card, 12px); background: var(--oa-soft); }
 :where(.ab-root) .lvc-group { display: flex; flex-direction: column; gap: 6px; min-inline-size: 0; }
 :where(.ab-root) .lvc-gname { color: var(--oa-muted); font-size: var(--oa-fs-sm, 12.5px); font-weight: 600; }
@@ -51,8 +42,6 @@
 :where(.ab-root) .lvc-item[data-state='fail'] .lvc-label { color: var(--oa-bad); font-weight: 600; }
 :where(.ab-root) .lvc-detail { color: var(--oa-muted); font-size: var(--oa-fs-sm, 12.5px); line-height: 1.7; overflow-wrap: anywhere; }
 :where(.ab-root) .lvc-item[data-state='fail'] .lvc-detail { color: var(--oa-bad); }
-
-/* checks, compact */
 :where(.ab-root) .lvc-compact { gap: var(--oa-s2, 8px); }
 :where(.ab-root) .lvc-gline { display: flex; flex-direction: column; gap: 4px; min-inline-size: 0; }
 :where(.ab-root) .lvc-ghead { display: flex; align-items: center; flex-wrap: wrap; gap: var(--oa-s2, 8px); font-size: var(--oa-fs-md, 14px); line-height: 1.6; }

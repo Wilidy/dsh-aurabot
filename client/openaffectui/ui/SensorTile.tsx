@@ -4,13 +4,6 @@ import { cx, toFaDigits, type TintArea } from './yv';
 
 export type SensorLevel = 'great' | 'good' | 'fair' | 'check';
 
-/**
- * Tile for one sensor of a ring: tinted `icon` + `label`, a big `value` with a small `unit` (optionally a second
- * `value2`/`unit2`, like «۶ ساعت ۵۲ دقیقه»), a plain level word (`levelText`, coloured by `level`: great, good, fair, check),
- * an optional quiet `notice` pill («هنوز نیامده»), a muted `caption` («۵ دقیقه پیش») and a «؟» button that opens
- * the `why` sentence inside the tile. `muted` softens the number (nothing has arrived yet). `progress` (0 to 1) adds a thin bar.
- * Latin digits in value, value2 and caption become Persian digits. Styles in src/styles/sensortile.css (imported by ui.css).
- */
 export function SensorTile({ label, value, unit, value2, unit2, icon, area = 'neutral', level, levelText, notice, caption, why, whyLabel = 'چرا؟', progress, muted = false, className }: {
   label: string;
   value: string;
@@ -24,7 +17,6 @@ export function SensorTile({ label, value, unit, value2, unit2, icon, area = 'ne
   notice?: string;
   caption?: string;
   why?: string;
-  /** Accessible name of the «؟» button (the label is added after it). */
   whyLabel?: string;
   progress?: number;
   muted?: boolean;

@@ -39,7 +39,6 @@ const steps = [
 
 export const tourSection = (step: number) => steps[step].id
 
-// 宿主首次打开时也会展示预览说明。先让宿主完成自己的弹窗，避免两个焦点陷阱互锁。
 export function useGuideReady(pending: boolean) {
   const [ready, setReady] = useState(false)
   React.useLayoutEffect(() => {
@@ -92,8 +91,6 @@ export function LayoutTour({ step, page, setStep, close, finish }) {
       if (cover) await cover.finished.catch(() => {})
       if (layer?.isConnected) await setStep(next)
     } finally {
-      // Keep the previous highlight covered through the route commit and
-      // the first layout pass (including closing the mobile drawer).
       if (cover && layer.isConnected) {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
         cover.cancel()
@@ -131,7 +128,6 @@ export function LayoutTour({ step, page, setStep, close, finish }) {
       event.stopImmediatePropagation()
       if (event.type === 'focusin') card.current.focus({ preventScroll: true })
     }
-    // Never swallow the end of a gesture that started before the tour opened.
     const guarded = ['pointerdown', 'dragstart', 'click', 'auxclick', 'contextmenu', 'focusin']
     for (const type of guarded) root.addEventListener(type, restrict, true)
     function cycleFocus(event: KeyboardEvent) {
@@ -192,8 +188,6 @@ export function LayoutTour({ step, page, setStep, close, finish }) {
         h = dialog.current.clientHeight
       const bounds = target?.getBoundingClientRect()
       if (!bounds?.width || !bounds.height) {
-        // A page or drawer can take a render to attach the next target.
-        // Keep the card in place; a null position would flash at (0, 0).
         return
       }
       const left = Math.max(4, Math.min(w - 8, (bounds?.left ?? 8) - 3))

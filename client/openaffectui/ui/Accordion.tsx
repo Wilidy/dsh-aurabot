@@ -1,13 +1,8 @@
 import * as React from 'react';
 import { useId, useState, type ReactNode } from 'react';
 
-/**
- * Questions and answers: a quiet list, one row open at a time (or several with `multiple`).
- * The answer glides open (grid rows 0fr -> 1fr). Styles in src/styles/accordion.css.
- */
 export function Accordion({ items, defaultOpen, multiple = false, className }: {
   items: { id: string; title: ReactNode; body: ReactNode }[];
-  /** Id of the row open at the start. */
   defaultOpen?: string;
   multiple?: boolean;
   className?: string;

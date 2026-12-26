@@ -4,7 +4,6 @@ import { formatLocalDateTime } from '../../../src/core/support/time/local-clock.
 import type { Target } from '../../../src/types/core/target.ts'
 
 const hour = 3600_000
-// A local day can be longer than 24 hours on a DST transition.
 const activityStart = (at: number) => Math.min(at - 24 * hour, new Date(at).setHours(0, 0, 0, 0))
 type Sample = { at: number; uid: string; mention: boolean }
 type Bucket = { room: string; self: string; persona: string; name: string; events: Map<string, Sample>; truncated: boolean }
@@ -80,7 +79,6 @@ export function groupActivity(config: () => SharingPolicy, account: (id: string,
     function include(room: string) {
       candidates.set(room, { room, self, persona, name: '', events: new Map(), truncated: false })
     }
-    // Explicit channel IDs can be reported even before their first message.
     for (const rule of cfg.inboundAccess?.groups || []) {
       if (rule.platform === dest.platform && (!rule.botId || rule.botId === dest.botId) &&
           !rule.id.includes('*') && !rule.channels) {

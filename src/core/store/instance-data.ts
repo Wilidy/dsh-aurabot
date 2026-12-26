@@ -8,7 +8,6 @@ import { pluginPackage } from './plugin-package.ts'
 type Binding = { id: string; instance: string; uuid: string }
 type Bindings = Map<string, Map<string, string>>
 
-// 只缓存已校验的实例身份，不从可修改的插件名、显示名称或分组路径生成数据目录。
 const profiles = new Map<string, Bindings>()
 
 export function clearInstanceDataIndex(root: string) {
@@ -50,8 +49,6 @@ function legacyFolder(root: string, id: string) {
   return directory(directory(directory(directory(root, 'data'), 'plugins'), scope), name)
 }
 
-// 旧布局将副实例放在主实例目录内。必须先拆出所有已绑定的副实例。
-// 未绑定的旧副实例单独保留，不能被主配置或后来创建的同名配置接管。
 function adopt(root: string, row: Binding, from: string) {
   const { instance, uuid, id } = row
   if (instance && !/^[\w-]+$/.test(instance)) return
@@ -73,7 +70,6 @@ function adopt(root: string, row: Binding, from: string) {
     renameSync(source, destination)
     return
   }
-  // 中断后可重试，只移动剩余文件，绝不覆盖已有数据。
   const files = readdirSync(source)
   for (const name of files)
     if (lstatSync(join(destination, name), { throwIfNoEntry: false }))
@@ -83,7 +79,6 @@ function adopt(root: string, row: Binding, from: string) {
   if (!readdirSync(source).length) rmdirSync(source)
 }
 
-// 配置事务持锁期间发布新映射。每个档案首次读取或实例变动时接收旧数据。
 export function bindInstanceData(root: string, rows: Binding[]) {
   const previous = profiles.get(root)
   const next: Bindings = new Map()
@@ -123,7 +118,6 @@ export function bindInstanceData(root: string, rows: Binding[]) {
   profiles.set(root, next)
 }
 
-// 卸载前记录本次操作的 UUID，避免保存空配置后找不到原目录，或误删同名新配置。
 export function dataPurge(root: string, id: string) {
   const ids = [...(profiles.get(root)?.get(id)?.values() ?? [])]
   return () => {

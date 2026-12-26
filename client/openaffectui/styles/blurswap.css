@@ -1,18 +1,13 @@
-/* BlurSwap: the box only clips while a swap runs, so shadows and focus rings show otherwise. */
 :where(.ab-root) .blurswap { position: relative; box-sizing: border-box; }
 :where(.ab-root) .blurswap[data-as='span'] { display: inline-block; }
 :where(.ab-root) .blurswap[data-morph='both'] { inline-size: fit-content; }
 
 :where(.ab-root) .blurswap-layer { display: block; transform-origin: 50% 0; }
 :where(.ab-root) .blurswap[data-morph='both'] > .blurswap-layer { inline-size: max-content; }
-
-/* the leaving copy sits on top of the box, anchored at the inline start (right in RTL) */
 :where(.ab-root) .blurswap-layer[data-bs='leave'] {
   position: absolute; inset-block-start: 0; inset-inline: 0;
   pointer-events: none; user-select: none;
 }
 :where(.ab-root) .blurswap[data-morph='both'] > .blurswap-layer[data-bs='leave'] { inset-inline-end: auto; }
-
-/* clip during the swap only; blur may bleed sideways when the width is not changing */
 :where(.ab-root) .blurswap[data-swapping] { clip-path: inset(0 -24px); }
 :where(.ab-root) .blurswap[data-swapping][data-morph='both'] { clip-path: inset(0); }

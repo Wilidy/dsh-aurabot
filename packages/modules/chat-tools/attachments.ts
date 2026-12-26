@@ -158,7 +158,7 @@ export function attachmentTools(ctx, { bot, hub, chat, target, session, environm
             return { ok: false, message: '附件无效、过大或会话已变更' }
           stage = '写入工作区副本'
           const root = workspaceDirOf(cfg)
-          dir = await taskDirectory(cfg, 'uploads', {target,user})
+          dir = await taskDirectory(cfg, 'uploads', { target, user })
           const title =
             String(file.name || '附件')
               .replace(/[^\p{L}\p{N}._ -]/gu, '_')
@@ -171,7 +171,7 @@ export function attachmentTools(ctx, { bot, hub, chat, target, session, environm
             stage = '解码或裁剪音频'
             const wav = await clipAudio(ctx, bytes, seconds || 600)
             label = '语音' + (seconds ? '-前' + seconds + '秒' : '') + '.wav'
-            resultDir = await taskDirectory(cfg, 'outputs', {target,user})
+            resultDir = await taskDirectory(cfg, 'outputs', { target, user })
             output = join(resultDir, label)
             await writeFile(output, wav, { flag: 'wx', mode: 0o600 })
           }

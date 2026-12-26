@@ -17,10 +17,9 @@ function LocalApi({ draft, setDraft, toast }) {
     })
   useEffect(() => {
     load()
-    const timer = window.setInterval(() => {
-      if (!document.hidden) load()
-    }, 3000)
-    return () => window.clearInterval(timer)
+    const refresh = () => { if (!document.hidden) load() }
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
   }, [])
   const act = async (path, slot, label, extra = {}) => {
     setBusy(slot + label)
@@ -39,6 +38,7 @@ function LocalApi({ draft, setDraft, toast }) {
       >
         <div className="ab-flex">
           <code className="ab-small ab-script-directory">{st ? st.dir : '…'}</code>
+          <Btn small onClick={load}>刷新</Btn>
           <Btn small disabled={!st?.dir} onClick={() => copy(st.dir, toast)}>
             复制目录
           </Btn>
@@ -46,26 +46,6 @@ function LocalApi({ draft, setDraft, toast }) {
             打开文件夹
           </Btn>
         </div>
-      </Card>
-      <Card className="ab-path-settings" title="媒体工具">
-        <Row
-          label="FFmpeg 路径"
-          hint={
-            st
-              ? (st.ffmpeg && '已加载 · ' + st.ffmpeg) ||
-                '未找到 FFmpeg。请安装后加入 PATH，或填入可执行文件的完整路径。'
-              : '留空时使用 PATH 中的 ffmpeg'
-          }
-        >
-          {f.text('local.ffmpegPath', { id: 'ab-ffmpeg-path' })}
-          <Btn
-            small
-            disabled={!draft.local.ffmpegPath && !st?.ffmpeg}
-            onClick={() => copy(draft.local.ffmpegPath || st.ffmpeg, toast)}
-          >
-            复制路径
-          </Btn>
-        </Row>
       </Card>
       {!st ? (
         <Empty icon="⏳" text="加载中…" />

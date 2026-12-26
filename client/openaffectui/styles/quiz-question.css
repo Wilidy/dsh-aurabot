@@ -1,5 +1,3 @@
-/* QuizQuestion: one fieldset of full-width radio rows. No borders; tinted surfaces and a focus ring.
-   The chosen row takes a light primary tint; the radio itself is a styled native input. */
 :where(.ab-root) .qq { display: block; box-sizing: border-box; margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 :where(.ab-root) .qq-legend { padding: 0; margin: 0; color: var(--oa-muted); font-size: var(--oa-fs-sm); font-weight: 500; line-height: 1.8; }
 :where(.ab-root) .qq-text { margin-block: var(--oa-s2) 0; margin-inline: 0; color: var(--oa-text); font-size: var(--oa-fs-lg); font-weight: 600; line-height: 1.9; text-wrap: balance; }
@@ -30,8 +28,6 @@
 :where(.ab-root) .qq:disabled .qq-row { cursor: default; opacity: 0.62; }
 :where(.ab-root) .qq:disabled .qq-row:hover { background: var(--oa-soft); }
 :where(.ab-root) .qq:disabled .qq-row[data-checked] { background: color-mix(in srgb, var(--oa-primary) 9%, var(--oa-soft)); }
-
-/* Marks: a letter badge replaces the dot; the radio stays in the row for keyboard and screen readers. */
 :where(.ab-root) .qq[data-marks] .qq-radio {
   position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; pointer-events: none;
 }

@@ -75,7 +75,7 @@ function setup(t, beforeCall) {
   hub = createHub({
     dsh: fake.ctx,
     services: name => name === 'session-authority'
-      ? { read: (_, {userId}) => userId === OWNER ? 5 : 1 } : null,
+      ? { read: (_, { userId }) => userId === OWNER ? 5 : 1 } : null,
     getConfig: () => config,
     log: { info() {}, debug() {}, warn() {}, error() {} },
     onebot: {
@@ -188,7 +188,6 @@ test('群友失败→主人→群友：来源随新请求更新，工具权限�
     '内部来源提示不能变成下轮记忆检索正文',
   )
   for (const c of s.captures) {
-    // 来源说明每轮都变，放在本轮附注里随消息下发，不进运行时上下文，也不混进对方原话。
     assert.ok(c.text.startsWith('【本轮附注'), '来源说明位于本轮附注')
     assert.equal(c.text.split('本轮来源：').length, 2)
     assert.ok(!c.inputText.includes('本轮来源：'), '对方原话里没有来源说明')

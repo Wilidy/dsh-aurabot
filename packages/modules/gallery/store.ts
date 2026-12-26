@@ -18,7 +18,6 @@ import { imageSize, mimeOf } from '../../../src/core/message/media/inspect.ts'
 export interface GalleryItem {
   id: string
   sha256: string
-  // 旧图库仍能浏览。工作区收录的文件保留原名、前一版本和独立只读原件。
   filename?: string
   previous?: string
   category: string
@@ -361,12 +360,10 @@ export function createGalleryStore(rootDir: string, opts: GalleryStoreOptions = 
     const filename = safeFilename(input.filename)
     const category = sanitizeCategory(input.category)
     const sha256 = createHash('sha256').update(buffer).digest('hex')
-    // 只写入独立的新文件，不用原始文件名拼接路径，也不开放原件写入句柄。
     const abs = join(categoryDir('.originals'), randomUUID() + '.bin')
     await writeFile(abs, buffer, { flag: 'wx', mode: 0o400 })
     let committed = false
     try {
-      // 最后一次 await 后重新读索引，避免并行上传互相丢失条目。
       const data = syncDisk()
       const existing = data.items.find(row => row.filename && row.sha256 === sha256)
       if (existing) return { item: existing, deduplicated: true }

@@ -1,3 +1,4 @@
+import { FlowNumber } from '../../core/ui/CountText.tsx'
 import React from '../../core/ui/react.ts'
 import type { ReactNode } from 'react'
 import { panelGet } from '../../core/api/api.ts'
@@ -14,8 +15,6 @@ type Props = {
   retry: () => Promise<unknown>
 }
 
-// Each tab owns its catalog. Ignore late results, abort on tab changes and
-// leave the last successful list visible while a manual refresh is retried.
 export function useMarketCatalog(path: string, loaded?: (next: any) => void) {
   const [data, setData] = React.useState(null)
   const [loading, setLoading] = React.useState(true)
@@ -65,8 +64,6 @@ export function MarketCard({ children }: { children: ReactNode }) {
   return <Surface as="article" className="ps-card">{children}</Surface>
 }
 
-// A failed poll says nothing about whether an installation finished. Keep the
-// last successful observation across failures and changes in polling speed.
 export function useMarketProgress(busy: boolean, refresh: () => void) {
   const [progress, setProgress] = React.useState(null)
   const [stale, setStale] = React.useState(false)
@@ -121,7 +118,7 @@ export function MarketProgress({ progress, stale }: { progress: Progress; stale:
   return <Surface className="ab-card ab-market-progress">
     <div className="ab-flex">
       <b>{'正在安装「' + (progress.name || progress.id) + '」'}</b>
-      <span className="ab-muted ab-small">{stage}</span>
+      <span className="ab-muted ab-small">{downloading ? <>下载中 <FlowNumber value={stage.slice('下载中 '.length)} /></> : stage}</span>
     </div>
     <Meter className="ab-update-track" role="progressbar" label={stage}
       value={downloading ? percent(progress) : undefined} />
@@ -130,7 +127,6 @@ export function MarketProgress({ progress, stale }: { progress: Progress; stale:
 }
 
 export function MarketStatus({ name, result, loading, retry }: Props) {
-  // The refresh button already displays activity. Don't push existing cards down.
   if (loading && result && result.ok !== false && !result.refreshError) return null
   if (result && !loading) {
     if (result.refreshError)

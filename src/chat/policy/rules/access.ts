@@ -56,7 +56,6 @@ export function levelFor(cfg, chat) {
 export function presetFor(level, _cfg, _chat?) {
   if (level === 'group-full') return 'aurabot-group-owner'
   if (level !== 'full') return 'aurabot-social'
-  // 保留既有默认预设 ID，升级后继续使用原主会话。
   return 'aurabot-private-long'
 }
 
@@ -66,4 +65,3 @@ export function isOwner(cfg, userId, where?) {
   if (!scope) return String(userId) === String(ownerId(cfg) || '')
   return isOwnerOf(cfg, String(userId), scope.platform, scope.botId)
 }
-

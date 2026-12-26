@@ -13,7 +13,6 @@ function identity(value?: Target, channel = false) {
   return JSON.stringify(key)
 }
 
-// 只合并并发查询，不跨刷新或账号切换缓存平台数据。
 const requests = new Map<string, Promise<any>>()
 function useOptions(source: string, bot: Target | undefined, refresh: number) {
   const key = source && JSON.stringify([source, bot, refresh])

@@ -20,7 +20,6 @@ function required(value: unknown) {
   return value
 }
 
-// 外部应用只收到协议字段，平台原始回执、会话对象和内部消息元素留在本地。
 function user(value) {
   if (value?.id == null) return
   const { name, nick, avatar } = value
@@ -49,7 +48,6 @@ function resources(data, peer?: string) {
   }
 }
 
-// 平台的私聊频道号与用户号可以不同，且可能与群号相同。
 const directId = (id: string) => 'private:' + id
 const allowed = new Set(['text', 'at', 'sharp', 'emoji', 'quote', 'br', 'p', 'b', 'i', 'u', 's', 'spl', 'code', 'sup', 'sub'])
 function checkContent(elements: Element[]) {

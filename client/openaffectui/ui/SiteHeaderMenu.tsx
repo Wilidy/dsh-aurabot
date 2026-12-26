@@ -4,11 +4,6 @@ import { createPortal } from '../layer';
 import { Menu, X } from '../icons';
 import { Button } from './Button';
 
-/**
- * Header links: inline on wide screens; on phones a drawer that slides in from the end side
- * (the left in RTL, where the trigger sits), over a dim scrim. Esc, the scrim, the close
- * button and any link close it; the page behind does not scroll while it is open.
- */
 export function SiteHeaderMenu({ children, brand }: { children: ReactNode; brand?: ReactNode }) {
   const id = useId();
   const trigger = useRef<HTMLSpanElement>(null);

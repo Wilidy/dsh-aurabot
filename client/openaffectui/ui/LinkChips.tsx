@@ -1,9 +1,7 @@
 import * as React from 'react';
 import type { ElementType } from 'react';
 
-/** A wrapped row of small pill links, for «nearby places» and «other kinds of work». Server-safe. */
 export function LinkChips({ items, label, as: Tag = 'a', className }: {
-  /** `external` opens in a new tab (no referrer, nofollow) for links to other sites. */
   items: { label: string; href: string; note?: string; external?: boolean }[];
   label?: string;
   as?: ElementType;

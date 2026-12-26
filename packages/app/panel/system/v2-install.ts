@@ -118,8 +118,6 @@ export function registerV2Install({
     if (!owner(req)) throw Error('需要 DSH 所有者权限')
     if (req.method === 'GET') {
       const task = current?.task.kind === 'v2' ? { ...current.task } : null
-      // The on-disk marker can already point to the new package while DSH is
-      // still activating it. Only probe the new runtime on reconnection.
       const running = active && !task
         ? { ...active, runtimeVersion: currentVersion, ...pluginCheck() }
         : active

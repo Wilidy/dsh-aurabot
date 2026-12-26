@@ -138,19 +138,19 @@ test('V2 同版本也重装，降级校验目标版本，不匹配时不会写�
   writeFileSync(profile, '{}')
   const installed = []
   const manager = {
-    listBundles: () => [{installed: true, name, version, availability: 'profile'}],
+    listBundles: () => [{ installed: true, name, version, availability: 'profile' }],
     installBundle: async (file, opts) => {
       installed.push(opts.expected)
       writeFileSync(profile, JSON.stringify({ dependencies: { [name]: 'file:' + file } }))
       writeFileSync(join(root, 'package.json'), JSON.stringify(opts.expected))
-      return {application: 'restart-required'}
+      return { application: 'restart-required' }
     },
   }
   const services = { pluginManager: manager, profileContext: { name: 'desktop', dir }, hmr: {} }
-  const ctx = {get: key => services[key]}
-  const run = (wanted, actual = wanted) => rollbackV1(ctx, {}, () => {}, async () => ({file: archive, version: actual}), wanted)
-  assert.deepEqual(await run(version), {restart: true})
+  const ctx = { get: key => services[key] }
+  const run = (wanted, actual = wanted) => rollbackV1(ctx, {}, () => {}, async () => ({ file: archive, version: actual }), wanted)
+  assert.deepEqual(await run(version), { restart: true })
   await run('2.0.0-beta.30')
   await assert.rejects(run(version, '1.3.5'), /无效/)
-  assert.deepEqual(installed, [{name, version}, {name, version: '2.0.0-beta.30'}])
+  assert.deepEqual(installed, [{ name, version }, { name, version: '2.0.0-beta.30' }])
 })

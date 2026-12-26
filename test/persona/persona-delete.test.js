@@ -145,7 +145,6 @@ test('旧数据无需认领，删除人格不删除记忆、会话和当时的�
   assert.equal(existsSync(dataPath('personas', 'xiaoxing', 'xiaoxing.md')), false)
   assert.ok(existsSync(legacy))
   assert.deepEqual(session(), old)
-  // 切换到另一个人格后不能暴露原人格的记忆，恢复同一张卡才能核验保留情况。
   assert.ok(!(await memories()).some((m) => m.text === '主人喜欢吃辣'))
   const folder = dataPath('personas', 'xiaoxing')
   mkdirSync(folder, { recursive: true })
@@ -165,6 +164,10 @@ test('旧数据无需认领，删除人格不删除记忆、会话和当时的�
   const replacement = (await fake.call('/persona/delete', { id: 'xiaoxing' })).json()
   assert.equal(replacement.current, 'dafeiyu')
   assert.equal(replacement.list.some(card => card.id === 'xiaoxing'), false)
+  for (const id of ['dafeiyu-qq', 'dafeiyu-blue', 'dafeiyu-proplus']) {
+    const removed = (await fake.call('/persona/delete', { id })).json()
+    assert.equal(removed.ok, true, JSON.stringify(removed))
+  }
   const last = (await fake.call('/persona/delete', { id: 'dafeiyu' })).json()
   assert.match(last.message, /至少保留一个人格/)
   await say('现在呢')

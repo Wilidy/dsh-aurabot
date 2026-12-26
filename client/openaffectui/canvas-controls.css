@@ -24,7 +24,6 @@
     scale: .978;
   }
 }
-/* Measured switches use the actual thumb, replacing the legacy pseudo-element. */
 .ab-root[data-scheme] .ab-switch.sw {
   display: inline-block;
   padding: 0;

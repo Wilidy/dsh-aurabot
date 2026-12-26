@@ -9,20 +9,19 @@
   width: 100%; height: 100%; object-fit: cover; pointer-events: none;
 }
 .ab-root .ab-persona-cover {
-  background:
-    radial-gradient(ellipse at 15% 0%,color-mix(in srgb,var(--acc) 20%,transparent),transparent 56%),
+  background: radial-gradient(ellipse at 15% 0%,color-mix(in srgb,var(--acc) 20%,transparent),transparent 56%),
     linear-gradient(147deg, var(--surface), color-mix(in srgb,var(--acc) 7%,var(--surface)));
 }
 .ab-root .ab-persona-cover::before,.ab-root .ab-persona-cover::after {
-  content: '';position:absolute;inset:12px;pointer-events:none;
-  border:1px solid color-mix(in srgb,var(--acc) 28%,transparent);border-radius:12px;
+  content: '';position: absolute;inset: 12px;pointer-events: none;
+  border: 1px solid color-mix(in srgb,var(--acc) 28%,transparent);border-radius: 12px;
 }
 .ab-root .ab-persona-cover::before {
-  inset: -18% -64% 20% 22%;border-radius:50%;
+  inset: -18% -64% 20% 22%;border-radius: 50%;
   box-shadow: 0 0 0 14px color-mix(in srgb,var(--acc) 5%,transparent),0 0 0 34px color-mix(in srgb,var(--acc) 3%,transparent);
 }
 .ab-root .ab-persona-cover:has(img[data-ready])::after,
-.ab-root .ab-persona-cover:has(img[data-ready])::before {content:none}
+.ab-root .ab-persona-cover:has(img[data-ready])::before {content: none}
 .ab-root .ab-persona-cover:has(img[data-ready]) {
   background: var(--surface);
 }
@@ -31,7 +30,7 @@
   text-indent: .42em; color: var(--acc); font-weight: 500; font-size: min(55px, calc(var(--ui-cf-h) * .17));
   white-space: nowrap; line-height: 1.25;
 }
-.ab-root .ab-persona-cover img[hidden] {display:none}
+.ab-root .ab-persona-cover img[hidden] {display: none}
 .ab-root .ab-persona-cover img { opacity: 0; transition: opacity .18s ease; }
 .ab-root .ab-persona-cover img[data-ready] { opacity: 1; }
 .ab-root .ab-persona-cover:has(img[data-ready]) b { visibility: hidden; }
@@ -41,7 +40,6 @@
 .ab-persona .ui-cf__item > .ui-cf__card:has(.ab-persona-cover[data-default]) {
   box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--acc) 65%, var(--surface)), var(--ui-cf-shadow);
 }
-/* Keep the glint inside the actual cover, off the mirrored floor. */
 .ab-persona .ui-cf__item > .ui-cf__card > .ui-cf__media:has(.ab-persona-cover[data-default])::after {
   content: "";
   position: absolute;

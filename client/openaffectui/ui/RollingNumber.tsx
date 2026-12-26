@@ -25,7 +25,7 @@ export function RollingNumber({ value, format = faNum }: { value: number; format
   return (
     <span className="rn" role="img" aria-label={text}>
       {chars.map((c, i) => {
-        const key = chars.length - i; // keyed from the end so cells keep identity when length changes
+        const key = chars.length - i;
         const dg = digitOf(c);
         if (!dg) return <span key={key} className="rn-sep" aria-hidden="true">{c}</span>;
         return (

@@ -128,7 +128,6 @@ export function createStickerStore({
   }
   const saveLibrary = (lib) => writeJson(indexFile, lib)
   const stickerPath = (item) => join(directory, basename(String(item.file)))
-  // 提示只需前八张，工具开关只需一张，不必每轮检查整个目录。
   function available(limit = Infinity, score?: (item: any) => number) {
     const items = loadLibrary().items
     if (score) items.sort((a, b) => score(b) - score(a) || b.at - a.at)
@@ -236,7 +235,6 @@ export function createStickerStore({
     }
   }
 
-  // 同一账号下聊天、自动收录、上传和批量整理共用识别任务。只保存结果，不保留图片。
   const running = new Map<string, Promise<Recognition>>()
   const labels = createStickerLabels(join(directory, 'recognition.json'))
   function recognize(buf: Buffer, hint = '', force = false): Promise<Recognition> {
@@ -652,7 +650,6 @@ export function createStickerStore({
         running: false, total: 0, done: 0, ok: 0, failed: 0, skipped: 0, message: '', model,
         pendingMd5s: [], changed: [],
       }
-    // 每次轮询只回传本次进度内的标注，避免整个表情库重新分页。
     const { md5s, done, running } = captionJob
     const completed = new Set(
       Number.isSafeInteger(since) && since >= 0 && since < done ? md5s.slice(since, done) : [],
@@ -887,7 +884,6 @@ export function createStickerStore({
     pickForReply: (t) => {
       const pick = pickForReply(loadLibrary().items, t)
       if (!pick || (pick.md5 && pick.file && existsSync(stickerPath(pick)))) return pick
-      // Only scan files when the chosen entry is stale.
       return pickForReply(available(), t)
     },
   }

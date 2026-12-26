@@ -13,9 +13,6 @@ import {
   MemoryConflictError,
 } from '../../packages/modules/memory/engine/store/store.ts'
 
-// 复现群友日志：后台提炼一整轮跑完才提交，期间聊天把记忆写了一次，提交就报
-// 「记忆已被其他操作更新，请重试」，计数和进度全丢，下一分钟又从头提炼，预算永远扣不掉。
-
 const OWNER = '10000001'
 const log = { info() {}, warn() {}, debug() {} }
 const dayKey = (d = new Date()) =>
@@ -77,12 +74,10 @@ async function setup(t, { budget = 3, answer, storage } = {}) {
     const db = await testDatabase(t)
     repository = await openBotMemories(db)
     main = repository.open('')
-    // 第二个句柄模拟同时在聊天、写记忆的其他操作（各自独立的操作上下文）。
     chat = repository.open('')
     storage = main
   }
   const engine = createMemoryStore({ storage, dsh, getConfig: () => cfg, hub, log })
-  // 和插件里一样：每次调用都包在一个存储操作里。
   const call = (name, ...args) => (storage.run ? storage.run(() => engine[name](...args)) : engine[name](...args))
   return { cfg, calls, call, main, chat, storage, rows, engine }
 }
@@ -99,7 +94,6 @@ test('提炼途中别的操作写了记忆：结果照样落盘，不重跑模�
     budget: 3,
     answer: async (call) => {
       if (!call.system.includes('整理长期记忆')) return '{"insights":[],"style":[]}'
-      // 模型还在生成时，聊天那边提交了一次记忆写入。
       await s.chat.run(() => s.chat.save({ ...s.chat.load(), chatWrites: ++n }))
       return fact(speakerOf(call.text))
     },
@@ -114,7 +108,6 @@ test('提炼途中别的操作写了记忆：结果照样落盘，不重跑模�
 
   const extracts = extractCalls(s.calls)
   assert.equal(extracts.length, 3, '每日预算 3 批，只能调 3 次提炼')
-  // 同一批聊天没有被重复提炼。
   assert.equal(new Set(extracts.map((c) => c.text)).size, extracts.length)
 
   const state = s.main.snapshot()

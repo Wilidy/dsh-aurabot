@@ -196,10 +196,10 @@ test('draw_image 的构图可选，传到生成器；原主人权限在取图前
   c.inboundAccess.privateUsers = [{ platform: 'qq', botId: 'adapter-onebot', id: '10001' }]
   c.capabilityAllow = { image: ['10001'] }
   assert.equal((await tool.execute({ prompt: '猫' })).ok, false)
-  assert.equal(seen.length,1)
-  c.imageGen.ownerOnly=false
+  assert.equal(seen.length, 1)
+  c.imageGen.ownerOnly = false
   assert.equal((await tool.execute({ prompt: '猫', shape: 'wide' })).ok, true)
-  assert.equal(seen[1].size,'1536x864')
+  assert.equal(seen[1].size, '1536x864')
 })
 
 test('显式 size 支持 2K/4K，并优先于 shape / 面板默认', async (t) => {

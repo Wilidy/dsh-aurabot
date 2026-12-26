@@ -55,7 +55,6 @@ export function botDataSegments(platform: string, botId: string) {
   return ['bots', safeSegment(platform), safeSegment(botId)]
 }
 
-// 内置插件按账号保存运行资源。社区插件只获得当前配置实例的数据目录。
 const accounts = new WeakMap<object, ReturnType<typeof createBotScopeManager>>()
 
 export function accountState(ctx: object) {

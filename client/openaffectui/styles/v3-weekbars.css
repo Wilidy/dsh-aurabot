@@ -1,4 +1,3 @@
-/* WeekBars. Needs v3-base.css. Columns follow the page direction: the oldest day is at the start edge. */
 :where(.ab-root) .v3-wk { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); inline-size: 100%; text-align: center; }
 :where(.ab-root) .v3-wk-col { display: flex; flex-direction: column; align-items: center; min-inline-size: 0; }
 :where(.ab-root) .v3-wk-plot { position: relative; inline-size: 100%; block-size: 124px; display: flex; align-items: flex-end; justify-content: center; }

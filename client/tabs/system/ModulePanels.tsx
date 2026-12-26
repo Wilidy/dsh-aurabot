@@ -1,3 +1,4 @@
+import { FlowNumber, VersionText } from '../../core/ui/CountText.tsx'
 import { CATEGORY_LABEL, marketCategories } from './market-categories.ts'
 import { isLocalSandboxPage } from '../../core/ui/page-url.ts'
 import { ThemeArtwork } from '../../core/ui/ThemeArtwork.tsx'
@@ -878,6 +879,8 @@ function ExtPanel({
           PieBreakdown,
           StepProgress,
           ValueSwap,
+          FlowNumber,
+          VersionText,
           Pending,
           RetryNotice,
           Disclosure,
@@ -969,6 +972,7 @@ function visibleSettings(m, values) {
 }
 
 function ExtPage({
+  usage,
   st,
   boot = undefined,
   draft,
@@ -989,6 +993,7 @@ function ExtPage({
   toast: any
   reload: any
   mod: any
+  usage?: React.ReactNode
   embedded?: boolean
   instance?: string
   runtimeHint?: string
@@ -1032,10 +1037,10 @@ function ExtPage({
     const change = (patch) => item
       ? setInstances(instances.map(row => row === item ? { ...row, config: { ...row.config, ...patch } } : row))
       : setSettings(patch)
-    if (m.id === 'llm') return <ScopedModel values={values} change={change} />
-    return <Card title="分组人格" desc={<>在 <Button variant="plain" type="button" className="ab-btn sm" onClick={() => go('character')}>人格管理</Button> 中编辑人格卡和全局默认人格。</>}>
+    if (m.id === 'llm') return <>{usage}<ScopedModel values={values} change={change} /></>
+    return <>{usage}<Card title="分组人格" desc={<>在 <Button variant="plain" type="button" className="ab-btn sm" onClick={() => go('character')}>人格管理</Button> 中编辑人格卡和全局默认人格。</>}>
       <PersonaChoice cards={st.personas} value={values.personaId} onChange={personaId => change({ personaId })} />
-    </Card>
+    </Card></>
   }
   if (instance) {
     const item = instances.find((row) => row.id === instance)
@@ -1050,50 +1055,53 @@ function ExtPage({
       setInstances(instances.map((row) => (row.id === instance ? { ...row, ...changes } : row)))
     const runtime = m.instances?.find((row) => row.id === instance)
     return (
-      <Card title="实例配置" className="ab-schema-form">
+      <>
         <ConflictNotice mod={runtime} go={go} />
-        {m.id === 'voice' && m.builtin && <VoiceInstance key={instance} instance={instance} config={item.config}
-          onChange={config => patch({ config })} running={!!runtime?.running} runtimeHint={runtimeHint} toast={toast} />}
-        <SchemaRows
-          requiredLabel="启动时必填"
-          sections={m.configSections}
-          fields={visibleSettings(m, values)}
-          values={values}
-          savedFlags={item.config}
-          render={(s) => (
-            <SchemaField
-              moduleId={m.id}
-              instanceId={instance}
-              siblings={values}
-              field={installedField(m.id, s)}
-              accounts={st.connections}
-              saved={item.config?.[s.key + 'Set']}
-              value={s.type === 'password' ? item.config?.[s.key] : values[s.key]}
-              savedValue={s.type === 'password' ? savedItem?.config?.[s.key] : savedValues[s.key]}
-              onChange={(value) => patch({ config: { ...item.config, [s.key]: value } })}
+        {usage}
+        <Card title="实例配置" className="ab-schema-form">
+          {m.id === 'voice' && m.builtin && <VoiceInstance key={instance} instance={instance} config={item.config}
+            onChange={config => patch({ config })} running={!!runtime?.running} runtimeHint={runtimeHint} toast={toast} />}
+          <SchemaRows
+            requiredLabel="启动时必填"
+            sections={m.configSections}
+            fields={visibleSettings(m, values)}
+            values={values}
+            savedFlags={item.config}
+            render={(s) => (
+              <SchemaField
+                moduleId={m.id}
+                instanceId={instance}
+                siblings={values}
+                field={installedField(m.id, s)}
+                accounts={st.connections}
+                saved={item.config?.[s.key + 'Set']}
+                value={s.type === 'password' ? item.config?.[s.key] : values[s.key]}
+                savedValue={s.type === 'password' ? savedItem?.config?.[s.key] : savedValues[s.key]}
+                onChange={(value) => patch({ config: { ...item.config, [s.key]: value } })}
+              />
+            )}
+          />
+          {m.panel && !m.builtin && <ExtPanel
+            key={m.id + '@' + instance}
+            m={{ ...m, running: runtime?.running, startedAt: runtime?.startedAt }}
+            instance={instance}
+            accounts={st.connections}
+            settings={savedValues}
+            draftSettings={values}
+            setSettings={changes => patch({ config: { ...item.config, ...changes } })}
+            savePayload={changes => ({ ext: { [m.id]: { instances: savedInstances.map(row =>
+              row.id === instance ? { ...row, config: { ...row.config, ...changes } } : row) } } })}
+            toast={toast} reload={reload} go={go}
+          />}
+          {m.id === 'adapter-satori' && (
+            <SatoriAccount
+              settings={{ ...values, token: item.config?.token }}
+              instance={m.id + '@' + instance}
+              change={(changes) => patch({ config: { ...item.config, ...changes } })}
             />
           )}
-        />
-        {m.panel && !m.builtin && <ExtPanel
-          key={m.id + '@' + instance}
-          m={{ ...m, running: runtime?.running, startedAt: runtime?.startedAt }}
-          instance={instance}
-          accounts={st.connections}
-          settings={savedValues}
-          draftSettings={values}
-          setSettings={changes => patch({ config: { ...item.config, ...changes } })}
-          savePayload={changes => ({ ext: { [m.id]: { instances: savedInstances.map(row =>
-            row.id === instance ? { ...row, config: { ...row.config, ...changes } } : row) } } })}
-          toast={toast} reload={reload} go={go}
-        />}
-        {m.id === 'adapter-satori' && (
-          <SatoriAccount
-            settings={{ ...values, token: item.config?.token }}
-            instance={m.id + '@' + instance}
-            change={(changes) => patch({ config: { ...item.config, ...changes } })}
-          />
-        )}
-      </Card>
+        </Card>
+      </>
     )
   }
   const field = (s) => (
@@ -1112,7 +1120,6 @@ function ExtPage({
   const visible = visibleSettings(m, draftSettings)
   return (
     <div className="ab-grid">
-      {embedded && m.usage && <PluginUsage usage={m.usage} />}
       {m.running &&
         (boot?.pages || [])
           .filter((page) => page.moduleId === m.id && !isLocalSandboxPage(page))
@@ -1126,15 +1133,16 @@ function ExtPage({
       {m.configUnavailable && !m.panel && (
         <p className="ab-note">此版本未附带静态表单，配置需要在启用后加载。可尝试更新插件。</p>
       )}
+      {!!m.errors?.length && <p className="ab-note err" role="alert">最近的报错：{m.errors[0].message}</p>}
+      {embedded && m.usage ? <PluginUsage usage={m.usage} /> : usage}
       {visible.length > 0 ||
-      (m.errors || []).length ||
       (m.id !== 'subscriptions' && m.id !== 'gallery' && !m.panel && !m.usage && !m.configUnavailable) ? (
         <Card
           title={embedded ? m.name : visible.length ? '插件配置' : '插件说明'}
           className="ab-schema-form"
           right={embedded && <code>{m.id}</code>}
         >
-          {!visible.length && !m.panel && !m.usage && !m.errors?.length ? (
+          {!visible.length && !m.panel && !m.usage ? (
             <p className="ab-desc">此插件没有可调整的参数。</p>
           ) : null}
           <SchemaRows
@@ -1158,11 +1166,6 @@ function ExtPage({
           {m.id === 'adapter-satori' && (
             <SatoriAccount settings={draftSettings} instance={m.id} change={setSettings} />
           )}
-          {(m.errors || []).length ? (
-            <div className="ab-note err" style={{ marginTop: 8 }}>
-              {'最近的报错：' + m.errors[0].message}
-            </div>
-          ) : null}
         </Card>
       ) : null}
       {m.id === 'subscriptions' && m.running && (

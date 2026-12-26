@@ -2,11 +2,6 @@ import * as React from 'react';
 import type { ReactNode } from 'react';
 import { cx } from './yv';
 
-/**
- * Big soft-tinted card: optional `visual` (badge or drawing), a one-line `state` with coloured `accent` words
- * («حالِ حسین» + «خوب است»), a muted `caption`, an optional `trailing` node (a battery, say) and extra `children` below.
- * `tone` is 'calm' (all fine) or 'attn' («لطفاً چک کنید», amber, never alarm red).
- */
 export function StatusHero({ state, accent, caption, tone = 'calm', visual, trailing, children, className }: {
   state: string;
   accent?: string;

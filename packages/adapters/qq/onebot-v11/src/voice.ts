@@ -27,7 +27,6 @@ export function voiceSource(bot: OneBotBot, mode: 'external' | 'notrainmeow') {
       const info = await bot.internal(
         'get_record',
         { file, out_format: 'wav' },
-        // 托管协议端可能串行探测、解码，外层沿用 OneBot 默认的 5 分钟。
         mode === 'notrainmeow' ? undefined : { timeoutMs: 30000 },
       )
       const url = info?.base64 ? 'base64://' + info.base64 : info?.file || info?.url

@@ -85,7 +85,6 @@ export function writeStoredMoodBotKey(key: string): void {
   } catch {}
 }
 
-
 function normalizeMoodSummary(raw: any): BotMoodSummary {
   const value = Math.max(
     0,

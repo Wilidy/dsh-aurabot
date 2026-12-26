@@ -1,3 +1,4 @@
+import { usePageEdit } from '../../../../client/core/ui/page-edits.ts'
 import styles from './panel.css'
 import { Deck } from '../../../../client/core/ui/Deck.tsx'
 import React from '../../../../client/core/ui/react.ts'
@@ -26,17 +27,33 @@ type PersonaCover = { id: string; label: string; tags?: string[]; chars?: number
 
 function PersonaImageSettings({ image, disabled, onSave }) {
   const [note, setNote] = useState(image.note || '')
-  useEffect(() => {
+  const [reference, setReference] = useState(image.reference !== false)
+  const reset = () => {
     setNote(image.note || '')
-  }, [image.id, image.note])
+    setReference(image.reference !== false)
+  }
+  useEffect(reset, [image.id, image.note, image.reference])
+  usePageEdit(note !== (image.note || '') || reference !== (image.reference !== false), {
+    label: '人设图备注和参考设置',
+    async save() {
+      if (disabled) return false
+      const updated = await onSave({ note, reference })
+      const saved = updated?.images?.find(item => item.id === image.id)
+      if (!saved) return false
+      setNote(saved.note || '')
+      setReference(saved.reference !== false)
+      return true
+    },
+    discard: reset,
+  })
   return (
     <div style={{ marginTop: 12 }}>
       <label className="ab-flex" style={{ gap: 8, marginBottom: 10 }}>
         <input
           type="checkbox"
-          checked={image.reference !== false}
+          checked={reference}
           disabled={disabled}
-          onChange={(e) => onSave({ reference: e.target.checked })}
+          onChange={(e) => setReference(e.target.checked)}
         />
         <span>用于生图参考</span>
       </label>
@@ -52,19 +69,6 @@ function PersonaImageSettings({ image, disabled, onSave }) {
           onChange={(e) => setNote(e.target.value)}
         />
       </label>
-      <div style={{ marginTop: 8 }}>
-        <Btn
-          small
-          disabled={disabled || note === (image.note || '')}
-          onClick={async () => {
-            const result = await onSave({ note })
-            if (result?.images)
-              setNote(result.images.find((item) => item.id === image.id)?.note || '')
-          }}
-        >
-          保存备注
-        </Btn>
-      </div>
     </div>
   )
 }
@@ -175,18 +179,18 @@ function PersonaLook({ edit, patch, look, setLook, saved, st, draft, setDraft, t
         return
       }
       patch({ appearance: r.text, appearanceSource: 'vision', appearanceDirty: true })
-      toast('描述已填入，确认后点击「保存人格」', 'ok')
+      toast('描述已填入，确认后点击「保存设置」', 'ok')
     })
   return (
     <div className="ab-persona-look">
       <strong>人设图与外貌</strong>
       <p className="ab-muted ab-small">
-        人设图只供识图与画自己时参考，不直接进入聊天上下文；与左侧「面板头像」分别保存。上传和删图立即生效，外貌文字随「保存人格」保存。
+        人设图只供识图与画自己时参考，不直接进入聊天上下文；与左侧「面板头像」分别保存。上传和删图立即生效，外貌文字随「保存设置」保存。
       </p>
       {!saved ? <p className="ab-muted">请先保存新人格，再上传人设图。</p> : null}
       <p className="ab-muted ab-small">{`最多 ${maxImages} 张，每张 5MB。生成外貌描述时综合全部图片；生图仅使用已开启的参考图，并按服务支持的数量传入。`}</p>
       <p className="ab-muted ab-small">
-        参考开关即时保存；备注点「保存备注」后生效，并随实际使用的图片加入生图提示。只支持单图时取已开启的第一张，不支持参考图时使用外貌文字，工具会说明实际使用情况。
+        参考开关与备注随顶部「保存设置」生效。备注随实际使用的图片加入生图提示。只支持单图时取已开启的第一张，不支持参考图时使用外貌文字，工具会说明实际使用情况。
       </p>
       <div className="ab-look-grid">
         {images.map((image, index) => (
@@ -221,7 +225,6 @@ function PersonaLook({ edit, patch, look, setLook, saved, st, draft, setDraft, t
                   if (!valid()) return
                   if (!r.ok) throw new Error(r.message)
                   setLook(r.look)
-                  toast(settings.note !== undefined ? '图片备注已保存' : '生图参考选择已保存', 'ok')
                   return r.look
                 })
               }
@@ -313,7 +316,7 @@ function PersonaLook({ edit, patch, look, setLook, saved, st, draft, setDraft, t
       <div className="ab-muted ab-small" style={{ margin: '0 0 14px', lineHeight: 1.7 }}>
         <div>点击「从人设图生成描述」时，才会把全部人设图发送给这个模型。需要支持看图的模型。</div>
         <div>
-          这项选择只影响外貌解析，不会更换聊天模型或生图模型。所有人格共用此设置；更换后先点页面底部「保存设置」。
+          这项选择只影响外貌解析，不会更换聊天模型或生图模型。所有人格共用此设置；更换后先点页面顶部「保存设置」。
         </div>
       </div>
       {models === null ? <p className="ab-muted ab-small">正在读取模型列表…</p> : null}
@@ -327,7 +330,7 @@ function PersonaLook({ edit, patch, look, setLook, saved, st, draft, setDraft, t
       ) : null}
       <Row
         label="外貌描述"
-        hint="最多 2000 字，可直接手写或修改生成结果。点击「保存人格」后，她在聊天和画自己时会采用这段外貌设定。"
+        hint="最多 2000 字，可直接手写或修改生成结果。点击「保存设置」后，她在聊天和画自己时会采用这段外貌设定。"
       >
         <AreaControl
           className="ab-textarea"
@@ -345,12 +348,12 @@ function PersonaLook({ edit, patch, look, setLook, saved, st, draft, setDraft, t
         </Btn>
         <span className="ab-muted ab-small">
           {modelDirty
-            ? '外貌解析模型已更换，请先点页面底部「保存设置」。'
+            ? '外貌解析模型已更换，请先点页面顶部「保存设置」。'
             : look.stale
               ? '图片已更新，可重新生成描述，也可手动修改后保存人格。'
               : edit.appearanceDirty
-                ? '描述尚未保存，请确认后点「保存人格」。'
-                : '生成结果先填入文本框，确认后点「保存人格」才生效。'}
+                ? '描述尚未保存，请确认后点「保存设置」。'
+                : '生成结果先填入文本框，确认后点「保存设置」才生效。'}
         </span>
       </div>
     </div>
@@ -403,7 +406,7 @@ function Persona({ st, toast, reload, reloadAccounts: refreshConfig = reload, dr
   const [loaded, setLoaded] = useState(!!list.length)
   const [importError, setImportError] = useState('')
   const loadSeq = useRef(0)
-  const savedDraft = useRef(null)
+  const savedCard = useRef(null)
   const revision = useRef(0)
   const skipLoadRef = useRef(false)
   const importInputRef = useRef(null)
@@ -461,7 +464,7 @@ function Persona({ st, toast, reload, reloadAccounts: refreshConfig = reload, dr
       activeWindowSec: r.persona.activeWindowSec ?? DEFAULT_GROUP_POLICY.activeWindowSec,
       body: r.persona.body || '',
       supplement: r.persona.supplement || '',
-      appearance: r.look?.appearance || '',
+      appearance: r.persona.appearance ?? r.look?.appearance ?? '',
       appearanceSource: r.look?.source || 'manual',
       appearanceDirty: false,
       isNew: false,
@@ -491,6 +494,7 @@ function Persona({ st, toast, reload, reloadAccounts: refreshConfig = reload, dr
       }
     } catch (e) {}
     revision.current++
+    savedCard.current = server
     setEdit(server)
     setLook(r.look || {})
     setDirty(false)
@@ -529,8 +533,7 @@ function Persona({ st, toast, reload, reloadAccounts: refreshConfig = reload, dr
           at: Date.now(),
         }),
       )
-      savedDraft.current = edit
-    } catch { savedDraft.current = null }
+    } catch {}
   }, [edit, dirty])
   const restoreDraft = () => {
     if (!restore) return
@@ -552,7 +555,7 @@ function Persona({ st, toast, reload, reloadAccounts: refreshConfig = reload, dr
     })
     setDirty(true)
     setRestore(null)
-    toast('已恢复上次的改动（还没保存，确认后点「保存人格」）', 'ok')
+    toast('已恢复上次的改动（还没保存，确认后点「保存设置」）', 'ok')
   }
   const discardDraft = () => {
     try {
@@ -637,14 +640,14 @@ function Persona({ st, toast, reload, reloadAccounts: refreshConfig = reload, dr
         : {}),
     }).catch(error => ({ ok: false, message: error.message }))
     setSaving(false)
-    toast(r.ok ? '保存成功' : r.message || '保存失败，请重试', r.ok ? 'ok' : 'err')
+    if (!r.ok) toast(r.message || '保存失败，请重试', 'err')
     if (r.ok) {
       const savedId = r.persona?.id || id
       if (revision.current === rev) {
         setDirty(false)
         setRestore(null)
-        setEdit((previous) => ({
-          ...previous,
+        savedCard.current = {
+          ...edit,
           id: savedId,
           isNew: false,
           importedFrom: undefined,
@@ -653,12 +656,13 @@ function Persona({ st, toast, reload, reloadAccounts: refreshConfig = reload, dr
           interests: (r.persona?.interests || []).join('\n'),
           referenceImages: Array.isArray(r.persona?.referenceImages)
             ? r.persona.referenceImages
-            : previous.referenceImages || [],
-          minRecentMessages: r.persona?.minRecentMessages ?? previous.minRecentMessages,
-          activeWindowSec: r.persona?.activeWindowSec ?? previous.activeWindowSec,
-          supplement: r.persona?.supplement ?? previous.supplement ?? '',
+            : edit.referenceImages || [],
+          minRecentMessages: r.persona?.minRecentMessages ?? edit.minRecentMessages,
+          activeWindowSec: r.persona?.activeWindowSec ?? edit.activeWindowSec,
+          supplement: r.persona?.supplement ?? edit.supplement ?? '',
           appearanceDirty: false,
-        }))
+        }
+        setEdit(savedCard.current)
         if (String(sel) !== savedId) {
           skipLoadRef.current = true
           setSel(savedId)
@@ -675,8 +679,27 @@ function Persona({ st, toast, reload, reloadAccounts: refreshConfig = reload, dr
         } catch (e) {}
       }
       refresh()
+      return revision.current === rev
     }
+    return false
   }
+  const pageEdits = usePageEdit(!!(editing && edit && dirty), {
+    label: '人格卡 · ' + (edit?.name || '新人格'),
+    save,
+    discard() {
+      revision.current++
+      setDirty(false)
+      setRestore(null)
+      if (edit.isNew) {
+        setEditing(false)
+        setEdit(null)
+        setSel(current)
+      } else {
+        try { localStorage.removeItem(personaDraftKey(edit.id)) } catch {}
+        setEdit(savedCard.current)
+      }
+    },
+  })
   const readFileAsText = (file) => {
     if (typeof file?.text === 'function') return file.text()
     return new Promise((resolve, reject) => {
@@ -721,9 +744,9 @@ function Persona({ st, toast, reload, reloadAccounts: refreshConfig = reload, dr
       referenceImages: parsed.referenceImages || [],
       minRecentMessages: parsed.minRecentMessages ?? DEFAULT_GROUP_POLICY.minRecentMessages,
       activeWindowSec: parsed.activeWindowSec ?? DEFAULT_GROUP_POLICY.activeWindowSec,
-      appearance: '',
+      appearance: parsed.appearance ?? '',
       appearanceSource: 'manual',
-      appearanceDirty: false,
+      appearanceDirty: parsed.appearance !== undefined,
       body: parsed.body || '',
       supplement: '',
       isNew: true,
@@ -737,13 +760,24 @@ function Persona({ st, toast, reload, reloadAccounts: refreshConfig = reload, dr
     if (list.some((p) => p.id === parsed.id)) {
       toast('已导入内容，但人格 ID「' + parsed.id + '」已存在，请修改人格 ID 后再保存', 'err')
     } else {
-      toast('已导入 Markdown 到编辑器，确认后点「保存人格」', 'ok')
+      toast('已导入 Markdown 到编辑器，确认后点「保存设置」', 'ok')
     }
   }
   const patch = (p) => {
     revision.current++
-    setEdit((previous) => ({ ...previous, ...p }))
-    setDirty(true)
+    const next = { ...editRef.current, ...p }
+    const baseline = savedCard.current
+    if (baseline && !next.isNew && next.appearance === baseline.appearance) {
+      next.appearanceDirty = false
+      next.appearanceSource = baseline.appearanceSource
+    }
+    const changed = next.isNew || !baseline || Object.keys(baseline).some(k => next[k] !== baseline[k])
+    if (!changed) {
+      try { localStorage.removeItem(personaDraftKey(next.id)) } catch {}
+    }
+    editRef.current = next
+    setEdit(next)
+    setDirty(changed)
   }
   const openCard = (card) => {
     loadSeq.current++
@@ -757,11 +791,7 @@ function Persona({ st, toast, reload, reloadAccounts: refreshConfig = reload, dr
   }
   const showDeck = async () => {
     if (saving) return
-    const kept = !edit?.isNew && edit && savedDraft.current === edit
-    if (dirty && !kept && !(await confirmAction('这张人格卡的修改还没有保存，离开后将丢弃本次编辑。', {
-      title: '返回人格卡包', accept: '丢弃并返回', destructive: true,
-    }))) return
-    if (dirty && kept) toast('改动已保存为本机草稿，下次打开这张卡时可恢复。')
+    if (pageEdits && !(await pageEdits.confirmLeave())) return
     loadSeq.current++
     revision.current++
     setEditing(false)
@@ -881,7 +911,7 @@ function Persona({ st, toast, reload, reloadAccounts: refreshConfig = reload, dr
           ) : null}
           {edit.importedFrom ? (
             <div className="ab-note ab-persona-import-msg" role="status">
-              {'已从「' + edit.importedFrom + '」导入为新人格，确认信息无误后点击「保存人格」。'}
+              {'已从「' + edit.importedFrom + '」导入为新人格，确认信息无误后点击「保存设置」。'}
             </div>
           ) : null}
           {idConflict ? (
@@ -1067,13 +1097,6 @@ function Persona({ st, toast, reload, reloadAccounts: refreshConfig = reload, dr
               setDirty(false)
               await refreshConfig?.()
             }}>删除人格</Btn>}
-            <Btn
-              kind="primary"
-              disabled={!dirty || saving || idConflict || idInvalid}
-              onClick={save}
-            >
-              {saving ? '保存中…' : dirty ? '保存人格' : '已保存'}
-            </Btn>
           </div>
         </Card>
       ) : (
@@ -1110,30 +1133,53 @@ function NoticeWorkspaces({ toast, onReady = (_ready: boolean) => {} }) {
     load()
     return () => { request.current++ }
   }, [])
-  const toggle = async (kind, workspace, value) => {
-    try {
-      const result = await post('/notice/toggle', { kind, workspace, value })
-      if (result?.ok === false) return toast(result.message || '通知设置保存失败', 'err')
-      await load()
-    } catch (e) {
-      toast(e.message, 'err')
-    }
-  }
+  const [changes, setChanges] = useState({})
+  const [busy, setBusy] = useState(false)
+  const toggle = (kind, w, value) => setChanges(previous => {
+    const next = { ...previous }
+    const id = JSON.stringify([kind, w.path])
+    if (value === w[kind]) delete next[id]
+    else next[id] = { kind, workspace: w.path, value }
+    return next
+  })
+  usePageEdit(Object.keys(changes).length > 0, {
+    label: '工作区通知',
+    discard: () => setChanges({}),
+    async save() {
+      setBusy(true)
+      try {
+        for (const [id, change] of Object.entries(changes)) {
+          const result = await post('/notice/toggle', change)
+          if (!result?.ok) throw Error(result?.message || '通知设置保存失败')
+          const { kind, workspace, value } = change as any
+          setInfo(prev => ({ ...prev, workspaces: prev.workspaces.map(w =>
+            w.path === workspace ? { ...w, [kind]: value } : w) }))
+          setChanges(prev => {
+            const next = { ...prev }
+            delete next[id]
+            return next
+          })
+        }
+        return true
+      } finally { setBusy(false) }
+    },
+  })
+  const checked = (kind, w) => changes[JSON.stringify([kind, w.path])]?.value ?? w[kind]
   const list = info?.workspaces || []
   const rows = list.map((w) => (
     <Row key={w.path} label={w.name} hint={w.path + (w.sessions ? ` · ${w.sessions} 个会话` : '')}>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
         <span className="ab-small ab-muted">审批</span>
-        <Switch on={w.approval} onChange={(v) => toggle('approval', w.path, v)} />
+        <Switch disabled={busy} on={checked('approval', w)} onChange={(v) => toggle('approval', w, v)} />
         <span className="ab-small ab-muted">提问</span>
-        <Switch on={w.question} onChange={(v) => toggle('question', w.path, v)} />
+        <Switch disabled={busy} on={checked('question', w)} onChange={(v) => toggle('question', w, v)} />
       </div>
     </Row>
   ))
   return (
     <Card
       title="按工作区上报"
-      desc="当工作区需要审批或回答问题时，私聊通知主人。更改立即生效。"
+      desc="当工作区需要审批或回答问题时，私聊通知主人。修改后点击顶部「保存设置」。"
     >
       {info?.ok === false ? (
         <div role="alert" className="ab-note warn">

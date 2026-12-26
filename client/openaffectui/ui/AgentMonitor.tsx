@@ -1,14 +1,4 @@
 import * as React from 'react';
-/*
- * Agent Monitor – one agent at work, as a card (written from scratch for this kit; look and motion follow the
- * public demo of affectUI's Agent Monitor).
- * The current step sits in a "well" with the clock and the bill so far, a time strip draws every step as a bar
- * (the running one grows live), finished steps drop into a short list (click one, or its bar, for an info card),
- * and the foot holds the controls. Waiting shows the exact command with Allow / Decline (Enter / Esc);
- * the fold button turns the card into a small bar with the tools the agent has used.
- * The component only draws: update state, steps, since, pausedFor and cost from your agent's events.
- * Styles live in src/styles/monitor.css (imported by ui.css).
- */
 
 import {
   useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
@@ -20,50 +10,35 @@ import {
 } from '../icons';
 import { faNum } from './digits';
 
-/* ---------------------------------------------------------------- types */
-
 export type MonitorState = 'idle' | 'running' | 'waiting' | 'paused' | 'finished' | 'failed' | 'cancelled';
 export type StepKind = 'read' | 'search' | 'edit' | 'run' | 'think' | 'web';
 
 export type AgentRunStep = {
   id: string;
   label: string;
-  /** A plain icon for steps without a logo */
   kind?: StepKind;
-  /** The logo of the tool the step used */
   icon?: ReactNode;
   state: 'queued' | 'running' | 'done' | 'failed';
-  /** When the step began (ms) – the running step grows from here */
   since?: number;
-  /** How long it took (ms) */
   took?: number;
-  /** Info card: the tool's name, what happened, and the command or place it touched */
   tool?: string;
   detail?: string;
   output?: string;
 };
 
-/** Kept for the old import name */
 export type MonitorStep = AgentRunStep;
 
 export type AgentMonitorProps = {
   state?: MonitorState;
   agent?: { name: string; role?: string; mark?: ReactNode };
   steps?: AgentRunStep[];
-  /** Overrides what the well says while running – by default it is the running step */
   current?: { label: string; kind?: StepKind; icon?: ReactNode };
-  /** When the run began and ended (ms). While paused, `until` is the moment of the pause. */
   since?: number;
   until?: number;
-  /** Time already spent paused (ms), left out of the clock */
   pausedFor?: number;
-  /** USD spent so far – shimmers while the agent is busy */
   cost?: number;
-  /** While waiting: a short title, the exact command, the logo of the tool it is about to use */
   ask?: { title: string; command?: string; icon?: ReactNode };
-  /** Once finished */
   outcome?: { added?: number; removed?: number; files?: number; note?: string };
-  /** Once failed: what went wrong, in a few words */
   error?: string;
   onAllow?: () => void;
   onDecline?: () => void;
@@ -73,16 +48,11 @@ export type AgentMonitorProps = {
   onRetry?: () => void;
   onOpenLog?: () => void;
   defaultFolded?: boolean;
-  /** False when the start time is not known: the running clock is left out (default true) */
   clock?: boolean;
-  /** Start with a step's info card open */
   defaultOpenId?: string;
-  /** Persian copy – override any of it */
   labels?: Partial<typeof FA>;
   className?: string;
 };
-
-/* ---------------------------------------------------------------- copy */
 
 const FA = {
   region: 'پایشگر عامل',
@@ -132,8 +102,6 @@ const FA = {
   moreTools: 'ابزار دیگر',
 };
 
-/* ---------------------------------------------------------------- small helpers */
-
 const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ');
 
 const KIND_ICON: Record<StepKind, typeof Circle> = {
@@ -148,13 +116,11 @@ function stepIcon(s: { icon?: ReactNode; kind?: StepKind }): ReactNode {
 
 const fa1 = (n: number) => n.toLocaleString('fa-IR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-/** 0:08 – minutes and seconds, Persian digits */
 function clock(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${faNum(Math.floor(s / 60))}:${faNum(s % 60).padStart(2, '۰')}`;
 }
 
-/** 19 seconds, or 1 minute and 5 seconds */
 function span(ms: number, L: typeof FA): string {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return `${faNum(s)} ${L.seconds}`;
@@ -168,7 +134,6 @@ const tookText = (ms: number, L: typeof FA) => `${fa1(ms / 1000)} ${L.seconds}`;
 const usd = (n: number) =>
   `$${n.toLocaleString('fa-IR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`;
 
-
 function useNow(live: boolean) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -180,16 +145,10 @@ function useNow(live: boolean) {
   return now;
 }
 
-/* ---------------------------------------------------------------- Swap: soft change of content */
-
 const SWAP_MS = 300;
 
 type Layer = { k: string; node: ReactNode; out?: boolean };
 
-/**
- * The old content fades (and rolls up, or shrinks) away while the new one comes in; with `glide` the room
- * between them eases to the new width.
- */
 function Swap({ k, children, mode = 'fade', glide = false, className, block = false }: {
   k: string;
   children: ReactNode;
@@ -242,7 +201,7 @@ function Swap({ k, children, mode = 'fade', glide = false, className, block = fa
         { duration: 340, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
       );
     }
-  }, [k]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [k]);
 
   const animated = ls.length > 1;
   return (
@@ -260,8 +219,6 @@ function Swap({ k, children, mode = 'fade', glide = false, className, block = fa
     </span>
   );
 }
-
-/* ---------------------------------------------------------------- Collapse: a part that opens and closes */
 
 function Collapse({ open, children, className }: { open: boolean; children: ReactNode; className?: string }) {
   const keep = useRef(children);
@@ -297,8 +254,6 @@ function Collapse({ open, children, className }: { open: boolean; children: Reac
   );
 }
 
-/* ---------------------------------------------------------------- Tile: a logo in a small white square */
-
 function Tile({ size, children, className, style }: { size: number; children: ReactNode; className?: string; style?: CSSProperties }) {
   return (
     <span className={cx('mon-tile', className)} style={{ '--mon-t': `${size}px`, ...style } as CSSProperties} aria-hidden="true">
@@ -306,8 +261,6 @@ function Tile({ size, children, className, style }: { size: number; children: Re
     </span>
   );
 }
-
-/* ---------------------------------------------------------------- the component */
 
 type Seg = { id: string; ms: number; kind: 'done' | 'failed' | 'run' | 'wait' | 'hold' };
 
@@ -347,11 +300,10 @@ export function AgentMonitor({
   const [hover, setHover] = useState<string | null>(null);
   const [info, setInfo] = useState<{ id: string; top: number } | null>(null);
   const [more, setMore] = useState<{ start: boolean; end: boolean }>({ start: false, end: false });
-  const [armed, setArmed] = useState(false); // rows animate in only after the first paint
+  const [armed, setArmed] = useState(false);
 
   useEffect(() => { setArmed(true); }, []);
 
-  /* ---- time */
   const live = state === 'running' || state === 'waiting';
   const now = useNow(live);
   const lastLive = useRef(now);
@@ -359,10 +311,9 @@ export function AgentMonitor({
   const t = live ? now : (until ?? lastLive.current);
   const elapsed = Math.max(0, t - (since ?? t) - pausedFor);
 
-  /* ---- steps */
   const running = steps.find((s) => s.state === 'running');
   const settledSteps = steps.filter((s) => s.state === 'done' || s.state === 'failed');
-  const rows = useMemo(() => [...settledSteps].reverse(), [settledSteps.map((s) => s.id + s.state + (s.took ?? '')).join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => [...settledSteps].reverse(), [settledSteps.map((s) => s.id + s.state + (s.took ?? '')).join('|')]);
   const total = steps.length;
   const doneCount = settledSteps.length;
   const currentLabel = current?.label ?? running?.label ?? '';
@@ -379,10 +330,8 @@ export function AgentMonitor({
       else out.push({ id: running.id, ms: 0, kind: 'run' });
     }
     return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settledSteps.map((s) => s.id + s.state + (s.took ?? '')).join('|'), running?.id, state, state === 'paused' ? t : 0]);
 
-  /* the running bar grows live, written straight to the DOM each frame */
   useEffect(() => {
     if (state !== 'running' || folded) return;
     let raf = 0;
@@ -395,7 +344,6 @@ export function AgentMonitor({
     return () => cancelAnimationFrame(raf);
   }, [state, folded, running?.id]);
 
-  /* ---- fade at the edge of the list that has more */
   const measureList = useCallback(() => {
     const el = listRef.current;
     if (!el) return;
@@ -410,9 +358,8 @@ export function AgentMonitor({
     const ro = new ResizeObserver(() => measureList());
     ro.observe(el);
     return () => ro.disconnect();
-  }, [rows.length > 0, measureList]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows.length > 0, measureList]);
 
-  /* ---- fold: the card turns into the bar and back, the size easing in between */
   const sizeRef = useRef<{ w: number; h: number } | null>(null);
   const foldedPrev = useRef(folded);
   useEffect(() => {
@@ -443,7 +390,7 @@ export function AgentMonitor({
         a.oncancel = done;
       }
     }
-  }, [folded]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [folded]);
   useEffect(() => {
     if (focusAfterFold.current === 'fold') foldBtn.current?.focus();
     if (focusAfterFold.current === 'bar') barBtn.current?.focus();
@@ -457,7 +404,6 @@ export function AgentMonitor({
     setFolded(v);
   };
 
-  /* ---- hover pairs and the info card */
   const rowEl = (id: string) => listRef.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`) ?? null;
 
   const revealRow = (id: string, smooth: boolean) => {
@@ -503,7 +449,6 @@ export function AgentMonitor({
     if (steps.some((s) => s.id === defaultOpenId)) setInfo({ id: defaultOpenId, top: place(defaultOpenId) });
   });
 
-  // keep the card under its row when the list changes under it
   useLayoutEffect(() => {
     if (!info) return;
     const top = place(info.id);
@@ -523,13 +468,12 @@ export function AgentMonitor({
     };
     document.addEventListener('pointerdown', down);
     return () => document.removeEventListener('pointerdown', down);
-  }, [info?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [info?.id]);
 
   useEffect(() => { if (info && !steps.some((s) => s.id === info.id)) setInfo(null); }, [steps, info]);
 
   const onSegEnter = (id: string) => { setHover(id); revealRow(id, true); };
 
-  /* ---- keyboard on the card */
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.defaultPrevented) return;
     if (e.key === 'Escape') {
@@ -541,7 +485,6 @@ export function AgentMonitor({
     }
   };
 
-  /* ---- derived labels */
   const stateText = L[state];
   const hot = hover ?? info?.id ?? null;
   const busy = state === 'running';
@@ -555,11 +498,9 @@ export function AgentMonitor({
 
   const totalMs = useMemo(
     () => settledSteps.reduce((a, s) => a + (s.took ?? 0), 0) + (running ? Math.max(0, t - runSince.current) : 0),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [settledSteps.map((s) => s.took ?? 0).join('|'), running?.id, state === 'running' ? 0 : t],
   );
 
-  /* ---- tools used (folded bar) */
   const tools = useMemo(() => {
     const order: string[] = [];
     const map = new Map<string, { key: string; icon: ReactNode; last: AgentRunStep }>();
@@ -575,7 +516,6 @@ export function AgentMonitor({
   const shownTools = tools.slice(-4);
   const hiddenTools = tools.length - shownTools.length;
 
-  /* ================================================================ folded bar */
   if (folded) {
     const tag: { k: string; node: ReactNode } = (() => {
       switch (state) {
@@ -622,7 +562,6 @@ export function AgentMonitor({
     );
   }
 
-  /* ================================================================ the card */
   const pillTone = state === 'running' ? 'info' : state === 'waiting' ? 'warn' : state === 'finished' ? 'ok' : state === 'failed' ? 'bad' : 'mute';
   const hasCost = cost != null && state !== 'idle';
 
@@ -719,7 +658,6 @@ export function AgentMonitor({
   const infoStep = info ? steps.find((s) => s.id === info.id) : undefined;
   const infoId = `${uid}-info`;
 
-  /* the info card's numbers */
   const infoNums = (() => {
     if (!infoStep) return null;
     let start = 0;
@@ -744,7 +682,7 @@ export function AgentMonitor({
       onKeyDown={onKeyDown}
       onMouseLeave={() => setHover(null)}
     >
-      {/* ---- head */}
+      { }
       <div className="mon-head">
         <Tile size={26} className="mon-avatar">{agent.mark ?? <span className="mon-letter">{headName.slice(0, 1)}</span>}</Tile>
         <div className="mon-who">
@@ -764,7 +702,7 @@ export function AgentMonitor({
         </button>
       </div>
 
-      {/* ---- well */}
+      { }
       <div className="mon-well" data-tone={wellTone} aria-live="polite">
         <Swap k={wellKey} mode="roll" block className="mon-well-sw">
           <span className="mon-well-in">{wellBody}</span>
@@ -774,7 +712,7 @@ export function AgentMonitor({
         </Swap>
       </div>
 
-      {/* ---- time strip */}
+      { }
       <Collapse open={hasStrip}>
         <div
           ref={stripRef}
@@ -804,7 +742,7 @@ export function AgentMonitor({
         </div>
       </Collapse>
 
-      {/* ---- finished rows */}
+      { }
       <Collapse open={hasList}>
         <ul
           ref={listRef}
@@ -840,7 +778,7 @@ export function AgentMonitor({
         </ul>
       </Collapse>
 
-      {/* ---- foot */}
+      { }
       {controls.node || showCount || onOpenLog ? (
         <div className="mon-foot">
           <Swap k={controls.k} glide className="mon-controls">
@@ -856,7 +794,7 @@ export function AgentMonitor({
         </div>
       ) : null}
 
-      {/* ---- info card */}
+      { }
       {info && infoStep && infoNums ? (
         <div
           ref={infoRef}

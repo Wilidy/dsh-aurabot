@@ -1,74 +1,31 @@
 import * as React from 'react';
-/*
- * Message Actions – ported from affectui.com (MIT licence)
- * https://www.affectui.com/components/message-actions
- *
- * Copyright (c) affectui. Permission is hereby granted, free of charge, to any person obtaining a copy of this
- * software and associated documentation files, to deal in the software without restriction, including the rights
- * to use, copy, modify, merge, publish, distribute, sublicense and/or sell copies, subject to this notice being
- * kept in all copies or substantial portions of the software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY
- * OF ANY KIND.
- *
- * Changes from the original: Persian copy and digits, RTL (logical properties, mirrored version arrows), panel
- * colour tokens with light and dark, no 1px borders, styles in styles/message-actions.css instead of an injected
- * <style>. Behaviour, DOM, timings and curves are the original's.
- *
- * The bar under an AI chat message:
- *   · Copy: the icon turns into a check and the tooltip says "Copied"
- *   · Regenerate: the arrow spins once; with more than one version a "‹ 2 / 3 ›" switcher unfolds next to it
- *   · Thumbs up / down fill with a little pop; thumbs down unfolds a short feedback row with reasons and a send button
- *   · Read aloud: the speaker becomes a tiny equalizer while it plays, a second press stops it
- * The bar stays quiet (faded) until the message is hovered or something inside it is focused.
- * MessageText (also exported) crossfades the message itself when the version changes.
- */
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { faNum } from './digits';
 
 export type MessageActionKey = "copy" | "regenerate" | "feedback" | "speak";
 export type FeedbackKind = 'up' | 'down';
-/** Old name of FeedbackKind */
 export type Feedback = FeedbackKind;
 
 export type MessageActionsProps = {
-  /** The message text – copied to the clipboard by Copy and used to time Read aloud */
   text?: string;
-  /** Which actions to show, in this order */
   actions?: MessageActionKey[];
-  /** All versions of the message, or just how many there are. From 2 on the version switcher shows */
   versions?: number | string[];
-  /** Controlled version (0-based index) */
   version?: number;
-  /** Starting version when uncontrolled – defaults to the newest */
   defaultVersion?: number;
-  /** Called with the version index picked in the switcher */
   onVersionChange?: (index: number) => void;
-  /** Called after Copy, with `text` */
   onCopy?: (text?: string) => void;
-  /** Called when Regenerate is pressed – add a version and the switcher jumps to it */
   onRegenerate?: () => void;
-  /** Keeps the regenerate arrow spinning while a new version is written */
   regenerating?: boolean;
-  /** "up" or "down" when a thumb is pressed, null when it is taken back, and "down" with a reason when the feedback row is sent */
   onFeedback?: (kind: FeedbackKind | null, reason?: string) => void;
-  /** Quick reasons in the feedback row. "Other" opens a small text field */
   reasons?: string[];
-  /** Called with true when Read aloud starts and false when it stops */
   onSpeak?: (playing: boolean) => void;
-  /** Controlled playing state, e.g. tied to your speech player */
   speaking?: boolean;
-  /** How long an uncontrolled read aloud plays, in ms – defaults to an estimate from `text` */
   speakDuration?: number;
-  /** Faded until the message is hovered (default true). Put data-ui-message on the message wrapper */
   quiet?: boolean;
-  /** Accessible name of the bar */
   label?: string;
   className?: string;
 };
 
-/* ---------- Helpers ---------- */
-
-
-/** Text that changes without a jump: the old one fades out underneath while the new one fades in */
 function Swap({ id, children, className }: { id: string; children: ReactNode; className?: string }) {
   type Line = { id: string; node: ReactNode };
   const last = useRef<Line>({ id, node: children });
@@ -98,10 +55,6 @@ function Swap({ id, children, className }: { id: string; children: ReactNode; cl
   );
 }
 
-/**
- * The message itself, crossfading when `version` changes: the old text fades out underneath while the new one fades in,
- * and the block eases to its new height.
- */
 export function MessageText({ version, children, className }: { version: string | number; children: ReactNode; className?: string }) {
   const inner = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number | undefined>(undefined);
@@ -123,8 +76,6 @@ export function MessageText({ version, children, className }: { version: string 
   );
 }
 
-/* ---------- Icons ---------- */
-
 const Glyph = ({ d }: { d: string }) => (
   <svg viewBox="0 0 24 24" className="ui-ma__glyph" aria-hidden="true">
     <path d={d} />
@@ -142,13 +93,10 @@ const icons = {
 };
 
 const DEFAULT_ACTIONS: MessageActionKey[] = ["copy", "regenerate", "feedback", "speak"];
-/** Known actions only, each once – an unknown key or a repeat would render a stray or doubled button */
 const cleanActions = (list: unknown): MessageActionKey[] =>
   Array.isArray(list) ? [...new Set(list)].filter((k): k is MessageActionKey => DEFAULT_ACTIONS.includes(k)) : DEFAULT_ACTIONS;
-/** A whole, finite number or the fallback */
 const whole = (n: unknown, fallback: number) => (typeof n === "number" && Number.isFinite(n) ? Math.floor(n) : fallback);
 const fmt = (n: number) => faNum(n);
-/** The reason that opens the small text field */
 const OTHER = "دیگر";
 const DEFAULT_REASONS = ["نادرست بود", "خیلی طولانی بود", "دستورم را انجام نداد", OTHER];
 
@@ -175,7 +123,6 @@ export function MessageActions({
   const actions = cleanActions(actionsProp);
   const count = Math.max(1, whole(typeof versions === "number" ? versions : Array.isArray(versions) ? versions.length : 1, 1));
 
-  /* ----- Versions ----- */
   const [inner, setInner] = useState(() => Math.min(count - 1, Math.max(0, whole(defaultVersion, count - 1))));
   const [seenCount, setSeenCount] = useState(count);
   const [vote, setVote] = useState<FeedbackKind | null>(null);
@@ -184,7 +131,6 @@ export function MessageActions({
   const [other, setOther] = useState("");
   const [sent, setSent] = useState(false);
   if (seenCount !== count) {
-    // A new version arrived: show it, and its vote starts fresh
     if (count > seenCount) {
       setInner(count - 1);
       setVote(null);
@@ -201,11 +147,9 @@ export function MessageActions({
     announce(`نسخهٔ ${fmt(next + 1)} از ${fmt(count)}`);
   };
 
-  /* ----- Status line for screen readers ----- */
   const [status, setStatus] = useState("");
   const announce = (s: string) => setStatus((old) => (old === s ? `${s} ` : s));
 
-  /* ----- Copy ----- */
   const [copied, setCopied] = useState(0);
   useEffect(() => {
     if (!copied) return;
@@ -216,14 +160,12 @@ export function MessageActions({
     try {
       if (text !== undefined) navigator.clipboard?.writeText(text).catch(() => {});
     } catch {
-      // No clipboard here (insecure page, old browser) – the check still confirms the press
     }
     onCopy?.(text);
     setCopied(Date.now());
     announce("کپی شد");
   };
 
-  /* ----- Regenerate ----- */
   const [spin, setSpin] = useState(0);
   const regenerate = () => {
     setSpin((s) => s + 1);
@@ -231,7 +173,6 @@ export function MessageActions({
     announce("در حال نوشتن دوباره");
   };
 
-  /* ----- Feedback ----- */
   const thumbsUp = () => {
     if (vote === "up") {
       setVote(null);
@@ -275,7 +216,6 @@ export function MessageActions({
     downRef.current?.focus();
   };
 
-  /* ----- Read aloud ----- */
   const [innerSpeaking, setInnerSpeaking] = useState(false);
   const playing = speaking ?? innerSpeaking;
   const words = text ? text.trim().split(/\s+/).length : 0;
@@ -288,8 +228,6 @@ export function MessageActions({
       announce("خواندن تمام شد");
     }, duration);
     return () => window.clearTimeout(t);
-    // onSpeak is read when the timer ends – a new function each render must not restart it
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [innerSpeaking, speaking, duration]);
   const speak = () => {
     const next = !playing;
@@ -300,7 +238,6 @@ export function MessageActions({
 
   const active = Boolean(copied) || panel || playing || regenerating;
 
-  /* ----- One button with its tooltip ----- */
   const button = (o: {
     key: string;
     tip: string;

@@ -39,7 +39,6 @@ export function groupNews(cfg: SharingPolicy, chats, destination: string, self: 
     return recentGlimpses(chats?.[room]).map(g => ({ room, ...g }))
   })
   if (!rows.length) return ''
-  // Never let a free-form summary from another room enter a public conversation.
   if (!owner && dest.kind === 'private') {
     return rows.some(g => g.kind === 'friend')
       ? '最近在群里有过值得记住的友好互动。只能笼统谈自己的感受，不能透露群名、人物、具体事件或原话。'

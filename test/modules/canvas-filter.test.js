@@ -211,7 +211,6 @@ test('订阅中心单独核对来源和自身路径，普通插件不能查询�
   assert.equal(subscriptions()('global', blocked), true)
   assert.equal(subscriptions()('probe', blocked), false)
   const original = subscriptions()
-  // 订阅中心固定在根，将过滤器移至根后，已有查询也不能绕过限制。
   place(tree, 'filter', tree.rootId)
   await mods.refreshGroups()
   assert.equal(original('global', blocked), false)

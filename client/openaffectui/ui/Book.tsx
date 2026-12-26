@@ -2,12 +2,6 @@ import * as React from 'react';
 import type { CSSProperties } from 'react';
 import { Headphones } from '../icons';
 
-/**
- * A course cover as a real standing book: the back board, the page block, the spine and the front
- * cover with a small play dot on the first page. It renders only the book, no stage or text; the
- * parent provides a size container (the book is 70cqi tall). `src` is the flat front cover, no
- * background. `tint` colours the back board, the spine and the page edges.
- */
 export function Book({ src, alt = '', tint, priority, className }: {
   src: string;
   alt?: string;

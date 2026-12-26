@@ -1,4 +1,3 @@
-/* Yara v2 health pieces, part 4: YaraArt drawing. Needs yara-base.css (.yv). Colours only from the yv variables. */
 :where(.ab-root) .yv-art { display: block; flex: none; max-inline-size: 100%; block-size: auto; }
 :where(.ab-root) .yv-art-g1 { stop-color: color-mix(in srgb, var(--yv-primary) 82%, #fff); }
 :where(.ab-root) .yv-art-g2 { stop-color: var(--yv-primary); }

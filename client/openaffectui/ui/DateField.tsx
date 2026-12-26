@@ -7,14 +7,8 @@ import { JALALI_MONTHS, WEEKDAYS_SHORT, faPlain, jalaliMonthLength, jalaliWeekda
 const sod = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const same = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
-/** «۱۸ آذر ۱۴۰۵» */
 export const formatJalaliLong = (d: Date) => { const j = toJalali(d); return `${faPlain(j.jd)} ${JALALI_MONTHS[j.jm - 1]} ${faPlain(j.jy)}`; };
 
-/**
- * One Jalali date. The field shows the chosen day; pressing it opens a month grid right under it (no popover, so a
- * dialog never clips it). Days outside `min`..`max` cannot be chosen. Value is a local-midnight Date or null.
- * Same look and label/error props as TextField. Styles in src/styles/datefield.css.
- */
 export function DateField({ label, value, onChange, min, max, placeholder = 'انتخاب تاریخ', error, hint, id, className }: {
   label: string;
   value: Date | null;

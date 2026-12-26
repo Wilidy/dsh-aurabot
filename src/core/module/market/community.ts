@@ -248,7 +248,6 @@ export function createCommunity({
     const dir = idDir(entry.id)
     let expected = record.localSha256
     if (!expected) {
-      // Older installs record only the ZIP digest. Never trust the current folder as a baseline.
       try {
         const artifact = entry.artifact.sha256 === record.sha256 ? entry.artifact :
           (await pluginVersions(entry, transport())).find(row => row.version === record.version && row.sha256 === record.sha256)
@@ -478,7 +477,6 @@ export function createCommunity({
       let placed = false
       try {
         if (upgrading) {
-          // 市场更新按原开关冷启动新版，源码热重载仍由内核负责。
           if (!developing) mods.stop(id, { resetSource: true })
           renameSync(target, backup)
         } else if (!developing || previousSwitch?.enabled == null) {

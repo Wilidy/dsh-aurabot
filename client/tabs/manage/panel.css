@@ -48,7 +48,7 @@
     margin: 0 0 12px 18px;
   }
   .ab-root .ab-tool-entry > summary::after { margin-inline-end: 0 }
-  .ab-root .ab-renderer-row span + small { display:block; margin:4px 0 0 }
+  .ab-root .ab-renderer-row span + small { display: block; margin: 4px 0 0 }
 }
 .ab-tool-line .ab-tool-entry:not([open]) .ab-tool-description {
   display: -webkit-box;

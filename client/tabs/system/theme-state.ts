@@ -9,8 +9,6 @@ export type Appearance = {
 }
 export const DEFAULT_FONT_SIZE = 16
 export const fontSizeFor = (font: Appearance['font'] = 'maple') => font === 'maple' ? 15 : DEFAULT_FONT_SIZE
-// The design grid stays at 16 px. Changing the suggested size must not rescale
-// existing explicit choices.
 export function appearanceScale(size?: number, font?: Appearance['font']) {
   return String(clampFontSize(size ?? fontSizeFor(font)) / 16)
 }
@@ -22,6 +20,10 @@ export function clampFontSize(value: unknown) {
   const n = Number(value)
   if (!Number.isFinite(n)) return DEFAULT_FONT_SIZE
   return Math.min(18, Math.max(13, Math.round(n)))
+}
+function storedMode(scheme: string, mode: string | null) {
+  if (mode === 'system' && scheme.startsWith('ext-')) return 'system'
+  return mode === 'light' ? 'light' : 'dark'
 }
 export function readAppearance(storage: Storage): Appearance {
   let scheme = storage.getItem('aurabot.theme')
@@ -47,7 +49,7 @@ export function readAppearance(storage: Storage): Appearance {
   if (legacyMono) scheme = 'default'
   const result: Appearance = {
     scheme: schemeIds.includes(scheme) || /^ext-[a-z0-9-]{1,80}$/.test(scheme) ? scheme : 'default',
-    mode: mode === 'light' ? 'light' : 'dark',
+    mode: storedMode(scheme, mode),
     accent: legacyMono ? 'mono' : ['mono', 'rose', 'ocean', 'coffee', 'ink'].includes(accent) ? accent : 'ocean',
   }
   const font = storage.getItem('aurabot.font')
@@ -59,7 +61,7 @@ export function readAppearance(storage: Storage): Appearance {
 export function writeAppearance(storage: Storage, value: Appearance) {
   storage.setItem('aurabot.theme', value.scheme)
   storage.setItem('aurabot.font', value.font ?? 'maple')
-  storage.setItem('aurabot.mode', value.mode === 'light' ? 'light' : 'dark')
+  storage.setItem('aurabot.mode', storedMode(value.scheme, value.mode))
   storage.setItem('aurabot.accent', value.accent)
   if (value.fontSize != null) storage.setItem('aurabot.fontSize', String(clampFontSize(value.fontSize)))
   if (value.ambientGlow != null) storage.setItem('aurabot.ambientGlow', value.ambientGlow ? '1' : '0')

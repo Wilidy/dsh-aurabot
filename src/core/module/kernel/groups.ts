@@ -7,7 +7,6 @@ type Placement = { id: string; uuid: string; order: number; path: string; folder
 export function groupState(tree?: CanvasTree) {
   const placement = new Map<string, Placement>()
   const blocked = new Set<string>()
-  // 分组优先级来自树的实际排列，插件启动顺序不参与比较。
   const branches = new Map<string, string[]>()
   if (tree) {
     const { active, groups, children } = indexTree(tree)
@@ -28,7 +27,6 @@ export function groupState(tree?: CanvasTree) {
       const path = [row.id]
       for (let group = groups.get(row.groupId); group; group = groups.get(group.parentId!))
         path.push(group.id)
-      // 停用、重载、过滤使用物理路径。预置目录只共享原有根服务、聊天策略与渲染范围。
       const folders = path.slice(1, -1).reverse()
       const ancestors = folders.filter(id => !groups.get(id)?.sharedRoot)
       placement.set(key, { id: row.moduleId, uuid: row.id, order: row.order, path: path.join('/'), folders, ancestors })
@@ -42,7 +40,6 @@ export function groupState(tree?: CanvasTree) {
 
 type State = ReturnType<typeof groupState>
 
-// 只比较祖先和启用范围。标题、排序和其他分组的增删不会导致连接重建。
 export function groupChanges(previous: State, next: State) {
   const changes = new Map<string, Placement>()
   for (const [key, item] of next.placement) {
@@ -53,7 +50,6 @@ export function groupChanges(previous: State, next: State) {
   return changes
 }
 
-// 服务退出会级联回收必需依赖的使用者。检查完整依赖链后才能停掉第一个实例。
 export function checkDirtyDependencies(
   changes: ReadonlyMap<string, Placement>,
   state: State,
@@ -79,7 +75,6 @@ export function checkDirtyDependencies(
     for (const [name, meta] of dependencyEntries(rec.def.inject)) {
       const provider = meta.required && registry(key).provider(name)
       if (!provider) continue
-      // 新位置的局部服务会覆盖原来继承的服务，消费者也要重建。
       const path = target.placement.get(key)?.ancestors ?? []
       const depth = state.placement.get(provider)?.ancestors.length ?? 0
       if (incoming.get(name)?.some(branch => branch.length > depth &&
@@ -95,8 +90,6 @@ export function checkDirtyDependencies(
   }
 }
 
-// 后台调用只取一个结果。选择调用方所在路径最近的聊天配置，停用后保留边界。
-// 先选配置再检查运行状态，防止停用局部聊天时误唤醒根聊天。
 export function nearestChat(state: State, owner?: string) {
   const path = owner ? state.placement.get(owner)?.ancestors ?? [] : []
   let best: { key: string; row: Placement } | undefined

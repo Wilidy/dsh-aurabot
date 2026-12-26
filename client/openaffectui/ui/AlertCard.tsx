@@ -5,11 +5,6 @@ import { InitialAvatar } from './InitialAvatar';
 import { YaraIcon } from './YaraIcon';
 import { cx, initialOf, toFaDigits } from './yv';
 
-/**
- * «لطفاً چک کنید» card: amber soft background; who and what (`who`, `what`), `whenText` in a small pill, a `title` and a one-sentence
- * `sentence`, who has seen it (`seenText` plus optional `seen` rows such as SeenRow), one primary action and one quiet action.
- * Amber, never alarm red. Announced politely to screen readers. Icons are nodes; defaults are check, call, clock and hourglass.
- */
 export function AlertCard({
   title, sentence, whenText, who, what, initial, seenText, seenIcon, seen,
   primaryLabel, onPrimary, primaryIcon, primaryDisabled = false, quietLabel, onQuiet, quietIcon, className,

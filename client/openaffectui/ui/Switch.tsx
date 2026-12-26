@@ -1,11 +1,6 @@
 import * as React from 'react';
 import type { ReactNode } from 'react';
 
-/**
- * An on/off switch with a label and an optional line of explanation. The whole row is the button.
- * `prominent` makes it a big tinted card (for the one switch that matters most); `compact` a small pill for a
- * header or a menu (label + track, no hint). The on colour can be set with `--sw-on`. Styles in src/styles/choice.css.
- */
 export function Switch({ label, hint, checked, onChange, prominent, compact, disabled, icon, id, className, title, trackOnly, trackProps }: {
   label: ReactNode;
   title?: string;

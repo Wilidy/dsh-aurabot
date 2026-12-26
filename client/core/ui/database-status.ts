@@ -1,5 +1,3 @@
-// The selected driver owns the switch and storage migration. The database
-// module owns the public API, probes and tools. Present the pair once.
 export function activeDatabaseDriver(row) {
   return row?.databaseBackend && row.running && row.services?.includes('database-backend')
 }

@@ -5,8 +5,8 @@
 .ab-layout-tour:not([data-step="connect"]) { pointer-events: auto; touch-action: none; }
 .ab-layout-tour:not([data-step="connect"]) .ab-tour-card { touch-action: pan-y; }
 .ab-tour-curtain {
-  position:absolute;inset:0;pointer-events:none;opacity:0;
-  background:color-mix(in srgb,var(--surface) 90%,#101729);
+  position: absolute;inset: 0;pointer-events: none;opacity: 0;
+  background: color-mix(in srgb,var(--surface) 90%,#101729);
 }
 .ab-tour-mask {
   position: absolute; inset: 0; pointer-events: auto;
@@ -17,7 +17,7 @@
 .ab-tour-card {transition: left 460ms var(--ab-soft-ease),top 460ms var(--ab-soft-ease)}
 .ab-tour-highlight {
   position: absolute; border-radius: 10px; outline: 2px solid var(--acc); pointer-events: none;
-  box-shadow:0 0 0 5px color-mix(in srgb,var(--acc) 22%,transparent);
+  box-shadow: 0 0 0 5px color-mix(in srgb,var(--acc) 22%,transparent);
 }
 .ab-tour-card {
   pointer-events: auto;

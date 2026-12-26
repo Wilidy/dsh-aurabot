@@ -211,7 +211,6 @@ export function createExecV5({
   async function stepResult(raw, ctx, viaHub) {
     const fail = (observation, blocked = false) => ({ ok: false, observation, blocked })
     if (!viaHub) {
-      // A trusted executor returns the actual operation's receipt.
       return {
         ok: raw?.ok === true && raw.done !== false,
         observation: String(raw?.observation ?? ''),

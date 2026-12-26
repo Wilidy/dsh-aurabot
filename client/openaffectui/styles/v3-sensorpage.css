@@ -1,4 +1,3 @@
-/* SensorPage. Needs v3-base.css, v3-gauge.css. Centred column, up to 560px. */
 :where(.ab-root) .v3-page { display: flex; flex-direction: column; inline-size: 100%; max-inline-size: 560px; margin-inline: auto; padding: 4px 16px 32px; min-inline-size: 0; }
 :where(.ab-root) .v3-page-top { display: flex; align-items: center; gap: 12px; margin-block-end: 18px; }
 :where(.ab-root) .v3-page-title { flex: 1; min-inline-size: 0; margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.3; }

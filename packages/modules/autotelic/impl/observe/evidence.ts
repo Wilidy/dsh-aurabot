@@ -15,8 +15,6 @@ export function observationScope(cfg, chatId: string, identity?: string) {
 
 const digest = (data: unknown) => createHash('sha256').update(JSON.stringify(data)).digest('hex')
 
-// A planning request sees exactly one room. Legacy chat rows with unknown origin
-// cannot safely be linked to a ticket. Local notes and moods have a separate window.
 export function observationWindows(entries, scopeOf: (room: string) => string) {
   const groups = new Map<string, Map<string, {
     id: string; at: number; source: string; text: string; tag: string; key: string
@@ -29,7 +27,6 @@ export function observationWindows(entries, scopeOf: (room: string) => string) {
     if (room && !scopes.has(room)) scopes.set(room, scopeOf(room))
     if (room && (!row.scopeId || row.scopeId !== scopes.get(room))) continue
     const rows = groups.get(room) ?? new Map()
-    // Replaying the history collector after restart must not create fresh evidence.
     const key = digest([row.scopeId, row.source, row.ts, row.text])
     if (!rows.has(key)) rows.set(key, { id: row.id, at: row.ts, source: row.source, text: row.text, tag: row.tag, key })
     groups.set(room, rows)

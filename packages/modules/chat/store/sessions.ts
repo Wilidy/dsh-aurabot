@@ -84,11 +84,9 @@ const cutoffCache = new Map<string, Record<string, number>>()
 
 export function createSessionStore({ getConfig, scope, instance, instanceUuid, acceptHistory }: CreateSessionStoreOptions) {
   const pnow = () => personaNow(getConfig())
-  // 主配置保留 V1 导入映射。副本从独立的空映射开始，不接管旧会话。
   const file = instance ? dataDir('modules-data', 'chat', 'instances', instance, 'sessions.json') : undefined
   const mapFile = () => file ?? dataDir('sessions.json')
   let checked = ''
-  // 锁只覆盖同步的读、修改和替换。模型调用、宿主 API 和归档都在锁外等待。
   const updateMap = (edit: (state: SessionMap) => boolean) => {
     const file = mapFile()
     const path = join(ensureDir(dirname(file)), '.sessions.lock.sqlite')
@@ -120,7 +118,6 @@ export function createSessionStore({ getConfig, scope, instance, instanceUuid, a
     checked = file
     return state
   }
-  // 宿主可能询问完全无关的会话。先查映射，避免为所有机器人创建聊天引擎。
   function accountForSession(sessionId: string) {
     const key = sessionKey(sessionId)
     for (const [room, entry] of Object.entries(map().chats)) {
@@ -157,7 +154,6 @@ export function createSessionStore({ getConfig, scope, instance, instanceUuid, a
     const at = Number(time) || 0
     return !isBeforeMemoryReset(chatId, uid, at < 1e12 ? at * 1000 : at)
   }
-  // 每个 hub 只管理本实例的聊天；写入时重读整个映射，避免覆盖其它机器人的改动。
   function archiveNamespace(selfId?: string) {
     const key = [scope?.platform, scope?.botId, selfId, pnow(), privacyScope(getConfig())]
     if (instance) key.push(instanceUuid || instance)
@@ -180,7 +176,6 @@ export function createSessionStore({ getConfig, scope, instance, instanceUuid, a
       const previous = state.rejected?.[chatId] ?? empty
       const next = { ...combineBatch(previous, batch), failures: previous.failures + 1 }
       ;(state.rejected ??= {})[chatId] = next
-      // 使被拒绝的宿主会话失效。保留其他会话、排队中的消息和已计费用量。
       delete state.chats[chatId]
       if (state.bindings) delete state.bindings[key]
       result = { sessionId: entry.sessionId, failures: next.failures }

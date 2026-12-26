@@ -1,3 +1,4 @@
+import { PageEdits, usePageEdit } from '../../../../client/core/ui/page-edits.ts'
 import React from '../../../../client/core/ui/react.ts'
 import { AreaControl, FieldControl } from '../../../../client/openaffectui/ui/FieldControl.tsx'
 import { Button } from '../../../../client/openaffectui/ui/Button.tsx'
@@ -19,6 +20,7 @@ import { Btn, Card, Empty, Row, Seg, Select, cx } from '../../../../client/core/
 import { InsightCard } from './MemoryCards.tsx'
 
 function BotPersonaMemory({ toast, children = null, page = 'wall' }) {
+  const edits = React.useContext(PageEdits)
   const [bots, setBots] = useState([])
   const [key, setKey] = useState('')
   useEffect(() => {
@@ -34,7 +36,7 @@ function BotPersonaMemory({ toast, children = null, page = 'wall' }) {
           <Row label="查看机器人档案" hint={!key && bots.length > 1 && page === 'entries' ? '选择具体机器人可新增、导入和整理记忆。' : undefined}>
             <Select
               value={key}
-              onChange={setKey}
+              onChange={async value => { if (!edits || await edits.confirmLeave()) setKey(value) }}
               options={[
                 { value: '', label: '全部机器人' },
                 ...bots.map((b) => ({ value: b.key, label: b.platform + ' · ' + b.botId })),
@@ -227,6 +229,8 @@ function RelatedMemories({ m }) {
 }
 
 function PersonaWall({ toast }) {
+  const edits = React.useContext(PageEdits)
+  const select = async id => { if (!edits || await edits.confirmLeave()) setSelected(id) }
   const { getCached } = usePersonApi()
   const [list, setList] = useState(null)
   const [error, setError] = useState('')
@@ -338,7 +342,7 @@ function PersonaWall({ toast }) {
                 key={p.qq}
                 type="button"
                 className={cx('ab-pm-row', p.qq === selected && 'on')}
-                onClick={() => setSelected(p.qq)}
+                onClick={() => select(p.qq)}
               >
                 <PersonFace p={p} />
                 <span className="who">
@@ -376,7 +380,7 @@ function PersonaWall({ toast }) {
           key={selected}
           qq={selected}
           toast={toast}
-          back={() => setSelected('')}
+          back={() => select('')}
           onChanged={load}
         />
       ) : (
@@ -440,7 +444,7 @@ function PersonaDetail({ qq, toast, back, onChanged }) {
         ...Object.fromEntries(PERSON_FIELDS.map(([key]) => [key, r.person[key] || ''])),
         tags: r.person.tags || [],
       })
-    setAffScore(String(r.person.affinity ?? 60))
+    if (!keepForm) setAffScore(String(r.person.affinity ?? 60))
   }
   const loadMoreNotes = async () => {
     if (notesBusy) return
@@ -507,6 +511,38 @@ function PersonaDetail({ qq, toast, back, onChanged }) {
   useEffect(() => {
     load()
   }, [qq])
+  const p = data?.person
+  const tagsChanged = !!form && !!p && JSON.stringify(form.tags) !== JSON.stringify(p.tags || [])
+  const changed = !!form && !!p && (tagsChanged || PERSON_FIELDS.some(([key]) => form[key] !== (p[key] || '')))
+  const affinityChanged = !!p && (affScore !== String(p.affinity ?? 60) || !!affReason.trim())
+  usePageEdit(changed || affinityChanged, {
+    label: '人物档案与好感度',
+    discard() {
+      setForm({ ...Object.fromEntries(PERSON_FIELDS.map(([key]) => [key, p[key] || ''])), tags: p.tags || [] })
+      setAffScore(String(p.affinity ?? 60))
+      setAffReason('')
+    },
+    async save() {
+      const score = Number(affScore)
+      if (affinityChanged && (!affScore.trim() || !Number.isFinite(score) || score < -100 || score > 100))
+        throw Error('好感度需在 -100 到 100 之间')
+      if (changed) {
+        const { tags, ...fields } = form
+        const result = await post('/persona/person/save', { qq, ...fields, ...(tagsChanged ? { tags } : {}) })
+        if (!result.ok) throw Error(result.message || '人物档案保存失败')
+        setData(prev => ({ ...prev, person: { ...prev.person, ...form } }))
+        setEditing(false)
+      }
+      if (affinityChanged) {
+        const result = await post('/persona/person/affinity', { qq, score, reason: affReason.trim() || '手动调整' })
+        if (!result.ok) throw Error(result.message || '好感度保存失败')
+        setAffReason('')
+      }
+      await load(false, Math.max(20, (data.notes || []).length))
+      onChanged()
+      return true
+    },
+  })
   if (error)
     return (
       <div className="ab-pm-detail">
@@ -519,23 +555,6 @@ function PersonaDetail({ qq, toast, back, onChanged }) {
         <Empty icon="⏳" text="加载中…" />
       </div>
     )
-  const p = data.person
-  const tagsChanged = JSON.stringify(form.tags) !== JSON.stringify(p.tags || [])
-  const changed = tagsChanged || PERSON_FIELDS.some(([key]) => form[key] !== (p[key] || ''))
-  const save = async () => {
-    const { tags, ...fields } = form
-    const r = await post('/persona/person/save', {
-      qq,
-      ...fields,
-      ...(tagsChanged ? { tags } : {}),
-    })
-    toast(r.message, r.ok ? 'ok' : 'err')
-    if (r.ok) {
-      setEditing(false)
-      await load(false, Math.max(20, (data.notes || []).length))
-      onChanged()
-    }
-  }
   const editRelation = async (r) => {
     setRelationEdit(r.id)
     const text = await askText('按「主语 关系 宾语」修改这条关系，例如：大肥鱼 是 主人的猫', r.text)
@@ -602,22 +621,6 @@ function PersonaDetail({ qq, toast, back, onChanged }) {
     if (r.ok) {
       setEditing(false)
       await load()
-      onChanged()
-    }
-  }
-  const saveAffinity = async () => {
-    const n = Number(affScore)
-    if (!Number.isFinite(n) || n < -100 || n > 100)
-      return toast('好感度需在 -100 到 100 之间', 'err')
-    const r = await post('/persona/person/affinity', {
-      qq,
-      score: n,
-      reason: affReason.trim() || '手动调整',
-    })
-    toast(r.message || (r.ok ? '好感度已保存' : '保存失败'), r.ok ? 'ok' : 'err')
-    if (r.ok) {
-      setAffReason('')
-      await load(false, Math.max(20, (data.notes || []).length))
       onChanged()
     }
   }
@@ -723,14 +726,6 @@ function PersonaDetail({ qq, toast, back, onChanged }) {
             disabled={Boolean(p.noMemory && !p.isOwner)}
             onChange={(e) => setAffReason(e.target.value)}
           />
-          <Btn
-            small
-            kind="primary"
-            disabled={Boolean(p.noMemory && !p.isOwner)}
-            onClick={saveAffinity}
-          >
-            保存好感度
-          </Btn>
         </div>
         {affinityEvents.length ? (
           <div className="ab-aff-events" style={{ marginTop: 12 }}>
@@ -878,11 +873,6 @@ function PersonaDetail({ qq, toast, back, onChanged }) {
               </Btn>
             </div>
           </div>
-          <div className="ab-flex" style={{ marginTop: 10 }}>
-            <Btn kind="primary" disabled={!changed} onClick={save}>
-              保存
-            </Btn>
-          </div>
         </Card>
       ) : (
         <div className="ab-pm-traits">
@@ -1011,6 +1001,7 @@ function PersonaFact({ m, tiers = [], toast, onChanged, onDeleted, onEdited, onR
     setTierValue(m.tier)
   }, [m.text, m.tier])
   const save = async () => {
+    if (!text.trim()) throw Error('事实内容不能为空')
     const r = await post('/memory/update', {
       id: m.id,
       text: text.trim(),
@@ -1021,7 +1012,12 @@ function PersonaFact({ m, tiers = [], toast, onChanged, onDeleted, onEdited, onR
     setEditing(false)
     if (onEdited) onEdited(m.id, text.trim())
     else await onChanged()
+    return true
   }
+  usePageEdit(editing && (text !== (m.text || '') || tierValue !== m.tier), {
+    label: '事实记忆', save,
+    discard() { setText(m.text || ''); setTierValue(m.tier); setEditing(false) },
+  })
   const remove = async () => {
     if (!(await confirmAction('删除这条？'))) return
     const r = await post('/memory/delete', { id: m.id })
@@ -1080,9 +1076,6 @@ function PersonaFact({ m, tiers = [], toast, onChanged, onDeleted, onEdited, onR
                   onChange={(value) => setTierValue(value === '' ? undefined : Number(value))}
                 />
               ) : null}
-              <Btn small kind="primary" disabled={!text.trim()} onClick={save}>
-                保存
-              </Btn>
               <Btn
                 small
                 kind="ghost"
@@ -1246,7 +1239,17 @@ function PersonaChatCard({ chat, toast, onChanged }) {
       setEditing(false)
       await onChanged()
     }
+    return !!r.ok
   }
+  const [policy, setPolicy] = useState(chat.autoUpdate ?? null)
+  useEffect(() => setPolicy(chat.autoUpdate ?? null), [chat.autoUpdate])
+  const policyChanged = policy !== (chat.autoUpdate ?? null)
+  const fieldsChanged = editing && fields.some(([key]) => form[key] !== (chat[key] || ''))
+  usePageEdit(policyChanged || fieldsChanged, {
+    label: '群印象',
+    save: () => save({ ...(fieldsChanged ? form : {}), ...(policyChanged ? { autoUpdate: policy } : {}) }),
+    discard() { setPolicy(chat.autoUpdate ?? null); setForm(blank()); setEditing(false) },
+  })
   const topics = String(chat.topics || '')
     .split(/[、，,；;\s]+/)
     .filter(Boolean)
@@ -1269,9 +1272,6 @@ function PersonaChatCard({ chat, toast, onChanged }) {
           ))}
         </div>
         <div className="ab-flex">
-          <Btn small kind="primary" onClick={() => save(form)}>
-            保存
-          </Btn>
           <Btn
             small
             kind="ghost"
@@ -1293,13 +1293,13 @@ function PersonaChatCard({ chat, toast, onChanged }) {
         hint={chat.globalAutoUpdate === false ? '全局记忆或群印象已关闭' : '关闭后保留现有内容，仍可手动编辑'}
       >
         <Seg
-          value={chat.autoUpdate == null ? 'inherit' : chat.autoUpdate ? 'on' : 'off'}
+          value={policy == null ? 'inherit' : policy ? 'on' : 'off'}
           options={[
             { value: 'inherit', label: '跟随全局' },
             { value: 'on', label: '开启' },
             { value: 'off', label: '关闭' },
           ]}
-          onChange={value => save({ autoUpdate: value === 'inherit' ? null : value === 'on' })}
+          onChange={value => setPolicy(value === 'inherit' ? null : value === 'on')}
         />
       </Row>
       <div className={cx('vibe', !chat.vibe && 'empty')}>{chat.vibe || '还说不上来是什么气氛'}</div>

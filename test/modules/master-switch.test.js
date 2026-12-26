@@ -88,7 +88,7 @@ test('总闸：冷启动不执行插件代码，停机回收定时调用、中�
   await toggle(true)
   assert.ok(fake.ctx.globalTools.size > 0)
   await until(() => probe.calls > 0)
-  assert.ok(app.modules.tasks().some(t=>t.owner==='meter'))
+  assert.ok(app.modules.tasks().some(t => t.owner === 'meter'))
   assert.ok((await call('/logs/tasks')).tasks.some(t => t.owner === 'meter'))
   const old = probe.generate
   const llm = app.modules.services.get('llm')

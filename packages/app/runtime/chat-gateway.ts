@@ -122,7 +122,6 @@ export function createChatGateway({
     const requested = consumeTurnRequest(session)
     const deleted = Boolean(session.quote?.deletedAt)
     const results = hubs.map(async hub => hub.onMessage(session, deleted, requested))
-    // 每个实例有独立队列。等所有实例完成入队再释放当前频道的到达顺序。
     return { result: Promise.allSettled(results).then(items => {
       for (const item of items) if (item.status === 'rejected') throw item.reason
       return items[0]?.status === 'fulfilled' ? items[0].value : undefined

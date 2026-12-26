@@ -4,15 +4,11 @@ import type { KeyboardEvent, Ref } from 'react';
 import { Check, ChevronLeft, ChevronRight, Sparkles, Undo2, X } from '../icons';
 import { faNum } from './digits';
 
-/* Inline diff: AI edits to prose, accepted or rejected one by one.
-   Written from scratch; look and motion matched by watching the public demo. */
-
 export type DiffSegment =
   | { type: 'equal'; text: string }
   | { type: 'change'; remove: string; insert: string };
 
 export type InlineDiffHandle = {
-  /** Highlight (and open the popover of) the change at this index, or clear with null. */
   highlight: (index: number | null) => void;
   accept: (index: number) => void;
   reject: (index: number) => void;
@@ -24,9 +20,6 @@ export type InlineDiffHandle = {
 
 type Decision = 'pending' | 'accept' | 'reject';
 
-/* ---------- diff ---------- */
-
-/** Words and punctuation runs, each with its trailing whitespace; the last one always carries some so segments glue back together. */
 const TOKEN = /[\p{L}\p{N}\p{M}_'’\-\u200c]+\s*|[^\p{L}\p{N}\p{M}\s\u200c]+\s*/gu;
 const tokenize = (s: string): string[] => {
   const t = s.trim().match(TOKEN) ?? [];
@@ -35,7 +28,6 @@ const tokenize = (s: string): string[] => {
 };
 const key = (t: string) => t.trim();
 
-/** Word-level diff (longest common subsequence). Adjacent removals and insertions are grouped into one change. */
 export function diffWords(original: string, suggested: string): DiffSegment[] {
   const a = tokenize(original);
   const b = tokenize(suggested);
@@ -83,8 +75,6 @@ export function diffWords(original: string, suggested: string): DiffSegment[] {
   return out;
 }
 
-/* ---------- text ---------- */
-
 type Lang = 'fa' | 'en';
 type Strings = {
   suggestion: string; acceptAll: string; rejectAll: string; accept: string; reject: string; undo: string; prev: string; next: string;
@@ -117,11 +107,9 @@ const splitEnd = (s: string): [string, string] => {
   return [core, s.slice(core.length)];
 };
 
-
 const EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
 const DUR = 320;
 
-/** Shrink a side of a change to nothing, or grow it back. The element is only taken out of the flow after the shrink ends. */
 function runSide(el: HTMLElement, expand: boolean) {
   el.getAnimations().forEach((a) => a.cancel());
   if (expand) delete el.dataset.out;
@@ -137,26 +125,19 @@ function runSide(el: HTMLElement, expand: boolean) {
       delete el.dataset.anim;
       a.cancel();
     },
-    () => { /* cancelled by a newer decision */ },
+    () => {  },
   );
 }
-
-/* ---------- component ---------- */
 
 export type InlineDiffProps = {
   original?: string;
   suggested?: string;
-  /** Pre-computed segments instead of original and suggested. */
   changes?: DiffSegment[];
   onChange?: (text: string) => void;
   onDone?: (text: string) => void;
-  /** Small line above the text, e.g. "پیشنهاد هوش مصنوعی · کوتاه‌ترش کن". */
   label?: string;
-  /** Put the label on a gray tray above the card instead of inside it. */
   tray?: boolean;
-  /** Show the marked text only: no accept/reject bar or popover. */
   readOnly?: boolean;
-  /** Language of the built-in texts (decides nothing about the direction, which comes from the page). */
   lang?: Lang;
   className?: string;
   ref?: Ref<InlineDiffHandle>;
@@ -196,7 +177,6 @@ export function InlineDiff({ original = '', suggested = '', changes, onChange, o
   const placed = useRef(false);
   const raf = useRef(0);
 
-  /* the incoming data changed: start over */
   const sig = useMemo(() => JSON.stringify(segs), [segs]);
   const firstSig = useRef(sig);
   useEffect(() => {
@@ -225,7 +205,6 @@ export function InlineDiff({ original = '', suggested = '', changes, onChange, o
     return s.trim();
   }, [segs]);
 
-  /* every decision goes through here */
   const commit = useCallback((next: Decision[], announce: string, nextHl: number | null) => {
     history.current.push(decRef.current);
     decRef.current = next;
@@ -314,7 +293,6 @@ export function InlineDiff({ original = '', suggested = '', changes, onChange, o
     reset,
   }), [decideOne, decideAll, undo, reset, scrollTo]);
 
-  /* animate the sides of every change that was just decided or undone */
   useLayoutEffect(() => {
     const prev = lastDec.current;
     lastDec.current = dec;
@@ -332,11 +310,9 @@ export function InlineDiff({ original = '', suggested = '', changes, onChange, o
       if (performance.now() < end) raf.current = requestAnimationFrame(tick);
     };
     raf.current = requestAnimationFrame(tick);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dec]);
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
 
-  /* after the last decision focus lands on Undo */
   useEffect(() => {
     if (done && wantUndoFocus.current) {
       wantUndoFocus.current = false;
@@ -344,7 +320,6 @@ export function InlineDiff({ original = '', suggested = '', changes, onChange, o
     }
   }, [done]);
 
-  /* popover */
   const active = focusIdx ?? hl ?? hover;
   const activeOk = active != null && dec[active] === 'pending' ? active : null;
   const activeRef = useRef<number | null>(null);
@@ -368,7 +343,6 @@ export function InlineDiff({ original = '', suggested = '', changes, onChange, o
     const cr = c.getBoundingClientRect();
     const pw = p.offsetWidth;
     const ph = p.offsetHeight;
-    // Physical coordinates on purpose: the popover is positioned with transform, which is not mirrored in RTL.
     const minX = cr.left - br.left + 8;
     const maxX = cr.right - br.left - pw - 8;
     let x = (l + r) / 2 - br.left - pw / 2;
@@ -394,7 +368,6 @@ export function InlineDiff({ original = '', suggested = '', changes, onChange, o
     return () => ro.disconnect();
   }, [place]);
 
-  /* keys and arrows */
   const stepTo = (dir: 1 | -1) => {
     if (!pending.length) return;
     const cur = focusIdx ?? hl;
@@ -426,7 +399,6 @@ export function InlineDiff({ original = '', suggested = '', changes, onChange, o
   const hoverOff = () => { window.clearTimeout(hoverTimer.current); hoverTimer.current = window.setTimeout(() => setHover(null), 140); };
   useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
 
-  /* render */
   let c = 0;
   const parts = segs.map((seg, si) => {
     if (seg.type === 'equal') return seg.text;

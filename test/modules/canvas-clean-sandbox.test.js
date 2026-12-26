@@ -148,7 +148,6 @@ test('空档案只装入框架预设，按分组添加、删除本地配置，�
   await change({ type: 'update', id: groupId, enabled: false })
   await verifyRoot()
   await change({ type: 'update', id: groupId, enabled: true })
-  // 主实例在分组中时，根目录添加的副本也可以继承默认模型和人格。
   for (const id of ['persona', 'llm']) {
     await change({ type: 'instance', moduleId: id, groupId: root })
     const copy = (await tree()).instances.find(row => row.moduleId === id && row.instance)
@@ -172,7 +171,6 @@ test('空档案只装入框架预设，按分组添加、删除本地配置，�
   assert.ok((await list()).find(row => row.id === 'persona').services.includes('persona'))
   await change({ type: 'instance', moduleId: probe.id, groupId })
   await change({ type: 'instance', moduleId: probe.id, groupId })
-  // Use the same config and toggle payload as the panel with an inactive primary instance.
   const { pluginChange } = await import('../../client/core/ui/plugin-draft.ts')
   const panel = async () => (await call('/panel/config')).config
   const fresh = await panel()
@@ -195,7 +193,6 @@ test('空档案只装入框架预设，按分组添加、删除本地配置，�
     assert.equal(Boolean(instance?.running), enabled, instance?.error || debug())
     assert.equal(mod.running, null)
   }
-  // A thrown apply() must leave the failed primary off without stopping its working copy.
   const configurePrimary = (token) => call('/save', { ext: { [probe.id]: { token } } })
   const enablePrimary = () => call('/save', {
     modules: { [probe.id]: { enabled: true, baseEnabled: true } },

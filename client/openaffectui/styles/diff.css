@@ -1,5 +1,3 @@
-/* inline diff: one white card, struck words in red and new words in green, a popover above the change in focus.
-   No real borders: rings are inset or outer box-shadows. */
 :where(.ab-root) .idf {
   --idf-ease: cubic-bezier(0.32, 0.72, 0, 1);
   --idf-line: color-mix(in srgb, var(--oa-text) 8%, transparent);
@@ -27,8 +25,6 @@
 }
 
 :where(.ab-root) .idf-sr { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-/* gray tray: the label sits on it, the card rests on top */
 :where(.ab-root) .idf-tray { padding: 4px; background: var(--oa-soft); border-radius: 20px; }
 :where(.ab-root) .idf-tray > .idf-label { padding: 8px 14px 10px; }
 
@@ -40,8 +36,6 @@
 
 :where(.ab-root) .idf-body { position: relative; padding: 12px 18px 18px; }
 :where(.ab-root) .idf-text { margin: 0; overflow-wrap: break-word; text-wrap: pretty; }
-
-/* a change = struck old words next to new ones */
 :where(.ab-root) .idf-change { border-radius: 8px; transition: box-shadow 0.2s ease; }
 :where(.ab-root) .idf-change[role='button'] { cursor: pointer; outline: none; }
 :where(.ab-root) .idf-change[data-active] { box-shadow: 0 0 0 2px var(--idf-hl); }
@@ -53,14 +47,10 @@
 :where(.ab-root) .idf-ins .idf-w { background: var(--idf-ins-bg); }
 :where(.ab-root) .idf-change[data-active] .idf-del .idf-w { background: var(--idf-del-bg-on); }
 :where(.ab-root) .idf-change[data-active] .idf-ins .idf-w { background: var(--idf-ins-bg-on); }
-
-/* decided: the loser shrinks away, the winner loses its tint and settles into the sentence */
 :where(.ab-root) .idf-change[data-state='accept'] .idf-ins .idf-w,
 :where(.ab-root) .idf-change[data-state='reject'] .idf-del .idf-w { background: transparent; padding-inline: 0; color: inherit; text-decoration-color: transparent; }
 :where(.ab-root) .idf-side[data-anim] { display: inline-block; vertical-align: top; overflow: hidden; white-space: nowrap; }
 :where(.ab-root) .idf-side[data-out] { display: none; }
-
-/* popover */
 :where(.ab-root) .idf-pop {
   position: absolute; inset-block-start: 0; left: 0; z-index: 3; display: flex; gap: 5px; padding: 5px; inline-size: max-content;
   background: var(--oa-panel); border-radius: 15px; box-shadow: 0 0 0 1px var(--idf-ring), 0 10px 28px rgb(0 0 0 / 0.13);
@@ -83,8 +73,6 @@
 :where(.ab-root) .idf-pbtn:hover { filter: brightness(1.08); }
 :where(.ab-root)[data-oa-dark] .idf-pbtn:hover { filter: brightness(0.92); }
 :where(.ab-root) .idf-pbtn:focus-visible, :where(.ab-root) .idf-btn:focus-visible, :where(.ab-root) .idf-icon:focus-visible { outline: 2px solid var(--oa-ring); outline-offset: 2px; }
-
-/* toolbar: two layers that cross-fade into each other */
 :where(.ab-root) .idf-bar { display: grid; box-shadow: inset 0 1px 0 var(--idf-line); border-radius: 0 0 16px 16px; }
 :where(.ab-root) .idf-bar > * { grid-area: 1 / 1; display: flex; align-items: center; gap: 8px; min-block-size: 56px; padding: 8px 18px 8px 12px; padding-inline: 18px 12px; transition: opacity 0.26s ease, filter 0.26s ease, translate 0.3s var(--idf-ease); }
 :where(.ab-root) .idf-bar-b { opacity: 0; filter: blur(4px); translate: 0 4px; pointer-events: none; }
@@ -109,12 +97,8 @@
 :where(.ab-root) .idf-tick-bg { fill: color-mix(in srgb, var(--oa-ok) 16%, var(--oa-panel)); }
 :where(.ab-root) .idf-tick-path { fill: none; stroke: var(--oa-ok); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 0.2s ease; }
 :where(.ab-root) .idf-bar[data-done] .idf-tick-path { stroke-dashoffset: 0; transition: stroke-dashoffset 0.4s var(--idf-ease) 0.2s; }
-
-/* narrow cards: the arrows step aside */
 :where(.ab-root) .idf { container: idf / inline-size; }
 @container idf (max-inline-size: 399px) { :where(.ab-root) .idf-nav { display: none; } }
-
-/* touch: bigger popover buttons, no key hints */
 @media (pointer: coarse) {
   :where(.ab-root) .idf-pbtn { block-size: 40px; padding-inline: 14px; }
   :where(.ab-root) .idf-kbd { display: none; }
@@ -127,7 +111,6 @@
   :where(.ab-root) .idf-bar > * { padding-inline: 14px 10px; gap: 6px; }
   :where(.ab-root) .idf-btn { padding-inline: 11px; }
 }
-
 
 :where(.ab-root) .idf-readonly .idf-bar, :where(.ab-root) .idf-readonly .idf-pop { display: none; }
 :where(.ab-root) .idf-readonly .idf-card { box-shadow: none; }

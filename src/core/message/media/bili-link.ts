@@ -1,4 +1,3 @@
-// Parsing a share is deliberately offline. Only the reading tool may expand a short URL.
 export type BiliLink = { id: string; part?: number } | { short: string; part?: number }
 const shortHost = /^(?:www\.)?(?:b23\.tv|bili(?:22|23|33|2233)\.cn)$/i
 const videoHost = /^(?:(?:www|m|player)\.)?bilibili\.com$/i

@@ -2,11 +2,6 @@ import * as React from 'react';
 import { useId, useRef, type ReactNode } from 'react';
 import { FilePlus2 } from '../icons';
 
-/**
- * A button that opens the file chooser (several files at once) and hands the chosen ones to `onPick`.
- * For adding to a list that already shows its own tiles. `hint` / `error` sit under the button.
- * Styles in src/styles/imagepicker.css. No borders.
- */
 export function FilePicker({ label, onPick, accept = 'image/*,video/*', multiple = true, disabled, hint, error, className }: {
   label: string;
   onPick: (files: File[]) => void;

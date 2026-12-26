@@ -1,4 +1,3 @@
-/* Lightbox: dark full-screen viewer. No borders. */
 :where(.ab-root) .lbx { position: fixed; inset: 0; z-index: 80; display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; background: rgb(8 8 9 / 0.94); color: #fff; font-family: var(--oa-font); animation: ab-oa-lbx-fade 0.2s var(--oa-ease, ease) both; }
 :where(.ab-root) .lbx-stage { display: grid; place-items: center; padding: 56px 12px 52px; min-block-size: 0; }
 :where(.ab-root) .lbx-media { display: block; max-inline-size: 100%; max-block-size: calc(100dvh - 108px); inline-size: auto; block-size: auto; object-fit: contain; border-radius: 6px; background: #000; }

@@ -17,7 +17,7 @@ export {
   RATIOS,
   RESOLUTIONS,
 } from './providers.ts'
-export const name = '生视频'
+export const name = '生成视频'
 export const usage =
   '视频生成需要二级及以上权限。先配置服务，再在聊天中描述所需的视频。按当前会话的提示确认后，生成结果会发回该会话。\n\n' +
   '**使用说明**：本地部署视频生成模型流程较复杂且硬件门槛高，云端视频接口等待时间较长、按秒计费，日常对话通常不推荐开启，因此本插件默认保持关闭，按需再启用即可。'

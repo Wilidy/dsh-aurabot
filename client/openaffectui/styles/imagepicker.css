@@ -1,4 +1,3 @@
-/* ImagePicker: tiles of chosen pictures plus an add tile. No borders; tinted surfaces. */
 :where(.ab-root) .imgp { display: flex; flex-direction: column; gap: var(--oa-s2); }
 :where(.ab-root) .imgp-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--oa-s3); }
 :where(.ab-root) .imgp-count { font-size: var(--oa-fs-sm); font-weight: 700; color: var(--oa-muted); }
@@ -13,14 +12,11 @@
 :where(.ab-root) .imgp-add:hover { background: var(--oa-soft-2); color: var(--oa-text); }
 :where(.ab-root) .imgp[data-invalid] .imgp-add { background: color-mix(in srgb, var(--oa-bad) 12%, var(--oa-bg)); color: var(--oa-text); }
 :where(.ab-root) .imgp-input { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); opacity: 0; pointer-events: none; }
-/* round (profile photo) */
 :where(.ab-root) .imgp[data-round] .imgp-grid { grid-template-columns: 112px; }
 :where(.ab-root) .imgp[data-round] .imgp-tile, :where(.ab-root) .imgp[data-round] .imgp-add { border-radius: 50%; }
 :where(.ab-root) .imgp[data-round] .imgp-x { inset-block-start: 4px; inset-inline-start: 4px; }
-/* video tile inside ImagePicker */
 :where(.ab-root) .imgp-tile video { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; pointer-events: none; }
 :where(.ab-root) .imgp-vid { position: absolute; inset-block-end: 6px; inset-inline-start: 6px; display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 999px; font-size: var(--oa-fs-sm); font-weight: 600; color: #fff; background: rgb(0 0 0 / 0.5); }
-/* FilePicker: one button that opens the chooser */
 :where(.ab-root) .fpk { display: flex; flex-direction: column; align-items: flex-start; gap: var(--oa-s1); }
 :where(.ab-root) .fpk-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--oa-s2); block-size: 40px; padding-inline: var(--oa-s4); border: 0; border-radius: 999px; background: var(--oa-soft); color: var(--oa-text); font: inherit; font-size: var(--oa-fs-md); font-weight: 600; cursor: pointer; transition: background-color 0.2s var(--oa-ease); }
 :where(.ab-root) .fpk-btn:hover:not(:disabled) { background: var(--oa-soft-2); }

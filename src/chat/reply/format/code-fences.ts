@@ -10,7 +10,7 @@ export function fenceRanges(text: string): FenceRange[] {
   let messageDepth = 0
   let open: RegExpExecArray | undefined
   let openerLineEnd = -1
-  for (let token; (token = tokens.exec(text)); ) {
+  for (let token; (token = tokens.exec(text));) {
     const value = token[0]
     if (value.startsWith('<')) {
       if (open) {

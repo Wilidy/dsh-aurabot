@@ -1,4 +1,3 @@
-// 副本的可编辑字段和面板投影共用这份清单。未公开的字段在服务端按原实例保留。
 type Control = [path: string, label: string, kind?: 'secret' | 'number' | 'text']
 export const voiceEngines: { value: string; label: string; fields: Control[] }[] = [
   { value: 'voxcpm', label: 'VoxCPM', fields: [

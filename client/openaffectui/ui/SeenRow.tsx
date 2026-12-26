@@ -3,7 +3,6 @@ import { InitialAvatar } from './InitialAvatar';
 import { YaraIcon } from './YaraIcon';
 import { cx, initialOf, toFaDigits } from './yv';
 
-/** Who has seen an alert: 40px avatar with a small tick badge (when `seen`), the `name`, and the `time` («۱۴:۰۵» or «ندیده»). */
 export function SeenRow({ name, time, seen = true, initial, className }: {
   name: string;
   time: string;

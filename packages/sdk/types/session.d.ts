@@ -62,7 +62,6 @@ export interface MessageDraft {
 
 export interface SendEvent {
   readonly authority?: number
-  /** before-send 返回 false 时，可标注不含原文的审查原因。 */
   review?: 'path' | 'network' | 'credential' | 'keyword' | 'invalid'
   readonly event?: MessageEvent
   readonly bot: Bot

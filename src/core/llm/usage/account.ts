@@ -12,7 +12,6 @@ export function accountKey({ platform, botId }: UsageAccount) {
   return platform === 'sandbox' ? '' : JSON.stringify([platform, botId])
 }
 
-// 旧用量键还带登录账号。只在重置这个实例后统一失效，避免恢复曾经清空的记录。
 export function profileKey(key: string) {
   if (!key) return key
   try {

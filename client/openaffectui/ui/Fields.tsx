@@ -3,11 +3,6 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { createPortal } from '../layer';
 import { FieldControl } from './FieldControl'
 
-/*
- * Form controls: TextField, Select, Checkbox, TimeField. Styles in src/styles/forms.css (imported by ui.css).
- * No borders: the control is a tinted surface; focus draws an outline ring.
- */
-
 const PERSIAN = '۰۱۲۳۴۵۶۷۸۹';
 const ARABIC = '٠١٢٣٤٥٦٧٨٩';
 const toAscii = (s: string) => s
@@ -21,13 +16,11 @@ export function TextField({
   label: string;
   value: string;
   onChange: (v: string) => void;
-  /** Left-to-right content (phone, code, address): text aligns left. */
   ltr?: boolean;
   placeholder?: string;
   inputMode?: 'text' | 'numeric' | 'tel' | 'email' | 'url';
   maxLength?: number;
   hint?: ReactNode;
-  /** Plain error text under the field; also marks the field invalid. */
   error?: string | null;
   autoFocus?: boolean;
   disabled?: boolean;
@@ -56,11 +49,6 @@ export function TextField({
 
 type Place = { top?: number; bottom?: number; left?: number; right?: number; min: number; maxW: number; maxH: number; up: boolean; dir: 'rtl' | 'ltr' };
 
-/**
- * A styled dropdown with the same props as a native select: the button shows the value, the list opens in a
- * popover (kept on top of dialogs, opens upward when there is no room below). Keyboard: arrows, Home/End,
- * Enter or Space to choose, Esc to close, typing jumps to a matching item. Select-only combobox + listbox roles.
- */
 export function Select<V extends string>({
   label, value, onChange, options, placeholder, hint, disabled, id, className,
 }: {
@@ -68,7 +56,6 @@ export function Select<V extends string>({
   value: V | '';
   onChange: (v: V | '') => void;
   options: { value: V; label: string }[];
-  /** Shown as the empty choice (value ''). */
   placeholder?: string;
   hint?: ReactNode;
   disabled?: boolean;
@@ -90,7 +77,6 @@ export function Select<V extends string>({
   const btn = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const typed = useRef({ text: '', at: 0 });
-  // keyboard moves scroll the list; pointer moves must not (the list would jump under the mouse)
   const byKey = useRef(false);
 
   const measure = useCallback(() => {
@@ -140,10 +126,8 @@ export function Select<V extends string>({
       if (btn.current?.contains(t) || list.current?.contains(t)) return;
       close(false);
     };
-    // window capture runs before a dialog's own Esc handler, so Esc closes only the list
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
     const move = () => measure();
-    // the page (or a dialog body) scrolled: follow the button; the list's own scroll is ignored
     const scroll = (e: Event) => { if (!(e.target instanceof Node && list.current?.contains(e.target))) measure(); };
     document.addEventListener('pointerdown', down);
     window.addEventListener('keydown', key, true);
@@ -159,20 +143,17 @@ export function Select<V extends string>({
 
   useEffect(() => { if (disabled && open) close(false); }, [disabled, open, close]);
 
-  // keep the active item in view while moving with the keyboard
   useEffect(() => {
     if (!open || !place || active < 0 || !byKey.current) return;
     document.getElementById(optId(active))?.scrollIntoView({ block: 'nearest' });
   });
 
-  /** Type-to-jump: letters typed within 600 ms build one search; the same letter again cycles. */
   const jump = (ch: string) => {
     const now = Date.now();
     const t = typed.current;
     t.text = now - t.at > 600 ? ch : t.text + ch;
     t.at = now;
     const q = t.text.toLocaleLowerCase();
-    // «ب», «ب», «ب» cycles through the items starting with «ب»; a longer word keeps the current item if it still fits
     const same = [...q].every((c) => c === q[0]);
     const word = same ? q[0] : q;
     const from = (open ? active : sel) + (same ? 1 : 0);
@@ -280,7 +261,6 @@ export function Checkbox({ label, checked, onChange, disabled, hint, className }
   );
 }
 
-/** «930», «۹:۳۰», «09:30» -> "09:30"; anything that is not a valid 24-hour time -> null. */
 export function normalizeTime(raw: string): string | null {
   const s = toAscii(raw).replace(/[٫٬.\s]/g, ':').trim();
   let h: string; let m: string;
@@ -300,10 +280,6 @@ export function normalizeTime(raw: string): string | null {
 
 const faTime = (v: string) => v.replace(/\d/g, (d) => PERSIAN[Number(d)]);
 
-/**
- * Time of day, 24-hour "HH:MM". Type «930» or «۲۲:۳۰»; on leaving the field it is tidied.
- * `value` and `onChange` use plain ASCII "HH:MM" ('' when empty). A half-typed value is not reported until it is valid.
- */
 export function TimeField({ label, value, onChange, hint, disabled, id, className }: {
   label: string;
   value: string;

@@ -182,7 +182,6 @@ export function createDeliver(deps: DeliverDeps) {
     if (isDisposed()) return
     const cfg = getConfig()
     const rawReply = String(opts.rawReply ?? text ?? '')
-    // Model markup must never bypass the file tool's recipient checks.
     const allowLocal = !opts.modelReply || (isOwnerRoom(cfg, chatId) &&
       cfg.ownerLevel === 'full' && permits(cfg, 5, 'localSend'))
     const token = opts.replyToken
@@ -269,7 +268,6 @@ export function createDeliver(deps: DeliverDeps) {
 
     let stickerAllowed,
       stickersFiltered = false
-    // Model replies use the slider directly. Keep the legacy mood multiplier for unframed replies.
     const allowReplySticker = () =>
       (stickerAllowed ??= random() < cfg.stickers.autoChance *
         (opts.modelReply || cfg.stickers.limitTagged ? 1 : mood().sticker))
@@ -393,7 +391,6 @@ export function createDeliver(deps: DeliverDeps) {
         stickersFiltered ? '本轮表情被概率过滤，没有消息可发' : '回复清理后为空，没有消息可发',
       )
 
-    // Decide once for the final text, after extensions have had a chance to supply a sticker.
     if (
       opts.modelReply && !interim && !hasCodeBlock &&
       cfg.stickers.enabled && cfg.stickers.autoChance > 0 &&
@@ -508,7 +505,6 @@ export function createDeliver(deps: DeliverDeps) {
       failures.push(reason)
       scope.textChanged = true
       if (opts.modelReply && !opts.replyToken?.superseded) {
-        // 在当前会话立刻记下投递结果，不触发额外推理。提示自身仍经正常审查，最多尝试一次。
         deps.recordReview?.(chatId, '你的回复中有内容未送达，原因是' + reason + '。不要再次尝试输出被拦截的内容，请注意信息安全。')
         if (scope.review !== 'invalid' && !opts.interim) {
           const notice = reason + '，我不会再次发送。'

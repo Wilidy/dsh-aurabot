@@ -1,4 +1,3 @@
-/* WorkGallery: big photo or video in a Modal plus a strip of small tiles. Uses .wg-nav / .wg-step from people.css. No borders. */
 :where(.ab-root) .wgal-big {
   position: relative; display: grid; place-items: center; overflow: hidden; inline-size: 100%; aspect-ratio: 4 / 3; max-block-size: 62vh; border-radius: var(--oa-radius-card); color: hsl(var(--h) 40% 100% / 0.85);
   background: linear-gradient(145deg, hsl(var(--h) 62% 62%), hsl(calc(var(--h) + 45) 58% 44%));

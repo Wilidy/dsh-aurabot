@@ -40,8 +40,6 @@ const accordion = document.querySelector<HTMLButtonElement>('.robot-accordion-he
 const latest = document.querySelector<HTMLButtonElement>('#latest')!
 const summaries = new Map<string, { text: string; time: string }>()
 exclusivePlayback(log)
-// Stick to the latest message through image decoding, keyboard resize, and font swaps.
-// Reading older messages must not be interrupted by a new reply.
 let followLatest = true
 let scrollFrame = 0
 function revealLatest() {
@@ -52,8 +50,6 @@ function revealLatest() {
   })
 }
 log.addEventListener('scroll', () => {
-  // An insertion can move Chromium's scroll anchor before our next frame.
-  // Do not mistake this programmatic scroll for someone browsing history.
   if (scrollFrame) return
   followLatest = log.scrollHeight - log.scrollTop - log.clientHeight < 36
 }, { passive: true })

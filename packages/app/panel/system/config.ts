@@ -384,7 +384,6 @@ export function registerConfigRoutes({
         }
       }
       if (body.ext?.filter || body.modules?.filter) {
-        // 只验证本次新启用或修改的规则，允许用户停用或逐条修复损坏的配置。
         const activeRules = (cfg: typeof before) => {
           const filters = new Map<string, unknown>()
           const master = cfg.modules?.filter
@@ -408,7 +407,6 @@ export function registerConfigRoutes({
         message: String(error.message || error),
       })
     }
-    // 旧配置没有服务端条目，补齐默认的停用状态不属于权限变更。
     const serverSettings = (cfg: typeof before) => ({
       module: { enabled: false, useBuiltin: false, ...cfg.modules?.['server-satori'] },
       config: cfg.ext?.['server-satori'],

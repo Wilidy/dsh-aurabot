@@ -62,7 +62,6 @@ export function createFileReview(ctx) {
       ctx.bots.get(row.bot.id, row.bot.platform) !== row.bot ||
       ownerOf(input.target) !== row.owner
     ) {
-      // Even stale receipts must not be interpreted as a new instruction to the owner agent.
       if (input.authority === 5 && input.target.type === 'private') {
         await input.send('没有匹配的文件申请，未执行。')
         return true
@@ -174,7 +173,6 @@ export function createFileReview(ctx) {
   }
 }
 
-// No creation, script editing, path indirection or shell fallback for delegated edits.
 export async function editText(file: string, content: string, valid: () => boolean) {
   const info = await lstat(file)
   if (

@@ -44,7 +44,6 @@ export function apply(ctx: PluginContext) {
   const closeUnused = () => {
     const next = routeKey()
     if (route !== next) {
-      // 先发布新出口，再中止旧连接。只改镜像设置时无需重连。
       route = next
       const previous = connections
       connections = new AbortController()

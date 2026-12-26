@@ -1,5 +1,3 @@
-// Check the shape exposed by the field editor. Dynamic values, variants and
-// plugin-defined controls are still validated by the plugin on save.
 export function jsonFieldError(type: string | undefined, value: unknown): string {
   if (value === null) return ''
   switch (type) {
@@ -28,7 +26,6 @@ export function parseFieldJson(input: string, type?: string) {
   try {
     value = JSON.parse(input)
   } catch (error) {
-    // Native syntax errors sometimes include fragments of tokens or other credentials.
     const location = /\(line (\d+) column (\d+)\)$/.exec(error instanceof Error ? error.message : '')
     const at = location ? '第 ' + location[1] + ' 行第 ' + location[2] + ' 列附近的 ' : ''
     return { error: at + 'JSON 格式不正确，请检查双引号、括号和逗号。' }

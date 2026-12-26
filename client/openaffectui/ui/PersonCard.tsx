@@ -6,7 +6,6 @@ import { Sparkline } from './Sparkline';
 import { YaraIcon } from './YaraIcon';
 import { cx, initialOf, toFaDigits, type TintArea } from './yv';
 
-/** One small reading in a PersonCard: tinted icon + label, value with optional unit, optional trend. */
 export type PersonMetric = {
   label: string;
   value: string;
@@ -16,12 +15,6 @@ export type PersonMetric = {
   spark?: number[];
 };
 
-/**
- * Card for one person, the whole card is the link (`href`) or button (`onClick`): avatar, `name`, live line `caption`
- * («آخرین خبر ۴ دقیقه پیش») with a LiveDot when `live`, a state (`state` + coloured `stateAccent`) and up to three mini metrics in a row.
- * `hero` = tinted gradient card with the state as a big title; otherwise a plain card with the state as a chip under the name.
- * `tone` is 'calm' or 'attn' (amber).
- */
 export function PersonCard({ name, href, onClick, caption, live = true, state, stateAccent, tone = 'calm', hero = false, metrics = [], initial, chevron, className }: {
   name: string;
   href?: string;
@@ -34,7 +27,6 @@ export function PersonCard({ name, href, onClick, caption, live = true, state, s
   hero?: boolean;
   metrics?: PersonMetric[];
   initial?: string;
-  /** End-side arrow; default is a left-pointing chevron. Pass null to hide it. */
   chevron?: ReactNode | null;
   className?: string;
 }) {

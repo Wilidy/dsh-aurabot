@@ -100,7 +100,6 @@ async function hostArgs(bin) {
   if (!installed) args.push('--patch', join(root, 'cordis.patch.yml'))
   else if (readFileSync(join(installed.packageDir, 'cordis.patch.yml'), 'utf8').includes('id: aurabot-dev'))
     patches.push({ id: 'aurabot-dev', disabled: true })
-  // HMR 需要静态导入源码，安装到 node_modules 的插件不能直接加载 TS。
   patches.push(
     { id: 'aurabot', disabled: true },
     { insert: [{ id: 'aurabot-checkout', name: new URL('dev.mjs', base).href }] },

@@ -5,7 +5,6 @@ import type { BotMoodRow } from './bot-mood.ts'
 
 type Change = { at: number; from: number; to: number; reason?: string }
 
-/** Both the dashboard and the plugin must read the selected account, never the last visible account. */
 export function MoodHistory({ bot }: { bot?: BotMoodRow | null }) {
   const key = bot
     ? '?platform=' + encodeURIComponent(bot.platform) + '&botId=' + encodeURIComponent(bot.botId)

@@ -6,7 +6,6 @@ import type { ModuleRecord } from '../loader.ts'
 import { permits, permitsTool, toolFeature } from '../../config/permissions.ts'
 
 export const loaderName = withAuraToolPrefix('load_tools')
-// 同名工具可能已换代。模型返回后必须保留投递给它的实例和权限检查闭包。
 const bound = new WeakSet<object>()
 export function boundChatTool(tool: object) {
   return bound.has(tool)
@@ -114,7 +113,6 @@ export function createChatTools(getConfig, collect, note) {
         native,
         (rec) => !rec.stopped && (!only || rec === only),
       )
-      // Filter before building both the visible list and the deferred catalog.
       const allow = options?.allowTool
       const entries = allow ? collected.filter(({ base }) => allow(base)) : collected
       if (
@@ -123,7 +121,6 @@ export function createChatTools(getConfig, collect, note) {
         (participants?.length === 0 && where.session?.platformTurn === false)
       )
         return entries
-      // Independently edited levels are not necessarily cumulative.
       return entries.filter(({ base }) => {
         const name = stripAuraToolPrefix(base)
         const feature = toolFeature(name)
@@ -207,7 +204,6 @@ export function createChatTools(getConfig, collect, note) {
             const config = inspectSettings(entry.rec, getConfig(), entry.uuid)
             if (config !== undefined) return { ok: true, tool: entry.tool.name, instance: entry.uuid, config }
           } catch {
-            // 配置校验异常可能包含原值，禁止转发给模型。
           }
           return refused
         },

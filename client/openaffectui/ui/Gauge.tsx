@@ -5,25 +5,16 @@ import { arcPath, autoLevel, levelTone, polar } from './v3';
 import { cx, toFaDigits } from './yv';
 
 export type GaugeProps = {
-  /** Current reading; null shows «—» and no dot. */
   value: number | null;
-  /** Scale ends (the 270° track runs from min to max). */
   min: number;
   max: number;
-  /** The person's usual range, drawn as a green band on the track. Both needed. */
   bandLow?: number;
   bandHigh?: number;
-  /** Small text under the number (large size mostly), e.g. «در دقیقه». */
   unit?: string;
-  /** Text for the centre when the plain number is not what you want, e.g. «۹۷٪» or «۶:۵۲». Latin digits become Persian. */
   text?: string;
-  /** sm (home, about 92px) or lg (sensor page, up to 250px). */
   size?: 'sm' | 'lg';
-  /** great / good colour the dot calm, fair neutral, check attn. Left out: inside the band is good, else fair. */
   level?: SensorLevel;
-  /** The reading is old: dot attn, number and band softened. */
   late?: boolean;
-  /** Accessible name, e.g. «ضربان». */
   label?: string;
   className?: string;
 };
@@ -31,12 +22,8 @@ export type GaugeProps = {
 const SHAPE = { sm: { r: 42, w: 7 }, lg: { r: 44, w: 5 } } as const;
 const START = -135;
 const SPAN = 270;
-const BOARD_H = 86; // the lower part of the 270° ring is empty, so the board is cropped there
+const BOARD_H = 86;
 
-/**
- * 270° gauge in the «instrument» style: a quiet grey track, a green band for the person's usual range and one dot at the current
- * value (no progress arc). Number in the middle, optional unit under it. Colour only for meaning. Styles: src/styles/v3-gauge.css.
- */
 export function Gauge({ value, min, max, bandLow, bandHigh, unit, text, size = 'sm', level, late = false, label, className }: GaugeProps) {
   const { r, w } = SHAPE[size];
   const frac = (v: number) => Math.min(1, Math.max(0, (v - min) / (max - min || 1)));

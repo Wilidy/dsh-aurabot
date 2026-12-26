@@ -43,7 +43,6 @@ function migrateLocalPath(_key: string, value: unknown) {
     return value
   return join(storageRoot(), layoutPath(rel.join('/')))
 }
-// 副本独立落盘。读回和并发写入基线必须从相同的记录重建，不能依赖已删除的主配置。
 function copiesPart(id: string, instances: Parts[], managed: string[] = []) {
   const botIds = instances.map(row => id + '@' + (row.id ?? row.name)).filter(key => managed.includes(key))
   return {
@@ -65,7 +64,6 @@ function split(cfg: Parts): Parts {
     ...Object.keys(modules),
     ...Object.keys(sectionsByPlugin),
   ])) {
-    // 没有主配置时，工作区、默认模型、人格参考图等全局选项仍需随档案持久化。
     if (cfg.canvasInitialized && !Object.hasOwn(modules, id) && !Object.hasOwn(ext, id)) continue
     if (modules[id]?.copiesOnly && modules[id]?.baseDisabled && ext[id]?.instances?.length) {
       parts['plugin-' + encodeURIComponent(id)] = copiesPart(id, ext[id].instances, modules[id].instanceBotIds)
@@ -155,7 +153,6 @@ function transaction<T>(
     if (!UUID.test(uuid)) throw Error('插件实例映射无效')
     return join(child(child(dir, 'instances'), uuid), 'config.json')
   }
-  // 只接收映射明确指向的原位置。若两边已有内容，禁止猜测和覆盖。
   function relocate(entry: Entry) {
     const [scope, name] = pluginPackage(entry.id).split('/')
     if (!existsSync(join(dir, scope, name))) return
@@ -317,15 +314,12 @@ function transaction<T>(
             const name = item?.id ?? item?.name
             if (typeof name !== 'string' || !name || seen.has(name)) return { inline: item }
             seen.add(name)
-            // No main record remains to hold the adapter's managed-account list.
-            // Keep that bit on the copy, outside the plugin's public settings.
             if (main.state?.copiesOnly && main.state.instanceBotIds?.includes(id + '@' + name))
               item.managedBot = true
             return { uuid: keep(id, name, item) }
           })
           delete main.settings.instances
         }
-        // 删除主配置时，副本仍按原 UUID 存储，不保留一个占位的主实例。
         if (!main.state?.copiesOnly) keep(id, '', main)
       }
       const members = [...checked([...next.values()]).values()]
@@ -440,7 +434,6 @@ function delta(old: Parts, next: Parts) {
   }
   return changes
 }
-// 所有分组改动与配置写入共用同一事务和崩溃恢复日志。
 function treeSnapshot(change?: TreeEdit, revision?: number, dirty?: ReadonlySet<string>) {
   return transaction((dir, apply, _read, mapping) => {
     const entries = mapping()
@@ -458,7 +451,6 @@ export function canvasTree(change?: TreeEdit, revision?: number, dirty?: Readonl
   return treeSnapshot(change, revision, dirty).tree
 }
 
-// 新配置直接写入目标组。禁止先在根启用再移动，尤其不能让局部过滤器短暂影响全局。
 export function addCanvasInstance(request: AddInstance, reusable: ReusablePolicy) {
   return transaction((dir, apply, read, mapping) => {
     const entries = mapping()
@@ -490,7 +482,6 @@ export function addCanvasInstance(request: AddInstance, reusable: ReusablePolicy
       if (!existing) state.baseEnabled = false
       state.instanceBotIds = [...new Set([...(state.instanceBotIds ?? []), instance ? id + '@' + instance : id])]
     }
-    // 首次添加配置时同步转移其所属字段，避免下次保存误报并发写入。
     const changes: Parts = { [key]: part }
     if (!existing && stored.global) {
       for (const field of instanceSections(id, stored.global.canvasInitialized)) {
@@ -505,7 +496,6 @@ export function addCanvasInstance(request: AddInstance, reusable: ReusablePolicy
   }, reusable)
 }
 
-// 主体、所有副配置及新分组在同一笔事务中写入。预览不返回配置值，也不保存 UUID。
 export function cloneCanvasGroup(request: CloneRequest, catalog: ReadonlyMap<string, CloneDefinition>) {
   return transaction((dir, apply, read, mapping) => {
     const entries = mapping()
@@ -553,7 +543,6 @@ export function cloneCanvasGroup(request: CloneRequest, catalog: ReadonlyMap<str
   }, id => catalog.get(id)?.reusable)
 }
 
-// 只返回导航所需的标识与位置，不能透传导入档案中的任意额外字段。
 export function canvasCatalog() {
   const { tree, entries } = treeSnapshot()
   const binding = new Map(entries.map(row => [row.uuid, row]))
@@ -570,7 +559,6 @@ export function canvasCatalog() {
   }
 }
 
-// 还原前用和配置写入相同的拆分规则核对每个实例。这里不创建目录或导入插件。
 export function validateCanvasBackup(saved: Parts, reusable?: ReusablePolicy) {
   const { $canvas, $pluginInstances, ...config } = saved
   const entries = checked($pluginInstances)
@@ -635,7 +623,6 @@ export function readSettings(
         JSON.stringify(parse(legacy)),
         migrateLocalPath,
       )
-      // 还原已有分组树时，以备份中的布局为准，避免再次整理根目录。
       const next = split(config)
       if ($canvas) {
         const members = validateCanvasBackup({ ...config, $pluginInstances, $canvas }, reusable)
@@ -655,7 +642,6 @@ export function readSettings(
             }
           }
         }
-        // 即使配置内容相同，恢复也应取回备份里的 UUID 和分组位置。
         apply({ ...delta(parts, next), ...next }, $pluginInstances, [], $canvas)
       } else apply(delta(parts, next), $pluginInstances)
       unlinkSync(legacy)
@@ -679,12 +665,9 @@ export function readSettings(
       parts = next
       config = combine(parts)
     }
-    // 仅初始化一次。重启、备份恢复和目录扫描都不能补回用户删除的实例。
     if (defaults && !config.canvasInitialized) {
       config.canvasInitialized = true
       const initial = defaults(config)
-      // 旧档案的聊天、表情包等全局字段会被 split 拆成 sections，不能因此停用框架能力。
-      // 导入时已有独立配置（包括旧版密钥）的可选插件仍应保留，缺省不开启。
       for (const id of Object.keys(sectionsByPlugin)) {
         if (!config.modules[id] && parts['plugin-' + encodeURIComponent(id)] &&
             !initial.has(id) && !frameworkDefaults.has(id)) config.modules[id] = { enabled: false }

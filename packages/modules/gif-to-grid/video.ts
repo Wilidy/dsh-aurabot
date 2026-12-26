@@ -1,7 +1,5 @@
 import { invokeFfmpeg, selectMotionKeyframes, type GifGridOptions } from './engine.ts'
 
-// Both passes use the same time base, including for variable frame rate clips.
-// Restrict inputs to self-contained containers. Never pass remote URLs to FFmpeg.
 const samples = 360
 const sample = 'fps=2:round=up'
 function input(file: string) {

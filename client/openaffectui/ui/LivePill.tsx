@@ -10,20 +10,11 @@ const DEFAULT_TEXT: Record<LivePillState, string> = {
   failed: 'نشد، دوباره امتحان کن',
 };
 
-/**
- * Small pill for a live measurement of one sensor. idle: «اندازه بگیر» (a button); measuring: a calm moving dot (not clickable);
- * done: the result (`value` + `unit`, green dot); failed: an amber dot and a plain «نشد» line (a button again).
- * `onClick` runs on idle, done and failed. Announced politely to screen readers. Latin digits become Persian.
- * Styles: src/styles/v3-livepill.css.
- */
 export function LivePill({ state, name, value, unit, text, onClick, className }: {
   state: LivePillState;
-  /** What is measured, shown first, e.g. «ضربان». */
   name?: string;
-  /** Result for state done, e.g. «۷۶». */
   value?: string;
   unit?: string;
-  /** Replaces the default wording of the current state. */
   text?: string;
   onClick?: () => void;
   className?: string;

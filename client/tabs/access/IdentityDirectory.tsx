@@ -1,3 +1,4 @@
+import { usePageEdit } from '../../core/ui/page-edits.ts'
 import React from '../../core/ui/react.ts'
 import { FieldControl } from '../../openaffectui/ui/FieldControl.tsx'
 import { useEffect, useState } from '../../core/ui/react.ts'
@@ -38,7 +39,7 @@ function Editor({ initial, existing, onClose, onSave }) {
         className="ab-input"
         aria-label={label}
         value={value[key]}
-        disabled={managed || (existing && fixed)}
+        disabled={busy || managed || (existing && fixed)}
         onChange={(e) => set(key, e.target.value)}
         data-empty={(value[key] ?? '') === '' || undefined}
       />
@@ -47,13 +48,19 @@ function Editor({ initial, existing, onClose, onSave }) {
   const write = async (action: string) => {
     setBusy(true)
     const result = await post('/panel/identities/edit', { ...value, action })
+      .catch(error => ({ ok: false, message: error.message }))
     setBusy(false)
     if (!result.ok) {
       setError(result.message)
       return
     }
     onSave()
+    return true
   }
+  usePageEdit(!managed && JSON.stringify(initial) !== JSON.stringify(value), {
+    label: '平台权限', save: () => write('save'),
+    discard() { setValue(initial); setError('') },
+  })
   return (
     <Card title={existing ? '编辑权限' : '添加权限'}>
       {field('平台', 'platform', true)}
@@ -67,7 +74,7 @@ function Editor({ initial, existing, onClose, onSave }) {
         <Select
           ariaLabel="等级"
           value={managed ? '' : String(value.level ?? '')}
-          disabled={managed}
+          disabled={busy || managed}
           options={[
             {
               value: '',
@@ -83,11 +90,6 @@ function Editor({ initial, existing, onClose, onSave }) {
       </Row>
       {error ? <p role="alert">{error}</p> : null}
       <div className="ab-flex">
-        {!managed && (
-          <Btn kind="primary" disabled={busy} onClick={() => write('save')}>
-            保存
-          </Btn>
-        )}
         <Btn disabled={busy} onClick={onClose}>
           {managed ? '返回' : '取消'}
         </Btn>

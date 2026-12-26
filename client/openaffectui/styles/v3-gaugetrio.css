@@ -1,4 +1,3 @@
-/* GaugeTrio. Needs v3-base.css, v3-gauge.css. */
 :where(.ab-root) .v3-trio { padding: 6px 14px; }
 :where(.ab-root) .v3-trio-row { display: grid; padding: 12px 0 14px; }
 :where(.ab-root) .v3-trio-g { display: flex; flex-direction: column; align-items: center; min-inline-size: 0; padding: 4px 0; margin: 0; border: 0; border-radius: var(--v3-r-s); background: none; cursor: pointer; text-align: center; }

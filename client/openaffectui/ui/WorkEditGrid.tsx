@@ -8,37 +8,19 @@ export type EditableWork = {
   hue: number;
   label: string;
   src?: string | null;
-  /** A video shows a play badge with its length. */
   kind?: 'image' | 'video';
-  /** `processing`: the server is still preparing a video; `failed`: it did not work. Default `ready`. */
   state?: 'ready' | 'processing' | 'failed';
-  /** Seconds, for a video. */
   duration?: number | null;
-  /** This one is the cover of its folder. */
   cover?: boolean;
-  /** Picked as one of the «main» works (see `onFeature`). */
   featured?: boolean;
-  /** Not shown to others now: the tile is dimmed and wears `hiddenLabel`. */
   hidden?: boolean;
 };
 
-/**
- * The owner's own sample works as numbered tiles, each with «earlier», «later» and «remove» buttons (no dragging).
- * Videos show a play badge with their length; a video still being prepared shows a spinner, a failed one shows a red
- * line (it only has «remove»). With `onCover` a ready tile also gets a star button that makes it the cover; the cover wears a mark.
- * The page does the moves and the delete (and asks «sure?» itself); `marked` tints the tile it is asking about,
- * `disabled` blocks every button while a request runs. Tiles show the tint of `hue` when there is no `src`.
- * With `onFeature` a ready tile gets a pin button («main work»); `featured` tiles wear a mark and `hidden` ones are dimmed with a label.
- * Styles in src/styles/workedit.css. No borders.
- */
 export function WorkEditGrid({ items, onMove, onRemove, onCover, onFeature, marked, disabled, className, coverLabel = 'کاور', coverAction = 'کاورش کن', featureLabel = 'اصلی', featureAction = 'جزو اصلی‌ها', unfeatureAction = 'از اصلی‌ها دربیار', hiddenLabel = 'پنهان', processingLabel = 'در حال آماده‌سازی…', failedLabel = 'درست نشد' }: {
   items: EditableWork[];
-  /** `-1` = one place earlier (toward the start), `1` = one place later. */
   onMove: (id: EditableWork['id'], dir: -1 | 1) => void;
   onRemove: (id: EditableWork['id']) => void;
-  /** Makes the tile the cover. Leave out when covers do not exist. */
   onCover?: (id: EditableWork['id']) => void;
-  /** Toggles «main work» on a ready tile. Leave out when there is no such pick. */
   onFeature?: (id: EditableWork['id']) => void;
   marked?: EditableWork['id'] | null;
   disabled?: boolean;

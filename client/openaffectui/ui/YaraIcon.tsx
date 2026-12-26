@@ -1,7 +1,6 @@
 import * as React from 'react';
 import type { SVGProps } from 'react';
 
-/* Simple rounded line icons (24 grid) for the v2 health pieces. The pieces take any node as an icon; these are the ones the ring web uses. */
 export type YaraIconName =
   | 'heart' | 'oxygen' | 'temp' | 'sleep' | 'steps' | 'home' | 'bell' | 'group' | 'chevron' | 'arrow'
   | 'check' | 'clock' | 'call' | 'hourglass' | 'battery';
@@ -15,9 +14,7 @@ const PATHS: Record<YaraIconName, string> = {
   home: 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z',
   bell: 'M6 17v-6a6 6 0 1 1 12 0v6l2 2H4zM10 21h4',
   group: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.3 2.9-5.5 6.5-5.5s6.5 2.2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.8c2 .6 3.5 2.3 3.5 5.2',
-  /** Points left: «forward» in right-to-left reading. */
   chevron: 'M15 5l-7 7 7 7',
-  /** Points right: «back» in right-to-left reading. */
   arrow: 'M5 12h14M13 6l6 6-6 6',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
@@ -26,7 +23,6 @@ const PATHS: Record<YaraIconName, string> = {
   battery: 'M4 8h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM21 11v2',
 };
 
-/** Round-cap line icon in the current text colour. `filled` fills the shape (heart, moon, bell, ...). */
 export function YaraIcon({ name, size = 24, filled = false, ...rest }: { name: YaraIconName; size?: number; filled?: boolean } & Omit<SVGProps<SVGSVGElement>, 'name'>) {
   return (
     <svg

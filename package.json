@@ -83,6 +83,7 @@
     "node": ">=22.18.0"
   },
   "devDependencies": {
+    "@number-flow/react": "0.6.2",
     "@types/node": "^22.20.7",
     "@types/react": "^19.3.3",
     "@types/ws": "^8.18.2",

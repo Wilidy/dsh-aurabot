@@ -3,12 +3,6 @@ import type { CSSProperties, ElementType } from 'react';
 import { Book } from './Book';
 import { Chip } from './Chip';
 
-/**
- * A course shown as a real standing book: a flat 2:3 front cover on a small 3D book with a spine
- * and a page block. Hover (or keyboard focus) turns it toward the reader and opens the cover a
- * little; touch screens show it slightly open. The spine sits on the start side (right in RTL).
- * `book` is the flat front cover only, no background. `tint` colours the stage behind the book.
- */
 export function BookCard({ href, prefetch, book, title, host, episodes, duration, badge, caption, tint, as: Link = 'a' }: {
   href?: string;
   book: string;

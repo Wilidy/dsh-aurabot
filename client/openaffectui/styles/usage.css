@@ -1,4 +1,3 @@
-/* Usage Meter: look and motion copied from the public affectUI demo, written from scratch (Pro item, no vendor code). */
 :where(.ab-root) .um {
   --um-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --um-accent: var(--usage-accent, #3b82e6);
@@ -6,7 +5,6 @@
   --um-line: color-mix(in srgb, var(--oa-text) 8%, transparent);
   --um-warn: var(--oa-busy, #c98a1b);
   --um-bad: var(--oa-bad, #d2453d);
-  /* shades of the accent, then grays; each label keeps its own */
   --um-c0: var(--um-accent);
   --um-c1: color-mix(in srgb, var(--um-accent) 68%, var(--oa-panel));
   --um-c2: color-mix(in srgb, var(--um-accent) 44%, var(--oa-panel));
@@ -45,8 +43,6 @@
 :where(.ab-root) .um :where(h3, p, ul) { margin: 0; padding: 0; }
 :where(.ab-root) .um :where(ul) { list-style: none; }
 :where(.ab-root) .um :focus-visible { outline: 2px solid var(--oa-ring); outline-offset: 2px; }
-
-/* ---------- header ---------- */
 :where(.ab-root) .um-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 16px 0; }
 :where(.ab-root) .um-id { min-width: 0; padding-block-start: 2px; }
 :where(.ab-root) .um-title { font-size: 16px; font-weight: 500; line-height: 1.4; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -56,7 +52,7 @@
 
 :where(.ab-root) .um-switch { position: relative; display: flex; flex: none; gap: 8px; }
 :where(.ab-root) .um-pill {
-  position: absolute; inset-block: 0; left: 0; /* physical: positioned from measured pixels, both directions */
+  position: absolute; inset-block: 0; left: 0;
   width: var(--um-w, 0); border-radius: 8px;
   background: var(--oa-soft);
   box-shadow: 0 0 0 1px var(--um-ring), 0 1px 2px rgb(0 0 0 / 0.06);
@@ -72,8 +68,6 @@
 }
 :where(.ab-root) .um-opt[aria-checked='true'] { color: var(--oa-text); box-shadow: none; }
 :where(.ab-root) .um-opt:hover:not([aria-checked='true']) { color: var(--oa-text); }
-
-/* ---------- total + bar ---------- */
 :where(.ab-root) .um-main { padding: 16px 16px 0; }
 :where(.ab-root) .um-total { display: flex; align-items: baseline; gap: 9px; min-height: 40px; }
 :where(.ab-root) .um-num { font-size: 28px; font-weight: 500; line-height: 1.2; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -87,8 +81,6 @@
 }
 :where(.ab-root) .um-chip[data-state='warn'] { background: color-mix(in srgb, var(--um-warn) 14%, transparent); color: color-mix(in srgb, var(--um-warn) 70%, var(--oa-text)); }
 :where(.ab-root) .um-chip[data-state='limit'] { background: color-mix(in srgb, var(--um-bad) 11%, transparent); color: var(--um-bad); }
-
-/* dots pop in (chip, limit labels, status) */
 :where(.ab-root) .um-dot {
   flex: none; display: inline-block; width: 0; height: 6px; margin-inline-end: 0; border-radius: 50%;
   background: transparent; opacity: 0; transform: scale(0.2);
@@ -110,7 +102,7 @@
 :where(.ab-root) .um-bar[data-dim] .um-seg:not([data-on]) { opacity: 0.38; }
 
 :where(.ab-root) .um-tip {
-  position: absolute; inset-block-end: calc(100% + 8px); z-index: 2; /* left is set from measured pixels */
+  position: absolute; inset-block-end: calc(100% + 8px); z-index: 2;
   display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; min-width: max-content;
   background: var(--oa-panel); border-radius: 12px; box-shadow: 0 0 0 1px var(--um-ring), var(--um-tip-shadow);
   font-size: 14px; line-height: 1.4; white-space: nowrap; pointer-events: none;
@@ -121,8 +113,6 @@
 :where(.ab-root) .um-tip-k { display: inline-flex; align-items: center; gap: 8px; color: var(--oa-muted); font-size: 13px; }
 :where(.ab-root) .um-tip-v b { font-weight: 600; font-variant-numeric: tabular-nums; }
 :where(.ab-root) .um-tip-v > span { color: var(--oa-muted); }
-
-/* ---------- legend ---------- */
 :where(.ab-root) .um-legend { margin-block-start: 14px; margin-inline: -8px; }
 :where(.ab-root) .um-row {
   display: grid; grid-template-rows: 0fr; opacity: 0;
@@ -141,8 +131,6 @@
 :where(.ab-root) .um-row-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :where(.ab-root) .um-row-v { font-weight: 500; font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
 :where(.ab-root) .um-row-p { color: var(--oa-muted); font-size: 13px; font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
-
-/* ---------- per day ---------- */
 :where(.ab-root) .um-daily { margin-block-start: 14px; }
 :where(.ab-root) .um-dhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 20px; color: var(--oa-muted); font-size: 12.5px; }
 :where(.ab-root) .um-dlabel { letter-spacing: 0; }
@@ -160,8 +148,6 @@
 :where(.ab-root) .um-spark[data-dim] .um-day[data-stub]:not([data-on]) { opacity: 0.3; }
 :where(.ab-root) .um-day[data-on] { background: var(--um-accent); }
 @keyframes ab-oa-um-grow { from { height: 0; } }
-
-/* ---------- limits ---------- */
 :where(.ab-root) .um-limits {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); column-gap: 18px; row-gap: 14px;
   margin-block-start: 16px; margin-inline: 16px; padding-block: 14px 16px;
@@ -179,11 +165,7 @@
 :where(.ab-root) .um-lt[data-inf] {
   background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--oa-text) 13%, var(--oa-panel)) 0 4px, var(--um-track) 4px 8px);
 }
-
-/* only counters: no credit bar above, so no divider line and a little less air under the title */
 :where(.ab-root) .um[data-bare] .um-limits { margin-block-start: 0; background-image: none; padding-block: 8px 18px; }
-
-/* ---------- footer ---------- */
 :where(.ab-root) .um-foot {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px;
   padding-block: 8px; padding-inline: 16px 8px;
@@ -207,8 +189,6 @@
 :where(.ab-root) .um-btn[data-solid]:hover { background: var(--oa-primary); opacity: 0.88; }
 :where(.ab-root) .um-btn-l { display: block; animation: ab-oa-um-label 0.3s var(--um-ease) 0.14s backwards; }
 @keyframes ab-oa-um-label { from { opacity: 0; transform: translateY(3px); } }
-
-/* ---------- touch + narrow ---------- */
 @media (pointer: coarse) {
   :where(.ab-root) .um-opt, :where(.ab-root) .um-btn { height: 36px; }
   :where(.ab-root) .um-row-c { min-height: 38px; }

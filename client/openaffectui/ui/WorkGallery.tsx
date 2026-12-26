@@ -8,20 +8,12 @@ export type GalleryItem = {
   id: string | number;
   kind: 'image' | 'video';
   hue?: number;
-  /** Big picture (or the poster of a video). */
   src?: string | null;
-  /** Small picture for the strip. */
   thumb?: string | null;
-  /** Video file URL (mp4). */
   video?: string | null;
   duration?: number | null;
 };
 
-/**
- * Modal that shows the items of one folder, one big at a time: a photo, or a video with the browser's own controls.
- * Previous / next in the footer and a strip of small tiles under the picture. `start` is the index to open at.
- * Styles in src/styles/workgallery.css. No borders.
- */
 export function WorkGallery({ open, onClose, title, items, start = 0 }: {
   open: boolean;
   onClose: () => void;

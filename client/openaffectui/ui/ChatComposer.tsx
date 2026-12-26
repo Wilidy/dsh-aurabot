@@ -31,19 +31,6 @@ import {
   X,
 } from '../icons';
 
-/*
- * Chat Composer – the main input of an AI assistant that can act on connected tools.
- * Written from scratch (look and motion matched by watching the public demo, no source copied).
- *
- * One white card with three rows:
- *  - the message field (or, while recording, the heard words: gray first, dark once confirmed)
- *  - a toolbar: plus, "Request approval", model picker, microphone, send
- *  - a tray: "Connect apps" which, after loading, is replaced by "Select a project"
- * A single hover fill glides between the rows under the pointer. The model picker is a listbox
- * that morphs out of the corner next to its button and opens toward the side with more room.
- * Styles live in src/styles/composer.css (imported by ui.css).
- */
-
 export type ChatModel = {
   id: string;
   name: string;
@@ -51,7 +38,6 @@ export type ChatModel = {
   icon?: ReactNode;
 };
 
-// The host supplies its real model catalog. Never suggest demonstration providers.
 export const defaultModels: ChatModel[] = [];
 
 export type ChatComposerLabels = {
@@ -131,13 +117,9 @@ export const enLabels: ChatComposerLabels = {
 export type ChatComposerProps = {
   placeholder?: string;
   models?: ChatModel[];
-  /** Duration of the connect and approval loading states, in ms */
   loadMs?: number;
-  /** An existing transcript supplied by the host. Omit to hide the transcript control. */
   dictation?: string;
-  /** Texts of every label; defaults to Chinese */
   labels?: Partial<ChatComposerLabels>;
-  /** Controlled text; leave out for an uncontrolled field */
   value?: string;
   onValueChange?: (value: string) => void;
   disabled?: boolean;
@@ -147,9 +129,7 @@ export type ChatComposerProps = {
   onConnectApps?: () => Promise<boolean> | boolean;
   onRequestApproval?: () => Promise<boolean> | boolean;
   onSelectProject?: () => void;
-  /** Plain message box for talking to a person: just the field and the send button (no attach, approval, model, voice or apps). */
   simple?: boolean;
-  /** Longest message the field takes. */
   maxLength?: number;
   className?: string;
 };
@@ -161,8 +141,6 @@ const TRACE_BARS = 16;
 const TRACE_STEP_MS = 100;
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), Math.max(lo, hi));
-
-/* ───────── hover fill that glides between rows ───────── */
 
 function useGlide<T extends HTMLElement>() {
   const rootRef = useRef<T>(null);
@@ -197,7 +175,7 @@ function useGlide<T extends HTMLElement>() {
       fill.style.borderRadius = getComputedStyle(t).borderRadius;
       fill.style.transform = `translate(${tr.left - rr.left - root.clientLeft}px, ${tr.top - rr.top - root.clientTop}px)`;
       if (first) {
-        void fill.offsetWidth; // settle the start position without a glide
+        void fill.offsetWidth;
         delete fill.dataset.snap;
       }
       fill.dataset.on = "1";
@@ -208,8 +186,6 @@ function useGlide<T extends HTMLElement>() {
   return { rootRef, fillRef, onPointerMove, onPointerLeave: hide, hide };
 }
 
-/** Controlled, single-line variant for chat surfaces with their own transport
- * and attachment picker. Does not mount the optional recording or model UI. */
 export function ChatBar({ value, onValue, onSend, disabled, placeholder, field, leading, children, label }: {
   value: string;
   onValue: (text: string) => void;
@@ -242,8 +218,6 @@ export function ChatBar({ value, onValue, onSend, disabled, placeholder, field, 
   );
 }
 
-/* ───────── dotted audio trace ───────── */
-
 function Trace({ active, speakingRef }: { active: boolean; speakingRef: { current: boolean } }) {
   const [levels, setLevels] = useState<number[]>(() => Array(TRACE_BARS).fill(0));
   useEffect(() => {
@@ -267,8 +241,6 @@ function Trace({ active, speakingRef }: { active: boolean; speakingRef: { curren
     </span>
   );
 }
-
-/* ───────── model picker (listbox in a portal, morphs out of the corner) ───────── */
 
 type PickerProps = {
   open: boolean;
@@ -311,7 +283,6 @@ function ModelPicker({ open, anchor, popRef, models, selected, active, kbd, list
     el.style.setProperty("--cc-ox", `${rect.left + rect.width / 2 - left}px`);
   }, [anchor, popRef]);
 
-  // First placement and the morph out of the corner nearest the button.
   useLayoutEffect(() => {
     const el = popRef.current;
     const sf = surface.current;
@@ -353,7 +324,6 @@ function ModelPicker({ open, anchor, popRef, models, selected, active, kbd, list
     };
   }, [place]);
 
-  // Close: play the morph backwards, then unmount.
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
@@ -421,8 +391,6 @@ function ModelPicker({ open, anchor, popRef, models, selected, active, kbd, list
     document.body,
   );
 }
-
-/* ───────── the composer ───────── */
 
 export function ChatComposer({
   placeholder,
@@ -503,7 +471,6 @@ export function ChatComposer({
     if (rootRef.current) setDir(getComputedStyle(rootRef.current).direction === "ltr" ? "ltr" : "rtl");
   });
 
-  // Grow with the content up to about six lines.
   useLayoutEffect(() => {
     const el = taRef.current;
     if (!el) return;
@@ -511,10 +478,8 @@ export function ChatComposer({
     el.style.blockSize = `${Math.min(el.scrollHeight, 150)}px`;
   }, [value, rec]);
 
-  // A hovered control may change under a still pointer; drop the fill until the pointer moves again.
   useEffect(() => glide.hide(), [conn, appr, rec, glide]);
 
-  /* picker */
   const openPicker = (kbd: boolean, active = sel) => setPk({ open: true, mounted: true, active, kbd });
   const closePicker = useCallback(() => setPk((p) => (p.open ? { ...p, open: false } : p)), []);
   const onExited = useCallback(() => setPk((p) => (p.open ? p : { ...p, mounted: false })), []);
@@ -538,7 +503,6 @@ export function ChatComposer({
     return () => document.removeEventListener("pointerdown", down);
   }, [pk.open, closePicker]);
 
-  /** Keys shared by the field and the model button; returns true when handled. */
   const pickerKey = (e: KeyboardEvent<HTMLElement>): boolean => {
     const onBtn = e.target === modelBtn.current;
     const n = models.length;
@@ -586,7 +550,6 @@ export function ChatComposer({
     }
   };
 
-  /* send */
   const text = value.trim();
   const canSend = !!onSend && !disabled && rec === "off" && text.length > 0;
   const send = () => {
@@ -602,7 +565,6 @@ export function ChatComposer({
     send();
   };
 
-  // Only a positive acknowledgement from the plugin can indicate success.
   const connect = async () => {
     if (!onConnectApps || conn !== "idle" || disabled) return;
     setConn("loading");
@@ -623,7 +585,6 @@ export function ChatComposer({
     setNote(ok ? L.approved : "未获授权。");
   };
 
-  /* voice */
   const wordTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const stopWords = () => {
     if (wordTimer.current) clearInterval(wordTimer.current);
@@ -662,7 +623,7 @@ export function ChatComposer({
     if (rec !== "on") return;
     stopWords();
     const add = words.slice(0, heard).join(" ");
-    setRec("commit"); // words turn dark
+    setRec("commit");
     later(
       () => {
         if (add) setValue(value && !/\s$/.test(value) ? `${value} ${add}` : `${value}${add}`);
@@ -714,7 +675,7 @@ export function ChatComposer({
       >
         <span ref={glide.fillRef} className="cc-fill" aria-hidden="true" data-on="0" />
 
-        {/* message field / heard words */}
+        { }
         <div className="cc-main">
           <textarea
             ref={taRef}
@@ -750,7 +711,7 @@ export function ChatComposer({
           </div>
         ) : (
           <>
-          {/* toolbar */}
+          { }
           <div className="cc-bar">
             {onAttach && <button type="button" className="cc-btn cc-plus" data-glide="" aria-label={L.attach} disabled={disabled} onClick={() => onAttach?.()}>
               <Plus size={19} strokeWidth={1.6} aria-hidden="true" />
@@ -826,7 +787,7 @@ export function ChatComposer({
 
         {simple || !onConnectApps || !onSelectProject ? null : (
           <>
-          {/* tray: Connect apps → Select a project */}
+          { }
           <div className="cc-tray">
             <button
               type="button"

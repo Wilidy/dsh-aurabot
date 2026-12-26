@@ -107,7 +107,6 @@ test('runTurnInChat：主人正在说话（busy）时让位，并且绝不收工
     { queryText: '在吗' },
   )
 
-  // busy() is already true during session creation. Check tool locks only once mounted.
   await started.promise
   assert.equal(s.hub.busy(), true, '主人那一轮应当已经被占住')
   const agent = [...s.fake.agents.values()].pop()

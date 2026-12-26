@@ -24,9 +24,9 @@ test('关闭适配器时社区插件可扫码后发布动态、投稿、发评�
   const provider = join(root, 'modules', 'surf-provider')
   mkdirSync(provider, { recursive: true })
   writeFileSync(join(provider, 'package.json'), JSON.stringify({
-    name: 'surf-provider', main: 'index.mjs', aurabot: {api: 3},
+    name: 'surf-provider', main: 'index.mjs', aurabot: { api: 3 },
   }))
-  writeFileSync(join(provider,'index.mjs'), `
+  writeFileSync(join(provider, 'index.mjs'), `
     export function apply(ctx) {
       const { provider, forget, startScan, status } = ctx.createPlatformAccountBackend()
       ctx.provide('bilibili', provider)

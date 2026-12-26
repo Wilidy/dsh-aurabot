@@ -1,6 +1,5 @@
-/* BandChart. Needs v3-base.css. The svg (and so the axis) runs left to right whatever the page direction. */
 :where(.ab-root) .v3-bc { inline-size: 100%; min-inline-size: 0; }
-:where(.ab-root) .v3-bc-svg { display: block; inline-size: 100%; block-size: auto; direction: ltr; overflow: visible; will-change: transform; } /* own layer: grey (not coloured sub-pixel) text edges on the tick labels */
+:where(.ab-root) .v3-bc-svg { display: block; inline-size: 100%; block-size: auto; direction: ltr; overflow: visible; will-change: transform; }
 :where(.ab-root) .v3-bc-band { fill: var(--v3-calm); fill-opacity: 0.12; }
 :where(.ab-root) .v3-bc-line { fill: none; stroke: var(--v3-text); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 :where(.ab-root) .v3-bc-lone { fill: var(--v3-text); }

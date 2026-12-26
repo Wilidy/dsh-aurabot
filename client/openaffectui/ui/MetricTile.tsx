@@ -3,11 +3,6 @@ import type { ReactNode } from 'react';
 import { Sparkline } from './Sparkline';
 import { cx, toFaDigits, type TintArea } from './yv';
 
-/**
- * Soft tinted tile for one body area, two per row: tinted `icon` + `label`, a big `value` with a small muted `unit`
- * (optionally a second `value2`/`unit2`, like «۷ ساعت ۱۵ دقیقه»), an optional `spark` trend or a `progress` bar (0 to 1),
- * and a muted `caption` («۴ دقیقه پیش»). Latin digits in value and value2 are shown as Persian digits.
- */
 export function MetricTile({ label, value, unit, value2, unit2, caption, icon, area = 'steps', spark, sparkStyle = 'line', progress, className }: {
   label: string;
   value: string;

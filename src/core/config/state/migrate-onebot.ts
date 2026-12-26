@@ -6,7 +6,6 @@ export function migrateOneBot(config: RawConfig) {
   const modules = isObj(config.modules) ? config.modules : {}
   const ext = isObj(config.ext) ? config.ext : {}
   if (!Object.hasOwn(modules, legacyOneBot) && !Object.hasOwn(ext, legacyOneBot)) return false
-  // 升级中断时可能同时留下空壳或完全相同的两份配置。不能跨网关拼接地址和令牌。
   const nonempty = (value: unknown) => isObj(value) && Object.keys(value).length > 0
   const oldSettings = ext[legacyOneBot]
   const current = ext[oneBotModule]
@@ -28,7 +27,6 @@ export function migrateOneBot(config: RawConfig) {
   }
   const rename = (key: string) =>
     key.split('@')[0] === legacyOneBot ? oneBotModule + key.slice(legacyOneBot.length) : key
-  // 连接范围跟随实例名，主人、白名单与会话继续使用原账号 ID。
   for (const field of ['adapterRanges', 'adapterChat']) {
     const ranges = config[field]
     if (!isObj(ranges)) continue

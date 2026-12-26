@@ -1,19 +1,12 @@
-/* Yara v2 health pieces, part 2: cards. StatusHero, MetricTile, PersonCard, AlertCard, ListRow, SeenRow. Needs yara-base.css (.yv). */
 :where(.ab-root) .yv-card { position: relative; background: var(--yv-surface); border-radius: var(--yv-r-card); padding: 20px; box-shadow: var(--yv-shadow); }
-
-/* tinted gradient + soft glow in the start-top corner (hero, alert) */
 :where(.ab-root) .yv-tinted { overflow: hidden; background: linear-gradient(165deg, var(--yv-tint-soft) 0%, color-mix(in srgb, var(--yv-tint-soft) 35%, var(--yv-surface)) 100%); }
 :where(.ab-root) .yv-tinted::before { content: ''; position: absolute; inline-size: 280px; block-size: 280px; border-radius: 50%; inset-inline-start: -100px; inset-block-start: -120px; background: radial-gradient(closest-side, color-mix(in srgb, var(--yv-tint) 22%, transparent), transparent); pointer-events: none; }
 :where(.ab-root) .yv-tinted > * { position: relative; }
 :where(.ab-root) .yv-tinted .yv-cap { color: color-mix(in srgb, var(--yv-text) 62%, var(--yv-tint-soft)); }
-
-/* StatusHero */
 :where(.ab-root) .yv-hero { display: flex; flex-direction: column; gap: 16px; }
 :where(.ab-root) .yv-hero-row { display: flex; align-items: center; gap: 14px; }
 :where(.ab-root) .yv-hero-text { flex: 1; min-inline-size: 0; }
 :where(.ab-root) .yv-hero-text .yv-cap { margin-block-start: 2px; }
-
-/* MetricTile */
 :where(.ab-root) .yv-metric { display: flex; flex-direction: column; min-inline-size: 0; padding: 16px 16px 14px; border-radius: var(--yv-r-card); background: var(--yv-tint-soft); }
 :where(.ab-root) .yv-metric-k { display: flex; align-items: center; gap: 6px; font-size: var(--t-cap, 0.8125rem); font-weight: 500; color: var(--yv-tint); }
 :where(.ab-root) .yv-metric-ic { display: inline-grid; place-items: center; }
@@ -23,8 +16,6 @@
 :where(.ab-root) .yv-bar { block-size: 6px; margin-block-start: 12px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--yv-text) 10%, transparent); }
 :where(.ab-root) .yv-bar > b { display: block; block-size: 100%; border-radius: 999px; background: var(--yv-tint); }
 :where(.ab-root) .yv-metric > .yv-cap { margin-block-start: 8px; }
-
-/* PersonCard */
 :where(.ab-root) .yv-person { display: block; inline-size: 100%; padding: 18px 16px 16px; border: 0; font: inherit; text-align: start; color: inherit; text-decoration: none; cursor: pointer; transition: box-shadow 0.2s ease; }
 :where(.ab-root) .yv-person:hover { box-shadow: var(--oa-shadow-lift, var(--yv-shadow)); }
 :where(.ab-root) .yv-person-top { display: flex; align-items: center; gap: 12px; padding-inline: 4px; }
@@ -41,8 +32,6 @@
 :where(.ab-root) .yv-mini-k > span:first-child { display: inline-grid; place-items: center; color: var(--yv-tint); }
 :where(.ab-root) .yv-mini-v { display: block; margin: 6px 0 8px; font-size: var(--t-head, 1.125rem); font-weight: 700; line-height: 1.3; white-space: nowrap; font-variant-numeric: tabular-nums; }
 :where(.ab-root) .yv-mini .yv-unit { margin-inline: 2px 0; }
-
-/* AlertCard: amber, never alarm-red */
 :where(.ab-root) .yv-alert-top { display: flex; align-items: center; gap: 12px; }
 :where(.ab-root) .yv-alert-who { flex: 1; min-inline-size: 0; }
 :where(.ab-root) .yv-alert-when { display: inline-flex; align-items: center; gap: 6px; min-block-size: 32px; padding-inline: 12px; border-radius: 999px; background: color-mix(in srgb, var(--yv-surface) 70%, transparent); font-size: var(--t-label, 0.875rem); font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -53,16 +42,12 @@
 :where(.ab-root) .yv-alert-seentext > span:first-child { display: inline-grid; color: var(--yv-tint); }
 :where(.ab-root) .yv-alert-seen { display: flex; flex-direction: column; gap: 8px; margin-block-start: 12px; }
 :where(.ab-root) .yv-alert-actions { display: flex; flex-direction: column; gap: 4px; margin-block-start: 20px; }
-
-/* ListRow: rows inside a card, separated by space only */
 :where(.ab-root) .yv-row { display: flex; align-items: center; gap: 14px; inline-size: 100%; padding: 6px 0; border: 0; background: none; font: inherit; text-align: start; color: inherit; text-decoration: none; }
 :where(.ab-root) button.yv-row, :where(.ab-root) a.yv-row { cursor: pointer; }
 :where(.ab-root) .yv-row-ic { flex: none; display: inline-grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: var(--yv-r-small); background: var(--yv-tint-soft); color: var(--yv-tint); }
 :where(.ab-root) .yv-row-tx { flex: 1; min-inline-size: 0; display: block; }
 :where(.ab-root) .yv-row-tx > .yv-head, :where(.ab-root) .yv-row-tx > .yv-cap { display: block; }
 :where(.ab-root) .yv-row-end { flex: none; font-size: var(--t-cap, 0.8125rem); color: var(--yv-muted); white-space: nowrap; }
-
-/* SeenRow */
 :where(.ab-root) .yv-seen { display: flex; align-items: center; gap: 12px; }
 :where(.ab-root) .yv-seen-av { position: relative; flex: none; inline-size: 40px; block-size: 40px; }
 :where(.ab-root) .yv-seen-av[data-seen='false'] .yv-avatar { opacity: 0.6; }

@@ -10,5 +10,5 @@
   gap: 8px;
 }
 
-.ab-chat-settings .ab-conversation-field{display:grid;gap:8px;min-width:0}
-.ab-chat-settings .ab-conversation-field + .ab-conversation-field{flex:1 1 230px}
+.ab-chat-settings .ab-conversation-field {display: grid;gap: 8px;min-width: 0}
+.ab-chat-settings .ab-conversation-field + .ab-conversation-field {flex: 1 1 230px}

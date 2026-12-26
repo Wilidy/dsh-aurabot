@@ -286,7 +286,7 @@ test('Gallery module is built-in, isolated per persona, supports multi-source sa
           assert.equal(options.access, 'panel')
           this[path] = handler
         },
-        query: req => req, send: (_,status,data,mime) => ({status, data, mime})
+        query: req => req, send: (_, status, data, mime) => ({ status, data, mime })
       },
       config: { maxFileSizeMb: 10, maxItemsPerPersona: 100 },
       root: { config: { persona: { current: 'bob' } } },
@@ -324,14 +324,14 @@ test('Gallery module is built-in, isolated per persona, supports multi-source sa
     const browse = ctx.server['/gallery/library']
     assert.equal(browse({}).id, 'bob')
     assert.equal(browse({}).total, 0)
-    const album = browse({persona:'alice', category:'泳装图'})
+    const album = browse({ persona: 'alice', category: '泳装图' })
     assert.equal(album.total, 2)
     assert.equal(album.matched, 1)
     const image = ctx.server['/gallery/image']
     const item = album.items[0]
-    assert.equal(image({persona:'bob', ...item}).status, 404)
-    assert.equal(image({persona:'alice', ...item}).mime, 'image/png')
-    assert.throws(()=>browse({persona:'../alice'}))
+    assert.equal(image({ persona: 'bob', ...item }).status, 404)
+    assert.equal(image({ persona: 'alice', ...item }).mime, 'image/png')
+    assert.throws(() => browse({ persona: '../alice' }))
     const toolsOf = (authority, personaId) =>
       registered[0]({
         personaId,

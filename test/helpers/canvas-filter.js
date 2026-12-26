@@ -3,7 +3,6 @@ import { bindInstances, emptyTree } from '../../src/core/config/canvas/tree.ts'
 import { groupState } from '../../src/core/module/kernel/groups.ts'
 import { createGroupAccess } from '../../src/core/module/kernel/group-access.ts'
 
-// 建立一个有过滤器的子组，其他实例留在根目录。配置替换后旧工具句柄也要重新判断。
 export function filterGroup(key, bot = {}) {
   const [id, instance = ''] = key.split('@')
   const adapterId = randomUUID()

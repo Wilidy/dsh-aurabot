@@ -1,4 +1,3 @@
-// 离线维护入口始终独立于 DSH 和插件加载器，损坏的插件不能阻止检查。
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'

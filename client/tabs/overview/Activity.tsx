@@ -1,5 +1,7 @@
+import { activityScale } from './activity-scale.ts'
 import React, { useEffect, useState } from '../../core/ui/react.ts'
-import { getCached } from '../../core/api/api.ts'
+import { watchTokenTotal } from './token-total.ts'
+import { FlowNumber } from '../../core/ui/CountText.tsx'
 import { fmtTokens } from '../../core/ui/format.ts'
 import { Button } from '../../openaffectui/ui/Button.tsx'
 
@@ -11,17 +13,7 @@ const icons = {
 }
 export function CompanionStatus({ st, go, add }) {
   const [tokens, setTokens] = useState(null as number | null)
-  useEffect(() => {
-    let live = true
-    const load = async () => {
-      if (typeof document === 'undefined' || document.hidden) return
-      const r = await getCached('/usage?range=7')
-      if (live && Number.isFinite(r?.ranges?.all?.totalTokens)) setTokens(r.ranges.all.totalTokens)
-    }
-    void load()
-    const timer = setInterval(load, 60000)
-    return () => { live = false; clearInterval(timer) }
-  }, [])
+  useEffect(() => watchTokenTotal(setTokens), [])
   const bots = (st.connections || []).filter(b => b.status === 'online' && b.platform !== 'sandbox').length
   const icon = id => <svg viewBox="0 0 24 24" aria-hidden><path d={icons[id]} /></svg>
   const feature = (id, label) => {
@@ -36,72 +28,91 @@ export function CompanionStatus({ st, go, add }) {
     return <Button variant="plain" type="button" title={text} aria-label={text} data-off={!mod?.running || undefined} onClick={open}>{icon(id)}</Button>
   }
   return <div className="ab-home-status">
-    <Button type="button" variant="plain" title="在线机器人" aria-label={'在线机器人 ' + bots} onClick={() => go('messages')}>{icon('messages')}{bots}</Button>
+    <Button type="button" variant="plain" title="在线机器人" aria-label={'在线机器人 ' + bots} onClick={() => go('messages')}>{icon('messages')}<FlowNumber value={bots} /></Button>
     {feature('voice', '语音')}{feature('imagegen', '画图')}
     <span title={tokens == null ? '用量暂未就绪' : '本地记录的输入与输出合计 ' + tokens.toLocaleString() + ' Token'}>
-      {icon('tokens')}{tokens == null ? '—' : fmtTokens(tokens)}
+      {icon('tokens')}<FlowNumber value={tokens == null ? '—' : fmtTokens(tokens)} />
     </span>
   </div>
 }
 
-const colors = ['var(--acc)', 'var(--plot-secondary,var(--ok))']
-function ActivityLine({ title, samples, series, labels }) {
+const series = [
+  ['received', '收到', 'var(--acc)'],
+  ['sent', '发出', 'var(--plot-secondary,var(--ok))'],
+  ['dau', 'DAU', 'var(--plot-third,var(--warn,#d19350))'],
+] as const
+
+function ActivityLine({ samples }) {
   const [focus, setFocus] = useState(null as number | null)
-  const max = Math.max(1, ...series.flatMap(([id]) => samples.map(row => row[id])))
+  const labels = samples.map(row => new Date(row.at).toTimeString().slice(0, 5))
+  const { min, max, ticks, step } = React.useMemo(() =>
+    activityScale(series.flatMap(([id]) => samples.map(row => row[id]))), [samples])
   const x = i => i * 600 / (samples.length - 1)
-  const y = value => 110 - value / max * 100
-  const curves = series.map(([id]) => {
-    let path = 'M0 ' + y(samples[0][id])
-    for (let i = 1; i < samples.length; i++) {
-      const mid = (x(i - 1) + x(i)) / 2
-      path += ' C' + [mid, y(samples[i - 1][id]), mid, y(samples[i][id]), x(i), y(samples[i][id])].join(' ')
+  const y = value => 110 - (value - min) / (max - min) * 100
+  const curves = React.useMemo(() => series.map(([id]) => {
+    let path = ''
+    for (let i = 0; i < samples.length; i++) {
+      if (samples[i][id] == null) continue
+      if (samples[i - 1]?.[id] == null) path += 'M' + x(i) + ' ' + y(samples[i][id])
+      else {
+        const mid = (x(i - 1) + x(i)) / 2
+        path += ' C' + [mid, y(samples[i - 1][id]), mid, y(samples[i][id]), x(i), y(samples[i][id])].join(' ')
+      }
     }
     return path
-  })
-  const uid = 'signal-' + React.useId().replace(/[^a-z0-9]/gi, '')
-  const point = i => labels[i] + ' · ' + series.map(([id, label]) => label + ' ' + samples[i][id].toLocaleString()).join('   ')
+  }), [samples, min, max])
+  const point = i => labels[i] + ' · ' + series.map(([id, label]) =>
+    label + ' ' + (samples[i][id]?.toLocaleString() ?? '—')).join('   ')
   const hover = e => {
     const box = e.currentTarget.getBoundingClientRect()
-    setFocus(Math.min(samples.length - 1, Math.max(0, Math.round((e.clientX - box.left) * (samples.length - 1) / box.width))))
+    const ratio = Math.max(0, Math.min(1, (e.clientX - box.left) / Math.max(box.width, 1)))
+    e.currentTarget.style.setProperty('--cursor-x', ratio * 100 + '%')
+    setFocus(Math.round(ratio * (samples.length - 1)))
+  }
+  const reset = event => {
+    event.currentTarget.style.removeProperty('--cursor-x')
+    setFocus(null)
   }
   return <figure className="ab-activity">
-    <figcaption>{title}<span>{series.map(([id, label], i) =>
-      <small key={id}><i style={{background:colors[i]}} />{label}</small>)}</span></figcaption>
-    <div className="ab-activity-graph" role="slider" aria-label={title} tabIndex={0} aria-valuemin={1} aria-valuemax={samples.length}
+    <figcaption>近 24 小时的消息</figcaption>
+    <div className="ab-activity-graph" role="slider" aria-label="近 24 小时的消息和日活跃用户" tabIndex={0} aria-valuemin={1} aria-valuemax={samples.length}
       aria-valuenow={(focus ?? samples.length - 1) + 1} aria-valuetext={point(focus ?? samples.length - 1)}
-      onPointerDown={hover} onPointerMove={hover} onPointerLeave={() => setFocus(null)}
-      onFocus={() => setFocus(i => i ?? samples.length - 1)} onBlur={() => setFocus(null)}
+      onPointerDown={hover} onPointerMove={hover} onPointerLeave={reset} onPointerCancel={reset}
+      onFocus={() => setFocus(i => i ?? samples.length - 1)} onBlur={reset}
+      style={{ '--hour-x': x(focus ?? 0) / 6 + '%' } as React.CSSProperties}
       onKeyDown={event => {
-        if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
         event.preventDefault()
+        event.currentTarget.style.removeProperty('--cursor-x')
         const last = samples.length - 1
         setFocus(event.key === 'Home' ? 0 : event.key === 'End' ? last :
           Math.max(0, Math.min(last, (focus ?? last) + (event.key === 'ArrowRight' ? 1 : -1))))
       }}>
       <svg viewBox="0 0 600 120" preserveAspectRatio="none" aria-hidden>
-        {[10,60,110].map(pos => <path key={pos} d={'M0 '+pos+'H600'} stroke="currentColor" opacity=".12" vectorEffect="non-scaling-stroke"/>)}
-        {curves.map((path,i) => <g key={i}>
-          <defs><linearGradient id={uid+i} x2="0" y2="1">
-            <stop stopColor={colors[i]} stopOpacity=".2"/><stop offset="1" stopColor={colors[i]} stopOpacity="0"/>
-          </linearGradient></defs>
-          <path d={path+' V110 H0Z'} fill={'url(#'+uid+i+')'} stroke="none"/>
-          <path d={path} stroke={colors[i]} fill="none" strokeWidth="2.3" vectorEffect="non-scaling-stroke"/>
-        </g>)}
-        {focus !== null && <path d={'M'+x(focus)+' 0V110'} stroke="currentColor" opacity=".5" strokeDasharray="3 4" />}
+        {Array.from({ length: ticks + 1 }, (_, i) => <path key={i} d={'M0 ' + y(min + i * step) + 'H600'} stroke="currentColor" opacity=".12" vectorEffect="non-scaling-stroke"/>)}
+        <path d="M0 10V110H600" fill="none" stroke="currentColor" opacity=".28" vectorEffect="non-scaling-stroke"/>
+        {curves.map((path, i) => path && <path key={i} d={path} stroke={series[i][2]} fill="none"
+          strokeDasharray={i === 2 ? '5 4' : undefined} strokeWidth="2.2" vectorEffect="non-scaling-stroke"/>)}
       </svg>
-      {focus !== null && <><output style={{left:x(focus)/6+'%', transform:'translateX(-'+x(focus)/6+'%)'}}>{point(focus)}</output>
-        {series.map(([id],i) => <i key={id} style={{background:colors[i],left:x(focus)/6+'%',top:y(samples[focus][id])/1.2+'%'}}/>)}</>}
+      {Array.from({ length: ticks + 1 }, (_, i) => <span className="ab-activity-tick" key={i}
+        style={{ top: y(min + i * step) / 1.2 + '%' }}>{(min + i * step).toLocaleString()}</span>)}
+      {focus !== null && <><span className="ab-activity-crosshair" aria-hidden /><output>{point(focus)}</output></>}
+      {series.map(([id,,color]) => {
+        const i = focus ?? samples.length - 1
+        return samples[i][id] != null && <i key={id} style={{ background: color, left: x(i) / 6 + '%', top: y(samples[i][id]) / 1.2 + '%' }}/>
+      })}
+      <div className="ab-activity-axis">{[0, 6, 12, 18, 23].map(i => <span key={i} style={{ left: x(i) / 6 + '%' }}>{labels[i]}</span>)}</div>
     </div>
-    <div className="ab-activity-axis">{[0,6,12,18,23].map(i => <span key={i}>{labels[i]}</span>)}</div>
+    <div className="ab-activity-legend">{series.map(([id, label, color]) =>
+      <small key={id} title={id === 'dau' ? '截至该小时，当天累计的去重活跃用户数' : undefined}>
+        <i style={{ background: color }} />{label}
+        <b><FlowNumber value={id === 'dau' ? samples.at(-1)?.dau :
+          samples.reduce((sum, row) => sum + row[id], 0)} /></b>
+      </small>)}</div>
   </figure>
 }
 
 export function Activity({ stats }) {
-  const data = stats?.activity
-  if (!Array.isArray(data?.hours) || !Array.isArray(data?.days) || data.hours.length !== 24 || data.days.length !== 24) return null
-  const times = data.hours.map(row => new Date(row.at).toTimeString().slice(0,5))
-  return <div className="ab-activity-pair">
-    <ActivityLine title="近 24 小时消息" samples={data.hours} series={[[ 'received','收到' ],[ 'sent','发出' ]]} labels={times} />
-    <ActivityLine title="近 24 天活跃用户" samples={data.days} series={[[ 'users','DAU' ]]} labels={data.days.map(row => row.day.slice(5).replace('-', '/'))} />
-  </div>
+  const hours = stats?.activity?.hours
+  return Array.isArray(hours) && hours.length === 24 ? <ActivityLine samples={hours} /> : null
 }

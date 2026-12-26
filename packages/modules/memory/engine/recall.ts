@@ -93,7 +93,6 @@ export function createRecall(deps: Record<string, any>) {
   }
 
   function touch(hits, incoming?: string) {
-    // Passive context, associations and previous-turn matches do not rehearse a memory.
     if (incoming !== undefined) {
       const terms = new Set(tokenize(incoming))
       hits = hits.filter(

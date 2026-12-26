@@ -1,4 +1,3 @@
-/* DayRows. Tinted rows, no borders, no table. Cells wrap on a narrow screen. */
 :where(.ab-root) .dayrows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--oa-s2); }
 :where(.ab-root) .dayrow { display: flex; flex-direction: column; gap: var(--oa-s2); padding: var(--oa-s3) var(--oa-s4); border-radius: var(--oa-radius-card); background: var(--oa-soft); min-inline-size: 0; }
 :where(.ab-root) .dayrow[data-muted] { background: color-mix(in srgb, var(--oa-soft) 55%, transparent); color: var(--oa-muted); }

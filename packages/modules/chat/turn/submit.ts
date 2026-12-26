@@ -349,7 +349,6 @@ export function createTurnSubmission({
       source: { kind: SOURCE_KIND, speaker: { role: requestSource.role, chat: chat.kind } },
     }
 
-    // A persona or login change creates a separate agent even in a busy room.
     const sameAgent = running.get(chat.chatId) === key
     const steer = opts.steer && sameAgent && typeof agent.steer === 'function'
     if (opts.steerVersion != null && turnToken) {
@@ -454,7 +453,6 @@ export function createTurnSubmission({
     }
     turnState.set(key, st)
     refreshTools?.(key)
-    // 时间、本轮来源、权限提示和轮次提醒都随这条消息下发，运行时上下文保持不变。
     const preamble = turnPreamble?.({
       sessionId,
       chat,

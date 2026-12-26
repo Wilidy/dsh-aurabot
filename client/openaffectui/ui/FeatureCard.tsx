@@ -11,7 +11,6 @@ export function FeatureCard({ icon, title, text }: { icon?: ReactNode; title: st
   );
 }
 
-/** Responsive grid: 1 column on phones, 2 on tablets, 3 on desktop. */
 export function FeatureGrid({ children }: { children?: ReactNode }) {
   return <div className="lp-grid">{children}</div>;
 }

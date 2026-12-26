@@ -10,17 +10,12 @@ import {
 export type BlurMorph = 'height' | 'both' | 'none';
 
 export type BlurSwapProps = {
-  /** Key of the current content. Changing it starts the swap. */
   id: string | number;
   className?: string;
   children?: ReactNode;
-  /** Which sides glide to the new size. "both" makes the box as wide as its content. */
   morph?: BlurMorph;
-  /** Blur in px at the outer ends of the fade. */
   blur?: number;
-  /** Length of the swap and of the size morph, in ms. */
   duration?: number;
-  /** Root element. Use "span" for inline content such as a word inside a sentence. */
   as?: 'div' | 'span';
 };
 
@@ -28,14 +23,13 @@ type Layer = { key: number; node: ReactNode };
 type Size = { w: number; h: number };
 
 const EASE_BOX = 'cubic-bezier(0.4, 0, 0.2, 1)';
-const EASE_OUT = 'cubic-bezier(0.3, 0, 0.7, 0.6)'; // leaving copy lets go early
-const EASE_IN = 'cubic-bezier(0.2, 0.4, 0.2, 1)'; // new content settles late and soft
+const EASE_OUT = 'cubic-bezier(0.3, 0, 0.7, 0.6)';
+const EASE_IN = 'cubic-bezier(0.2, 0.4, 0.2, 1)';
 const GROW = 1.02;
 const SHRINK = 0.98;
 
 const px = (v: string) => parseFloat(v) || 0;
 
-/** Padding + border of the box on one axis, so animated sizes stay border-box. */
 function chrome(el: HTMLElement, axis: 'w' | 'h') {
   const cs = getComputedStyle(el);
   return axis === 'h'
@@ -43,11 +37,6 @@ function chrome(el: HTMLElement, axis: 'w' | 'h') {
     : px(cs.paddingLeft) + px(cs.paddingRight) + px(cs.borderLeftWidth) + px(cs.borderRightWidth);
 }
 
-/**
- * Swaps content with a soft blur while the box glides to the size of what comes next.
- * The leaving copy stays rendered (aria-hidden, inert) and blurs out while the new content
- * sharpens in. Only the leaving copy and the current content are ever on screen.
- */
 export function BlurSwap({
   id,
   className,
@@ -63,18 +52,16 @@ export function BlurSwap({
     cur: 0,
     leave: null,
   });
-  const latest = useRef<ReactNode>(children); // children of the id we last committed
+  const latest = useRef<ReactNode>(children);
   const boxRef = useRef<HTMLElement | null>(null);
   const prevCur = useRef(st.cur);
-  const idle = useRef<Size | null>(null); // last known resting border-box size
+  const idle = useRef<Size | null>(null);
   const running = useRef<Animation[]>([]);
 
-  // id changed: freeze what was on screen as the leaving copy, mount the new content.
   if (st.id !== id) {
     setSt({ id, cur: st.cur + 1, leave: { key: st.cur, node: latest.current } });
   }
 
-  // The swap. Runs before paint, so the new content never shows un-animated.
   useLayoutEffect(() => {
     if (prevCur.current === st.cur) return;
     prevCur.current = st.cur;
@@ -83,7 +70,6 @@ export function BlurSwap({
     const leaveEl = box.querySelector<HTMLElement>(':scope > [data-bs="leave"]');
     const curEl = box.querySelector<HTMLElement>(':scope > [data-bs="cur"]');
 
-    // Where we are right now, if an earlier swap was still running (interrupt cleanly).
     const wasRunning = running.current.length > 0;
     let from: Size | null = null;
     let seen: { opacity: string; filter: string; transform: string } | null = null;
@@ -114,7 +100,6 @@ export function BlurSwap({
     const D = Math.max(1, duration);
     const B = `blur(${blur}px)`;
 
-    // Box glides to the size of the new content.
     if (morph !== 'none' && from) {
       const to: Size = {
         w: curEl.offsetWidth + chrome(box, 'w'),
@@ -135,7 +120,6 @@ export function BlurSwap({
       if (moved) anims.push(box.animate(frames, { duration: D, easing: EASE_BOX }));
     }
 
-    // Leaving copy: lets go of its sharpness, fades, grows slightly.
     if (leaveEl) {
       const startOpacity = seen ? parseFloat(seen.opacity) : 1;
       const a = leaveEl.animate(
@@ -148,7 +132,6 @@ export function BlurSwap({
           { opacity: 0, filter: B, transform: `scale(${GROW})` },
         ],
         {
-          // an interrupted copy that was barely visible leaves faster
           duration: seen ? D * Math.max(0.4, startOpacity) : D,
           easing: EASE_OUT,
           fill: 'forwards',
@@ -157,7 +140,6 @@ export function BlurSwap({
       anims.push(a);
     }
 
-    // New content: sharpens in from a blur at 98%, a little behind the leaving copy.
     const enter = curEl.animate(
       [
         { opacity: 0, filter: B, transform: `scale(${SHRINK})` },
@@ -174,17 +156,14 @@ export function BlurSwap({
         if (running.current !== anims) return;
         running.current = [];
         delete box.dataset.swapping;
-        // lock the resting size for the next swap
         const r = box.getBoundingClientRect();
         idle.current = { w: r.width, h: r.height };
         finishLeave();
       })
       .catch(() => {
-        /* cancelled by a newer swap */
       });
-  }, [st.cur]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [st.cur]);
 
-  // Remember the resting size (content may also change height while idle).
   useLayoutEffect(() => {
     const box = boxRef.current;
     if (box && running.current.length === 0) {
@@ -229,5 +208,4 @@ export function BlurSwap({
   );
 }
 
-/** Same component under affectUI's name. */
 export const BlurCrossfade = BlurSwap;

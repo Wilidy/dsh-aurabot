@@ -25,7 +25,6 @@ export function promptBlock(owner: string, kind: PromptKind, id: string, entry: 
   }
 }
 
-// 每个会话只保留每块的最新值。组装可能被重试或放弃，实际提交和撤回由 DSH 判断。
 export function createPromptSnapshot() {
   const values = new Map<string, { hash: string; text: string }>()
   let combined: string | undefined

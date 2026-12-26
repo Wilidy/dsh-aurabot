@@ -1,4 +1,3 @@
-/* Agent Queue – rebuilt from the public demo of affectUI's Agent Queue (Pro; no code copied) */
 :where(.ab-root) .ui-agq {
   --ui-agq-ring: color-mix(in srgb, var(--oa-text) 8%, transparent);
   --ui-agq-hair: color-mix(in srgb, var(--oa-text) 7%, transparent);
@@ -8,7 +7,6 @@
   --ui-agq-ok: var(--oa-ok);
   --ui-agq-bad: var(--oa-bad);
   --ui-agq-live: var(--oa-info, #2f7de1);
-  /* one hue per kind: llm violet, tool teal, agent slate, human blue */
   --ui-agq-llm: #5b5bd6;
   --ui-agq-llm-ink: #4747c2;
   --ui-agq-tool: #1596ad;
@@ -55,8 +53,6 @@
 :where(.ab-root) :where(.ui-agq) :where(button, h3, h4, p, dl, dd, output) { margin: 0; font: inherit; }
 :where(.ab-root) :where(.ui-agq) :where(button) { color: inherit; cursor: pointer; border: 0; background: none; padding: 0; }
 :where(.ab-root) .ui-agq :focus-visible { outline: 2px solid var(--oa-ring); outline-offset: 2px; }
-
-/* header */
 :where(.ab-root) .ui-agq__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-block-size: 54px; padding: 10px 16px; }
 :where(.ab-root) .ui-agq__logo { flex: none; color: var(--ui-agq-human); }
 :where(.ab-root) .ui-agq__title { font-size: 14px; font-weight: 600; }
@@ -86,8 +82,6 @@
 :where(.ab-root) .ui-agq__step button:hover:not(:disabled) { color: var(--oa-text); background: var(--oa-soft); }
 :where(.ab-root) .ui-agq__step button:disabled { opacity: 0.35; cursor: default; }
 :where(.ab-root) .ui-agq__step output { min-inline-size: 22px; text-align: center; font-weight: 500; font-variant-numeric: tabular-nums; }
-
-/* four numbers */
 :where(.ab-root) .ui-agq__stats { display: grid; grid-template-columns: repeat(4, 1fr); box-shadow: 0 1px 0 var(--ui-agq-hair), 0 -1px 0 var(--ui-agq-hair); }
 :where(.ab-root) .ui-agq__stats > div { position: relative; padding: 14px 16px 13px; min-inline-size: 0; }
 :where(.ab-root) .ui-agq__stats > div + div::before { content: ''; position: absolute; inset-inline-start: 0; inset-block: 16px 14px; inline-size: 1px; background: var(--ui-agq-hair); }
@@ -95,8 +89,6 @@
 :where(.ab-root) .ui-agq__stats dd { font-size: 17px; font-weight: 500; line-height: 1.4; font-variant-numeric: tabular-nums; transition: color 0.4s var(--ui-agq-ease); white-space: nowrap; }
 :where(.ab-root) .ui-agq__stats dd small { margin-inline-start: 1px; color: var(--oa-muted); font-size: 13px; font-weight: 400; }
 :where(.ab-root) .ui-agq__stats .is-hot dd { color: color-mix(in srgb, var(--ui-agq-amber) 70%, var(--oa-text)); }
-
-/* flow: queue → workers → done / failed */
 :where(.ab-root) .ui-agq__flow { display: grid; grid-template-columns: clamp(170px, 26%, 260px) minmax(0, 1fr) 92px; gap: 24px; padding: 16px; }
 :where(.ab-root) .ui-agq__h { display: flex; align-items: baseline; gap: 6px; margin-block-end: 10px; color: var(--oa-muted); font-size: 11.5px; font-weight: 500; }
 :where(.ab-root) .ui-agq__h b { color: var(--oa-text); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -128,8 +120,6 @@
   box-shadow: inset 0 0 0 1px var(--ui-agq-hair);
 }
 :where(.ab-root) .ui-agq__idle { position: absolute; inset-inline-start: 10px; inset-block: 0; display: flex; align-items: center; color: color-mix(in srgb, var(--oa-muted) 75%, transparent); font-size: 13px; }
-
-/* a job: waiting card, running bar, finished card */
 :where(.ab-root) .ui-agq__job {
   position: relative; display: flex; align-items: center; gap: 8px; box-sizing: border-box; inline-size: 100%; block-size: 28px; padding-inline: 4px 9px;
   overflow: hidden; border-radius: 7px; background: var(--ui-agq-card); box-shadow: 0 0 0 1px var(--ui-agq-ring), var(--oa-shadow-sm);
@@ -144,8 +134,6 @@
 :where(.ab-root) .ui-agq__job[data-state='run'] .ui-agq__job-time { color: var(--k-ink); }
 :where(.ab-root) .ui-agq__retry { position: relative; flex: none; display: inline-flex; align-items: center; gap: 2px; block-size: 16px; padding-inline: 4px; border-radius: 5px; background: color-mix(in srgb, var(--ui-agq-amber) 20%, transparent); color: color-mix(in srgb, var(--ui-agq-amber) 80%, var(--oa-text)); font-size: 10.5px; font-weight: 600; }
 :where(.ab-root) .ui-agq__hi { position: relative; flex: none; inline-size: 6px; block-size: 6px; border-radius: 50%; background: var(--ui-agq-bad); }
-
-/* growing bar: a slab slid in from the start; its front edge glows, a sheen runs over it */
 :where(.ab-root) .ui-agq__fill {
   position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(var(--ui-agq-sweep), color-mix(in srgb, var(--k) 4%, transparent), color-mix(in srgb, var(--k) 20%, transparent));
@@ -165,13 +153,11 @@
 }
 :where(.ab-root)[data-oa-dark] .ui-agq__fill::before, :where(.ab-root).dark .ui-agq__fill::before { background: linear-gradient(var(--ui-agq-sweep), transparent, rgb(255 255 255 / 0.12), transparent); }
 @keyframes ab-oa-agq-sheen { to { inset-inline-start: 110%; } }
-/* rate limit: bars stop and turn amber */
 :where(.ab-root) .ui-agq__job[data-state='paused'] { --k: var(--ui-agq-amber); --k-ink: color-mix(in srgb, var(--ui-agq-amber) 78%, var(--oa-text)); }
 :where(.ab-root) .ui-agq__job[data-state='paused'] .ui-agq__fill { transition: none; background: linear-gradient(var(--ui-agq-sweep), color-mix(in srgb, var(--k) 6%, transparent), color-mix(in srgb, var(--k) 24%, transparent)); }
 :where(.ab-root) .ui-agq__job[data-state='paused'] .ui-agq__fill::before { animation: none; opacity: 0; }
 :where(.ab-root) .ui-agq__job[data-state='paused'] .ui-agq__job-ic { background: color-mix(in srgb, var(--k) 20%, transparent); }
 :where(.ab-root) .ui-agq__job[data-state='paused'] .ui-agq__job-time { color: var(--k-ink); }
-/* done: green for a beat; failed: red and a shake */
 :where(.ab-root) .ui-agq__job[data-state='done'] { --k: var(--ui-agq-ok); --k-ink: var(--ui-agq-ok); }
 :where(.ab-root) .ui-agq__job[data-state='done'] .ui-agq__fill { transition: none; background: color-mix(in srgb, var(--k) 20%, transparent); }
 :where(.ab-root) .ui-agq__job[data-state='done'] .ui-agq__fill::before, :where(.ab-root) .ui-agq__job[data-state='done'] .ui-agq__fill::after { display: none; }
@@ -181,8 +167,6 @@
 :where(.ab-root) .ui-agq__job[data-state='fail'] .ui-agq__fill::before, :where(.ab-root) .ui-agq__job[data-state='fail'] .ui-agq__fill::after { display: none; }
 :where(.ab-root) .ui-agq__job[data-state='fail'] .ui-agq__job-time { color: var(--k-ink); }
 @keyframes ab-oa-agq-shake { 12% { transform: translateX(-4px); } 28% { transform: translateX(4px); } 44% { transform: translateX(-3px); } 60% { transform: translateX(3px); } 78% { transform: translateX(-1.5px); } }
-
-/* done / failed tiles */
 :where(.ab-root) .ui-agq__tiles { display: flex; flex-direction: column; gap: 8px; }
 :where(.ab-root) .ui-agq__tile {
   position: relative; display: grid; grid-template-columns: auto 1fr; align-content: space-between; align-items: center; gap: 8px; block-size: 85px; box-sizing: border-box; padding: 12px;
@@ -197,8 +181,6 @@
 :where(.ab-root) .ui-agq__fly { position: absolute; z-index: 3; pointer-events: none; border-radius: 7px; transform-origin: center; will-change: transform, opacity; }
 :where(.ab-root) .ui-agq__fly--done { background: color-mix(in srgb, var(--ui-agq-ok) 34%, transparent); }
 :where(.ab-root) .ui-agq__fly--failed { background: color-mix(in srgb, var(--ui-agq-bad) 32%, transparent); }
-
-/* depth chart */
 :where(.ab-root) .ui-agq__depth { padding: 14px 16px 16px; box-shadow: 0 -1px 0 var(--ui-agq-hair); }
 :where(.ab-root) .ui-agq__depth .ui-agq__h { margin-block-end: 8px; }
 :where(.ab-root) .ui-agq__chart { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); direction: ltr; }
@@ -216,8 +198,6 @@
 :where(.ab-root) .ui-agq__xs { position: absolute; inset-inline: 0; inset-block-end: 0; display: flex; justify-content: space-between; color: var(--oa-muted); font-size: 12px; direction: rtl; }
 :where(.ab-root) .ui-agq__xs span:first-child { order: 2; }
 :where(.ab-root) .ui-agq__xs span:last-child { order: 1; }
-
-/* the card for a job */
 :where(.ab-root) .ui-agq__pop {
   position: absolute; z-index: 5; inline-size: min(280px, calc(100% - 16px)); box-sizing: border-box; padding: 12px; border-radius: 12px;
   background: var(--ui-agq-card); box-shadow: 0 0 0 1px var(--ui-agq-ring), 0 10px 30px -6px rgb(0 0 0 / 0.22), 0 2px 6px rgb(0 0 0 / 0.06);
@@ -241,8 +221,6 @@
 :where(.ab-root) .ui-agq__err { margin-block-start: 8px; color: var(--ui-agq-bad); font-size: 12.5px; }
 :where(.ab-root) .ui-agq__acts { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 10px; }
 :where(.ab-root) .ui-agq__sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-/* narrow: the flow stacks – queue on top, workers (just their marks) below, Done and Failed side by side */
 @container agq (max-width: 599px) {
   :where(.ab-root) .ui-agq__flow { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 14px 16px; }
   :where(.ab-root) .ui-agq__col--queue { order: 1; }

@@ -337,7 +337,6 @@ test('群公共记忆只在本群和主人私聊出现，不能携带主人私�
     /群每周五/,
   )
   assert.doesNotMatch(mem.recallHint(privateChat(A), '每周五晚上一起打游戏'), /群每周五/)
-  // 授权群无需另设共享级别。
   assert.match(mem.recallHint(privateChat(OWNER), '每周五晚上一起打游戏'), /群每周五/)
   assert.doesNotMatch(
     mem.recallHint(groupChat('777'), '晚上一起打游戏', '', '', [OWNER, A]),

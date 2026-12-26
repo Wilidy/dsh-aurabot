@@ -1,5 +1,3 @@
-// Adapted from affectUI Cover Flow (MIT, see LICENSE), revision 1bded5c55fdf6b3328ecb166d84659f5240ca257
-// https://github.com/flohoeller/affectui/blob/main/illustrations/cover-flow.tsx
 import * as React from "react";
 
 import {
@@ -13,57 +11,36 @@ import {
   type ReactNode,
 } from "react";
 
-/*
- * Cover Flow – browse covers in 3D.
- * The cover in front faces you; the others turn away and stack up on both sides, with a soft reflection
- * on the floor. Drag, flick, scrub with the trackpad, use the arrow keys or click a cover – a spring
- * carries the row along and settles on the nearest cover. The caption below rolls to the new title.
- * The spring updates transforms directly. Only active-card changes update React during a drag.
- * Canvas scopes cover-flow.css to the console and loads it with the base theme.
- */
-
 export type CoverFlowItem = {
   id: string | number;
   title?: string;
   subtitle?: string;
-  /** Image URL – or pass your own cover with `cover` */
   image?: string;
   alt?: string;
-  /** Any content instead of an image: artwork, a video, a product card */
   cover?: ReactNode;
 };
 
 export type CoverFlowProps = {
   items: CoverFlowItem[];
   headerActions?: ReactNode;
-  /** Controlled front cover */
   index?: number;
-  /** Starting cover when uncontrolled – defaults to the middle one */
   defaultIndex?: number;
   onIndexChange?: (index: number) => void;
-  /** Clicking (or pressing Enter on) the cover in front */
   onSelect?: (item: CoverFlowItem, index: number) => void;
-  /** Cover size in px – scales down on narrow containers */
   itemWidth?: number;
   itemHeight?: number;
-  /** How far the side covers turn away, in degrees */
   angle?: number;
-  /** Mirror the covers on the floor */
   reflection?: boolean;
-  /** Title and subtitle of the front cover */
   caption?: boolean;
-  /** Replaces the default caption (title and subtitle) */
   renderCaption?: (item: CoverFlowItem, index: number) => ReactNode;
-  /** Previous / next buttons next to the caption */
   controls?: boolean;
-  /** A row of small position ticks under the caption */
   ticks?: boolean;
   "aria-label"?: string;
   className?: string;
 };
 
-const VISIBLE = 7; // covers drawn on each side
-const DRAG_PX = 110; // drag distance per cover, before scaling
+const VISIBLE = 7;
+const DRAG_PX = 110;
 
 export function CoverFlow({
   items,
@@ -89,22 +66,20 @@ export function CoverFlow({
   const start = clamp(index ?? defaultIndex ?? Math.floor(last / 2));
 
   const [active, setActive] = useState(start);
-  const [dir, setDir] = useState(1); // direction of travel, for the caption
+  const [dir, setDir] = useState(1);
   const [scale, setScale] = useState(1);
 
   const root = useRef<HTMLDivElement>(null);
   const cards = useRef(new Map<number, HTMLDivElement>());
-  // Motion state lives outside React: pos follows target on a spring, painted every frame
   const m = useRef({ pos: start, target: start, vel: 0, raf: 0, last: 0, active: start });
   const opts = useRef({ angle, scale, itemWidth, onIndexChange, count });
   opts.current = { angle, scale, itemWidth, onIndexChange, count };
 
-  // Place every cover for the current (fractional) position
   const paint = useCallback(() => {
     const { pos } = m.current;
     const { angle: a, scale: s, itemWidth: w } = opts.current;
-    const gap = w * 0.78 * s; // center cover to the first side cover
-    const step = w * 0.27 * s; // between side covers
+    const gap = w * 0.78 * s;
+    const step = w * 0.27 * s;
     const depth = w * 0.7 * s;
     cards.current.forEach((el, i) => {
       if (!el) return;
@@ -114,15 +89,15 @@ export function CoverFlow({
         el.style.visibility = "hidden";
         return;
       }
-      const t = Math.min(ad, 1); // 0 in front, 1 once fully turned
+      const t = Math.min(ad, 1);
       const dir = Math.sign(d);
       const x = dir * (t * gap + Math.max(ad - 1, 0) * step);
       el.style.visibility = "";
-      const k = 1 - t * 0.08 - Math.min(Math.max(ad - 1, 0), 4) * 0.015; // recede a little more with distance
+      const k = 1 - t * 0.08 - Math.min(Math.max(ad - 1, 0), 4) * 0.015;
       el.style.transform = `translate3d(${x}px, 0, ${-t * depth}px) rotateY(${-dir * t * a}deg) scale(${k.toFixed(4)})`;
       el.style.zIndex = String(1000 - Math.round(ad * 10));
       el.style.setProperty("--ui-cf-t", t.toFixed(3));
-      el.style.setProperty("--ui-cf-d", Math.min(Math.max(d, -1.5), 1.5).toFixed(3)); // drives the image drift
+      el.style.setProperty("--ui-cf-d", Math.min(Math.max(d, -1.5), 1.5).toFixed(3));
       el.dataset.side = d < 0 ? "left" : "right";
     });
     const now = Math.round(Math.min(Math.max(pos, 0), opts.current.count - 1));
@@ -134,7 +109,6 @@ export function CoverFlow({
     }
   }, []);
 
-  // Spring toward the target; stops itself once settled
   const run = useCallback(() => {
     const s = m.current;
     if (s.raf) return;
@@ -143,7 +117,7 @@ export function CoverFlow({
       const dt = Math.min(now - s.last, 32) / 1000;
       s.last = now;
       const k = 190;
-      const c = 2 * Math.sqrt(k) * 0.92; // a hair under critical: settles with the faintest give
+      const c = 2 * Math.sqrt(k) * 0.92;
       s.vel += (k * (s.target - s.pos) - c * s.vel) * dt;
       s.pos += s.vel * dt;
       if (Math.abs(s.target - s.pos) < 0.0006 && Math.abs(s.vel) < 0.002) {
@@ -170,18 +144,15 @@ export function CoverFlow({
 
   useEffect(() => () => cancelAnimationFrame(m.current.raf), []);
 
-  // Controlled index
   useEffect(() => {
     if (index !== undefined && index !== Math.round(m.current.target)) goTo(index);
   }, [index, goTo]);
 
-  // Keep the position valid when items are added or removed
   useEffect(() => {
     if (m.current.target > last) goTo(last);
     else paint();
   }, [last, goTo, paint]);
 
-  // Scale covers down when the container is narrow
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
@@ -192,10 +163,8 @@ export function CoverFlow({
     ro.observe(el);
     return () => ro.disconnect();
   }, [itemWidth]);
-  // After every render: items may have been reordered or resized (cheap – React renders only on a new front cover)
   useLayoutEffect(paint);
 
-  // Trackpad / horizontal wheel scrubs; vertical scrolling stays with the page
   const snapTimer = useRef(0);
   useEffect(() => {
     const el = root.current;
@@ -210,7 +179,6 @@ export function CoverFlow({
       s.target = Math.min(Math.max(s.target + dx / unit, -0.35), opts.current.count - 1 + 0.35);
       run();
       window.clearTimeout(snapTimer.current);
-      // Settle with the swipe's momentum: lean toward the direction it was going
       snapTimer.current = window.setTimeout(() => goTo(s.target + Math.sign(dx) * 0.3), 110);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
@@ -220,7 +188,6 @@ export function CoverFlow({
     };
   }, [run, goTo]);
 
-  // Drag and flick: the row follows the finger 1:1, a flick carries on, then it settles on a cover
   const drag = useRef<{ id: number; x: number; from: number; moved: boolean; hit: number | null; samples: { x: number; t: number }[] } | null>(null);
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || e.isPrimary === false || drag.current) return;
@@ -250,7 +217,7 @@ export function CoverFlow({
     s.raf = 0;
     let p = d.from - dx / (DRAG_PX * opts.current.scale);
     const max = opts.current.count - 1;
-    if (p < 0) p = p * 0.3; // rubber band past the ends
+    if (p < 0) p = p * 0.3;
     if (p > max) p = max + (p - max) * 0.3;
     s.pos = s.target = p;
     s.vel = 0;
@@ -268,7 +235,6 @@ export function CoverFlow({
       return;
     }
     if (!d.moved) {
-      // A click: bring that cover to the front, or select it if it is already there
       if (d.hit === null) return;
       if (d.hit === Math.round(m.current.target) && Math.abs(d.hit - m.current.pos) < 0.06) onSelect?.(items[d.hit], d.hit);
       else goTo(d.hit);
@@ -277,12 +243,10 @@ export function CoverFlow({
     const first = d.samples[0];
     const lastS = d.samples[d.samples.length - 1];
     const dt = Math.max(lastS.t - first.t, 1);
-    // A stationary finger has no residual momentum when it lifts.
     const v = performance.now() - lastS.t > 85 ? 0 : -((lastS.x - first.x) / dt) * 1000 / (DRAG_PX * opts.current.scale);
     const s = m.current;
     s.vel = v;
     let to = Math.round(s.pos + v * 0.18);
-    // A quick flick always moves at least one cover
     if (Math.abs(v) > 0.8 && to === Math.round(d.from)) to += Math.sign(v);
     goTo(to);
   };
@@ -313,7 +277,6 @@ export function CoverFlow({
             draggable={false}
             loading="lazy"
             decoding="async"
-            // A picture that doesn't load leaves the plain cover instead of a broken image and its alt text
             onError={(e) => (e.currentTarget.style.visibility = "hidden")}
           />
         ) : null)}
@@ -357,7 +320,7 @@ export function CoverFlow({
             </button>
           )}
           </div>
-          {/* Up to 15 covers a tick each – beyond that a quiet count, ticks would run past the edge */}
+          { }
           {ticks && count > 15 && (
             <div className="ui-cf__counter" aria-hidden="true">
               {active + 1} / {count}

@@ -148,7 +148,6 @@ export function createSubagent({
         const opening = subagents.startActivation({
           provider: 'spawn',
           label: String(title || name || '任务').slice(0, 80),
-          // 新版 DSH 读顶层字段，旧版读 request。一次提交，避免重试时重复执行。
           ...request,
           request,
           signal: ac.signal,
@@ -166,7 +165,6 @@ export function createSubagent({
           unregister.push(guardChild(activation.childId, guard))
         if (activation.childId) recordHarnessSession(activation.childId)
       })
-      // DSH 接单后不再监听启动信号，超时也要进入 finally 释放本次执行。
       const r = await Promise.race([timeout, activation.result])
       if (!allowed()) throw Error('委派授权已变化')
       if (r && r.error) throw new Error(`子智能体执行失败：${r.error}`)

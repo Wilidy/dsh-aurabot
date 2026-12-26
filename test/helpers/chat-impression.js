@@ -23,7 +23,6 @@ export function setup(t, { autoUpdate, extras = false, onRequest, global = true 
   const previous = process.env.AURABOT_DATA_DIR
   process.env.AURABOT_DATA_DIR = dir
   const now = Date.now()
-  // 群聊记录：3 个不同的人发言，满足群印象提炼条件
   const rows = [
     { uid: A, who: '甲', text: '今天游戏打折', chatId: GID, t: now - 3000 },
     { uid: B, who: '乙', text: '我也看到了', chatId: GID, t: now - 2000 },

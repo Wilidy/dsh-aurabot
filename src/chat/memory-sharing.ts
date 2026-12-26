@@ -15,7 +15,6 @@ export type SharingPolicy = {
   group?: { ownerBrief?: { enabled?: boolean; groups?: string[] } }
   debug?: boolean
 }
-// 查询只存在于本次读取的视图中，不能写入配置或备份。
 export function sharingPolicy<T extends SharingPolicy>(cfg: T, chat?: { matchingPersonas?: PersonaResolver }): T {
   const resolve = chat?.matchingPersonas
   return resolve ? { ...cfg, [routes]: resolve } : cfg
@@ -59,7 +58,6 @@ export function receivesGroupMemory(cfg: SharingPolicy, chatId: string) {
   return isOwnerRoom(cfg, chatId)
 }
 
-// Permission is attached to the actual login, not just the adapter instance.
 export function sharedGroup(cfg: SharingPolicy, source: string, selfId: string, persona: string) {
   const target = targetOfRoom(source)
   return !!target && target.type !== 'private' && !!selfId && !!persona && !cfg.debug &&

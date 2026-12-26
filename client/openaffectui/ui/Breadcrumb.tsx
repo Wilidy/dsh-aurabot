@@ -1,7 +1,6 @@
 import * as React from 'react';
 import type { ElementType } from 'react';
 
-/** Path trail, e.g. خانه › تهران › عکاس عروسی. The last item is the current page and is not a link. Server-safe. */
 export function Breadcrumb({ items, label = 'مسیر صفحه', as: Tag = 'a', className }: {
   items: { label: string; href?: string }[];
   label?: string;

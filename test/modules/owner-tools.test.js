@@ -35,7 +35,7 @@ test('群名单指令默认限主人，管理工具执行时重新校验当前�
     assert.equal(options.authority, 5)
     assert.equal(typeof handler, 'function')
   }
-  assert.deepEqual(ctx.config, { help:false, inspect:true, mood:false, state:false })
+  assert.deepEqual(ctx.config, { help: false, inspect: true, mood: false, state: false })
   const session = { authority: 3 }
   const where = {
     session,

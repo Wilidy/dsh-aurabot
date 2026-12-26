@@ -1,5 +1,3 @@
-// 仅由托管协议端的 Node 子进程预加载。上游 0.17/0.18 的 sendMediaCommand
-// 省略了第三个参数，回落到 30 秒。只在内存中为这一个调用传入超时。
 import { registerHooks } from 'node:module'
 import { realpathSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'

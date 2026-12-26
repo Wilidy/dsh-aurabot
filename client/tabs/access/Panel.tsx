@@ -1,3 +1,4 @@
+import { PageEdits } from '../../core/ui/page-edits.ts'
 import React from '../../core/ui/react.ts'
 import { useState, useRef } from '../../core/ui/react.ts'
 import { post } from '../../core/api/api.ts'
@@ -9,7 +10,9 @@ function Access(props) {
     const value = window.location && new URL(window.location.href).searchParams.get('aurabotAccess')
     return ['blacklist', 'directory'].includes(value) ? value : 'whitelist'
   })
-  const selectTab = (next) => {
+  const edits = React.useContext(PageEdits)
+  const selectTab = async (next) => {
+    if (tab === 'directory' && next !== tab && edits && !(await edits.confirmLeave())) return
     const url = new URL(location.href)
     url.searchParams.set('aurabotAccess', next)
     history.replaceState(history.state, '', url)

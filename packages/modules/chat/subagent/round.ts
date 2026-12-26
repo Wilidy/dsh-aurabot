@@ -1,10 +1,8 @@
-// Bound model calls at the parent turn, independently of tool reloads and child lifetime.
 const taskName = 'aura-tool-task'
 const launches = new Set(['start', 'resume', 'retry', 'rework'])
 const refuse = (message: string) => ({ ok: false, message })
 const stopHint = '本轮到此结束。直接回复处理结果，不再派遣、查询状态或调用其他工具。'
 
-// Only fixed, public reasons may be echoed directly into the conversation.
 function failureReason(message: string) {
   if (message?.includes('宿主不支持独立子会话')) return 'DSH 子智能体服务不可用，未启动任务。'
   if (message?.includes('任务记录')) return '任务记录读写异常，请主人检查聊天模块日志。'
@@ -18,13 +16,11 @@ function stop(st, guard, agent, log) {
   if (st.taskRound !== guard || guard.stopped) return
   guard.stopped = true
   log.warn('检测到委派工具循环，停止主会话本轮生成', guard.reason)
-  // Never interrupt the worker or an incoming replacement turn.
   try {
     void Promise.resolve(agent?.cancel?.({ kind: 'user' })).catch(() => {})
   } catch {}
 }
 
-// Unknown tool names bypass tool.execute. Count subsequent model steps too.
 export function taskStep(st, agent, log) {
   const g = st.taskRound
   if (g?.closed && ++g.steps >= 2) stop(st, g, agent, log)

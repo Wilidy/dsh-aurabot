@@ -119,14 +119,11 @@ export function createHttp({ ctx, getConfig, log, prefix, getMods }: HttpOptions
     }
     if (!path.startsWith(prefix + '/') && path !== prefix) return false
     if (!force && ADMIN_EXEMPT_PREFIXES.some((p) => path.startsWith(p))) return false
-    // DSH 先校验 Host、来源和凭据，再把已认证的 Peer 传给路由。
-    // 只信任宿主传入的身份，不能从转发头、请求对象或地址推断所有者。
     if (peer !== undefined) {
       if (isHostOwner(ctx, req)) return false
       send(res, 403, { ok: false, code: 'PANEL_OWNER', message: '管理面板需要 DSH 所有者身份。' })
       return true
     }
-    // 未传入 Peer 的旧宿主仍限制为本机访问。
     if (requestIsLocal(req)) return false
     log.warn(`管理接口拒绝远端访问：${path}`)
     send(res, 403, {

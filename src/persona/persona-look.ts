@@ -4,7 +4,7 @@ import { dataDir, readJson, writeJson, ensureDir } from '../core/store/index.ts'
 import { askModel, canSeeImages, type AskModelOptions } from '../core/llm/index.ts'
 import { githubDownload, type DownloadFetch } from '../core/net/github-download.ts'
 import { proxyOptions, type GithubMirrorOptions } from '../core/config/github-mirrors.ts'
-import { githubRawImageUrl, normalizeReferenceImages } from './frontmatter.ts'
+import { githubRawImageUrl, normalizeReferenceImages, parsePersonaFrontMatter, personaHeader } from './frontmatter.ts'
 
 export { githubRawImageUrl }
 
@@ -65,6 +65,16 @@ export function lookMime(buf) {
 }
 
 export function readLook(id) {
+  const look = readLookMeta(id)
+  const { card } = paths(id)
+  if (existsSync(card)) {
+    const parsed = parsePersonaFrontMatter(id, readFileSync(card, 'utf8'))
+    look.appearance = parsed.appearance ?? look.appearance
+  }
+  return look
+}
+
+function readLookMeta(id) {
   const p = paths(id)
   const meta = readJson(p.meta, {}) || {}
   let images
@@ -122,7 +132,7 @@ function persist(p, look) {
 }
 
 export function lookImage(id, imageId) {
-  const look = readLook(id)
+  const look = readLookMeta(id)
   if (imageId !== undefined && (typeof imageId !== 'string' || !validImageId(imageId)))
     throw new Error('人设图 id 无效')
   const item =
@@ -137,11 +147,11 @@ export function lookImage(id, imageId) {
 }
 
 export function lookImages(id) {
-  return readLook(id).images.map((item) => lookImage(id, item.id))
+  return readLookMeta(id).images.map((item) => lookImage(id, item.id))
 }
 
 export function lookReferences(id, { lazy = false }: LookReferencesOptions = {}) {
-  return readLook(id)
+  return readLookMeta(id)
     .images.filter((item) => item.reference)
     .map((item) =>
       lazy
@@ -246,9 +256,21 @@ export function deleteLookImage(id, imageId) {
 export function saveAppearance(id, text, source = 'manual') {
   const p = savedPaths(id)
   if (typeof text !== 'string') throw new Error('外貌描述须为文字')
+  const appearance = text.trim().slice(0, 2000)
+  const raw = readFileSync(p.card, 'utf8')
+  if (parsePersonaFrontMatter(id, raw).appearance !== appearance) {
+    const eol = raw.includes('\r\n') ? '\r\n' : '\n'
+    const line = 'appearance: ' + JSON.stringify(appearance)
+    const header = personaHeader(raw)
+    const updated = header
+      ? raw.replace(header[0], () => header[0].replace(header[1], () =>
+          [...header[1].split(/\r?\n/).filter(row => !row.startsWith('appearance:')), line].join(eol)))
+      : ['---', line, '---', '', raw].join(eol)
+    writeFileSync(p.card, updated, 'utf8')
+  }
   persist(p, {
-    ...readLook(id),
-    appearance: text.trim().slice(0, 2000),
+    ...readLookMeta(id),
+    appearance,
     appearanceAt: Date.now(),
     source: source === 'vision' ? 'vision' : 'manual',
     stale: false,
@@ -258,7 +280,7 @@ export function saveAppearance(id, text, source = 'manual') {
 
 export function deleteLook(id) {
   const p = paths(id)
-  for (const item of readLook(id).images) {
+  for (const item of readLookMeta(id).images) {
     const file = imagePath(id, item)
     if (existsSync(file)) unlinkSync(file)
   }
@@ -303,7 +325,7 @@ export async function importReferenceImages(
   const failed: Array<{ url: string; reason: string }> = []
 
   for (const rawUrl of normalized) {
-    if (readLook(id).images.length >= MAX_LOOK_IMAGES) {
+    if (readLookMeta(id).images.length >= MAX_LOOK_IMAGES) {
       skipped++
       continue
     }

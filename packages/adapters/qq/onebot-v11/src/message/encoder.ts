@@ -100,7 +100,6 @@ export class OneBotMessageEncoder extends MessageEncoder {
   private async append(segment: OneBotSegment) {
     if (segment.type === 'face') return
     if (segment.type !== 'record') return this.prepareSegment(segment)
-    // 转码/读取发生在网关请求前。只有此处可以确定语音没有投递。
     try {
       await this.prepareSegment(segment)
     } catch (error) {

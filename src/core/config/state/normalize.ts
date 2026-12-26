@@ -100,7 +100,6 @@ function normalizeNotice(v: unknown): AurabotConfig['notice'] {
 export function normalize(raw: RawConfig | null | undefined): AurabotConfig {
   const c = deepMerge<AurabotConfig>(DEFAULTS, raw)
   migrateOneBot(c)
-  // 旧外置子实例没有模式字段。避免切换主实例模式时连带切换子实例。
   const oneBot = c.ext?.[oneBotModule]
   if (Array.isArray(oneBot?.instances)) {
     oneBot.instances = oneBot.instances.map((row) => {
@@ -206,7 +205,6 @@ export function normalize(raw: RawConfig | null | undefined): AurabotConfig {
   c.browser.idleMinutes = num(c.browser.idleMinutes, 10, 1, 1440)
   c.browser.enableSearchTools = bool(c.browser.enableSearchTools, true)
   c.update = { channel: c.update?.channel === 'stable' ? 'stable' : 'development' }
-  // 新配置默认允许发送。兼容旧档案的显式禁用，升级时不扩大本机文件的可访问范围。
   c.files.enabled = bool(c.files.enabled, true)
   c.files.folderEnabled = bool(c.files.folderEnabled, true)
   const legacyDownloadLimit = isObj(raw?.security) ? raw.security.downloadMaxMB : undefined
@@ -306,7 +304,6 @@ export function normalize(raw: RawConfig | null | undefined): AurabotConfig {
     ? String(c.voice.volcano.resourceId)
     : ''
   c.voice.volcano.customVoiceType = String(c.voice.volcano.customVoiceType ?? '').trim().slice(0, 120)
-  // 旧配置按复刻 ID 判断音色来源，切回预置时仍保留已训练的 ID。
   c.voice.volcano.voiceSource =
     c.voice.volcano.voiceSource === 'preset' ? 'preset' : c.voice.volcano.customVoiceType ? 'clone' : ''
   c.voice.volcano.customResourceId = normalizeVolcanoCloneModel(c.voice.volcano.customResourceId)
@@ -551,7 +548,6 @@ export function normalize(raw: RawConfig | null | undefined): AurabotConfig {
   for (const k of Object.keys(DEFAULT_TIER_DAYS))
     c.memory.tierDays[k] = Math.round(num(c.memory.tierDays[k], DEFAULT_TIER_DAYS[k], 0, BIG))
 
-  // 老版 commands 在生成批量确认摘要时直接调用 .includes()。仅提供空快照，绝不加载或保存旧名单。
   Object.defineProperty(c.memory, 'passiveGroups', {
     value: Object.freeze([]), configurable: true, enumerable: false, writable: true,
   })

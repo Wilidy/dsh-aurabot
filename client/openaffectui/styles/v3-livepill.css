@@ -1,4 +1,3 @@
-/* LivePill. Needs v3-base.css. */
 :where(.ab-root) .v3-pill { display: inline-flex; align-items: center; gap: 8px; min-block-size: 40px; padding: 0 16px; margin: 0; border: 0; border-radius: 22px; background: var(--v3-surface); box-shadow: var(--v3-shadow); font-size: 0.9rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
 :where(.ab-root) .v3-pill:disabled { cursor: default; color: var(--v3-text); opacity: 1; }
 :where(.ab-root) .v3-pill:focus-visible { outline: 2px solid var(--v3-text); outline-offset: 2px; }

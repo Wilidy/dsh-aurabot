@@ -1,7 +1,6 @@
 import type { User } from './bot.ts'
 import type { Element } from '../core/element.ts'
 
-// Satori v1 message-created。适配器可以省略由框架按当前连接补齐的登录信息和序号。
 export interface SatoriMessageInput {
   type: 'message-created'
   id?: string | number
@@ -15,7 +14,6 @@ export interface SatoriMessageInput {
   message: { id?: string; content?: string; created_at?: number }
 }
 
-// 本地路由和平台回执不塞进 Satori 的消息正文。
 export interface AdapterMessageContext {
   scope?: 'group' | 'channel'
   raw?: unknown

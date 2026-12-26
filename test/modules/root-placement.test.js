@@ -3,7 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bindInstances, emptyTree, indexTree, upgradeRootPlacement } from '../../src/core/config/canvas/tree.ts'
 import { editTree } from '../../src/core/config/canvas/edit.ts'
-import { groupOrder } from '../../client/core/group-order.ts'
+import { groupChanges, groupState } from '../../src/core/module/kernel/groups.ts'
+import { groupOrder, previewMove } from '../../client/core/group-order.ts'
 import { groupPlugins, groupView } from '../../client/core/canvas.ts'
 import { appendOrder } from '../../src/core/config/canvas/placement.ts'
 
@@ -72,4 +73,20 @@ test('历史服务组移至根时保留身份、排序和暂停状态，其他�
   assert.deepEqual(tree.instances.map(row => row.id), original.instances.map(row => row.id))
   assert.deepEqual(byId('voice'), original.instances.find(row => row.moduleId === 'voice'))
   assert.throws(() => upgradeRootPlacement({ ...original, groups: original.groups.slice(0, 1) }), /找不到所属/)
+})
+
+test('批量移动只提交最终位置，失败时不改变原目录或生命周期', () => {
+  const tree = fixture()
+  const voice = tree.instances.find(row => row.moduleId === 'voice')
+  const hook = tree.instances.find(row => row.moduleId === 'hook')
+  const first = { type: 'move', id: voice.id, groupId: tree.groups[1].id }
+  const second = { type: 'move', id: voice.id, groupId: tree.rootId, before: hook.id }
+  const next = editTree(tree, { type: 'moves', items: [first, second] })
+  assert.deepEqual(next, previewMove(previewMove(tree, first), second))
+  assert.equal(groupChanges(groupState(tree), groupState(next)).size, 0)
+  assert.equal(groupChanges(groupState(tree), groupState(editTree(tree, first))).size, 1)
+  assert.throws(() => editTree(tree, { type: 'moves', items: [first, { ...first, id: hook.id }] }), /根分组/)
+  assert.throws(() => editTree(tree, { type: 'moves', items: [first, second] }, new Set([voice.id])), /未保存/)
+  assert.throws(() => editTree(tree, { type: 'moves', items: Array(33).fill(first) }), /数量/)
+  assert.equal(voice.groupId, tree.rootId)
 })

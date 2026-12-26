@@ -1,6 +1,4 @@
-/* Ported from affectUI Thinking Loader (MIT) — https://www.affectui.com/components/thinking-loader */
 :where(.ab-root) .ui-tl {
-  /* colours come from the panel tokens, so light/dark follow the theme on their own */
   --ui-tl-ink: var(--oa-text);
   --ui-tl-text: var(--oa-muted);
   --ui-tl-ray: var(--oa-text);
@@ -44,8 +42,6 @@
   background: none;
   box-shadow: none;
 }
-
-/* Spinner and check share one square and swap with a little scale */
 :where(.ab-root) .ui-tl__icon {
   position: relative;
   flex: none;
@@ -91,9 +87,6 @@
 :where(.ab-root) .ui-tl[data-done] .ui-tl__check path {
   animation: ab-oa-ui-tl-draw 360ms var(--ui-tl-ease) 120ms forwards;
 }
-
-/* The text box glides to the width of the incoming label; labels roll through it */
-/* min-width 0: in a narrow container the box gives way and the label ends in "…" */
 :where(.ab-root) .ui-tl__text {
   position: relative;
   display: block;
@@ -123,8 +116,6 @@
 :where(.ab-root) .ui-tl__label--out {
   animation: ab-oa-ui-tl-out 320ms var(--ui-tl-ease) both;
 }
-
-/* A soft light sweeping over the label while it works */
 :where(.ab-root) .ui-tl__shine::after {
   content: attr(data-text);
   content: attr(data-text) / "";
@@ -158,7 +149,4 @@
   from { background-position: 100% 0; }
   to { background-position: 0% 0; }
 }
-
-
-/* dark: the sweep stays a bright highlight, as in the original */
 :where(.ab-root)[data-oa-dark] .ui-tl { --ui-tl-shine: rgba(255, 255, 255, 0.95); }

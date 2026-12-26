@@ -1,7 +1,3 @@
-/* affectUI, MIT. Scoped to the Canvas root. See LICENSE and the matching TSX sources. */
-
-/* components/button */
-/* Colors and motion as variables – override them on .ui-button (see Theming in the docs) */
 :where(.ab-root) .ui-button {
   --ui-btn-ink: var(--aui-ink, #171717);
   --ui-btn-on-ink: #fafafa;
@@ -59,8 +55,7 @@
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
-  transition:
-    background-color 160ms ease,
+  transition: background-color 160ms ease,
     border-color 160ms ease,
     color 160ms ease,
     box-shadow 160ms ease,
@@ -88,25 +83,17 @@
   width: var(--h);
   padding: 0;
 }
-
-/* primary: like the send button */
-/* primary: a dark gradient with a light edge running down the border and a 1px ring */
 :where(.ab-root) .ui-button[data-variant="primary"] {
-  background:
-    linear-gradient(var(--ui-btn-dark-top), var(--ui-btn-dark-bottom)) padding-box,
+  background: linear-gradient(var(--ui-btn-dark-top), var(--ui-btn-dark-bottom)) padding-box,
     linear-gradient(var(--ui-btn-edge-top), var(--ui-btn-edge-mid), var(--ui-btn-edge-bottom)) border-box;
   color: var(--ui-btn-on-ink);
-  box-shadow:
-    0 0 0 1px var(--ui-btn-ring),
+  box-shadow: 0 0 0 1px var(--ui-btn-ring),
     0 2px 4px var(--ui-btn-dark-shadow);
 }
 :where(.ab-root) .ui-button[data-variant="primary"]:hover:not(:disabled) {
-  background:
-    linear-gradient(var(--ui-btn-dark-hover-top), var(--ui-btn-dark-hover-bottom)) padding-box,
+  background: linear-gradient(var(--ui-btn-dark-hover-top), var(--ui-btn-dark-hover-bottom)) padding-box,
     linear-gradient(var(--ui-btn-edge-top), var(--ui-btn-edge-mid), var(--ui-btn-edge-bottom)) border-box;
 }
-
-/* secondary: white with the card outline */
 :where(.ab-root) .ui-button[data-variant="secondary"] {
   background: var(--ui-btn-surface);
   border-color: var(--ui-btn-line);
@@ -116,8 +103,6 @@
 :where(.ab-root) .ui-button[data-variant="secondary"]:hover:not(:disabled) {
   background: var(--ui-btn-surface-hover);
 }
-
-/* ghost: a muted label, the gray layer appears on hover */
 :where(.ab-root) .ui-button[data-variant="ghost"] {
   background: transparent;
   color: var(--ui-btn-muted);
@@ -126,8 +111,6 @@
   background: var(--ui-btn-fill);
   color: var(--ui-btn-hover);
 }
-
-/* destructive: red label on a light red fill */
 :where(.ab-root) .ui-button[data-variant="destructive"] {
   background: var(--ui-btn-danger-bg);
   color: var(--ui-btn-danger);
@@ -173,8 +156,6 @@
 :where(.ab-root) .ui-button__icon > img {
   object-fit: contain;
 }
-
-/* Morph: the button clips while its width glides; changed parts blur in */
 :where(.ab-root) .ui-button {
   overflow: clip;
 }
@@ -184,15 +165,11 @@
 :where(.ab-root) .ui-button[data-ready] .ui-button__icon {
   animation: ui-button-icon-in 520ms cubic-bezier(0.25, 1, 0.5, 1) both;
 }
-
-/* Loading: a band sweeps across a copy of the label, like "Request approval" in the Chat Composer */
-/* A label too long for its parent ends in "…" – the full text shows on hover */
 :where(.ab-root) .ui-button__label {
   position: relative;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  /* Room for descenders now that the label clips */
   line-height: normal;
 }
 :where(.ab-root) .ui-button__label::after {
@@ -252,10 +229,6 @@
     background-position: 0% 0;
   }
 }
-
-
-/* components/icon-button */
-/* Colors as variables – override them on .ui-icb (see Theming in the docs) */
 :where(.ab-root) .ui-icb {
   --ui-icb-icon: var(--aui-muted, #737373);
   --ui-icb-ink: var(--aui-ink, #171717);
@@ -300,8 +273,7 @@
   cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-  transition:
-    background-color 160ms ease,
+  transition: background-color 160ms ease,
     border-color 160ms ease,
     color 160ms ease,
     box-shadow 160ms ease,
@@ -327,8 +299,6 @@
   width: 100%;
   height: 100%;
 }
-
-/* ghost: just the icon, the gray layer appears on hover */
 :where(.ab-root) .ui-icb[data-variant="ghost"]:hover:not(:disabled) {
   background: var(--ui-icb-fill);
   color: var(--ui-icb-hover);
@@ -337,8 +307,6 @@
   background: var(--ui-icb-pressed);
   color: var(--ui-icb-ink);
 }
-
-/* secondary: white with the card outline */
 :where(.ab-root) .ui-icb[data-variant="secondary"] {
   background: var(--ui-icb-surface);
   border-color: var(--ui-icb-line);
@@ -348,26 +316,20 @@
   background: var(--ui-icb-surface-hover);
   color: var(--ui-icb-hover);
 }
-/* Pressed sinks into the gray layer, the shadow goes */
 :where(.ab-root) .ui-icb[data-variant="secondary"][aria-pressed="true"] {
   background: var(--ui-icb-fill);
   box-shadow: none;
   color: var(--ui-icb-ink);
 }
-
-/* primary: a dark gradient with a light edge running down the border and a 1px ring, like the Button */
 :where(.ab-root) .ui-icb[data-variant="primary"] {
-  background:
-    linear-gradient(var(--ui-icb-dark-top), var(--ui-icb-dark-bottom)) padding-box,
+  background: linear-gradient(var(--ui-icb-dark-top), var(--ui-icb-dark-bottom)) padding-box,
     linear-gradient(var(--ui-icb-edge-top), var(--ui-icb-edge-mid), var(--ui-icb-edge-bottom)) border-box;
   color: var(--ui-icb-on-ink);
-  box-shadow:
-    0 0 0 1px var(--ui-icb-ring),
+  box-shadow: 0 0 0 1px var(--ui-icb-ring),
     0 2px 4px var(--ui-icb-dark-shadow);
 }
 :where(.ab-root) .ui-icb[data-variant="primary"]:hover:not(:disabled) {
-  background:
-    linear-gradient(var(--ui-icb-dark-hover-top), var(--ui-icb-dark-hover-bottom)) padding-box,
+  background: linear-gradient(var(--ui-icb-dark-hover-top), var(--ui-icb-dark-hover-bottom)) padding-box,
     linear-gradient(var(--ui-icb-edge-top), var(--ui-icb-edge-mid), var(--ui-icb-edge-bottom)) border-box;
 }
 
@@ -382,8 +344,6 @@
   opacity: 0.4;
   cursor: default;
 }
-
-/* Touch screens: the small size gets an invisible ring around it that takes the tap (40 × 40) */
 @media (pointer: coarse) {
   :where(.ab-root) .ui-icb[data-size="sm"]::after {
     content: "";
@@ -391,10 +351,6 @@
     inset: -5px;
   }
 }
-
-
-/* components/spinner */
-/* One turn every --ui-spn-speed – override it on .ui-spn (see Theming in the docs) */
 :where(.ab-root) .ui-spn {
   --ui-spn-speed: 750ms;
   display: inline-block;
@@ -403,9 +359,6 @@
   animation: ui-spn-turn var(--ui-spn-speed) linear infinite;
 }
 @keyframes ui-spn-turn { to { rotate: 360deg; } }
-
-
-/* motion/shimmer-loader */
 :where(.ab-root) .ui-shm,
 :where(.ab-root) .ui-shm-text {
   --ui-shm-base: color-mix(in srgb, var(--ink) 7%, transparent);
@@ -414,11 +367,8 @@
   --ui-shm-text-glow: var(--ink);
   --ui-shm-dur: 2.2s;
 }
-
-/* Skeleton: one fixed gradient for the whole viewport, so all blocks sweep together */
 :where(.ab-root) .ui-shm {
   display: block;
-  /* Fixed sizes keep their size in a row; a % width shrinks to the room that's left */
   flex: 0 1 auto;
   min-width: 0;
   width: 100%;
@@ -443,8 +393,6 @@
   from { background-position: -50vw 0; }
   to { background-position: 100vw 0; }
 }
-
-/* Text: a highlight band runs through the letters */
 :where(.ab-root) .ui-shm-text {
   display: inline-block;
   color: var(--ui-shm-text);
@@ -467,9 +415,6 @@
   from { background-position: 100% 0; }
   to { background-position: 0% 0; }
 }
-
-
-/* motion/text-reveal */
 :where(.ab-root) .ui-trv {
   --ui-trv-blur: 8px;
   --ui-trv-rise: 0.35em;
@@ -491,7 +436,6 @@
   max-width: 100%;
   white-space: nowrap;
 }
-/* A word longer than the line breaks inside instead of running past it */
 :where(.ab-root) .ui-trv__p, :where(.ab-root) .ui-trv__w { overflow-wrap: anywhere; }
 :where(.ab-root) .ui-trv__w:has(> .ui-trv__p) { white-space: normal; }
 :where(.ab-root) .ui-trv__p {
@@ -516,10 +460,6 @@
     transform: none;
   }
 }
-
-
-/* components/segmented-control */
-/* Animatable custom properties: the equal segment width and the soft edges glide too */
 @property --ui-seg-min { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --ui-seg-fade-l { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --ui-seg-fade-r { syntax: "<length>"; inherits: false; initial-value: 0px; }
@@ -538,7 +478,6 @@
   --ui-seg-pill-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.08), 0 2px 8px -2px rgba(0, 0, 0, 0.06);
   --ui-seg-focus: var(--aui-focus, rgba(0, 96, 226, 0.7));
   --ui-seg-ease: var(--aui-ease, cubic-bezier(0.22, 1, 0.36, 1));
-  /* Size: md */
   --ui-seg-h: 30px;
   --ui-seg-px: 12px;
   --ui-seg-fs: 13.5px;
@@ -566,8 +505,6 @@
 :where(.ab-root) .ui-seg *, :where(.ab-root) .ui-seg *::before, :where(.ab-root) .ui-seg *::after { box-sizing: border-box; }
 :where(.ab-root) :where(.ui-seg) button { margin: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
 :where(.ab-root) :where(.ui-seg) svg { display: block; flex: none; }
-
-/* Scrolls sideways only when it doesn't fit; the padding keeps focus rings from being cut off */
 :where(.ab-root) .ui-seg__scroller {
   position: relative;
   flex: 1;
@@ -589,19 +526,14 @@
   display: flex;
   width: max-content;
   min-width: 100%;
-  /* Horizontal drags move the pill; vertical ones still scroll the page */
   touch-action: pan-y;
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
-/* When it scrolls, swipes scroll it instead of dragging the pill */
 :where(.ab-root) .ui-seg[data-overflow] .ui-seg__track { touch-action: pan-x pan-y; }
-/* Equal segments, each as wide as the widest one needs */
 :where(.ab-root) .ui-seg[data-full] .ui-seg__track { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(var(--ui-seg-min), 1fr); }
 :where(.ab-root) .ui-seg[data-ready] .ui-seg__track { transition: --ui-seg-min 320ms var(--ui-seg-ease); }
-
-/* An option */
 :where(.ab-root) .ui-seg__opt {
   position: relative;
   z-index: 1;
@@ -627,11 +559,8 @@
 :where(.ab-root) .ui-seg__content { display: inline-flex; flex: none; align-items: center; gap: 6px; }
 :where(.ab-root) .ui-seg__icon { display: grid; place-items: center; width: var(--ui-seg-icon); height: var(--ui-seg-icon); }
 :where(.ab-root) .ui-seg__icon svg, :where(.ab-root) .ui-seg__icon img { width: 100%; height: 100%; }
-/* Images fill the tile without leaving it, whatever their shape */
 :where(.ab-root) .ui-seg__icon { overflow: hidden; }
 :where(.ab-root) .ui-seg__icon img { display: block; object-fit: contain; }
-
-/* Regular and semibold copies of the label crossfade */
 :where(.ab-root) .ui-seg__label { display: grid; justify-items: center; }
 :where(.ab-root) .ui-seg__text { grid-area: 1 / 1; font-weight: 500; transition: opacity 200ms ease; }
 :where(.ab-root) .ui-seg__text-bold[data-label]::before { content: attr(data-label); }
@@ -665,8 +594,6 @@
   font-weight: 500;
   color: var(--ui-seg-accent);
 }
-
-/* The indicator: left and right edges glide separately – the one facing the target leads, so it stretches and settles */
 :where(.ab-root) .ui-seg__pill {
   position: absolute;
   top: 0;
@@ -702,11 +629,8 @@
 :where(.ab-root) .ui-seg__mask > span { flex: 1; display: grid; place-items: center; }
 :where(.ab-root) .ui-seg[data-masked]:has(:focus-visible) { outline: 2px solid var(--ui-seg-focus); outline-offset: 3px; }
 :where(.ab-root) .ui-seg[data-masked] .ui-seg__opt:focus-visible { outline: none; }
-/* Press feedback: the pill gives a little while held or dragged */
 :where(.ab-root) .ui-seg[data-pressed]:not([data-variant="underline"]) .ui-seg__pill { scale: 0.97; }
 :where(.ab-root) .ui-seg[data-masked][data-pressed] .ui-seg__pill { scale: 1 .96; }
-
-/* Underline variant: text tabs on a hairline */
 :where(.ab-root) .ui-seg[data-variant="underline"] { --ui-seg-px: 2px; border-radius: 0; background: none; box-shadow: inset 0 -1px 0 var(--ui-seg-line); }
 :where(.ab-root) .ui-seg[data-variant="underline"] .ui-seg__scroller { padding: 0; }
 :where(.ab-root) .ui-seg[data-variant="underline"]:not([data-full]) .ui-seg__track { gap: var(--ui-seg-gap); }
@@ -716,16 +640,11 @@
 :where(.ab-root) .ui-seg[data-variant="underline"] .ui-seg__pill { top: auto; height: 2px; border-radius: 2px 2px 0 0; background: var(--ui-seg-ink); box-shadow: none; }
 
 @keyframes ui-seg-in { from { opacity: 0; transform: translateY(3px); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
-
-/* Touch screens: every option at least 40px tall */
 @media (hover: none) and (pointer: coarse) {
   :where(.ab-root) .ui-seg[data-size] { --ui-seg-h: 40px; }
   :where(.ab-root) .ui-seg[data-size="lg"] { --ui-seg-h: 44px; }
   :where(.ab-root) .ui-seg[data-variant="underline"] .ui-seg__opt { height: var(--ui-seg-h); }
 }
-
-/* components/dialog */
-/* Colors and motion as variables – override them on .ui-dlg (see Theming in the docs) */
 :where(.ab-root) .ui-dlg {
   --ui-dlg-scrim: rgba(0, 0, 0, 0.18);
   --ui-dlg-tray: var(--aui-subtle, #f0f0f0);
@@ -753,8 +672,6 @@
   --ui-dlg-danger-bg-hover: #ffdcd6;
   --ui-dlg-focus: var(--aui-focus, rgba(0, 96, 226, 0.7));
   --ui-dlg-ease: var(--aui-ease, cubic-bezier(0.22, 1, 0.36, 1));
-
-  /* The layer: the whole window (or its frame when contained), dimmed, the card in the middle */
   position: fixed;
   inset: 0;
   z-index: 1000;
@@ -787,8 +704,6 @@
 :where(.ab-root) .ui-dlg::backdrop { background: transparent; }
 :where(.ab-root) .ui-dlg[data-contained] { position: absolute; z-index: 70; }
 :where(.ab-root) .ui-dlg *, :where(.ab-root) .ui-dlg *::before, :where(.ab-root) .ui-dlg *::after { box-sizing: border-box; }
-
-/* The gray tray: the white card on top, the actions on the tray below it */
 :where(.ab-root) .ui-dlg__panel {
   --ui-dlg-w: 480px;
   position: relative;
@@ -807,8 +722,6 @@
 :where(.ab-root) .ui-dlg__panel[data-size="sm"] { --ui-dlg-w: 400px; }
 :where(.ab-root) .ui-dlg__panel[data-size="lg"] { --ui-dlg-w: 720px; }
 :where(.ab-root) .ui-dlg__panel:focus { outline: none; }
-
-/* The white card: header and content; the content scrolls, the header stays */
 :where(.ab-root) .ui-dlg__card {
   display: flex;
   flex: 1 1 auto;
@@ -817,12 +730,8 @@
   border-radius: var(--aui-radius-lg, 16px);
   background: var(--ui-dlg-surface);
   box-shadow: var(--aui-shadow-card, 0 0 0 1px var(--ui-dlg-line), 0 1px 2px rgba(0, 0, 0, 0.04));
-  /* Normally only the content scrolls; when even the title doesn't fit (a short frame, a phone on its side) the card
-     scrolls as a whole – the actions sit on the tray below it and stay in view */
   overflow: hidden auto;
 }
-
-/* Title and quiet line; the × sits on the title's first line */
 :where(.ab-root) .ui-dlg__head {
   display: flex;
   flex: none;
@@ -858,11 +767,6 @@
 :where(.ab-root) .ui-dlg__close svg { display: block; width: 16px; height: 16px; }
 :where(.ab-root) .ui-dlg__close:hover { background: var(--ui-dlg-wash); color: var(--ui-dlg-ink); }
 :where(.ab-root) .ui-dlg__close:active { transform: scale(0.94); }
-
-/*
- * The content scrolls under the fixed header. A hairline shows at the top once it is scrolled and at the bottom
- * while there is more – drawn by covers that scroll along with the content, so no script is needed
- */
 :where(.ab-root) .ui-dlg__body {
   flex: 1 1 auto;
   min-height: 0;
@@ -870,15 +774,12 @@
   overflow: auto;
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
-  background:
-    linear-gradient(var(--ui-dlg-surface) 0 0) top / 100% 2px no-repeat local,
+  background: linear-gradient(var(--ui-dlg-surface) 0 0) top / 100% 2px no-repeat local,
     linear-gradient(var(--ui-dlg-surface) 0 0) bottom / 100% 2px no-repeat local,
     linear-gradient(var(--ui-dlg-line) 0 0) top / 100% 1px no-repeat scroll,
     linear-gradient(var(--ui-dlg-line) 0 0) bottom / 100% 1px no-repeat scroll,
     var(--ui-dlg-surface);
 }
-
-/* The actions on the tray, aligned to the end – as far from the card as from the tray's edge */
 :where(.ab-root) .ui-dlg__foot {
   display: flex;
   flex: none;
@@ -888,8 +789,6 @@
   gap: 8px;
   padding: 8px 4px 4px;
 }
-
-/* AlertDialog's own two buttons – the classic Button's secondary, dark gradient and red fill, at its small size */
 :where(.ab-root) .ui-dlg__btn {
   position: relative;
   display: inline-flex;
@@ -917,15 +816,13 @@
 :where(.ab-root) .ui-dlg__btn:hover:not(:disabled) { background: var(--ui-dlg-btn-hover); }
 :where(.ab-root) .ui-dlg__btn[data-tone="primary"] {
   border-color: transparent;
-  background:
-    linear-gradient(var(--ui-dlg-dark-top), var(--ui-dlg-dark-bottom)) padding-box,
+  background: linear-gradient(var(--ui-dlg-dark-top), var(--ui-dlg-dark-bottom)) padding-box,
     linear-gradient(var(--ui-dlg-edge-top), var(--ui-dlg-edge-bottom)) border-box;
   box-shadow: 0 0 0 1px var(--ui-dlg-ring), 0 2px 4px rgba(0, 0, 0, 0.1);
   color: var(--ui-dlg-on-dark);
 }
 :where(.ab-root) .ui-dlg__btn[data-tone="primary"]:hover {
-  background:
-    linear-gradient(var(--ui-dlg-dark-hover-top), var(--ui-dlg-dark-hover-bottom)) padding-box,
+  background: linear-gradient(var(--ui-dlg-dark-hover-top), var(--ui-dlg-dark-hover-bottom)) padding-box,
     linear-gradient(var(--ui-dlg-edge-top), var(--ui-dlg-edge-bottom)) border-box;
 }
 :where(.ab-root) .ui-dlg__btn[data-tone="danger"] { border-color: transparent; background: var(--ui-dlg-danger-bg); box-shadow: none; color: var(--ui-dlg-danger); }
@@ -933,7 +830,6 @@
 :where(.ab-root) .ui-dlg__btn:active:not(:disabled):not([data-busy]) { transform: scale(0.97); }
 :where(.ab-root) .ui-dlg__btn:disabled { opacity: 0.4; cursor: default; }
 :where(.ab-root) .ui-dlg__btn-label { overflow: hidden; text-overflow: ellipsis; line-height: 20px; }
-/* Busy: the label keeps the width, a small arc turns in its place */
 :where(.ab-root) .ui-dlg__btn[data-busy] { cursor: progress; }
 :where(.ab-root) .ui-dlg__btn[data-busy] .ui-dlg__btn-label { visibility: hidden; }
 :where(.ab-root) .ui-dlg__spin {
@@ -952,8 +848,6 @@
   outline: 2px solid var(--ui-dlg-focus);
   outline-offset: 2px;
 }
-
-/* The way out: the backdrop fades, the card shrinks a little as it goes */
 :where(.ab-root) .ui-dlg[data-leaving] { pointer-events: none; animation: ui-dlg-scrim-out var(--ui-dlg-exit) ease both; }
 :where(.ab-root) .ui-dlg[data-leaving] .ui-dlg__panel { animation: ui-dlg-out 150ms ease-in both; }
 
@@ -964,14 +858,8 @@
 @keyframes ui-dlg-sheet-in { from { transform: translateY(100%); } }
 @keyframes ui-dlg-sheet-out { to { transform: translateY(100%); } }
 @keyframes ui-dlg-turn { to { transform: rotate(1turn); } }
-
-/*
- * Phones (or a narrow frame): a sheet from the bottom – full width, the actions within the thumb's reach and above
- * the home bar, the content scrolling under the title
- */
 @container ui-dlg (max-width: 520px) {
   :where(.ab-root) .ui-dlg__panel {
-    /* Out over the layer's padding to the edges and the bottom; at least 40px of backdrop stay above it */
     width: calc(100% + 32px);
     max-width: none;
     max-height: calc(100% + 8px);
@@ -984,16 +872,10 @@
   :where(.ab-root) .ui-dlg__panel[data-alert] .ui-dlg__btn { flex: 1 1 0; }
   :where(.ab-root) .ui-dlg[data-leaving] .ui-dlg__panel { animation: ui-dlg-sheet-out var(--ui-dlg-exit) cubic-bezier(0.4, 0, 1, 1) both; }
 }
-
-/* Touch screens: bigger targets – the look stays */
 @media (pointer: coarse) {
   :where(.ab-root) .ui-dlg__btn { height: 40px; padding: 0 16px; }
   :where(.ab-root) .ui-dlg__close { width: 36px; height: 36px; margin: -7px -2px 0 0; }
 }
-
-
-/* components/empty-state */
-/* Colors as variables – override them on .ui-est (see Theming in the docs) */
 :where(.ab-root) .ui-est {
   --ui-est-title: var(--aui-ink, #171717);
   --ui-est-text: var(--aui-muted, #737373);
@@ -1020,19 +902,15 @@
   text-align: center;
   -webkit-font-smoothing: antialiased;
 }
-/* bare: no frame – the panel or page around it is the frame */
 :where(.ab-root) .ui-est[data-bare] {
   padding: 0;
   border: 0;
   background: none;
 }
-/* tall: fills its parent's height, the content in the middle */
 :where(.ab-root) .ui-est[data-tall] {
   justify-content: center;
   min-height: 100%;
 }
-
-/* The icon on a small white card */
 :where(.ab-root) .ui-est__icon {
   display: grid;
   place-items: center;
@@ -1076,8 +954,6 @@
   gap: 8px;
   margin-top: 20px;
 }
-
-/* Small screens: a tighter frame */
 @media (max-width: 560px) {
   :where(.ab-root) .ui-est:not([data-bare]) {
     padding: 36px 18px 40px;

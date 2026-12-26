@@ -8,10 +8,8 @@ const causes: Record<number, string> = {
   500: '服务内部错误', 502: '上游网关异常', 503: '服务暂不可用', 504: '上游网关超时',
 }
 
-// 仅提取错误类别。上游响应可能包含原始消息、URL 和密钥。
 function classify(reason) {
   if (!reason || /cancel|abort|interrupt|stop/i.test(reason.kind || '')) return
-  // 明确的输入拦截由会话恢复流程累计并通知，避免重复私聊。
   if (inputRejected(reason)) return
   const error = reason.error || reason.failure || reason
   const text = String(error.message || error)

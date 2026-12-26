@@ -75,7 +75,6 @@ export class ServiceRegistry {
     const item = { impl, provider }
     const inherited = !this.overrides.has(key) && this.parent?.has(key)
     this.table.set(key, item)
-    // 切换继承来源时，先撤销旧绑定，持有旧引用的消费者才能重新初始化。
     if (inherited) for (const fn of this.listeners) fn(key, false)
     if (!this.overrides.has(key)) for (const fn of this.listeners) fn(key, true)
     return () => {

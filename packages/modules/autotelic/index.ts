@@ -335,7 +335,6 @@ export function apply(ctx, config) {
 
     let personaSummary = ''
     try {
-      // Room-bound turns already have the effective persona and group supplement.
       if (!roomTarget) personaSummary = String(currentPersonaText(personaNow(ctx.root.config)) || '').slice(0, 1200)
     } catch {
       personaSummary = ''

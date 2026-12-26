@@ -1,4 +1,4 @@
-import { dragPlacement, edgeVelocity, hitEdge, GLOBAL_LINK, globalOrderKey, groupOrder, navigationMove } from './group-order.ts'
+import { rowParent, dragPlacement, edgeVelocity, hitEdge, GLOBAL_LINK, globalOrderKey, groupOrder, navigationMove } from './group-order.ts'
 import { rootSingleton } from '../../src/core/config/canvas/placement.ts'
 import { playMotion } from './ui/interaction.ts'
 import { signalUnsaved } from './use-groups.ts'
@@ -21,24 +21,29 @@ export function useNavOrdering(root, defaults, canvas?, expand?: (id: string) =>
   latest.current = { canvas, index, expand }
   const blocked = (id: string) => {
     const { canvas, index } = latest.current
-    if (!index || canvas.busy) return true
+    if (!index || (canvas.busy && !canvas.moving)) return true
     if (!index.dirtySubtree(id, canvas.dirty)) return false
     signalUnsaved(id)
     announce('请先保存或撤销未保存的更改')
     return true
   }
-  const place = async (id, target, edge, revision) => {
+  const place = (id, target, edge, start) => {
     if (blocked(id)) return
     const { canvas, index } = latest.current
-    if (revision !== index.revision) return announce('目录已更新，请重新移动')
+    if (start.revision !== index.revision && [id, target].some(key => {
+      const before = start.nodes.get(key), after = index.nodes.get(key)
+      return !before || !after || rowParent(before) !== rowParent(after)
+    })) return announce('目录已更新，请重新移动')
     const move = navigationMove(index, index.move(id, target, edge))
     if (!move) return
-    if (move.change && !(await canvas.apply(move.change, revision))) return
-    if (move.preceding) {
-      const current = readOrder()
-      const key = globalOrderKey(index.rootId)
-      commit({ ...current, items: { ...current.items, [key]: move.preceding } })
+    const key = globalOrderKey(index.rootId)
+    const current = readOrder()
+    const rollback = () => {
+      const state = readOrder()
+      commit({ ...state, items: { ...state.items, [key]: current.items[key] || [] } })
     }
+    if (move.change && !canvas.move(move.change, rollback)) return
+    if (move.preceding) commit({ ...current, items: { ...current.items, [key]: move.preceding } })
     announce(move.change ? '已移动到' + index.nodes.get(move.change.groupId).label : '已调整全局设置的位置')
   }
   const [drag, setDrag] = useState(null)
@@ -108,7 +113,6 @@ export function useNavOrdering(root, defaults, canvas?, expand?: (id: string) =>
       const bounds = nav.getBoundingClientRect()
       const x = (g.x - bounds.left) / (bounds.width / nav.offsetWidth) - g.offsetX
       const y = (g.y - bounds.top) / (bounds.height / nav.offsetHeight)
-      // 保持按下位置。浮层不参与命中测试，插入线和落点仍可见。
       const left = Math.max(4, Math.min(nav.clientWidth - g.width - 4, x))
       const top = Math.max(4, Math.min(nav.clientHeight - g.height - 4, y - g.offsetY))
       g.ghost.style.translate = left + 'px ' + top + 'px'
@@ -218,7 +222,7 @@ export function useNavOrdering(root, defaults, canvas?, expand?: (id: string) =>
       }
       g.ghost.remove()
       if (g.scope === 'canvas') {
-        void place(g.id, g.over, g.edge, g.index.revision)
+        place(g.id, g.over, g.edge, g.index)
         return
       }
       commit(moveEntry(g.base, g.scope, g.id, g.scope, g.over, g.ids))
@@ -336,7 +340,7 @@ export function useNavOrdering(root, defaults, canvas?, expand?: (id: string) =>
           .map(row => row.dataset.canvasId)
         const up = e.key === 'ArrowUp'
         const target = ids[ids.indexOf(id) + (up ? -1 : 1)]
-        if (target) void place(id, target, up ? 'before' : 'after', index.revision)
+        if (target) place(id, target, up ? 'before' : 'after', index)
         return
       }
       const ids = ordered(order, scope, defaults[scope]),

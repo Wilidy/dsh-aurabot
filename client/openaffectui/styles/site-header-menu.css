@@ -2,8 +2,6 @@
 :where(.ab-root) .lp-header-menu-trigger { display: none; }
 :where(.ab-root) .lp-header-menu-panel, :where(.ab-root) .lp-header-actions { display: flex; align-items: center; gap: var(--oa-s2); }
 :where(.ab-root) .lp-header-menu-panel .lp-nav { margin-inline-end: auto; }
-
-/* Phone drawer: portalled to <body>, slides in from the end side (left in RTL). */
 :where(.ab-root) .lp-drawer { display: none; }
 @media (max-width: 808px) {
   :where(.ab-root) .lp-header-menu { flex: none; margin-inline-start: auto; }

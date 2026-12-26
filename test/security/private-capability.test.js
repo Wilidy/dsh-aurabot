@@ -10,6 +10,6 @@ test('保留私聊白名单并清除旧的私聊媒体授权', () => {
     },
     capabilityAllow: { image: ['12345', '99999'], song: ['12345'] },
   })
-  assert.equal('capabilityAllow' in cfg,false)
-  assert.equal(cfg.inboundAccess.privateUsers[0].id,chat.userId)
+  assert.equal('capabilityAllow' in cfg, false)
+  assert.equal(cfg.inboundAccess.privateUsers[0].id, chat.userId)
 })

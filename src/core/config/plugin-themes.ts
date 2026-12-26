@@ -80,32 +80,51 @@ export function validArtwork(paths: unknown): paths is ThemeArtwork {
     )
 }
 
-export interface PluginTheme {
-  name: string
+export interface ThemeVariant {
+  scene?: string
+  trim?: string
   mode: 'light' | 'dark'
   colors: string
   dots: string
   artwork?: ThemeArtwork
   styles?: ThemeStyles
 }
+export interface PluginTheme extends ThemeVariant {
+  name: string
+  order?: number
+  alternate?: ThemeVariant
+}
+
+export function themeVariant(theme: PluginTheme, mode: string): ThemeVariant {
+  return theme.alternate?.mode === mode ? theme.alternate : theme
+}
+
 const prefix = 'appearance-theme:'
 
-export function validTheme(id: string, value: PluginTheme) {
+function validVariant(value: ThemeVariant) {
   const palette = (input: unknown, count: number) =>
     typeof input === 'string' &&
     input.split(' ').length === count &&
     input.split(' ').every((color) => /^#[\da-f]{6}$/i.test(color))
   return (
-    /^ext-[a-z0-9-]{1,80}$/.test(id) &&
-    typeof value?.name === 'string' &&
-    value.name.trim().length > 0 &&
-    value.name.length <= 80 &&
-    ['light', 'dark'].includes(value.mode) &&
+    ['light', 'dark'].includes(value?.mode) &&
+    (value.scene === undefined || (typeof value.scene === 'string' &&
+      /^\/ext\/(?:[a-z0-9_-]+\/)?[a-z0-9_-]+(?:\/i\/[a-z0-9_-]+)?\/theme\/[a-z0-9_-]+\.(svg|webp)$/i.test(value.scene))) &&
+    (value.trim === undefined || palette(value.trim, 5)) &&
     palette(value.colors, tokens.split(' ').length) &&
     palette(value.dots, 3) &&
     (value.artwork === undefined || validArtwork(value.artwork)) &&
     (value.styles === undefined || validStyles(value.styles))
   )
+}
+
+export function validTheme(id: string, value: PluginTheme) {
+  return /^ext-[a-z0-9-]{1,80}$/.test(id) &&
+    typeof value?.name === 'string' && value.name.trim().length > 0 && value.name.length <= 80 &&
+    (value.order === undefined || Number.isFinite(value.order)) &&
+    validVariant(value) &&
+    (value.alternate === undefined ||
+      (validVariant(value.alternate) && value.mode !== value.alternate.mode))
 }
 
 export function themeService(id: string, theme: PluginTheme) {

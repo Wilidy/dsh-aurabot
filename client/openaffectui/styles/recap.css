@@ -1,5 +1,3 @@
-/* agent recap: the night as a small chart (a peak per event) + a three-lane board acted on in place.
-   Colors are variables on .ui-ar: --ui-ar-ok, --ui-ar-failed (and the lane / card / chip surfaces). */
 :where(.ab-root) .ui-ar {
   --ui-ar-ok: var(--oa-ok);
   --ui-ar-failed: var(--oa-bad);
@@ -28,8 +26,6 @@
   --ar-ring: color-mix(in srgb, var(--oa-text) 13%, transparent);
   --ar-lit: color-mix(in srgb, var(--ar-card) 93%, var(--oa-text));
 }
-
-/* ---- header ---- */
 :where(.ab-root) .ui-ar-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: var(--oa-s2) var(--oa-s4); }
 :where(.ab-root) .ui-ar-headtext { min-inline-size: 0; }
 :where(.ab-root) .ui-ar-title { margin: 0; font-size: var(--oa-fs-lg); font-weight: 600; line-height: 1.7; }
@@ -38,8 +34,6 @@
 :where(.ab-root) .ui-ar-sum { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; flex-wrap: wrap; gap: var(--oa-s2) var(--oa-s4); }
 :where(.ab-root) .ui-ar-sumitem { display: inline-flex; align-items: center; gap: 6px; line-height: 1.7; font-size: 13.5px; color: var(--oa-muted); }
 :where(.ab-root) .ui-ar-sumn { color: var(--oa-text); font-weight: 500; font-variant-numeric: tabular-nums; }
-
-/* ---- chart ---- */
 :where(.ab-root) .ui-ar-chart { margin-block-start: 18px; }
 :where(.ab-root) .ui-ar-plot { position: relative; block-size: 96px; touch-action: pan-y; cursor: crosshair; }
 :where(.ab-root) .ui-ar-svg { position: absolute; inset: 0; display: block; overflow: visible; }
@@ -80,12 +74,9 @@
 :where(.ab-root) .ui-ar-tip:dir(rtl) { translate: 50% 0; }
 :where(.ab-root) .ui-ar-tip[data-on] { opacity: 1; transform: none; }
 :where(.ab-root) .ui-ar-axis { display: flex; justify-content: space-between; margin-block-start: 4px; color: color-mix(in srgb, var(--oa-muted) 78%, transparent); font-size: var(--oa-fs-sm); line-height: 1.5; font-variant-numeric: tabular-nums; }
-
-/* ---- lanes ---- */
 :where(.ab-root) .ui-ar-lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--oa-s2); margin-block-start: 14px; }
 :where(.ab-root) .ui-ar-lane {
   display: flex; flex-direction: column; min-inline-size: 0;
-  /* every lane keeps room for `limit` cards: header 36 + cards 90 each + gaps 4 + bottom 4 */
   block-size: calc(36px + var(--ar-limit, 3) * 90px + (var(--ar-limit, 3) - 1) * 4px + 4px);
   padding: 0 4px 4px; background: var(--ar-lane); border-radius: 16px;
 }
@@ -94,8 +85,6 @@
 :where(.ab-root) .ui-ar-count { margin-inline-start: auto; min-inline-size: 20px; block-size: 20px; padding-inline: 6px; display: inline-grid; place-items: center; border-radius: 6px; background: var(--ar-chip-lane); color: color-mix(in srgb, var(--oa-text) 70%, transparent); font-size: var(--oa-fs-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
 :where(.ab-root) .ui-ar-empty { flex: 1; display: grid; place-items: center; margin: 0; color: color-mix(in srgb, var(--oa-muted) 85%, transparent); font-size: 13px; text-align: center; }
 :where(.ab-root) .ui-ar-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-
-/* ---- card ---- */
 :where(.ab-root) .ui-ar-card {
   position: relative; display: flex; flex-direction: column;
   block-size: 90px; padding: 9px; border-radius: 12px;

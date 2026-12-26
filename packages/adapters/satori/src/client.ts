@@ -111,7 +111,6 @@ export function satoriEndpoints(endpoint: string): Endpoints {
 }
 
 export class SatoriClient {
-  // 查询和发送可能来自其他分组，网关凭据与连接始终使用适配器自己的出口。
   private readonly owner = executingPlugin()
   private readonly options: SatoriClientOptions
   private readonly endpoints: Endpoints

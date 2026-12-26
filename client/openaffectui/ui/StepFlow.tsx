@@ -2,7 +2,6 @@ import * as React from 'react';
 import type { ReactNode } from 'react';
 import { faNum } from './digits';
 
-/** Static numbered flow for marketing pages (not progress). Soft tone connector, no borders. */
 export function StepFlow({ steps, note }: {
   steps: { icon?: ReactNode; title: string; text: string }[];
   note?: ReactNode;

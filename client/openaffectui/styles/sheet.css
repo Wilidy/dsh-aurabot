@@ -1,4 +1,3 @@
-/* Sheet: bottom sheet on phones, centred dialog on wide screens. No borders. Colours come from the kit variables. */
 :where(.ab-root) .sheet-back {
   position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center;
   background: color-mix(in srgb, #000 55%, transparent); animation: ab-oa-sheet-fade 0.2s var(--oa-ease, ease) both;

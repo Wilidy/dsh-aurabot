@@ -1,9 +1,3 @@
-/**
- * Jalali (Persian) <-> Gregorian conversion, written for the kit (no deps).
- * Uses the 33-year-cycle break table algorithm (same family as jalaali-js).
- * Valid for Jalali years -61 .. 3177. All Date values are LOCAL calendar days.
- */
-
 export type JalaliDate = { jy: number; jm: number; jd: number };
 
 export const JALALI_MONTHS = [
@@ -11,7 +5,6 @@ export const JALALI_MONTHS = [
   'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند',
 ] as const;
 
-/** Week starts on Saturday. */
 export const WEEKDAYS_SHORT = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'] as const;
 export const WEEKDAYS_LONG = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنج‌شنبه', 'جمعه'] as const;
 
@@ -20,7 +13,6 @@ const BREAKS = [-61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181, 1210, 1635, 206
 const div = (a: number, b: number) => Math.trunc(a / b);
 const mod = (a: number, b: number) => a - Math.trunc(a / b) * b;
 
-/** Leap info for a Jalali year: leap = 0 means a leap year; march = day of March (Nowruz) in gy. */
 function jalCal(jy: number): { leap: number; gy: number; march: number } {
   if (jy < BREAKS[0] || jy >= BREAKS[BREAKS.length - 1]) throw new RangeError(`Invalid Jalali year ${jy}`);
   const gy = jy + 621;
@@ -45,7 +37,6 @@ function jalCal(jy: number): { leap: number; gy: number; march: number } {
   return { leap, gy, march };
 }
 
-/** Gregorian y/m/d -> Julian day number. */
 function g2d(gy: number, gm: number, gd: number): number {
   let d = div((gy + div(gm - 8, 6) + 100100) * 1461, 4) + div(153 * mod(gm + 9, 12) + 2, 5) + gd - 34840408;
   d = d - div(div(gy + 100100 + div(gm - 8, 6), 100) * 3, 4) + 752;
@@ -94,30 +85,25 @@ export function jalaliMonthLength(jy: number, jm: number): number {
   return isJalaliLeap(jy) ? 30 : 29;
 }
 
-/** Local calendar day of `date` as a Jalali date. */
 export function toJalali(date: Date): JalaliDate {
   return d2j(g2d(date.getFullYear(), date.getMonth() + 1, date.getDate()));
 }
 
-/** Jalali y/m/d -> Date at local midnight. */
 export function toGregorian(jy: number, jm: number, jd: number): Date {
   const { gy, gm, gd } = d2g(j2d(jy, jm, jd));
   const d = new Date(2000, gm - 1, gd);
-  d.setFullYear(gy); // avoids the 0-99 year quirk of the constructor
+  d.setFullYear(gy);
   return d;
 }
 
-/** 0 = Saturday ... 6 = Friday. */
 export function jalaliWeekday(date: Date): number {
   return (date.getDay() + 1) % 7;
 }
 
-/** Persian digits without thousands separators, optional zero padding (۰۸). */
 export function faPlain(n: number, pad = 0): string {
   return String(n).padStart(pad, '0').replace(/\d/g, (c) => '۰۱۲۳۴۵۶۷۸۹'[+c]);
 }
 
-/** «۱۴۰۵/۰۸/۱۲» */
 export function formatJalali(date: Date): string {
   const { jy, jm, jd } = toJalali(date);
   return `${faPlain(jy)}/${faPlain(jm, 2)}/${faPlain(jd, 2)}`;

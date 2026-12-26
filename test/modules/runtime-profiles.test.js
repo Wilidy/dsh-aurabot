@@ -172,7 +172,7 @@ test('同一沙盒适配器两个群同时触发不同人格、社区语音和�
       http: { instances: instances(id => ({ mode: 'proxy', proxy: proxies[id], githubProxy: false })) },
     },
     owners: [{ platform: 'sandbox', userId: '10001' }],
-    inboundAccess: { groups: ['a','b'].map(id => ({ platform: 'sandbox', id })) },
+    inboundAccess: { groups: ['a', 'b'].map(id => ({ platform: 'sandbox', id })) },
     group: { proactiveEnabled: false, engagedEnabled: false, interjectChance: 0 },
     chat: { maxInputWaitSec: 1 },
   }, {})
@@ -223,7 +223,7 @@ test('同一沙盒适配器两个群同时触发不同人格、社区语音和�
     sent = (await (await fetch(state.url + '/_sandbox/state')).json()).messages.filter(m => m.direction === 'out')
   }
   assert.ok(!fake.logs.some(line => line.includes('模块「语音」已启动')))
-  t.diagnostic(JSON.stringify({ seen, routes: rows(), sent: sent.map(m => [m.channelId, m.content.slice(0,100)]) }))
+  t.diagnostic(JSON.stringify({ seen, routes: rows(), sent: sent.map(m => [m.channelId, m.content.slice(0, 100)]) }))
   assert.equal(sent.length, 2, debug())
   for (const msg of sent) {
     const path = msg.content.match(/\/_sandbox\/assets\/[\w-]+/)?.[0]
@@ -237,7 +237,7 @@ test('同一沙盒适配器两个群同时触发不同人格、社区语音和�
     assert.ok(text.includes('专属人格' + id))
     assert.ok(!text.includes('专属人格' + (id === 'a' ? 'b' : 'a')))
   }
-  assert.deepEqual(rows().sort(), [['speaker-a','测试语音甲','a'],['speaker-b','测试语音乙','b']])
+  assert.deepEqual(rows().sort(), [['speaker-a', '测试语音甲', 'a'], ['speaker-b', '测试语音乙', 'b']])
   const panel = await (await fake.call('/panel/state')).json()
   assert.ok(!panel.modules.some(m => m.id === 'group-roles'))
   assert.equal(panel.config.runtimeProfiles, undefined)
@@ -260,11 +260,11 @@ test('同一沙盒适配器两个群同时触发不同人格、社区语音和�
   }
   assert.equal(await switchAndSend('问题甲切换代理', 'http', { proxy: proxies.b }), original)
   for (let i = 0; i < 50 && rows().length < 3; i++) await delay(75)
-  assert.deepEqual(rows()[2], ['speaker-a','测试语音甲','b'], JSON.stringify(fake.logs.slice(-20)))
+  assert.deepEqual(rows()[2], ['speaker-a', '测试语音甲', 'b'], JSON.stringify(fake.logs.slice(-20)))
   const switched = await switchAndSend('改用另一个角色', 'persona', { personaId: 'roleb' })
   assert.notEqual(switched, original)
   assert.notEqual(switched, fake.turns.find(turn => turn.userText.includes('问题乙')).sessionId)
   assert.ok(seen.at(-1)[1].includes('专属人格b'))
   for (let i = 0; i < 50 && rows().length < 4; i++) await delay(75)
-  assert.deepEqual(rows()[3], ['speaker-a','测试语音乙','b'])
+  assert.deepEqual(rows()[3], ['speaker-a', '测试语音乙', 'b'])
 })

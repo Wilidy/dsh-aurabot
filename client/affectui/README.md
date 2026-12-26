@@ -9,7 +9,7 @@
 | [CoverFlow](./CoverFlow.tsx) | 人格管理的卡包 | 使用上游弹簧和投影。按住停稳后清除过期甩动速度。翻卡仅预览，激活仍需用户确认。 |
 | [Button](./Button.tsx) 和 [IconButton](./IconButton.tsx) | 通用操作按钮、插件工具栏、概览模式切换和聊天输入栏 | 保留业务回调、提示和移动端说明。 |
 | [Dialog](./Dialog.tsx) | 添加机器人、添加配置和管理多份配置 | 原生对话框管理焦点，打开和关闭沿触发按钮位置过渡。满宽底部面板只沿竖向回弹。 |
-| [SegmentedControl](./SegmentedControl.tsx) | 主题模式、通用短分段选择 | 整合禁用项与键盘导航。 |
+| [SegmentedControl](./SegmentedControl.tsx) | 绑定主人方式、通用短分段选择 | 整合禁用项与键盘导航。 |
 | [Spinner](./Spinner.tsx)、[ShimmerLoader](./ShimmerLoader.tsx)、[EmptyState](./EmptyState.tsx) | 等待和空状态 | 继承主题颜色，保留本地错误反馈与操作。 |
 | [TextReveal](./TextReveal.tsx) | 页面标题 | 进入时分段显现。 |
 

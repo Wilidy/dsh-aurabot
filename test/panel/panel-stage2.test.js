@@ -202,7 +202,6 @@ test('Manage：展示命令、工具和 XML 渲染器，工具折叠摘要包含
   p.React.reset()
   const tools = find(p.panelTest.Manage(props), n => n.type?.name === 'ManageTools')
   assert.equal(tools.props.visible, true)
-  // The shallow renderer has a single hook array. Mount the tool pane with its own state.
   const pane = load(['ManageTools'])
   pane.setReply({
     ok: true,

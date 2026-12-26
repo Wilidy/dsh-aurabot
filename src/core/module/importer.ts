@@ -41,8 +41,6 @@ export function createImporter(...roots: string[]) {
     )
   }
   const host = randomUUID()
-  // DSH can replace a compiled installation with a source tree while this
-  // kernel is still alive. Link to its own SDK, never re-resolve the old path.
   const extension = new URL(import.meta.url).pathname.endsWith('.ts') ? 'ts' : 'js'
   const apiUrl = new URL('./public-api.' + extension, import.meta.url).href
   let hooks: ReturnType<typeof registerHooks> | undefined

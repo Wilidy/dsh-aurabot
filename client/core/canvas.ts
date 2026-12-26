@@ -7,7 +7,6 @@ import { rootSingleton, siblingOrder } from '../../src/core/config/canvas/placem
 export type GroupEntry = CanvasGroup | CanvasInstance
 export type GroupCatalog = Omit<CanvasTree, 'format'>
 
-// 使用侧栏相同的混排顺序。只在多实例弹窗打开时建立一次索引。
 export function instanceDirectory(tree: GroupCatalog, moduleId: string) {
   const { children, nodes } = groupOrder(tree)
   const items: { row: CanvasInstance; path: string; status: string }[] = []
@@ -39,7 +38,6 @@ export function groupView(tree: GroupCatalog, selected: string) {
     ...tree.groups.filter(row => row.parentId === current.id),
     ...tree.instances.filter(row => row.groupId === current.id),
   ].sort(siblingOrder)
-  // 目录文件的读取顺序可能与侧栏顺序不同。沿每层保存的顺序列出目标。
   const subgroups = new Map<string, CanvasGroup[]>()
   for (const row of tree.groups) {
     const siblings = subgroups.get(row.parentId) ?? []
@@ -100,7 +98,6 @@ export function groupRegistrations(children: GroupEntry[], modules: any[]) {
   }
 }
 
-// 未创建过的过滤器不会出现在运行状态目录里，只有添加配置时才提供入口。
 export const platformSearch = '适配器'
 
 export function creationActions(canvas, id: string) {
@@ -121,8 +118,6 @@ export function isPlatformAdapter(row?: { id: string; kind?: string; navigationK
   return !!row && row.id !== sandboxAdapterId && (row.kind === 'adapter' || row.navigationKind === 'adapter')
 }
 
-// Keep the preset editable. A user can type QQ directly after the prefilled
-// term, separate the words with spaces, or clear the preset for all plugins.
 export function pluginQuery(query: string) {
   const search = query.trim().toLowerCase()
   const platforms = search.startsWith(platformSearch)

@@ -1,6 +1,5 @@
 import { fencedParts, fenceRanges } from './code-fences.ts'
 
-// Only a trailer following a completed model message can write a group impression.
 export function stripGlimpses(text: string) {
   return fencedParts(text).map(({ code, value }) => code ? value : value.replace(/<glimpse\b[^<>]*\/?>/gi, '')).join('')
 }

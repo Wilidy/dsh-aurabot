@@ -2,9 +2,6 @@ import * as React from 'react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from '../layer';
 
-/** Let the browser own focus containment, Escape and the top layer when the
- * enclosing workflow already owns showModal/close. A drag that starts inside a
- * form and ends on its backdrop must not be interpreted as a backdrop click. */
 export function DialogSurface({ elementRef, onPointerDownCapture, onClick, children, ...props }:
   React.DialogHTMLAttributes<HTMLDialogElement> & { elementRef?: React.Ref<HTMLDialogElement> }) {
   const beganInside = useRef(false)
@@ -28,20 +25,14 @@ export function DialogSurface({ elementRef, onPointerDownCapture, onClick, child
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
-/**
- * Dialog over a dimmed page. Esc and a click on the dim close it (unless `dismissable` is false); Tab stays inside;
- * focus returns to what opened it; the page behind does not scroll. Styles in src/styles/modal.css.
- */
 export function Modal({ open, onClose, title, children, footer, dismissable = true, closeLabel = '关闭', wide = false }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children?: ReactNode;
-  /** Buttons row at the bottom. */
   footer?: ReactNode;
   dismissable?: boolean;
   closeLabel?: string;
-  /** Wider box (640px) for forms with a big text box. */
   wide?: boolean;
 }) {
   const uid = useId();

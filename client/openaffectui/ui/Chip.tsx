@@ -1,7 +1,6 @@
 import * as React from 'react';
 import type { ReactNode } from 'react';
 
-/** Small rounded tag. `tone` tints it; `quiet` is the plain one. */
 export function Chip({ children, icon, tone = 'quiet', className }: {
   children?: ReactNode;
   icon?: ReactNode;

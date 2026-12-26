@@ -327,7 +327,6 @@ export function apply(ctx: PluginContext & {
       return fail()
     const origin = n.source
     if (!origin || !['channel', 'group', 'private'].includes(origin.type)) return fail()
-    // 调度器代发时也要检查订阅来源的完整实例路径，后台任务没有群发言人。
     const allowed = (target: Address) => ctx.subscriptionAccess(plugin, { target, selfId: target.selfId })
     if (!allowed(origin)) return fail()
     const entry = (await readFeatures(source, n.feature)).find((f) => f.id === n.feature)

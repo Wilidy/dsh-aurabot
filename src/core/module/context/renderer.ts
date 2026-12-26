@@ -54,7 +54,6 @@ export function createRenderers(
     if (options.singleVoice && (nodes.length !== 1 || nodes[0].type !== 'voice' ||
         voiceUrl(nodes[0]) || selected.get('voice')?.length !== 1))
       throw Error('需要一个语音渲染器，当前匹配 ' + (selected.get('voice')?.length ?? 0) + ' 个')
-    // 同一批消息不新增渲染器。等待期间撤销授权或卸载时，丢弃结果并跳过后续调用。
     const permitted = (item: Entry, tag: string) => active(item.owner) &&
       registrations.get(tag)?.has(item) && (!item.filter || item.filter(session))
     const current = () => {
@@ -72,7 +71,6 @@ export function createRenderers(
         }
         const entries = selected.get(tag)
         if (!entries) {
-          // 整段丢弃，不能让内部文本或其他组件在缺少语音渲染器时被执行。
           if (tag === 'voice') continue
           out.push(node.children?.length ? { ...node, children: await walk(node.children, stack, depth + 1) } : node)
           continue
@@ -129,7 +127,6 @@ export function createRenderers(
         if (!active(owner)) throw Error('插件已停止')
         const session = currentSendSession()
         const target = session?.target
-        // 不将真实 Session 的发送方法、消息历史或第一个在线账号交给纯渲染调用。
         const virtual = target ? {
           target: { ...target }, platform: target.platform, botId: target.botId,
           channelId: session.channelId, guildId: session.guildId, type: target.type, isPrivate: session.isPrivate,

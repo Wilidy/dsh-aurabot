@@ -131,7 +131,6 @@ export function createUpdateChecker({
             !Number.isSafeInteger(size) || size < 1 || size > 128 * 1024 * 1024 ||
             typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(sha256))
           throw Error('开发版清单格式错误')
-        // 顶层摘要仍指向源码，供旧客户端使用。新版只安装对应提交的预编译包。
         const file = data.installer
         const prefix = web + '/releases/download/'
         if (!file || !Number.isSafeInteger(file.size) || file.size < 1 || file.size > 128 * 1024 * 1024 ||

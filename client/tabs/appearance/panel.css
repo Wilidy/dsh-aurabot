@@ -36,7 +36,6 @@
   letter-spacing: calc(-.14em * var(--maple-spacing, 0));
   font-weight: 700;
 }
-.ab-root .canvas-mode,
 .ab-root .canvas-effects label,
 .ab-root .font-setting,
 .ab-root .font-setting > div {
@@ -45,47 +44,17 @@
   justify-content: space-between;
   gap: 12px;
 }
-.ab-root .canvas-mode.window-card {
-  padding-block: 22px;
-  min-height: 106px;
-}
-.ab-root .canvas-appearance .ab-appearance-seg {
-  corner-shape: round;
-  --ui-seg-tray: transparent;
-  --ui-seg-pill: var(--selected);
-  --ui-seg-pill-shadow: none;
-  --ui-seg-ink: var(--mode-on, var(--acc-ink));
-  --ui-seg-text: var(--ink);
-  --ui-seg-soft: var(--ink);
-  --ui-seg-pad: 0px;
-  --ui-seg-h: 56px;
-  --ui-seg-r: 14px;
-  --ui-seg-px: 8px;
-  border: 1px solid var(--hair2);
-  width: min(54%, 352px);
-  font-family: inherit;
-}
-.ab-root .canvas-appearance :is(.ui-seg__opt, .ui-seg__mask) {
-  font-size: calc(clamp(16px, 2cqi, 23px) * var(--ab-scale));
-  letter-spacing: calc(-.07em * var(--maple-spacing, 0));
-  font-weight: 600;
-}
-.ab-root .ab-appearance-seg .ui-seg__pill { corner-shape: round; }
-.ab-root .ab-appearance-seg .ui-seg__text { font-weight: 600; transition: none; }
-/* Keep movement and press feedback while committing palette colors in one paint.
-   The welcome dialog can also host the picker over a different page. */
 .ab-root[data-theme-picker] :is(.v2-nav, .v2-nav button, .v2-symbol, .ab-topbar,
   .canvas-appearance .window-card, .canvas-appearance button, .window-mini) {
   transition-property: transform, scale, translate, opacity !important;
 }
 .ab-root > .ab-palette-underlay { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
-.ab-root .ab-appearance-seg :is(.ui-seg__mask, .ui-seg__pill) { will-change: transform; }
 .ab-root .canvas-colors.window-card {
   padding-block: 24px 22px;
 }
 .ab-root .window-samples {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: clamp(16px, 2.5cqi, 28px);
   margin: 28px 2px 0;
 }
@@ -145,23 +114,44 @@
   --tick: #bf643f;
   color: #92736aaa;
 }
-.ab-root[data-accent=ocean] .window-mini[data-preview] {
-  --shine: linear-gradient(transparent, transparent);
-  --sidebar: transparent;
+.ab-root .window-mini[data-mode=light][data-preview=ocean] {
+  --preview: linear-gradient(135deg, #f5faff, #bfdcff 72%, #96bffe);
+  --sidebar: #a3bdff66;
+  --tick: #1260dc;
+  --tick-ink: #fff;
+  color: #16449e88;
 }
-.ab-root[data-accent=ocean] .window-mini[data-preview=ocean] { --preview: #0964e5; }
-.ab-root[data-accent=ocean] .window-mini[data-preview=mono] { --preview: #393939; }
-.ab-root[data-accent=ocean] .window-mini[data-preview=coffee] { --preview: #fff4ed; color: #979aa6cc; }
-.ab-root[data-accent=ocean] .window-mini:is([data-preview=ocean], [data-preview=mono]) { color: #fffe; }
-.ab-root[data-scheme='default-dark'][data-accent=ocean] .window-mini[data-preview=mono] { --preview: #222324; }
-.ab-root[data-scheme='default-dark'][data-accent=ocean] .window-mini[data-preview=ocean] { --preview: #145cf0; }
-.ab-root[data-scheme='default-dark'][data-accent=ocean] .window-mini[data-preview=ink] { --preview: #dfe3eb; }
-.ab-root[data-scheme='default-dark'][data-accent=ocean] .window-mini[data-preview=coffee] { --preview: #fcecdf; }
-.ab-root[data-accent=ink] .window-mini[data-preview=ink] { --preview: linear-gradient(120deg, #fbfaff, #dce4ff); color: #8996bb8c; }
-.ab-root[data-accent=ink] .window-mini[data-preview=mono] { --preview: radial-gradient(ellipse at 70% 0%, #505052, #252525 80%); }
-.ab-root[data-accent=coffee] .window-mini[data-preview=ink] { --preview: linear-gradient(120deg, #fafafa, #e6e6e6); color: #9999; }
-.ab-root[data-scheme='default-dark'][data-accent=coffee] .window-mini[data-preview=ocean] {
-  --preview: radial-gradient(ellipse at 98% 20%, #0053a9, #002461 58%, #03143c);
+.ab-root .window-mini[data-mode=light][data-preview=mono] {
+  --preview: linear-gradient(135deg, #fff, #e1e2e6);
+  --sidebar: #ccced588;
+  --tick: #212126;
+  --tick-ink: #fff;
+  color: #45485888;
+}
+.ab-root .window-mini[data-mode=dark][data-preview=ink] {
+  --preview: linear-gradient(150deg, #171a22, #282942 68%, #524777);
+  --sidebar: #a9bcff1c;
+  --tick: #91b8ff;
+  --tick-ink: #121841;
+  color: #e7eaffaa;
+}
+.ab-root .window-mini[data-mode=dark][data-preview=coffee] {
+  --preview: linear-gradient(135deg, #201e1c, #4b342a);
+  --sidebar: #ffdbc31c;
+  --tick: #ffb088;
+  --tick-ink: #311e15;
+  color: #ffe4d2aa;
+}
+.ab-root .sample-mode {
+  display: inline-block;
+  margin-inline-start: .55em;
+  padding: .15em .3em;
+  border: 1px solid var(--hair2);
+  border-radius: .45em;
+  font-size: .63em;
+  font-weight: 500;
+  vertical-align: middle;
+  color: var(--sub);
 }
 .ab-root .window-samples button:hover .window-mini { transform: translateY(-3px); }
 .ab-root .window-samples button:active .window-mini { transform: scale(.97); }
@@ -315,14 +305,49 @@
   white-space: nowrap;
   letter-spacing: 0;
 }
+@container appearance (min-width: 920px) {
+  .ab-root[data-theme-trim] .canvas-appearance .window-card { border-radius: 17px; }
+  .ab-root[data-theme-trim] .canvas-appearance h3 { font-size: calc(33px * var(--ab-scale)); }
+  .ab-root[data-theme-trim] .canvas-colors { padding-bottom: 50px; }
+  .ab-root[data-theme-trim] .canvas-effects.window-card { padding-block: 9px; }
+}
+.ab-root[data-theme-trim] .canvas-appearance {
+  --card-shadow: none;
+  --thumb: var(--ink);
+}
+.ab-root[data-theme-trim]:not([data-oa-dark]) .canvas-appearance { --thumb: #fffcf8; }
+.ab-root .window-mini[data-scheme] {
+  background: var(--preview);
+  color: #552e232f;
+  --mini-edge: color-mix(in srgb, var(--tick) 34%, transparent);
+}
+.ab-root .window-mini[data-scheme] .mini-nav {
+  color: #ffffffcf;
+  opacity: .86;
+}
+.ab-root .window-mini[data-scheme] svg { width: max(18px, 16%); }
+@container appearance (min-width: 761px) {
+  .ab-root .window-samples {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+  }
+}
+@container appearance (min-width: 920px) {
+  .ab-root .window-samples {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    margin: 32px 0 0;
+  }
+  .ab-root .window-samples .window-mini {
+    aspect-ratio: 1.85;
+    margin-bottom: 13px;
+    border-radius: 11px;
+  }
+}
 @container appearance (max-width:760px) {
   .ab-root .window-samples { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 18px; }
   .ab-root .window-mini { margin-bottom: 6px; }
 }
 @container appearance (max-width:620px) {
-  .ab-root .canvas-mode { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .ab-root .canvas-appearance .ab-appearance-seg { width: 100%; --ui-seg-h: 44px; --ui-seg-px: 2px; }
-  .ab-root .canvas-appearance :is(.ui-seg__opt, .ui-seg__mask) { font-size: clamp(13px, 4.35cqi, 17px); }
   .ab-root .font-setting > div { width: 100%; display: grid; grid-template-columns: 1.22fr 1fr 1fr; gap: 4px; }
   .ab-root .font-setting button { font-size: clamp(12px, 4cqi, 16px); min-height: 44px; padding: 4px; white-space: normal; text-wrap: balance; }
   .ab-root .canvas-effects label { gap: 8px; }

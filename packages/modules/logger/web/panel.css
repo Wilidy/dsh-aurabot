@@ -35,24 +35,24 @@
 }
 @container ab-content (max-width: 760px) {
   .v2-log-page .ab-background-tasks thead {
-    position:absolute;
-    clip-path:inset(50%);
-    width:1px;
-    height:1px;
-    overflow:hidden;
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
   }
-  .v2-log-page .ab-background-tasks, .v2-log-page .ab-background-tasks tbody {display:block}
-  .v2-log-page .ab-background-tasks tr {display:grid;gap:6px;padding-block:14px;border-bottom:1px solid var(--ab-line)}
+  .v2-log-page .ab-background-tasks, .v2-log-page .ab-background-tasks tbody {display: block}
+  .v2-log-page .ab-background-tasks tr {display: grid;gap: 6px;padding-block: 14px;border-bottom: 1px solid var(--ab-line)}
   .v2-log-page .ab-background-tasks tr td:nth-child(n) {
-    display:grid;
-    grid-template-columns:7em minmax(0,1fr);
-    gap:8px;
-    padding:0;
-    min-width:0;
-    max-width:none;
-    border:0;
-    white-space:normal;
-    overflow-wrap:anywhere;
+    display: grid;
+    grid-template-columns: 7em minmax(0,1fr);
+    gap: 8px;
+    padding: 0;
+    min-width: 0;
+    max-width: none;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
-  .v2-log-page .ab-background-tasks td::before {content:attr(data-label);color:var(--sub);white-space:nowrap}
+  .v2-log-page .ab-background-tasks td::before {content: attr(data-label);color: var(--sub);white-space: nowrap}
 }

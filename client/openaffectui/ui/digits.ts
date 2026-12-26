@@ -1,4 +1,3 @@
-// Preserve account identifiers and number formatting in the Chinese console.
 export const faNum = (n: number) => n.toLocaleString('zh-CN')
 export const faDuration = (sec: number) => {
   const s = Math.max(0, Math.round(sec))

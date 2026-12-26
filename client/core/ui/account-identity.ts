@@ -35,7 +35,6 @@ export function accountName(row, rows, config?: any) {
   const number = accountNumber(row)
   if (number && number !== name && same.filter((item) => accountNumber(item) === number).length === 1)
     return name + '（' + number + '）'
-  // Follow the configuration order, even when connections return in a different order.
   const [moduleId, instance] = String(row.instanceId || row.instance || '').split('@')
   if (!instance && same.some((other) => other.instanceId?.startsWith(moduleId + '@'))) return name
   const configured = config?.ext?.[moduleId]?.instances

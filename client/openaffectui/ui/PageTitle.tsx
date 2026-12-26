@@ -2,9 +2,6 @@ import * as React from 'react';
 import type { ReactNode } from 'react';
 import { Info } from '../icons';
 
-/**
- * Page heading. `intro` is a short plain sentence under it: what this page is and what you do here.
- */
 export function PageTitle({ title, summary, intro }: { title: string; summary?: ReactNode; intro?: ReactNode }) {
   return (
     <header className="page-title">

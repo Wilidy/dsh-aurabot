@@ -3,8 +3,6 @@ import type { CanvasInstance } from './tree.ts'
 type Payload = Record<string, any>
 type Switches = Pick<CanvasInstance, 'enabled' | 'label'>
 
-// 在旧的模块配置接口与实例文件之间转换。目录树保存标识和开关，正文仅保留配置。
-// baseEnabled 表示有独立开关的主适配器，此时 state.enabled 仍是适配器集合的总开关。
 export function splitRecord(value: Payload, instance: string) {
   const body = { ...value }
   const switches: Switches = {}

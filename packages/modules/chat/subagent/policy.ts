@@ -6,8 +6,6 @@ import { groupOwnerTools, isOwner } from '../../../../src/chat/policy/rules/acce
 import { roomOf } from '../../../../src/core/bot/room.ts'
 import { sessionKey } from '../context/context.ts'
 
-// Both the advertised list and the dispatch hook use this predicate. Deferred tools
-// and calls remembered from an older turn must obey the same policy.
 export function directHost(cfg, room: string, session) {
   if (!session?.platformTurn || !session.userId) return false
   const ranks = session.participantRanks
@@ -17,7 +15,6 @@ export function directHost(cfg, room: string, session) {
     access(cfg, room, session.userId, ranks[0], false) === 'host'
 }
 
-// DSH uses both an outer program tool and inner calls. Each is guarded independently.
 export const hostProgram = (name: string) =>
   ['run_code', 'cua_run_code', 'cua'].includes(name)
 
@@ -36,7 +33,6 @@ export function mainTool(name: string, session?: {
   if (direct && (workerTool(name) || ['aura-tool-device_control', 'aura-tool-autotelic_run_python',
     'aura-tool-autotelic_write_module', 'aura-tool-edit_local_text', 'aura-tool-import_workspace_file'].includes(name)))
     return true
-  // Outside direct mode only a single administrator can request a reviewed file operation.
   if (name === 'aura-tool-edit_local_text' || name === 'aura-tool-import_workspace_file') {
     if (!session?.platformTurn || !session.userId) return false
     const ranks = session.participantRanks
@@ -59,8 +55,6 @@ export function access(cfg, chatId: string, user: string, rank: number, delegate
   if (cfg.files?.enabled && permits(cfg, rank, 'outputs')) return 'workspace'
 }
 
-// The job service is shared by all DSH sessions. Check ownership even if
-// the host accepts a session filter, and attempt every stop independently.
 export function stopChildJobs(dsh, child: string, log) {
   if (!child) return false
   let stopped = true
@@ -82,7 +76,6 @@ export function stopChildJobs(dsh, child: string, log) {
 
 type Guard = { chatId: string; visible?: (name: string) => boolean; allow: (name: string, args?: Record<string, unknown>, host?: unknown) => boolean; prepare: (agent: any) => boolean }
 const children = new Map<string, Guard>()
-// A delayed guard can outlive disposal of the activation that asked for approval.
 const retired = new Set<string>()
 export function retireChild(id: string) {
   if (!id) return
@@ -111,15 +104,11 @@ export function guardChild(id: string, guard: Guard) {
   }
 }
 
-// Once an open collaboration has influenced a worker, the restriction lasts
-// for that worker and any continuation: the text is still in its context.
 export const scopedFileTools = ['read', 'read_image', 'write', 'edit']
 export function scopedFileAllowed(root: string, name: string, args: Record<string, unknown>) {
   if (!root || !scopedFileTools.includes(name) || !args) return false
   const raw = args.file_path ?? args.path
   if (typeof raw !== 'string' || !raw || (args.file_path != null && args.path != null && args.file_path !== args.path)) return false
-  // Only plain files in the job's own output directory. Reject aliases,
-  // alternate streams, links and traversal before passing a path to DSH.
   const leaf = basename(raw)
   if (!/^[\p{L}\p{N}_ -][\p{L}\p{N}_ .-]{0,159}$/u.test(leaf) || /[. ]$/.test(leaf) ||
       /^(con|prn|aux|nul|com\d|lpt\d) *(\.|$)/i.test(leaf)) return false

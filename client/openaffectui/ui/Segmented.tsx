@@ -1,23 +1,17 @@
 import * as React from 'react';
 import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
 
-/**
- * Two to five options side by side, one chosen, a soft thumb slides under it. `size` sm/md/lg, `block` fills the row
- * (options share the width). An option's `tone` tints the thumb while it is chosen (e.g. two modes, two colours).
- * Styles in src/styles/ui.css.
- */
 export function Segmented<T>({ label, value, options, onChange, size = 'md', block, className, measured, tabs, disabled, sliding, renderOption }: {
   label?: string;
   measured?: React.Ref<HTMLDivElement>;
   tabs?: { label: string; id?: string; panel?: string };
   disabled?: boolean;
   sliding?: boolean;
-  renderOption?: (option: {value: T; label: string; disabled?: boolean}, index: number) => React.ReactNode;
+  renderOption?: (option: { value: T; label: string; disabled?: boolean }, index: number) => React.ReactNode;
   value: T;
   options: { value: T; label: string; disabled?: boolean; tone?: 'ok' | 'busy' | 'bad' }[];
   onChange: (v: T) => void;
   size?: 'sm' | 'md' | 'lg';
-  /** Full width of the row. */
   block?: boolean;
   className?: string;
 }) {
@@ -44,7 +38,6 @@ export function Segmented<T>({ label, value, options, onChange, size = 'md', blo
     (target as HTMLElement)?.focus();
   };
 
-  // Variable widths, wrapped labels and tab panels use Canvas's measured track.
   if (measured) return (
     <div ref={measured} data-ui="segments" data-sliding={sliding || undefined} className={className}
       role={tabs ? 'tablist' : 'group'} aria-label={label}>

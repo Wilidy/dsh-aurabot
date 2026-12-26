@@ -9,7 +9,6 @@ type Groups = ReturnType<typeof groupState>
 type Watch = (services: ReturnType<typeof applicationServices>, owns: (key: string) => boolean) =>
   ReturnType<typeof trackDependencies>
 
-// 每个活动分组有自己的 Cordis 服务表。子组只接收祖先的服务变更，不能向上或横向发布。
 export function serviceScopes(
   root: Context,
   registry: ServiceRegistry,
@@ -61,7 +60,6 @@ export function serviceScopes(
         parent = id
       }
     }
-    // 先创建父组，再创建子组。祖先移动后旧子树的父级引用也会失效。
     const expired = new Set<string>()
     for (const [id, scope] of children) {
       const parent = parents.get(id)

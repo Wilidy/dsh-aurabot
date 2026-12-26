@@ -436,8 +436,6 @@ export function createPluginContext(
     return client
   })
   value('defineTool', (spec: any) => api.defineTool(spec))
-  // Pre-beta.50 ZIPs and standalone scripts used ctx.prompt(callback).
-  // Keep the runtime bridge private to old callers. New SDKs expose the partitioned API.
   let legacyIndex = 0
   const legacyContext = (entry: any) => api.context('context', 'legacy-' + ++legacyIndex, entry)
   const prompt = {
@@ -455,7 +453,6 @@ export function createPluginContext(
     if (!header && /^---[ \t]*(?:\r?\n|$)/.test(markdown))
       throw new Error('系统规则 Markdown 的元信息缺少结束分隔线 ---')
     const body = markdown.slice(header?.[0].length ?? 0).trim()
-    // 以独立段落加入，避免系统规则的列表符号改变 Markdown 结构。
     return body ? api.rule('\n' + body + '\n') : () => {}
   })
 
@@ -484,7 +481,6 @@ export function createPluginContext(
       const service = services?.get('http')
       if (!service || (service.networkPolicy && !service.networkPolicy().dispatcher)) return api.media.download(url, maxBytes)
       if (!/^https?:\/\//i.test(url)) throw new Error('图片需要 HTTP 地址')
-      // Keep the URL, redirect and size checks. Never forward local gateway files to a proxy.
       return fetchImage(url, {
         maxBytes, signal, allowLocal: false, allowLanFile: false, cache: false,
         fetchImpl: (url, init) => publicRoot.http!.fetch(String(url), init),
@@ -1453,7 +1449,6 @@ function installScopes(
       if (!clients.has(service)) clients.set(service, httpFor(selection, service))
       return clients.get(service)
     }
-    // Plugins often retain ctx.http or destructure fetch at startup.
     const handles = new WeakMap<object, any>()
     Object.defineProperty(view, 'http', {
       get: () => {

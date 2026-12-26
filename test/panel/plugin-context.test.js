@@ -181,8 +181,8 @@ test('插件并发请求按实例归属，直接调用与服务表入口一致',
       return caller.getStore()
     }
   })
-  const services = {names: () => ['llm'], get: name => name === 'llm' ? llm : null, require: () => llm}
-  const contexts = ['one', 'two'].map(instanceId => createPluginContext({...fakeApi().api, instanceId}, {services}))
+  const services = { names: () => ['llm'], get: name => name === 'llm' ? llm : null, require: () => llm }
+  const contexts = ['one', 'two'].map(instanceId => createPluginContext({ ...fakeApi().api, instanceId }, { services }))
   await Promise.all(contexts.map(async (ctx, i) => {
     const result = await Promise.all([ctx.llm, ctx.get('llm'), ctx.services.require('llm'), ctx.lazy('llm')].map(m => m.generate()))
     assert.deepEqual(result, Array(4).fill(i === 0 ? 'one' : 'two'))

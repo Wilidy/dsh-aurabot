@@ -51,7 +51,7 @@ async function setup(t) {
   })
   const cfg = {
     modules: { speaker: { enabled: true }, sender: { enabled: true } },
-    ext: { speaker: { instances: [{id: 'game'}, {id: 'work'}] }, sender: { instances: [{id: 'game'}] } },
+    ext: { speaker: { instances: [{ id: 'game' }, { id: 'work' }] }, sender: { instances: [{ id: 'game' }] } },
   }
   const modules = createModules({
     ctx: {}, core: { pipeline }, getConfig: () => cfg, readGroups: () => tree,

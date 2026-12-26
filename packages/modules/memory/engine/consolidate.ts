@@ -15,13 +15,10 @@ export interface ConsolidationState {
   begin(): void
   commit(): void
   end(): void
-  /** 立刻提交当前操作里攒下的改动（没有事务存储时可省略）。 */
   checkpoint?(): Promise<void>
-  /** 冲突后丢掉未提交的改动，改读最新已提交的状态。 */
   refresh?(): void
 }
 
-/** 冲突时只重放写入、不重跑模型的最多次数。 */
 export const CONFLICT_RETRIES = 4
 
 import { createExtraction } from './extract.ts'
@@ -64,10 +61,6 @@ export function createConsolidation(deps: Record<string, any>, shared: Consolida
   } = deps
   const { shortTermFresh } = deps
 
-  /**
-   * 把之前攒在当前操作里的改动先提交掉；撞上冲突就丢掉它们、改读最新状态。
-   * 返回 false 表示有改动因为冲突没能保存。
-   */
   async function flush() {
     if (!shared.checkpoint) return true
     try {
@@ -81,10 +74,6 @@ export function createConsolidation(deps: Record<string, any>, shared: Consolida
     }
   }
 
-  /**
-   * 立刻把 apply 做的改动单独落盘。冲突时读最新状态再重放 apply（apply 必须是同步、可重放的，
-   * 不能在里面调模型），所以模型的结果不会因为别的操作先写了记忆就白跑一遍。
-   */
   async function persist<T>(apply: () => T): Promise<T> {
     if (!shared.checkpoint) return apply()
     await flush()
@@ -215,9 +204,6 @@ export function createConsolidation(deps: Record<string, any>, shared: Consolida
     save(s)
     return true
   }
-  /** 先把这一批的预算扣掉并落盘，再去调模型。 */
-  // 计数落盘成功之后才算拿到这一批；冲突时基于最新计数重扣一次，重试用尽就直接放弃这一批。
-  // 这样就算写入一直冲突，也不会出现「模型调用了、计数却没扣」的情况。
   async function reserveBatch(kind = 'extract', reserve?: (state) => void) {
     return persist(() => takeBatch(kind, reserve))
   }

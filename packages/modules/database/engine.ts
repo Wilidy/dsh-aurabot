@@ -60,7 +60,6 @@ export async function startDatabase(
       )
     }
     async stop() {
-      // 沙盒等实例可能仍在提交最后一笔写入，等待提交或回滚后再关闭连接。
       await this.transactionEnd
       if (this.db?.isOpen) this.db.close()
     }

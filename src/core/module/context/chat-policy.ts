@@ -12,7 +12,6 @@ export type ChatPolicy = {
   signature: string
 }
 
-// 排序或配置改变只影响新一轮。这里不持有服务句柄，也不改变发送的插件归属。
 export const chatPolicy = new AsyncLocalStorage<ChatPolicy>()
 
 export const backgroundTurn = new AsyncLocalStorage<{

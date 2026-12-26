@@ -82,14 +82,14 @@ test('沙盒收发消息，批量加载后同一轮即可调用，后续会话�
         trace.cleanup = await callTool('aura-tool-subscription_deduplicate', { messageId })
         trace.check = await callTool('aura-tool-subscription_records', { messageId, mode: 'duplicates' })
       } else if (external && cancelling) {
-        trace.lookup = await callTool('aura-tool-subscription_records', {messageId, mode:'recent'})
-        trace.removed = await callTool('aura-tool-subscription_cancel', {messageId})
+        trace.lookup = await callTool('aura-tool-subscription_records', { messageId, mode: 'recent' })
+        trace.removed = await callTool('aura-tool-subscription_cancel', { messageId })
       } else if (external && groupTurn && trace.menu?.includes('shangxueink/bilibili-dynamic：')) {
         const plugins = ['roco-merchant', 'steam-friend-status', 'bilibili-dynamic'].map(id => 'shangxueink/' + id)
         trace.direct = await callTool('aura-tool-steam_subscription', { action: 'list', messageId })
         trace.afterDirect = offeredTools()
         trace.receipt = await callTool(loader, { plugins })
-        trace.result = await callTool('aura-tool-roco_merchant_subscribe', {messageId})
+        trace.result = await callTool('aura-tool-roco_merchant_subscribe', { messageId })
         trace.lists = []
         for (const name of ['roco_merchant_list', 'steam_subscription', 'bili_dynamic_list']) {
           const args = name === 'steam_subscription' ? { action: 'list', messageId } : { messageId }
@@ -165,10 +165,10 @@ test('沙盒收发消息，批量加载后同一轮即可调用，后续会话�
     return traces[n - 1]
   }
   if (all) {
-    const board=(await fake.call('/subscriptions/board')).json()
-    assert.ok(board.ok,JSON.stringify(board))
-    const plugin='shangxueink/steam-friend-status'
-    const feature='shop'
+    const board = (await fake.call('/subscriptions/board')).json()
+    assert.ok(board.ok, JSON.stringify(board))
+    const plugin = 'shangxueink/steam-friend-status'
+    const feature = 'shop'
     const status = app.modules.status()
     for (const [id, expected] of [
       [plugin, []],
@@ -185,14 +185,14 @@ test('沙盒收发消息，批量加载后同一轮即可调用，后续会话�
     const missing = findMissingRequiredFields(steam.settings, steam.defaults)
     assert.deepEqual(missing.map(field => field.key), ['SteamApiKey'])
     assert.deepEqual(findMissingRequiredFields(steam.settings, steam.defaults, { SteamApiKeySet: true }), [])
-    const target=board.targets.find(t=>t.id==='sandbox-1')
-    assert.ok(target,JSON.stringify(board.targets))
+    const target = board.targets.find(t => t.id === 'sandbox-1')
+    assert.ok(target, JSON.stringify(board.targets))
     const router = app.modules.services.require('subscriptions')
     const stop = router.register('test-router', {
-      name:'沙盒', features:[{id:feature,name:'沙盒消息'}], origins:()=>[target],
+      name: '沙盒', features: [{ id: feature, name: '沙盒消息' }], origins: () => [target],
     })
-    const notice = {feature,source:target,key:'sandbox-test',content:'沙盒路由回执'}
-    const deliver = () => router.publish('test-router',notice)
+    const notice = { feature, source: target, key: 'sandbox-test', content: '沙盒路由回执' }
+    const deliver = () => router.publish('test-router', notice)
     assert.equal((await deliver()).receipts.length, 1)
     assert.equal((await deliver()).receipts.length, 0)
     await wait(async () => (await state()).messages.some(m => m.direction === 'out' && m.content.includes(notice.content)))
@@ -241,7 +241,7 @@ test('沙盒收发消息，批量加载后同一轮即可调用，后续会话�
     const admin = await send('在本群开启洛克王国商店播报', '10001')
     assert.ok(admin.result?.ok, JSON.stringify(admin.result))
     const panel = (await fake.call('/subscriptions/board')).json()
-    const shop = panel.sources.find(s=>s.plugin === 'shangxueink/roco-merchant').features[0]
+    const shop = panel.sources.find(s => s.plugin === 'shangxueink/roco-merchant').features[0]
     assert.deepEqual(shop.targets, [panel.targets.find(t => t.id === 'sandbox-1').key])
     const guest = await send('查商人', '10002')
     assert.match(admin.menu, /shangxueink\/roco-merchant：.*订阅/)
@@ -280,28 +280,28 @@ test('沙盒收发消息，批量加载后同一轮即可调用，后续会话�
     auditing = false
     stopAudit()
     const receipt = await router.publish('shangxueink/roco-merchant', {
-      source: panel.targets.find(t=>t.key===shop.targets[0]), feature:shop.id,
-      key:'stop-by-quote', content:'远行商人本轮商品已刷新',
+      source: panel.targets.find(t => t.key === shop.targets[0]), feature: shop.id,
+      key: 'stop-by-quote', content: '远行商人本轮商品已刷新',
     })
     const quoteId = receipt.receipts[0]?.ids[0]
-    assert.ok(quoteId,JSON.stringify(receipt))
+    assert.ok(quoteId, JSON.stringify(receipt))
     cancelling = true
     const reply = await send('以后别播这个了', '10001', quoteId)
     assert.equal(reply.lookup?.quoted?.feature, shop.id, JSON.stringify(reply.lookup))
-    assert.equal(reply.removed?.ok,true,JSON.stringify(reply.removed))
+    assert.equal(reply.removed?.ok, true, JSON.stringify(reply.removed))
     const after = (await fake.call('/subscriptions/board')).json()
-    assert.deepEqual(after.sources.find(s=>s.plugin==='shangxueink/roco-merchant').features[0].targets,[])
-    if(all){
-      const plugin='shangxueink/steam-friend-status'
+    assert.deepEqual(after.sources.find(s => s.plugin === 'shangxueink/roco-merchant').features[0].targets, [])
+    if (all) {
+      const plugin = 'shangxueink/steam-friend-status'
       app.modules.stop(plugin)
-      const read=async()=>(await fake.call('/subscriptions/board')).json()
-      await wait(async()=>!(await read()).sources.some(s=>s.plugin===plugin))
+      const read = async() => (await fake.call('/subscriptions/board')).json()
+      await wait(async() => !(await read()).sources.some(s => s.plugin === plugin))
       await app.modules.reload(plugin)
-      const source=await wait(async()=>(await read()).sources.find(s=>s.plugin===plugin))
-      assert.deepEqual(source.features,[])
+      const source = await wait(async() => (await read()).sources.find(s => s.plugin === plugin))
+      assert.deepEqual(source.features, [])
       app.modules.stop('subscriptions')
-      await wait(()=>!app.modules.services.get('subscriptions'))
-      assert.equal(app.modules.services.get('subscriptions'),null)
+      await wait(() => !app.modules.services.get('subscriptions'))
+      assert.equal(app.modules.services.get('subscriptions'), null)
     }
     t.diagnostic('社区插件在沙盒群中按管理员和普通成员分离。' + JSON.stringify(sample))
   }

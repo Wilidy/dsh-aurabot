@@ -1,3 +1,4 @@
+import { FlowNumber } from '../../core/ui/CountText.tsx'
 import React, { useEffect, useRef } from '../../core/ui/react.ts'
 import { DialogSurface } from '../../openaffectui/ui/Modal.tsx'
 import { Button } from '../../openaffectui/ui/Button.tsx'
@@ -26,14 +27,14 @@ export function BotMoodDialog({ row, close }: { row: BotMoodRow; close: () => vo
             </svg>
           </Button>
         </header>
-        <div className="ab-ov-mood-head"><b>{mood.label}</b><span>{mood.value} / 100</span></div>
+        <div className="ab-ov-mood-head"><b>{mood.label}</b><span><FlowNumber value={mood.value} /> / 100</span></div>
         <div className="ab-ov-mood-bar"><i style={{ width: mood.value + '%' }} /></div>
         {mood.reason && <p className="ab-muted">{mood.reason}</p>}
         {mood.emotionsItems.map(item => (
           <div className="ab-mood-detail-item" key={item.key}>
             <span>{item.label || item.key}</span>
             <span className="ab-ov-mood-bar"><i style={{ width: Math.round(item.value * 100) + '%' }} /></span>
-            <span>{Math.round(item.value * 100)}%</span>
+            <span><FlowNumber value={Math.round(item.value * 100) + '%'} /></span>
           </div>
         ))}
         <h4>最近的心情变化</h4>

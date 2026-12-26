@@ -2,7 +2,6 @@ import * as React from 'react'
 import { Button } from '../openaffectui/ui/Button'
 import { playMotion } from '../core/ui/interaction.ts'
 
-// React Bits FoldSend adapted to a form. The animation never queues delivery.
 const folds = [
   [
     'M4 12 Q2 11 4 10.4 L26 3.8 Q29 3 28 6 L21 28 Q20.4 30 19.3 28 L14 18 Q13.8 17.5 13.2 17.2 Z',

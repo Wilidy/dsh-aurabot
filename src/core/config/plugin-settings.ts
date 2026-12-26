@@ -39,7 +39,6 @@ export function instanceSettings(
   for (const field of fields) if (field.key && field.type === 'password') delete base[field.key]
   const rows = Array.isArray(settings?.instances) ? settings.instances : []
   const own = rows.find((row) => isObj(row) && (row.id ?? row.name) === instance)
-  // 分组副本是独立快照，绝不重新合入主实例的账号、服务地址或后续修改。
   return mergePluginSettings(own?.detached === true ? {} : base, own?.config, fields)
 }
 

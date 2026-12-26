@@ -1,4 +1,3 @@
-// Only numeric V2 betas participate in rolling cleanup. Unknown suffixes are kept.
 export function betaParts(tag: string) {
   const match = /^v2\.(0|[1-9]\d*)\.(0|[1-9]\d*)-beta\.(0|[1-9]\d*)$/i.exec(tag)
   return match ? match.slice(1).map(BigInt) : null

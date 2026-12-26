@@ -83,7 +83,6 @@ export function createSessionBindings({
 
   function knownGlobalNames(agent) {
     try {
-      // DSH validates unknown allow entries, but accepts arbitrary deny entries.
       const off = agent.ctx.tools.restrict({ allow: ['aurabot__probe__'] })
       if (typeof off === 'function') off()
       return null
@@ -183,7 +182,6 @@ export function createSessionBindings({
   function mount(agent, chat, level) {
     assertActive()
     const sid = sessionKey(agent.session?.id ?? agent.id)
-    // A session can outlive its route. Use this turn's capture for callbacks from the host.
     const scope = <T>(run: () => T): T =>
       (turnState.get(sid)?.runTarget ?? captureTarget(chat.roomTarget ?? chat.chatId).run)(run)
     const tools =
@@ -213,8 +211,6 @@ export function createSessionBindings({
       seenToolNames.add(tool.name)
       mergedTools.push(tool)
     }
-    // A remembered loader call can arrive after the last folded tool was expanded.
-    // Keep it callable without advertising a stale catalog.
     if (platformChat && !review && names.has('aura-tool-task') &&
         !seenToolNames.has('aura-tool-load_tools')) {
       mergedTools.push({ ...defineTool({
@@ -264,7 +260,6 @@ export function createSessionBindings({
     const available = new Set<string>()
 
     if (chat.noTools) {
-      // A tool-free background turn must also exclude preset tools.
       offs.push(agent.ctx.tools.restrict({ allow: [] }))
     }
     if (platformChat) {
@@ -389,7 +384,6 @@ export function createSessionBindings({
       const sources = active?.chatId === chat.chatId ? active : sourcesFor(chat.chatId)
       sources.context = snapshot.text()
       outputSources.set(chat.chatId, sources)
-      // DSH 负责对已提交步骤做增量比较。返回空字符串会撤回指令。
       return text
     }
     const register = (name: string, order: number, read: () => string) => {
@@ -463,10 +457,6 @@ export function createSessionBindings({
     return getConfig().ext?.chat?.timeContext !== false
   }
 
-  /**
-   * 每轮随用户消息下发的附注：时间、本轮来源、权限提示、轮次提醒。
-   * 这些每轮都会变，放进运行时上下文会让 dsh 把整份上下文快照重发，所以写进当轮消息。
-   */
   function turnPreamble({
     sessionId,
     chat,

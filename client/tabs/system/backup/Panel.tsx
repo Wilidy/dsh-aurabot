@@ -1,3 +1,4 @@
+import { usePageEdit } from '../../../core/ui/page-edits.ts'
 import { PasswordInput } from '../../../core/ui/PasswordInput.tsx'
 import React from '../../../core/ui/react.ts'
 import { FieldControl } from '../../../openaffectui/ui/FieldControl.tsx'
@@ -37,13 +38,11 @@ function RemoteBackup({ toast, localGit, onMethod, onRestored, packing, preview,
     if (hydrate) onReady(true)
     if (!state?.ok) {
       if (hydrate) {
-        // Do not reuse an unverified provider when retrying a failed initial refresh.
         setForm(null)
         onMethod('')
       }
       return setLoadError(state?.message || '无法读取备份设置。')
     }
-    // Only the server's masked view goes into the session preview, never the draft.
     preview.remoteState = state
     setLoadError('')
     setS(state)
@@ -53,6 +52,7 @@ function RemoteBackup({ toast, localGit, onMethod, onRestored, packing, preview,
       onMethod(saved.provider)
       setRemoteFiles(null)
     }
+    return true
   }
   useEffect(() => {
     void load(true)
@@ -74,23 +74,36 @@ function RemoteBackup({ toast, localGit, onMethod, onRestored, packing, preview,
     toast(r2.ok ? r2.message || '好了' : r2.message, r2.ok ? 'ok' : 'err')
     load()
   }
-  if (!form || loadError) return <Card title="备份方式">{loadError
-    ? <RetryNotice message={loadError} retry={() => load(!form)} />
-    : <Pending label="正在读取备份设置" />}</Card>
-  const local = form.provider === 'local'
-  const changed = JSON.stringify(backupPatch(form)) !== JSON.stringify(backupPatch(backupForm(s.remote)))
+  const changed = !!form && !!s && JSON.stringify(backupPatch(form)) !== JSON.stringify(backupPatch(backupForm(s.remote)))
   const blocked = saving || running || packing || restoring || remoteBusy
   const save = async () => {
+    if (blocked || loadError) {
+      toast(loadError || '备份任务正在进行，请稍后保存。', 'err')
+      return false
+    }
     setSaving(true)
     try {
       const result = await call('/backup/remote/config', backupPatch(form))
-      if (!result?.ok) return toast(result?.message || '保存失败，请重试。', 'err')
-      await load(true)
-      toast('备份设置已保存', 'ok')
+      if (!result?.ok) throw Error(result?.message || '保存失败，请重试。')
+      return await load(true)
     } catch (error) {
       toast(error.message || '保存失败，请重试。', 'err')
     } finally { setSaving(false) }
   }
+  usePageEdit(changed, {
+    label: '备份方式与定时任务',
+    save,
+    discard() {
+      const saved = backupForm(s.remote)
+      setForm(saved)
+      onMethod(saved.provider)
+      setRemoteFiles(null)
+    },
+  })
+  if (!form || loadError) return <Card title="备份方式">{loadError
+    ? <RetryNotice message={loadError} retry={() => load(!form)} />
+    : <Pending label="正在读取备份设置" />}</Card>
+  const local = form.provider === 'local'
   const job = s && s.job
   const webdav = form.provider === 'webdav'
   const Input = (k, placeholder, type) =>
@@ -258,14 +271,13 @@ function RemoteBackup({ toast, localGit, onMethod, onRestored, packing, preview,
         {!local && Field('远端保留份数', 'keep', '7', 'number')}
       </div>}
       {changed && <p className="ab-muted ab-small" role="status">保存后生效。切换备份方式将替换现有的定时任务。</p>}
-      <div className="ab-flex" style={{ marginTop: 10, alignItems: 'center' }}>
-        <Btn small kind="primary" disabled={blocked || !changed} onClick={save}>保存设置</Btn>
-        {!local && <Btn small disabled={blocked || changed} onClick={async () => {
+      {!local && <div className="ab-flex" style={{ marginTop: 10 }}>
+        <Btn small disabled={blocked || changed} onClick={async () => {
           const destination = webdav ? 'WebDAV' : 'Gitee'
           if (await confirmAction('现在创建 ZIP 备份并推送到 ' + destination + '？'))
             after(await call('/backup/push', { provider: form.provider, pack: true }))
-        }}>{running ? '推送中…' : '立即备份并推送'}</Btn>}
-      </div>
+        }}>{running ? '推送中…' : '立即备份并推送'}</Btn>
+      </div>}
       {!local && !changed && job && job.error ? (
         <div className="ab-note err" style={{ marginTop: 10 }}>
           {'推送失败：' + job.error}
@@ -412,7 +424,6 @@ function Backup({ toast, backupPreview }) {
   const [localReady, setLocalReady] = useState(false)
   const [remoteReady, setRemoteReady] = useState(false)
   const [localError, setLocalError] = useState('')
-  // Reuse only this console session’s last confirmed view while both requests revalidate.
   const [hasPreview] = useState(() => !!(preview.localState && preview.remoteState))
   const ready = localReady && remoteReady
   const request = useRef(0)

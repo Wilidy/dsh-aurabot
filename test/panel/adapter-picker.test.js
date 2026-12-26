@@ -130,10 +130,35 @@ test('实时消息区分仅沙盒、平台离线与在线，两个添加入口�
   assert.match(text(offline), /暂无在线的平台机器人/)
   assert.doesNotMatch(text(offline), /还没有接入/)
   await button(offline, '添加机器人').props.onClick()
-  const online = render(sandbox, { ...account, status: 'online' })
+  let destination = ''
+  const online = feed.render({ st: { connections: [sandbox, { ...account, status: 'online' }] },
+    onAddBot: term => terms.push(term), go: id => { destination = id } }).tree
+  await button(online, '需要将群聊接入白名单才可以收到消息哦').props.onClick()
+  assert.equal(destination, 'access')
   assert.match(text(online), /消息列表/)
   await button(online, '添加机器人').props.onClick()
   assert.deepEqual(terms, ['适配器', '适配器'])
+})
+
+test('OneBot 开始接入和下载期间不创建停用配置，退出草稿无需删除其他实例', async () => {
+  const picker = mount('GroupPicker', {})
+  const onebot = { ...qq, id: 'adapter-onebot', name: 'OneBot V11' }
+  let draft
+  const { tree } = picker.render({
+    canvas: { tree: folder, picker: 'sub', pick() {}, connect() {}, apply() { assert.fail('不应提前提交') } },
+    mods: [onebot], onAdded: (_, row) => { draft = row },
+  })
+  await find(tree, el => el.props['data-module'] === onebot.id).props.onClick()
+  assert.equal(draft.draft, true)
+  assert.equal(draft.groupId, 'sub')
+  const guide = mount('AdapterGuide', { '/panel/adapters': { ok: true, adapters: [onebot] } })
+  let result
+  const props = { reserved: draft, st: {}, toast() {}, close: done => { result = done }, reloadAccounts: async () => {} }
+  guide.render(props)
+  await flush()
+  await button(guide.render(props).tree, '取消').props.onClick()
+  assert.equal(result, false)
+  assert.ok(guide.requests.every(r => r.path === '/panel/adapters'))
 })
 
 test('接入参数页取消与 Esc 只提交一次撤销，且不进入配置页', async () => {
@@ -212,4 +237,47 @@ test('取消失败时仅显示撤销选项，重试不会启动新的扫码或�
   assert.equal(removals.length, 2)
   assert.deepEqual(removals[0].body, removals[1].body)
   assert.deepEqual(closed, [false])
+})
+
+test('连续拖动立即调整显示，按返回版本串行合并，失败回退到上次保存', async () => {
+  const initial = { ...folder, instances: [{ ...created, order: 2 }] }
+  const waiting = Promise.withResolvers()
+  const second = Promise.withResolvers()
+  const replies = { '/modules/tree': initial, '/modules/tree/edit': waiting.promise }
+  const groups = mount('useGroups', replies)
+  const notices = []
+  let reloads = 0
+  const context = (ready = false) => groups.render(ready).raw.connect({
+    tab: 'global', dirtyIds: () => [], toast: message => notices.push(message),
+    reloadAccounts: async () => { reloads++ },
+  })
+  context(true)
+  await flush()
+  const writer = context()
+  const moveTo = groupId => writer.move({ type: 'move', id: created.id, groupId }, () => {})
+  const parent = () => context().tree.instances[0].groupId
+  moveTo('sub')
+  assert.equal(parent(), 'sub')
+  moveTo('top')
+  assert.equal(parent(), 'top')
+  moveTo('sub')
+  moveTo('top')
+  await flush()
+  const edits = () => groups.requests.filter(r => r.path.endsWith('/edit'))
+  assert.equal(edits().length, 1)
+  const saved = { ...initial, revision: 40, instances: [{ ...created, groupId: 'sub', order: 0 }] }
+  replies['/modules/tree'] = saved
+  replies['/modules/tree/edit'] = second.promise
+  waiting.resolve(saved)
+  await flush()
+  assert.equal(parent(), 'top')
+  assert.equal(edits().length, 2)
+  assert.equal(edits()[1].body.revision, 40)
+  assert.equal(edits()[1].body.change.items.length, 3)
+  second.resolve({ ok: false, message: '目录冲突' })
+  await flush()
+  assert.equal(parent(), 'sub')
+  assert.equal(context().busy, false)
+  assert.deepEqual(notices, ['目录冲突'])
+  assert.equal(reloads, 1)
 })

@@ -1,26 +1,16 @@
 import * as React from 'react';
 import type { JSX, ReactNode } from 'react';
 
-/**
- * One study card that flips. Controlled: the page owns `flipped` and draws its own buttons below.
- * Front is a light sheet, back is the ink side (primary fill), so the flip reads at a glance.
- * Both faces sit in one grid cell, so the card keeps the taller face's height; the hidden face is inert.
- * `stack` draws up to two cards peeking under it (the rest of the deck).
- */
 export function FlashCard({ front, back, flipped = false, onFlip, label, frontTag, backTag, hint, stack = 0, className, inline }: {
   front: ReactNode;
   back?: ReactNode;
   flipped?: boolean;
   inline?: boolean;
   onFlip?: () => void;
-  /** Small counter line on top, for example «۳ از ۱۰». */
   label?: ReactNode;
-  /** Small tag at the top of each face, for example «سؤال» and «جواب». */
   frontTag?: ReactNode;
   backTag?: ReactNode;
-  /** Quiet line at the bottom of the front face, for example «بزن تا جواب را ببینی». */
   hint?: ReactNode;
-  /** Cards left under this one: 0, 1 or 2+ (drawn as at most two edges). */
   stack?: number;
   className?: string;
 }): JSX.Element {

@@ -1,7 +1,6 @@
 import * as React from 'react';
 import type { ReactNode } from 'react';
 
-/** Site footer: brand, link groups, and a note slot for the disclaimer. */
 export function SiteFooter({ brand, groups, note }: {
   brand: ReactNode;
   groups: { title: string; links: { label: string; href: string }[] }[];

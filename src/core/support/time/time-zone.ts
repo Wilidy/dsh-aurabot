@@ -1,4 +1,3 @@
-// Use Node's local clock so plugin Date calls and calendar arithmetic agree.
 export function timeZoneId(value: unknown) {
   if (typeof value !== 'string' || !/^[A-Za-z][A-Za-z0-9_+\-/]{0,99}$/.test(value)) return ''
   try {

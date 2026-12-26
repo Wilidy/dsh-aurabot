@@ -6,15 +6,10 @@ import { Chip } from './Chip';
 import { Avatar } from './Avatar';
 import { faNum } from './digits';
 
-/**
- * A job ad as a card: kind and urgency on top, title, who posted it, place and time, pay.
- * Urgent ads get a pulsing dot. The whole card is one link. Styles in src/styles/cards.css.
- */
 export function AdCard({
   title, kind, urgent, employer, employerHue, place, when, pay, applicants, href = '#', as: Tag = 'a', urgentLabel = 'فوری', action, verified, role, ago, gearNote, status,
 }: {
   title: string;
-  /** e.g. «یه‌شبه» or «تمام‌وقت» */
   kind: string;
   urgent?: boolean;
   employer: string;
@@ -26,17 +21,11 @@ export function AdCard({
   href?: string;
   as?: ElementType;
   urgentLabel?: string;
-  /** Small text on the end of the footer, e.g. «من میام». */
   action?: ReactNode;
-  /** Employer checked by us: small check next to the name. */
   verified?: boolean;
-  /** Role label chip, e.g. «عکاس». */
   role?: string;
-  /** Posted time, e.g. «۳ ساعت پیش». */
   ago?: string;
-  /** Gear line, e.g. «دوربین با خودت». */
   gearNote?: string;
-  /** Filled or closed ads are dimmed, labelled, and show no action. */
   status?: 'filled' | 'closed';
 }) {
   return (

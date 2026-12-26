@@ -4,12 +4,8 @@ import { Camera, ChevronLeft, ChevronRight } from '../icons';
 import { Modal } from './Modal';
 import { faNum } from './digits';
 
-/**
- * Grid of sample-work tiles. Tiles are tinted gradients (`hue`) until real images (`src`) exist.
- * A tap opens a bigger tile in a Modal with previous / next. Styles in src/styles/people.css.
- */
 export function WorkGrid({ items, title = 'نمونه‌کار' }: {
-  items: { hue: number; label: string; src?: string; /** small version for the grid; `src` is the big one */ thumb?: string }[];
+  items: { hue: number; label: string; src?: string;  thumb?: string }[];
   title?: string;
 }) {
   const [open, setOpen] = useState<number | null>(null);

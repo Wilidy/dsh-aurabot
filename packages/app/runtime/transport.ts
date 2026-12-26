@@ -10,7 +10,7 @@ import { permits } from '../../../src/core/config/permissions.ts'
 import { canDelegate, commandKey } from '../../../src/chat/policy/rules/delegation.ts'
 import { oneBotAccountId, oneBotModule } from '../../../src/core/config/state/onebot.ts'
 import type { IdentityDirectory } from '../../../src/core/store/identity.ts'
-import type { OwnerPairing } from '../../../src/core/bot/owner-pairing.ts'
+import { ownerCode, type OwnerPairing } from '../../../src/core/bot/owner-pairing.ts'
 import {
   createInboundFilter,
   defaultInboundAccess,
@@ -173,7 +173,6 @@ export function createTransport({
     )
   }
 
-  // 按机器人和原因限频，不把被拦截的私聊内容写入日志。
   const deniedPrivate = new WeakMap<BotLike, Map<string, number>>()
   function privateNotice(bot: BotLike, message: InboundMessage, reason: string): undefined {
     if (message.type !== 'private') return
@@ -185,8 +184,6 @@ export function createTransport({
     log.warn(`私聊未进入对话 · ${bot.platform}/${bot.id} · ${reason}`)
   }
 
-  // QQ gateways can replay a message after the adapter's socket cache is gone.
-  // Claim its ID before any asynchronous work, across reloads of this adapter.
   const recentQQ = new Map<string, number>()
   function replayedQQ(bot: BotLike, message: InboundMessage) {
     const id = String(message.messageId ?? '').trim()
@@ -197,7 +194,6 @@ export function createTransport({
     if ((recentQQ.get(key) ?? 0) > now) return true
     recentQQ.delete(key)
     recentQQ.set(key, now + 5 * 60_000)
-    // Entries expire in insertion order. Keep only identifiers, never message text.
     for (const [old, expires] of recentQQ) {
       if (expires > now && recentQQ.size <= 4096) break
       recentQQ.delete(old)
@@ -217,8 +213,9 @@ export function createTransport({
       if (!accepts(bot, message.type, message.channelId))
         return privateNotice(bot, message, '该实例未开启私聊，请检查接入范围')
       if (fromAdapter && replayedQQ(bot, message)) return
-      const code = message.content?.trim() || toText(message.elements ?? []).trim()
-      if (/^AB-[a-f0-9]{20}$/i.test(code)) {
+      const body = message.content?.trim() || toText(message.elements ?? []).trim()
+      const code = ownerCode(body) || (message.content && message.elements && ownerCode(toText(message.elements)))
+      if (code) {
         if (
           fromAdapter &&
           message.type === 'private' &&
@@ -268,7 +265,7 @@ export function createTransport({
           ) &&
           directory.authority(scope, message) >= 4
         ) {
-          const preview = message.type === 'private' ? '' : redact(code)
+          const preview = message.type === 'private' ? '' : redact(body)
             .replace(/[\r\n\t]+/g, ' ')
             .slice(0, 160)
           log.warn(

@@ -156,7 +156,6 @@ test('同一网关的两份内置聊天独立建会话，根与子组分别合�
   assert.equal(calls.some(([, text]) => text.includes('旧实例')), false)
   assert.deepEqual(calls.slice(-2).map(row => row[0]), ['/snow', '/snow'])
 
-  // 清理账号时子组已关闭，也要删除其中的旧私聊映射，不唤醒冻结的插件。
   const { platform, botId } = roomOf(app.hub.chatOfSession(a))
   const account = { platform, botId }
   const privateRoom = roomKey({ ...account, type: 'private', id: '10001' })

@@ -2,7 +2,6 @@ import * as React from 'react';
 import type { ReactNode } from 'react';
 import { LinkButton } from './LinkButton';
 
-/** Two-door hero: headline, then two side-by-side doors (stacked on phones), optional media. */
 export function Hero({ eyebrow, title, lead, doors, media }: {
   eyebrow?: string;
   title: ReactNode;

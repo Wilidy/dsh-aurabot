@@ -1,3 +1,4 @@
+import { PageEdits } from '../../../../client/core/ui/page-edits.ts'
 import styles from './panel.css'
 import React from '../../../../client/core/ui/react.ts'
 import { AreaControl, FieldControl } from '../../../../client/openaffectui/ui/FieldControl.tsx'
@@ -17,10 +18,11 @@ import { Btn, Card, Empty, Fold, Row, Seg, Select, cx, useField } from '../../..
 import { AssocPreview, BotPersonaMemory, RecallLog } from './People.tsx'
 
 function MemoryTab({ memoryView, setMemoryView, st, draft, setDraft, toast }) {
+  const edits = React.useContext(PageEdits)
   const view = memoryView || 'person'
   const seg = (
     <Seg tabs={{ label: '记忆子视图', id: 'ab-memory', panel: 'ab-memory-view' }}
-      value={view} onChange={setMemoryView} options={[
+      value={view} onChange={async value => { if (!edits || await edits.confirmLeave()) setMemoryView(value) }} options={[
         { value: 'person', label: '人物墙' }, { value: 'chats', label: '群印象' },
         { value: 'timeline', label: '时间轴' }, { value: 'entries', label: '记忆条目' },
       ]} />
@@ -623,7 +625,7 @@ function MemoryPage({ st, draft, setDraft, toast }) {
                   </Btn>
                 </div>,
                 <div className="ab-muted ab-small">
-                  「测试」用已保存的设置；改完先点底部保存，再测试/重建。
+                  「测试」用已保存的设置；改完先点顶部「保存设置」，再测试/重建。
                 </div>,
               ]
             : [

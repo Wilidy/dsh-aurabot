@@ -184,18 +184,17 @@
   padding: 18px; border: 1px solid var(--t-line); border-radius: 14px;
   background: color-mix(in srgb, var(--surface) 65%, transparent);
 }
-/* One compositor sweep per card instead of 36 independently repainted gradients. */
-.ab-root .ab-market-skeleton > div {position:relative; overflow:hidden}
-.ab-root .ab-market-skeleton .ui-shm {animation:none; background-image:none}
+.ab-root .ab-market-skeleton > div {position: relative; overflow: hidden}
+.ab-root .ab-market-skeleton .ui-shm {animation: none; background-image: none}
 .ab-root .ab-market-skeleton > div::after {
-  content:"";
-  position:absolute;
-  inset:0;
-  pointer-events:none;
-  background:linear-gradient(110deg, transparent 22%, color-mix(in srgb,var(--ink) 5%,transparent), transparent 78%);
-  animation:ab-market-sweep 1.7s ease-in-out infinite;
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 22%, color-mix(in srgb,var(--ink) 5%,transparent), transparent 78%);
+  animation: ab-market-sweep 1.7s ease-in-out infinite;
 }
-@keyframes ab-market-sweep { from {transform:translateX(-100%)} to {transform:translateX(100%)} }
+@keyframes ab-market-sweep { from {transform: translateX(-100%)} to {transform: translateX(100%)} }
 .ab-market-skeleton .ui-shm:last-child {margin-top: 12px; justify-self: end}
 .ab-market .persona-square .ps-import {
   min-height: 0; border-width: 1px; border-radius: 12px;
@@ -321,17 +320,17 @@ button.ab-market-author:hover { color: var(--acc); }
   max-height: 1.35em;
   object-fit: contain;
 }
-.ab-root .ab-market-requirements {display:flex; gap: 4px 16px; flex-wrap:wrap; margin-block: .5em}
+.ab-root .ab-market-requirements {display: flex; gap: 4px 16px; flex-wrap: wrap; margin-block: .5em}
 .ab-root .ab-market-requirements span {
-  display:inline-flex; align-items:center; flex-wrap:wrap; gap:.4em;
-  color:var(--sub); font-size:.9em; min-width:0;
+  display: inline-flex; align-items: center; flex-wrap: wrap; gap: .4em;
+  color: var(--sub); font-size: .9em; min-width: 0;
 }
-.ab-root .ab-market-requirements [data-missing] {color:var(--warn)}
+.ab-root .ab-market-requirements [data-missing] {color: var(--warn)}
 .ab-root .ab-market-requirements button {
-  color:var(--acc); border:1px solid var(--t-line); border-radius:9px;
-  background:var(--t-field); cursor:pointer; font:inherit; padding:4px 8px;
-  overflow-wrap:anywhere; transition:background .14s,border-color .14s;
+  color: var(--acc); border: 1px solid var(--t-line); border-radius: 9px;
+  background: var(--t-field); cursor: pointer; font: inherit; padding: 4px 8px;
+  overflow-wrap: anywhere; transition: background .14s,border-color .14s;
 }
 .ab-root .ab-market-requirements button:is(:hover,:focus-visible) {
-  background:var(--acc-wash); border-color:var(--acc);
+  background: var(--acc-wash); border-color: var(--acc);
 }

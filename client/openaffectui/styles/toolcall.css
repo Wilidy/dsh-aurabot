@@ -1,4 +1,3 @@
-/* Tool Call Card – ported from affectui.com (MIT). Sizes, timings and curves are the original's. */
 :where(.ab-root) .ui-tc,
 :where(.ab-root) .ui-tc-group {
   --ui-tc-ink: var(--oa-text);
@@ -45,8 +44,6 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-
-/* Header: icon, name + summary, status, chevron – everything truncates before it overflows */
 :where(.ab-root) .ui-tc__head {
   all: unset;
   box-sizing: border-box;
@@ -151,8 +148,6 @@
 }
 :where(.ab-root) .ui-tc[data-open] > .ui-tc__head .ui-tc__chevron,
 :where(.ab-root) .ui-tc-group[data-open] > .ui-tc-group__head .ui-tc__chevron { transform: rotate(180deg); }
-
-/* Body: grows from 0fr to 1fr, so the height animates without measuring */
 :where(.ab-root) .ui-tc__body {
   display: grid;
   grid-template-rows: 0fr;
@@ -211,8 +206,6 @@
 :where(.ab-root) .ui-tc__copy[data-copied] { color: var(--ui-tc-ink); }
 :where(.ab-root) .ui-tc__copy[data-copied] .ui-tc__copy-icon { opacity: 0; transform: scale(0.6); filter: blur(2px); }
 :where(.ab-root) .ui-tc__copy[data-copied] .ui-tc__copy-done { opacity: 1; transform: none; filter: none; }
-
-/* Code: wraps instead of scrolling sideways; capped blocks fade out at the bottom */
 :where(.ab-root) .ui-tc__code {
   text-align: left;
   position: relative;
@@ -263,8 +256,6 @@
   cursor: pointer;
   transition: color 160ms ease;
 }
-
-/* Error: the message and an optional retry */
 :where(.ab-root) .ui-tc__error {
   display: flex;
   align-items: flex-start;
@@ -308,8 +299,6 @@
 }
 :where(.ab-root) .ui-tc__retry svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 :where(.ab-root) .ui-tc__retry:active svg { transform: rotate(-60deg); transition: transform 200ms var(--ui-tc-ease); }
-
-/* Group: one quiet line with the tool icons stacked, the cards below */
 :where(.ab-root) .ui-tc-group { display: grid; }
 :where(.ab-root) .ui-tc-group__head {
   all: unset;
@@ -356,8 +345,6 @@
 :where(.ab-root) .ui-tc-group__failed { flex: none; color: var(--ui-tc-red); }
 :where(.ab-root) .ui-tc-group__time { flex: none; color: var(--ui-tc-muted); font-variant-numeric: tabular-nums; }
 :where(.ab-root) .ui-tc-group__list { display: grid; gap: 8px; padding-top: 8px; }
-
-/* A soft light sweeping over "Using tools…" */
 :where(.ab-root) .ui-tc__shine::after {
   content: attr(data-text);
   content: attr(data-text) / "";
@@ -386,7 +373,6 @@
   from { background-position: 100% 0; }
   to { background-position: 0% 0; }
 }
-
 
 :where(.ab-root)[data-oa-dark] .ui-tc,
 :where(.ab-root)[data-oa-dark] .ui-tc-group {

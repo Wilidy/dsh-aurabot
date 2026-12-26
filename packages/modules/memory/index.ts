@@ -39,7 +39,6 @@ type SetupOptions = Partial<Record<'fetchImpl' | 'registerNativePreview', any>>
 
 type MemoryStore = ReturnType<typeof createMemoryStore>
 
-// 仅重放短小的同步读改写。整理、提炼和模型调用自行管理检查点。
 const replayable = new Set([
   'recordGlimpse', 'nudgeAffinity', 'setAffinity', 'add', 'addEvent', 'touch', 'markFollowUpAsked',
 ])
@@ -142,8 +141,6 @@ export async function apply(ctx, config) {
   ctx.on('message-deleted', supervisor.invalidate)
   const registerNativePreview = ctx.nativePreview
   const { chat: hub, server: http } = ctx
-  // V1 may be imported before a bot connects. Claim its default store once,
-  // never let a later login inherit it by reusing the adapter instance.
   const claimsFile = dataDir('memory-logins.json')
   const claims: Record<string, string> = readJson(claimsFile, {})
   const activeStores = new Map<string, ReturnType<typeof buildStoreEntry>>()
@@ -230,7 +227,6 @@ export async function apply(ctx, config) {
       generate: ctx.ask,
       getConfig: () => ({
         ...sharing(),
-        // 查询群印象时核对这份存储的人格，即使查询发生在聊天回调以外。
         persona: { ...ctx.root.config.persona, current: part.persona || ctx.root.config.persona?.current },
         memory: memoryConfig(),
       }),
@@ -268,7 +264,6 @@ export async function apply(ctx, config) {
         return (...args) => {
           const invoke = replayable.has(String(key)) ? storage.write : storage.run
           const result = invoke(() => method(...args))
-          // 同步事件调用方可能忽略返回值。观察拒绝，同时保留原 Promise 给需要确认提交的调用方。
           if (result instanceof Promise)
             result.catch((error) => ctx.logger.warn('记忆操作失败', String(key), error?.message))
           return result
@@ -409,7 +404,6 @@ export async function apply(ctx, config) {
     }))
   }
 
-  // Privacy requests are the only operations that fan out across personas.
   function loginStores(bot?: BotRef) {
     const ref = resolveBotRef(bot) ?? resolveBotRef(defaultBotRef())
     const primary = storeFor(bot)
@@ -629,7 +623,6 @@ export async function apply(ctx, config) {
       try {
         await targetStore.nudgeAffinity(uid, tag.delta, tag.reason, a.chatId)
       } catch {
-        // 代理已记录失败，继续处理本轮其余用户。
       }
     }
   })

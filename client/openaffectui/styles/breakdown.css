@@ -1,8 +1,6 @@
-/* Compact Breakdown: look and motion copied from the public affectUI demo, written from scratch (Pro item, no vendor code). */
 :where(.ab-root) .bkd {
   --bkd-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --bkd-accent: var(--breakdown-accent, #0060e2);
-  /* the parts keep their look for good: four steps of the accent, then grays */
   --bkd-c0: color-mix(in srgb, var(--bkd-accent) 77%, transparent);
   --bkd-c1: color-mix(in srgb, var(--bkd-accent) 50%, transparent);
   --bkd-c2: color-mix(in srgb, var(--bkd-accent) 32%, transparent);
@@ -39,14 +37,12 @@
 }
 :where(.ab-root) .bkd :where(h3, p, ul) { margin: 0; padding: 0; }
 :where(.ab-root) .bkd :where(ul) { list-style: none; }
-
-/* ---------- header ---------- */
 :where(.ab-root) .bkd-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 12px; padding: 16px 16px 0; }
 :where(.ab-root) .bkd-title { flex: 1 1 110px; min-inline-size: 0; padding-block-start: 2px; font-size: 16px; font-weight: 500; line-height: 1.7; overflow-wrap: break-word; }
 
 :where(.ab-root) .bkd-switch { position: relative; display: flex; flex: none; gap: 4px; margin-inline-start: auto; }
 :where(.ab-root) .bkd-pill {
-  position: absolute; inset-block: 0; left: 0; /* physical: placed from measured pixels, works in both directions */
+  position: absolute; inset-block: 0; left: 0;
   inline-size: var(--bkd-w, 0); border-radius: 8px;
   background: var(--oa-soft);
   transform: translateX(var(--bkd-x, 0));
@@ -61,8 +57,6 @@
 :where(.ab-root) .bkd-opt:hover:not([aria-checked='true']) { color: var(--oa-text); background: color-mix(in srgb, var(--oa-soft) 60%, transparent); }
 :where(.ab-root) .bkd-opt[aria-checked='true'] { color: var(--oa-text); }
 :where(.ab-root) .bkd :focus-visible { outline: 2px solid var(--oa-ring); outline-offset: 2px; }
-
-/* ---------- big number ---------- */
 :where(.ab-root) .bkd-hero { padding: 14px 16px 0; }
 :where(.ab-root) .bkd-total { display: flex; align-items: center; gap: 8px; min-block-size: 32px; }
 :where(.ab-root) .bkd-num { font-size: 26px; font-weight: 500; line-height: 32px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -88,8 +82,6 @@
 :where(.ab-root) .bkd-sub-p { flex: none; font-variant-numeric: tabular-nums; }
 @keyframes ab-oa-bkd-sub { from { opacity: 0.2; transform: translateY(3px); } }
 :where(.ab-root) .bkd-sr { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-/* ---------- bar ---------- */
 :where(.ab-root) .bkd-bar { display: flex; block-size: 6px; margin: 16px 16px 0; border-radius: 3px; background: var(--bkd-track); contain: layout; }
 :where(.ab-root) .bkd[data-empty] .bkd-bar { background: var(--bkd-track); }
 :where(.ab-root) .bkd-seg {
@@ -103,8 +95,6 @@
 :where(.ab-root) .bkd-seg:first-child > i { margin-inline-start: 0; }
 :where(.ab-root) .bkd-seg[data-on] > i { transform: scaleY(1.5); }
 :where(.ab-root) .bkd[data-hov] .bkd-seg:not([data-on]) { opacity: 0.3; }
-
-/* ---------- ranked list ---------- */
 :where(.ab-root) .bkd-list { margin: 10px 8px 0; padding-block-end: 8px; }
 :where(.ab-root) .bkd-row {
   display: grid; grid-template-rows: 0fr; opacity: 0; outline: none;
@@ -126,16 +116,12 @@
 :where(.ab-root) .bkd-row-p { color: var(--oa-muted); font-size: 13px; font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
 
 :where(.ab-root) .bkd-empty { margin: 10px 16px 0; padding-block: 22px 26px; color: var(--oa-muted); font-size: 13px; text-align: center; }
-
-/* ---------- tray ---------- */
 :where(.ab-root) .bkd-foot {
   display: flex; align-items: center; gap: 4px; min-block-size: 40px; padding: 8px 16px;
   background: var(--bkd-tray); color: var(--oa-muted); font-size: 13px; line-height: 1.5;
 }
 :where(.ab-root) .bkd-foot b { color: var(--oa-text); font-weight: 500; }
 :where(.ab-root) .bkd:not(:has(.bkd-foot)) .bkd-list, :where(.ab-root) .bkd:not(:has(.bkd-foot)) .bkd-empty { margin-block-end: 8px; }
-
-/* ---------- touch + narrow ---------- */
 @media (pointer: coarse) {
   :where(.ab-root) .bkd-opt { block-size: 40px; }
   :where(.ab-root) .bkd-row-in { min-block-size: 44px; }
@@ -147,9 +133,6 @@
   :where(.ab-root) .bkd-opt { flex: 1 1 0; padding-inline: 6px; }
   :where(.ab-root) .bkd-num { font-size: 24px; }
 }
-
-
-/* a button inside a custom tray */
 :where(.ab-root) .bkd-foot-btn {
   display: inline-flex; align-items: center; gap: 2px; padding: 0; border: 0; border-radius: 4px; background: none;
   color: var(--oa-text); font: inherit; font-weight: 500; cursor: pointer;

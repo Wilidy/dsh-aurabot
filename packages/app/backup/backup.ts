@@ -354,7 +354,6 @@ function checkDatabase(path: string, snapshot = false) {
   const db = new DatabaseSync(path, { readOnly: !snapshot })
   try {
     db.exec('PRAGMA trusted_schema = OFF')
-    // 只对临时快照切换日志模式，保证还原时单文件即可读取。
     if (snapshot) db.exec('PRAGMA journal_mode = DELETE')
     if (db.prepare('PRAGMA quick_check(1)').get()?.quick_check !== 'ok')
       throw Error('备份中的 SQLite 数据库校验失败')
@@ -450,7 +449,6 @@ export async function createBackup({
   const walked: WalkedFile[] = []
   const skippedFiles: string[] = []
   await walk(data, '', walked, skippedFiles, market, configOnly ? CONFIG_ONLY_SKIP : [])
-  // 从同一份配置快照枚举已绑定实例。排除归档、静态资源链接和本机所有权记录。
   if (snapshot) {
     for (const row of snapshot.$pluginInstances) {
       const prefix = 'instances/' + row.uuid + '/data'
@@ -1045,7 +1043,6 @@ export function applyPendingRestore(now = Date.now(), reusable?: ReusablePolicy)
   const keep = 'backups/pre-restore-' + now
   const files = listFiles(data, '.restore').map((file) => ({
     file,
-    // 本地模块只作留档，不允许归档中的代码在下一次扫描时自动启动。
     rel: organized() && file.rel.startsWith('.restore/modules/')
       ? 'backups/imported-' + now + '/' + file.rel.slice('.restore/'.length)
       : file.rel.slice('.restore/'.length),
@@ -1070,7 +1067,6 @@ export function applyPendingRestore(now = Date.now(), reusable?: ReusablePolicy)
     for (const name of sidecars) targets.add(name)
   }
   const modulesRel = '.restore-modules.json'
-  // 新的整机还原取代上一份还原任务，即使本次没有需要重装的市场插件。
   targets.add(modulesRel)
 
   const originals = new Map<string, FileRef>()

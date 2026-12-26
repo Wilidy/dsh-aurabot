@@ -1,20 +1,9 @@
-// affectUI (MIT) · components/spinner.tsx · 1bded5c55fdf6b3328ecb166d84659f5240ca257
-// https://github.com/flohoeller/affectui — styles extracted to components.css.
 import * as React from "react";
 
 import type { ComponentPropsWithRef } from "react";
 
-/*
- * Spinner – a single self-contained file.
- * A small arc turning on a faint ring, drawn in the text color (currentColor), for something that works right now:
- * a run, a check, a connect. With `label` it is announced as a status; without it stays silent next to text that
- * already says what happens. Size it with `size`, color it with `color` on it or any parent.
- */
-
 export type SpinnerProps = Omit<ComponentPropsWithRef<"svg">, "children" | "width" | "height" | "viewBox"> & {
-  /** Width and height in px */
   size?: number;
-  /** Announced to screen readers as a status – leave it out when text next to it already says what happens */
   label?: string;
 };
 

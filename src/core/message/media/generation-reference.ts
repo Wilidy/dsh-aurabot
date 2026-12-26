@@ -1,7 +1,6 @@
 import { imageSize, mimeOf } from './inspect.ts'
 import { findFfmpeg, findSharp, shrinkImage } from './resize.ts'
 
-// 从原始附件取首帧，不复用识图预览（可能为多格拼图或长图切片）。
 export async function generationReference(
   source: Buffer,
   ffmpegPath = '',
@@ -25,7 +24,6 @@ export async function generationReference(
         .png()
         .toBuffer()
     } catch {
-      /* 使用 FFmpeg 解码 */
     }
   }
   const bytes = await shrinkImage(source, Math.max(width, height), findFfmpeg(ffmpegPath), {

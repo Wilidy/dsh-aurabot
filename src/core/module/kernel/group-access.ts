@@ -74,7 +74,6 @@ export function createGroupAccess(source: Source) {
           } else rows.set(id, row)
         }
       }
-      // 配置事务提交到树索引刷新的间隙，不允许未定位的过滤器被当作放行。
       const expected = [...rows].filter(([, row]) => row.enabled !== false).map(([id]) => 'filter@' + id)
       if (!master.baseDisabled && master.baseEnabled !== false) expected.push('filter')
       for (const key of expected) {
@@ -111,7 +110,6 @@ export function createGroupAccess(source: Source) {
       ...(owner ? state.placement.get(owner)?.folders ?? [] : [])])
     if (![...path].some(group => rules.has(group))) return true
     const actors = typeof input?.actors === 'function' ? input.actors() : undefined
-    // 合并发言时每位发起者都要通过，不能把最低权限值套到其他人身上。
     const ranks = actors?.length > 1 ? input.session?.participantRanks : undefined
     const reply = actors?.length ? undefined : replyActors(target)
     const subjects: Subject[] = actors?.length ? actors.map((userId: string, index: number) => ({
@@ -134,7 +132,6 @@ export function createGroupAccess(source: Source) {
   }
 }
 
-// 选择真实会话或附带路由信息的参数，忽略文本和 XML 节点。
 export function eventTarget(caller: unknown, args: unknown[]) {
   return [caller, ...args].find((value: any) =>
     value && typeof value === 'object' && (value.target?.platform || value.bot?.platform ||

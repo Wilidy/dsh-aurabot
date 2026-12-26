@@ -8,6 +8,7 @@ import { useModels } from '../../core/ui/ModelAvailability.tsx'
 import { companionRoles, type CompanionRoom, type SandboxMessage } from '../../../packages/adapters/sandbox/protocol.ts'
 import type { Element } from '../../../src/types/core/element.ts'
 import styles from './companion.css'
+import { notifyUsageChanged } from './token-total.ts'
 import {
   appendReceipt, entranceDistance, mergePage, newBubbleIds, recoverDraft, settleBubble, type Feed, type PendingBubble,
 } from './companion-feed.ts'
@@ -121,6 +122,16 @@ function Conversation({ compose, name, enabled, chat, resumeChat, children, room
   const [reading, setReading] = useState(true)
   const [sync, resync] = useState(0)
   const field = useRef(null)
+  const [compact, setCompact] = useState(false)
+  React.useLayoutEffect(() => {
+    const input = field.current
+    if (!input || typeof ResizeObserver === 'undefined') return
+    const measure = () => setCompact(input.clientWidth < 150)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(input)
+    return () => observer.disconnect()
+  }, [])
   const picker = useRef(null)
   const feed = useRef(null)
   const timeline = useRef<HTMLDivElement | null>(null)
@@ -161,8 +172,6 @@ function Conversation({ compose, name, enabled, chat, resumeChat, children, room
     if (!closing) return
     const layer = feed.current?.parentElement
     if (!layer) return setClosing(false)
-    // Reopening interrupts this transition in place. Never remove the history
-    // while a theme's exit transition is still visible.
     return afterTransition(layer, 'opacity', () => setClosing(false))
   }, [closing])
   useEffect(() => {
@@ -198,8 +207,6 @@ function Conversation({ compose, name, enabled, chat, resumeChat, children, room
     }
     else if (pinned.current) latest()
     if (!entering.current.size) return
-    // Measure after bottom alignment. Only move the new bubbles, plus the track when
-    // appending pushes an already full viewport up. Transforms never change layout.
     const incoming = [...track.querySelectorAll<HTMLElement>('article[data-bubble]')]
       .filter(node => entering.current.has(node.dataset.bubble))
     entering.current.clear()
@@ -225,11 +232,9 @@ function Conversation({ compose, name, enabled, chat, resumeChat, children, room
     input.style.height = 'auto'
     input.style.height = input.scrollHeight + 'px'
     if (pinned.current && open) latest()
-  }, [compose.draft, open])
+  }, [compose.draft, open, compact])
 
   useEffect(() => {
-    // Do not race the history stream against the in-flight bubble. The next
-    // snapshot catches replies that arrived while the receipt was in transit.
     if (!open || !available || sending) { setThinking(false); return }
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
@@ -251,7 +256,9 @@ function Conversation({ compose, name, enabled, chat, resumeChat, children, room
         if (page.messages) {
           const previous = history.current
           const next = mergePage(previous, page)
-          for (const id of newBubbleIds(previous, next, initial)) entering.current.add(id)
+          const arrived = newBubbleIds(previous, next, initial)
+          for (const id of arrived) entering.current.add(id)
+          if (arrived.length && next.rows.slice(-arrived.length).some(row => row.direction === 'out')) notifyUsageChanged()
           updateFeed(next)
         }
         void read()
@@ -424,7 +431,7 @@ function Conversation({ compose, name, enabled, chat, resumeChat, children, room
     <ChatBar field={field} label="首页聊天输入" disabled={!available} value={compose.draft}
       onValue={text => { typing.current = text; compose.setDraft(text); setError('') }} onSend={() => { void send() }}
       placeholder={room.kind === 'private' && room.role === 'admin'
-        ? '和' + name + '聊点什么…' : room.role + (room.kind === 'group' ? ' · 群聊' : ' · 私聊')}
+        ? (compact ? '聊点什么…' : '和' + name + '聊点什么…') : room.role + (room.kind === 'group' ? ' · 群聊' : ' · 私聊')}
       leading={<IconButton data-glide label="对话设置"
         aria-haspopup="dialog" onClick={settings} disabled={disabled}
         icon={<svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>} />}>

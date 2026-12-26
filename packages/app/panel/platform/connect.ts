@@ -46,7 +46,6 @@ function record(value: unknown): Data {
 }
 const fail = (message: string) => ({ ok: false, message })
 
-// 扫码可能跨越多次配置变更。连接只能落到发起引导的那一份配置，不能在根补建新账号。
 function reservedSlot(tree: ReturnType<typeof canvasTree>, value: unknown, moduleId: string) {
   const { id, groupId } = record(value)
   const entry = tree.instances.find(row => row.id === id && row.moduleId === moduleId && row.groupId === groupId)
@@ -193,19 +192,45 @@ export function registerConnectionRoutes({
     ok: true,
     connections: connections(),
   }))
-  http.route('/panel/qq-notrainmeow/status', () => ({
-    ok: true,
-    status: nrm.snapshot(),
-  }))
+  let downloadOwner = ''
+  let expiry: ReturnType<typeof setTimeout> | undefined
+  const releaseDownload = () => {
+    clearTimeout(expiry)
+    downloadOwner = ''
+  }
+  const heartbeat = (requestId: unknown, phase: string) => {
+    if (!downloadOwner || requestId !== downloadOwner) return
+    if (phase === 'ready') { clearTimeout(expiry); return }
+    if (!['downloading', 'extracting', 'starting'].includes(phase)) return releaseDownload()
+    clearTimeout(expiry)
+    expiry = setTimeout(() => {
+      releaseDownload()
+      if (['downloading', 'extracting', 'starting', 'ready'].includes(nrm.snapshot().phase)) nrm.cancel()
+    }, 90000)
+    expiry.unref()
+  }
+  http.route('/panel/qq-notrainmeow/status', async (req) => {
+    const status = nrm.snapshot()
+    if (req.method === 'POST') heartbeat(record(await http.readBody(req)).requestId, status.phase)
+    return { ok: true, status }
+  })
   http.route('/panel/qq-notrainmeow/init', async (req) => {
     if (req.method !== 'POST') return fail('请使用 POST')
+    const { requestId } = record(await http.readBody(req))
+    if (requestId !== undefined && (typeof requestId !== 'string' || !/^[\da-f]{32}$/i.test(requestId))) return fail('无效的接入请求')
+    const active = ['downloading', 'extracting', 'starting'].includes(nrm.snapshot().phase)
+    if (active && downloadOwner !== (requestId || '')) return fail('其他窗口正在准备内置协议，请稍后重试。')
+    downloadOwner = typeof requestId === 'string' ? requestId : ''
     const status = await nrm.start()
+    heartbeat(requestId, status.phase)
     return { ok: true, status }
   })
   http.route('/panel/qq-notrainmeow/cancel', async (req) => {
     if (req.method !== 'POST') return fail('请使用 POST')
-    const status = nrm.cancel()
-    return { ok: true, status }
+    const { requestId } = record(await http.readBody(req))
+    if ((requestId || '') !== downloadOwner) return { ok: true }
+    releaseDownload()
+    return { ok: true, status: nrm.cancel() }
   })
   http.route('/panel/qq-notrainmeow/processes', async (req) => {
     if (req.method !== 'POST') return fail('请使用 POST')
@@ -255,6 +280,7 @@ export function registerConnectionRoutes({
         },
       })) as { ok?: boolean; message?: string; instance?: string }
       if (!connected.ok) return fail(connected.message || '接入机器人失败')
+      if (requestId === downloadOwner) releaseDownload()
       return {
         ok: true,
         instance: connected.instance,
@@ -439,8 +465,6 @@ export function registerConnectionRoutes({
       modules[id].copiesOnly = true
       delete modules[id].baseCreationId
     }
-    // An abandoned, unsubmitted form has no account or sessions to purge.
-    // Legacy allow-lists can still mention the same adapter name.
     if (neverConnected) {
       setConfig({ ...cfg, modules, ext, adapterRanges, adapterChat })
       await mods.sync()
@@ -481,7 +505,7 @@ export function registerConnectionRoutes({
   })
   http.route('/panel/connect/owner', async (req) => {
     if (req.method !== 'POST') return fail('请使用 POST')
-    const { instance, platform, botId, ownerId, selfId } = record(await http.readBody(req))
+    const { instance, platform, botId, ownerId, selfId, action, recipient, code } = record(await http.readBody(req))
     const bot = connections().find(
       (row) =>
         row.instance === instance &&
@@ -495,6 +519,20 @@ export function registerConnectionRoutes({
     if (selfId && bot.selfId !== selfId) return fail('登录账号已变化，请重新核对账号')
     if (!pairing || !bot.selfId) return fail('请等待机器人上线')
     try {
+      if (action === 'send' || action === 'verify') {
+        if (selfId !== bot.selfId || typeof recipient !== 'string' || !recipient.trim()) return fail('请核对账号及用户 ID')
+        const id = recipient.trim()
+        if (action === 'verify') {
+          if (typeof code !== 'string' || !pairing.verify(bot.platform, bot.id, bot.selfId, id, code))
+            return fail('验证码或用户 ID 不正确，或验证码已失效。')
+          return { ok: true }
+        }
+        const live = adapterRegistry.get(bot.id, bot.platform)
+        if (!live || live.selfId !== bot.selfId) return fail('登录账号已变化，请重新核对账号')
+        const ticket = await pairing.send(bot.platform, bot.id, bot.selfId, id, text => live.sendPrivateMessage(id, text))
+        return { ok: true, ...ticket }
+      }
+      if (action !== undefined && action !== 'issue') return fail('未知的验证方式')
       return { ok: true, ...pairing.issue(bot.platform, bot.id, bot.selfId) }
     } catch (error) {
       return fail(error.message)
@@ -646,7 +684,6 @@ export function registerConnectionRoutes({
       if (!/^\d{1,40}$/.test(appId)) return fail('请填写数字格式的机器人 AppID')
       input.appId = appId
     }
-    // 请求编号只做幂等控制，不能作为档案标识。旧外置实例保留原来的存储键。
     if (body.newAccount === true && !revising) {
       if (!adapter.reusable && (baseTaken || rows.length)) return fail('此适配器只支持一个账号')
       if (adapter.reusable) instance = randomUUID()

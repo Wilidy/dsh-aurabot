@@ -1,8 +1,6 @@
 import { sandboxAdapterId } from '../../src/core/bot/sandbox.ts'
 import type { GroupCatalog } from './canvas.ts'
 
-// The local conversation transport is part of the homepage. The catalogue,
-// permissions and config written by the host must remain intact.
 export const isHomeAccount = (row: any) =>
   row?.platform === 'sandbox' || row?.instanceId === sandboxAdapterId || row?.instance === sandboxAdapterId
 

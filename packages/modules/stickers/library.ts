@@ -43,7 +43,6 @@ export function stickerLibraries(ctx: PluginContext) {
     if (known && known.bot === bot && known.self === self) return known.store
     drop(key)
     const directory = ctx.dataDir('accounts', libraryDir(bot.platform, bot.id))
-    // 仅接管本实例首次连接时匹配的旧表情库。不要搜索其他账号或旧托管实例。
     if (self && !existsSync(directory)) {
       const old = ctx.dataDir('accounts', libraryDir(bot.platform, bot.id, self))
       if (existsSync(old)) renameSync(old, directory)

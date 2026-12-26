@@ -25,7 +25,6 @@ export function injectExports(source, expression) {
     `    Object.assign(module.exports, ${expression})\n${FACTORY_END}`,
   )
 }
-// Shallow panel fixtures still need the native controls rendered by the stateless wrappers.
 export function panelElement(type, props, ...children) {
   if (typeof type === 'function' && (/^(FieldControl|AreaControl)\d*$/.test(type.name) ||
       (/^Button\d*$/.test(type.name) && props?.variant === 'plain'))) {

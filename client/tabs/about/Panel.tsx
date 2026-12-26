@@ -2,7 +2,7 @@ import React from '../../core/ui/react.ts'
 import { Button } from '../../openaffectui/ui/Button.tsx'
 import { useState, useEffect } from '../../core/ui/react.ts'
 import { get } from '../../core/api/api.ts'
-import { Btn, Card, ValueSwap } from '../../core/ui/ui.ts'
+import { Btn, Card, ValueSwap, VersionText, FlowNumber } from '../../core/ui/ui.ts'
 import type { Machine } from '../../shell/environment.ts'
 import styles from './panel.css'
 import { AccountFace } from '../../core/ui/AccountFace.tsx'
@@ -20,7 +20,9 @@ function RunClock({ start }) {
   }, [start])
   const value = uptimeParts(start, now)
   if (!value) return <>—</>
-  return <>{value.elapsed && <span>{value.elapsed}</span>}<b>{value.clock}</b></>
+  return <>{value.elapsed && <span>{value.elapsed}</span>}<b aria-label={value.clock}>{value.clock.split(':').map((part, i) => <React.Fragment key={i}>
+    {i > 0 && ':'}<FlowNumber value={Number(part)} minDigits={2} group={false} />
+  </React.Fragment>)}</b></>
 }
 
 function About({ st, openLayoutTour }) {
@@ -185,7 +187,7 @@ function About({ st, openLayoutTour }) {
           {environment.map(([label, value]) => (
             <div key={label}>
               <dt>{label}</dt>
-              <dd>{value}</dd>
+              <dd>{label === '框架版本' ? <VersionText value={value} /> : value}</dd>
             </div>
           ))}
         </dl>

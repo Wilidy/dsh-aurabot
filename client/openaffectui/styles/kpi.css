@@ -1,4 +1,3 @@
-/* KPI Chart: look and motion copied from the public affectUI demo, written from scratch (Pro item, no vendor code). */
 :where(.ab-root) .kpi {
   --kpi-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --kpi-ring: color-mix(in srgb, var(--oa-text) 7%, transparent);
@@ -47,8 +46,6 @@
 :where(.ab-root) .kpi-delta[data-tone='down'] { background: color-mix(in srgb, var(--oa-bad, #d2453d) 12%, transparent); color: var(--kpi-down); }
 :where(.ab-root) .kpi-sign { unicode-bidi: isolate; direction: ltr; }
 :where(.ab-root) .kpi-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-/* plot */
 :where(.ab-root) .kpi-plot {
   position: relative; box-sizing: border-box; inline-size: 100%;
   border-radius: 12px; cursor: crosshair; touch-action: pan-y;
@@ -60,15 +57,11 @@
 :where(.ab-root) .kpi-line { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 :where(.ab-root) .kpi-line-fresh { stroke-dasharray: 4 5; opacity: 0.55; }
 :where(.ab-root) .kpi-mark { fill: color-mix(in srgb, var(--oa-text) 50%, var(--oa-panel)); pointer-events: none; }
-
-/* lines draw in from the first point (right in rtl): a clip that grows */
 :where(.ab-root) .kpi-reveal {
   transform-box: fill-box;
   animation: ab-oa-kpi-reveal 0.6s cubic-bezier(0.25, 0.8, 0.25, 1) both;
 }
 @keyframes ab-oa-kpi-reveal { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-
-/* guide + dots + tooltip glide between points */
 :where(.ab-root) .kpi-cursor { opacity: 0; transition: transform 0.2s var(--kpi-ease), opacity 0.16s ease; pointer-events: none; }
 :where(.ab-root) .kpi-cursor[data-open] { opacity: 1; }
 :where(.ab-root) .kpi-guide { fill: var(--kpi-guide); }
@@ -89,8 +82,6 @@
 }
 :where(.ab-root):dir(ltr) .kpi-empty, :where(.ab-root) .kpi-empty:dir(ltr) { translate: -50% 0; }
 :where(.ab-root) .kpi-plot[data-empty] { cursor: default; }
-
-/* tooltip */
 :where(.ab-root) .kpi-tip {
   position: absolute; inset-block-start: -1px; inset-inline-start: 0; z-index: 2;
   min-inline-size: 160px; box-sizing: border-box; padding: 6px 10px 8px;
@@ -99,7 +90,6 @@
   opacity: 0; pointer-events: none; will-change: transform;
   transition: transform 0.22s var(--kpi-ease), opacity 0.16s ease;
 }
-/* positioned with a physical left/transform so it can glide; keep it left-anchored in rtl too */
 :where(.ab-root) .kpi-tip { inset-inline-start: auto; left: 0; }
 :where(.ab-root) .kpi-tip[data-open] { opacity: 1; }
 :where(.ab-root) .kpi-tip-head { margin: 0; padding-block-end: 4px; font-size: 14px; font-weight: 500; line-height: 22px; white-space: nowrap; }
@@ -111,8 +101,6 @@
 
 :where(.ab-root) .kpi-tip-note { display: flex; align-items: center; gap: 6px; margin: 0; padding-block-start: 4px; font-size: 12px; line-height: 18px; white-space: nowrap; color: color-mix(in srgb, var(--oa-text) 62%, var(--oa-panel)); }
 :where(.ab-root) .kpi-tip-mark i { flex: none; inline-size: 6px; block-size: 6px; rotate: 45deg; background: color-mix(in srgb, var(--oa-text) 50%, var(--oa-panel)); }
-
-/* footer: a tinted band instead of a hairline */
 :where(.ab-root) .kpi-foot {
   margin: 0; padding: 8px 16px 10px; background: color-mix(in srgb, var(--oa-text) 3%, transparent);
   color: color-mix(in srgb, var(--oa-text) 52%, var(--oa-panel)); font-size: 13px; line-height: 20px;

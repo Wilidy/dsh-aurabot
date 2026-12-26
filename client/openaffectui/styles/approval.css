@@ -1,4 +1,3 @@
-/* approval card: one white card, a hairline ring made from an inset shadow, no real borders */
 :where(.ab-root) .apc {
   --apc-ring: var(--oa-soft-2);
   --apc-faint: color-mix(in srgb, var(--oa-muted) 80%, var(--oa-panel));
@@ -12,8 +11,6 @@
 :where(.ab-root)[data-oa-dark] .apc { --apc-hover: color-mix(in srgb, var(--oa-primary) 88%, var(--oa-on-primary)); }
 
 :where(.ab-root) .apc-sr { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-/* height-gliding wrapper; clipped only while the two views swap */
 :where(.ab-root) .apc-wrap { position: relative; }
 :where(.ab-root) .apc-wrap[data-anim] { overflow: hidden; transition: height 0.36s var(--apc-ease); border-radius: 16px; }
 :where(.ab-root) .apc-slot { inline-size: 100%; }
@@ -21,8 +18,6 @@
 :where(.ab-root) .apc-enter { animation: ab-oa-apc-in 0.24s ease 0.23s backwards; }
 @keyframes ab-oa-apc-out { to { opacity: 0; filter: blur(4px); } }
 @keyframes ab-oa-apc-in { from { opacity: 0; filter: blur(4px); } }
-
-/* the card */
 :where(.ab-root) .apc-card { padding: 16px; background: var(--oa-panel); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--apc-ring); }
 :where(.ab-root) .apc-head { display: flex; align-items: flex-start; gap: 12px; padding-block-end: 12px; }
 :where(.ab-root) .apc-tile {
@@ -66,8 +61,6 @@
 :where(.ab-root) .apc-avatars { padding-inline-end: 6px; }
 :where(.ab-root) .apc-names { min-inline-size: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 :where(.ab-root) .apc-more { flex: none; color: var(--apc-faint); }
-
-/* footer: checkbox, then buttons that wrap under it when the card is narrow */
 :where(.ab-root) .apc-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding-block-start: 15px; box-shadow: inset 0 1px 0 var(--apc-ring); }
 :where(.ab-root) .apc-foot[hidden] { display: none; }
 :where(.ab-root) .apc-always { line-height: 16px; display: inline-flex; align-items: center; gap: 8px; color: var(--oa-muted); cursor: pointer; transition: opacity 0.2s ease; }
@@ -122,8 +115,6 @@
 
 :where(.ab-root) .apc-expiry { color: var(--apc-faint); font-size: 13px; font-variant-numeric: tabular-nums; transition: color 0.2s ease; }
 :where(.ab-root) .apc-expiry[data-critical] { color: var(--oa-busy); }
-
-/* optional gray tray */
 :where(.ab-root) .apc-has-tray { background: var(--oa-soft); border-radius: 20px; padding: 4px; }
 :where(.ab-root) .apc-label { padding: 6px 12px 8px; color: var(--oa-muted); font-size: 12.5px; line-height: 16px; }
 :where(.ab-root) .apc-tray-wrap { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.36s var(--apc-ease), opacity 0.2s ease; }
@@ -134,8 +125,6 @@
 :where(.ab-root) :not(.apc-has-tray) > .apc-tray-wrap { display: none; }
 :where(.ab-root) .apc-has-tray .apc-card, :where(.ab-root) .apc-has-tray .apc-done { box-shadow: var(--oa-shadow-sm); }
 :where(.ab-root) .apc-has-tray .apc-card { border-radius: 16px; }
-
-/* resolved row */
 :where(.ab-root) .apc-done {
   display: flex; align-items: center; gap: 10px; min-block-size: 48px; padding-inline: 14px;
   background: var(--oa-panel); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--apc-ring); outline: none;
@@ -157,8 +146,6 @@
 :where(.ab-root) .apc-undo { flex: none; border: 0; background: transparent; color: var(--oa-muted); font: inherit; font-weight: 500; padding: 4px 8px; margin-inline-end: -8px; border-radius: 8px; cursor: pointer; transition: background-color 0.15s ease; }
 :where(.ab-root) .apc-undo:hover { background: var(--oa-soft); }
 :where(.ab-root) .apc-undo:focus-visible { outline: 2px solid var(--oa-ring); outline-offset: 2px; }
-
-/* narrow cards: buttons share a full-width row, hints hide */
 @container (max-width: 400px) {
   :where(.ab-root) .apc-btns { inline-size: 100%; }
   :where(.ab-root) .apc-btns .apc-btn { flex: 1; justify-content: center; }
@@ -169,6 +156,5 @@
   :where(.ab-root) .apc-risk-word, :where(.ab-root) .apc-done-time { display: none; }
 }
 @media (hover: none) { :where(.ab-root) .apc-kbd { display: none; } }
-
 
 :where(.ab-root) .apc[data-wrap] .apc-title, :where(.ab-root) .apc[data-wrap] .apc-desc { white-space: normal; overflow-wrap: anywhere; }

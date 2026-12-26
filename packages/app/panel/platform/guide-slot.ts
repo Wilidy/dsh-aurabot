@@ -6,8 +6,6 @@ export function untouchedSettings(fields: { key: string; default?: unknown }[], 
   return fields.every(f => !Object.hasOwn(settings, f.key) || isDeepStrictEqual(settings[f.key], f.default))
 }
 
-// The public form omits request IDs. Keep them for untouched sibling instances only.
-// Once a user edits the same account in another tab, an older wizard loses ownership.
 export function reconcileGuideRequests(previous: AurabotConfig, next: AurabotConfig) {
   const changed = (key: string) =>
     !isDeepStrictEqual(previous.adapterRanges?.[key], next.adapterRanges?.[key]) ||
@@ -32,8 +30,6 @@ export function reconcileGuideRequests(previous: AurabotConfig, next: AurabotCon
   }
 }
 
-// A base adapter can be removed and freshly added under the very same name.
-// Match the persisted UUID as well as the group and the connection attempt.
 export function cancelSlot(
   slots: CanvasInstance[], reservation: Record<string, unknown>, instance: string,
   requestId: unknown, creationId: unknown, untouched: boolean, bound: boolean,

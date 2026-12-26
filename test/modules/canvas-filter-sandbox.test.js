@@ -58,7 +58,6 @@ test('沙盒实发消息，根过滤器移入子组后仅限制组内插件，�
   const debug = () => fake.logs.slice(-10).join('\n')
   assert.ok(state.connected, debug())
   assert.ok(app.modules.status().find(m => m.id === 'filter')?.running, debug())
-  // Group edits can outlive the sandbox's idle socket. Each request must reach the current server once.
   const view = async () => (await fetch(state.url + '/_sandbox/state', {
     headers: { Connection: 'close' },
   })).json()
@@ -196,7 +195,6 @@ test('沙盒实发消息，根过滤器移入子组后仅限制组内插件，�
   const removed = await change({ type: 'remove', id })
   assert.ok(!removed.groups.some(row => row.id === id))
 
-  // 从面板新建空白副本。两个开关应只影响各自的分组。
   const { pluginChange } = await import('../../client/core/ui/plugin-draft.ts')
   const result = await change({ type: 'instance', groupId: start.rootId, moduleId: 'filter' })
   assert.equal(result.instances.find(row => row.id === result.created).enabled, false)

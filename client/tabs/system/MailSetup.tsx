@@ -14,8 +14,6 @@ const initial = { provider: 'qq', level: 1, email: '', password: '', clientId: '
   imap: '', smtp: '', imapPort: '993', smtpPort: '465' }
 const idOf = b => JSON.stringify([b.platform, b.id, b.selfId])
 
-// Mail 1.1.0 short-circuits its panel before it renders the form. Keep pending
-// credentials inside this component only. Never put them into ext or storage.
 export function MailSetup({ accounts, running, call, children, toast }) {
   const [draft, setDraft] = useState(initial)
   const [selected, select] = useState('')
@@ -44,7 +42,6 @@ export function MailSetup({ accounts, running, call, children, toast }) {
     setPending(true)
     setError('')
     try {
-      // Resolve the live key again. A draft may predate a reconnect or account change.
       const result = await call('/bots')
       if (seq !== generation.current) return
       const bot = result.ok && result.bots?.find(b => idOf(b) === selected)

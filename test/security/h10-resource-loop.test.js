@@ -189,7 +189,6 @@ export function apply(ctx) {
   const cfg = api.getConfig()
   api.setConfig({ ...cfg, modules: { ...cfg.modules, h10tick: { enabled: true } } })
   await api.modules.sync()
-  // 只有创建配置后才会分配 UUID，提前缓存旧包路径无法观测实例实际写入。
   const rows = JSON.parse(readFileSync(join(dataDir, 'mappings/plugin-instances.json'), 'utf8'))
   const row = rows.find(item => item.id === 'h10tick' && !item.instance)
   assert.ok(row)

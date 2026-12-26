@@ -17,7 +17,6 @@ export function VoiceInstance({ instance, config, onChange, running, runtimeHint
     setSrc('')
     try {
       const voice = structuredClone(config)
-      // 空白密码表示保留已存值。试听时也不能将空白请求头发送给提供方。
       for (const { fields } of voiceEngines) for (const [path, , kind] of fields) {
         if (kind !== 'secret' || getPath(voice, path) !== '') continue
         const [key, child] = path.split('.')

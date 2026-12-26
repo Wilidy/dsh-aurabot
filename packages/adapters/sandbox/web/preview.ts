@@ -1,4 +1,3 @@
-// Both the panel and the sandbox use a native modal. No original is fetched until it opens.
 export function showOriginal(url: string) {
   const dialog = document.createElement('dialog')
   dialog.className = 'ab-original'

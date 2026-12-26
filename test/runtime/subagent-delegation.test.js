@@ -75,13 +75,13 @@ function setup(t, { subagents, capabilities, config } = {}) {
 
 test('插件按当前请求授权，无人值守开关不放行群友，撤权打断运行中的委派', async t => {
   const started = Promise.withResolvers()
-  const s = setup(t, {subagents:{
-    async startActivation({signal}) {
+  const s = setup(t, { subagents: {
+    async startActivation({ signal }) {
       started.resolve(signal)
-      return {result:new Promise(()=>{}), dispose(){}}
+      return { result: new Promise(() => {}), dispose() {} }
     },
-  }})
-  await assert.rejects(withToolRequest('guest', () => false, s.raw), {code:'OWNER_REQUIRED'})
+  } })
+  await assert.rejects(withToolRequest('guest', () => false, s.raw), { code: 'OWNER_REQUIRED' })
   s.cfg.subagentBackground = false
   let authorized = true
   const pending = withToolRequest('owner', () => authorized, s.raw)

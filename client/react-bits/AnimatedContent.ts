@@ -1,7 +1,5 @@
 import { playMotion } from '../core/ui/interaction.ts'
 
-// Mount-triggered React Bits AnimatedContent, using the native animation
-// timeline. No application screenshot, global scroll trigger or RAF loop.
 export function revealContent(node: HTMLElement | null, {
   distance = 16, initialOpacity = .5, duration = 365, scale = .995, reverse = false,
 }: {

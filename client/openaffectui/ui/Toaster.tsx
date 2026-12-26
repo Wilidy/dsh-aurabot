@@ -5,27 +5,20 @@ import {
 } from 'react';
 import { X } from '../icons';
 
-/* ------------------------------------------------------------------ types */
-
 export type ToastKind = 'default' | 'success' | 'error' | 'info' | 'loading';
 export type ToastId = string | number;
 
 export interface ToastAction {
   label: ReactNode;
-  /** Closes the toast afterwards, unless the handler calls event.preventDefault(). */
   onClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
 }
 
 export interface ToastOptions {
-  /** Re-using an id updates that toast in place: timer restarts, text crossfades. */
   id?: ToastId;
   description?: ReactNode;
   action?: ToastAction;
-  /** ms on screen; Infinity keeps it open. Default comes from <Toaster duration>. */
   duration?: number;
-  /** Custom icon; `false` hides the icon. */
   icon?: ReactNode | false;
-  /** Send to the <Toaster id="..."> with this id. */
   toaster?: string;
   onDismiss?: (id: ToastId) => void;
 }
@@ -52,8 +45,6 @@ interface Rec {
   seq: number;
   leaving: boolean;
 }
-
-/* ------------------------------------------------------------------ store (module level, no context) */
 
 const EXIT_MS = 340;
 
@@ -95,10 +86,10 @@ function dismiss(id?: ToastId) {
   recs = recs.map((r) => (targets.includes(r) ? { ...r, leaving: true } : r));
   emit();
   targets.forEach((t) => {
-    try { t.onDismiss?.(t.id); } catch { /* a faulty callback must not block the exit */ }
+    try { t.onDismiss?.(t.id); } catch {  }
     window.setTimeout(() => {
       const cur = recs.find((r) => r.id === t.id);
-      if (!cur || !cur.leaving) return; // re-used meanwhile
+      if (!cur || !cur.leaving) return;
       recs = recs.filter((r) => r !== cur);
       emit();
     }, EXIT_MS);
@@ -141,11 +132,7 @@ export const toast = Object.assign(base, {
   dismiss,
 });
 
-/* ------------------------------------------------------------------ icon */
-
 function ToastIcon({ kind }: { kind: ToastKind }) {
-  // The spin keeps running while the ring closes, so the arc grows into a circle without a jump;
-  // it is switched off a moment after the morph has settled.
   const loading = kind === 'loading';
   const [spin, setSpin] = useState(loading);
   useEffect(() => {
@@ -164,8 +151,6 @@ function ToastIcon({ kind }: { kind: ToastKind }) {
     </svg>
   );
 }
-
-/* ------------------------------------------------------------------ one toast */
 
 interface ItemLayout {
   ty: number; sc: number; h: number; i: number; peek: boolean; hidden: boolean; z: number;
@@ -193,7 +178,6 @@ function ToastItem({ rec, layout, ready, duration, paused, hairline, closeButton
   const bodyRef = useRef<HTMLDivElement>(null);
   const swipeRef = useRef<HTMLDivElement>(null);
 
-  // measure the natural height of the content, before paint
   useLayoutEffect(() => {
     const el = bodyRef.current;
     if (!el) return;
@@ -203,13 +187,11 @@ function ToastItem({ rec, layout, ready, duration, paused, hairline, closeButton
     return () => ro.disconnect();
   }, [id, onMeasure]);
 
-  // enter: first paint in the "from" state, then flip after a forced style flush
   useLayoutEffect(() => {
     liRef.current?.getBoundingClientRect();
     onReady(id);
   }, [id, onReady]);
 
-  /* timer: restarts on update (epoch), pauses with the stack */
   const remaining = useRef(duration);
   const seenEpoch = useRef(epoch);
   const seenDur = useRef(duration);
@@ -226,7 +208,6 @@ function ToastItem({ rec, layout, ready, duration, paused, hairline, closeButton
     };
   }, [paused, leaving, epoch, duration, id]);
 
-  /* text crossfade when the toast is updated by id */
   const textNode = (
     <>
       <div className="tsc-title">{title}</div>
@@ -241,10 +222,8 @@ function ToastItem({ rec, layout, ready, duration, paused, hairline, closeButton
     prev.current = { epoch, node: textNode };
     const t = window.setTimeout(() => setOld(null), 340);
     return () => window.clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [epoch]);
 
-  /* swipe to dismiss: sideways, or toward the stack's edge (pointer events, touch and pen) */
   const drag = useRef<{ pid: number; x0: number; y0: number; t0: number; axis: 'x' | 'y' | null; dx: number; dy: number } | null>(null);
   const moved = useRef(false);
 
@@ -276,8 +255,8 @@ function ToastItem({ rec, layout, ready, duration, paused, hairline, closeButton
     if (d.axis === 'x') {
       setSwipe(d.dx, 0, Math.max(0.25, 1 - Math.abs(d.dx) / 320));
     } else {
-      const toward = d.dy * edgeSign > 0; // toward the stack's own edge
-      const y = toward ? d.dy : d.dy * 0.15; // resist the opposite way
+      const toward = d.dy * edgeSign > 0;
+      const y = toward ? d.dy : d.dy * 0.15;
       setSwipe(0, y, toward ? Math.max(0.25, 1 - Math.abs(d.dy) / 160) : 1);
     }
   };
@@ -376,8 +355,6 @@ function ToastItem({ rec, layout, ready, duration, paused, hairline, closeButton
   );
 }
 
-/* ------------------------------------------------------------------ toaster */
-
 type PosY = 'top' | 'bottom';
 type PosX = 'left' | 'center' | 'right' | 'start' | 'end';
 export type ToasterPosition =
@@ -385,38 +362,26 @@ export type ToasterPosition =
   | 'top-start' | 'top-end' | 'bottom-start' | 'bottom-end';
 
 export interface ToasterProps {
-  /** Edge/corner the stack sits in; toasts slide in from that edge. Logical start/end follow the page direction. */
   position?: ToasterPosition;
-  /** Keep the stack fanned out instead of on hover / focus / tap. */
   expand?: boolean;
-  /** Toasts shown at once; older ones wait with a paused timer. */
   visibleToasts?: number;
-  /** Space between toasts when fanned out, px. */
   gap?: number;
-  /** Distance from the edges, px (phones always use 12px gutters). */
   offset?: number;
-  /** Sit inside the nearest positioned ancestor instead of the viewport. */
   inline?: boolean;
-  /** Default time on screen, ms. */
   duration?: number;
-  /** 1px line along the bottom that runs down with the timer and stops when it pauses. */
   hairline?: boolean;
   closeButton?: boolean;
-  /** Region name for screen readers; the hotkey is appended. */
   label?: string;
-  /** KeyboardEvent.key or .code that moves focus to the newest toast; null disables. */
   hotkey?: string | null;
-  /** Only shows toasts sent with { toaster: id }; without id it shows those sent without one. */
   id?: string;
   className?: string;
   closeLabel?: string;
   dir?: 'rtl' | 'ltr';
 }
 
-const PEEK = 11;      // px between the cards peeking behind the front one
+const PEEK = 11;
 const PEEK_SCALE = 0.05;
 
-/** Mount once in App. */
 export function Toaster({
   position = 'bottom-center', expand = false, visibleToasts = 3, gap = 10, offset, inline = false,
   duration = 4000, hairline = true, closeButton = true, label = 'اعلان‌ها', hotkey = 'F8',
@@ -437,8 +402,8 @@ export function Toaster({
   const [yRaw, xRaw] = position.split('-') as [PosY, PosX];
   const y: PosY = yRaw === 'top' ? 'top' : 'bottom';
   const x: PosX = xRaw ?? 'center';
-  const edgeSign: 1 | -1 = y === 'top' ? -1 : 1; // the edge is up for top stacks, down for bottom ones
-  const dirSign = y === 'top' ? 1 : -1;            // the stack grows away from its edge
+  const edgeSign: 1 | -1 = y === 'top' ? -1 : 1;
+  const dirSign = y === 'top' ? 1 : -1;
   const edge = offset ?? (inline ? 20 : 24);
 
   const V = Math.max(1, Math.floor(visibleToasts));
@@ -455,7 +420,6 @@ export function Toaster({
   }, []);
   const onDrag = useCallback((on: boolean) => setDragging((c) => Math.max(0, c + (on ? 1 : -1))), []);
 
-  // drop bookkeeping for toasts that are gone
   useEffect(() => {
     const live = new Set(mine.map((r) => String(r.id)));
     setHeights((p) => {
@@ -466,17 +430,14 @@ export function Toaster({
       const keys = Object.keys(p);
       return keys.every((k) => live.has(k)) ? p : Object.fromEntries(keys.filter((k) => live.has(k)).map((k) => [k, true as const]));
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [all]);
 
-  // tab hidden: timers wait
   useEffect(() => {
     const on = () => setHiddenTab(document.hidden);
     document.addEventListener('visibilitychange', on);
     return () => document.removeEventListener('visibilitychange', on);
   }, []);
 
-  // hotkey: jump to the newest toast
   const lastActive = useRef<Element | null>(null);
   useEffect(() => {
     if (!hotkey) return;
@@ -493,7 +454,6 @@ export function Toaster({
     return () => window.removeEventListener('keydown', on);
   }, [hotkey]);
 
-  // touch: a tap opens the stack, a tap outside closes it
   useEffect(() => {
     if (!touchOpen) return;
     const on = (e: PointerEvent) => {
@@ -504,14 +464,12 @@ export function Toaster({
   }, [touchOpen]);
   useEffect(() => { if (n === 0) { setTouchOpen(false); setHover(false); } }, [n]);
   useEffect(() => {
-    // focus left with a removed toast
     if (focus && !rootRef.current?.contains(document.activeElement)) setFocus(false);
   }, [all, focus]);
 
   const interacting = hover || focus || touchOpen || dragging > 0;
   const fan = expand || interacting;
 
-  /* layout: offsets from measured heights */
   const h = (r: Rec) => heights[String(r.id)] ?? 0;
   const front = active[0];
   const frontH = front ? h(front) : 0;

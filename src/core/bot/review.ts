@@ -11,7 +11,6 @@ export const reviewCategories = {
 
 export type ReviewCategory = keyof typeof reviewCategories
 
-// 仅限同一私聊的可信发起人。群内管理员、跨会话转发与来源不明的请求不继承豁免。
 export function trustedPrivateReply(event: { target: Target; userId?: string; authority?: number }) {
   const target = event.target
   if (target?.type !== 'private') return false

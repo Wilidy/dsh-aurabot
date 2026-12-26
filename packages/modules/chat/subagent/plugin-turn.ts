@@ -5,7 +5,6 @@ interface ToolRequest {
   authorized: () => boolean
 }
 
-// A plugin cannot name a different chat or borrow a recent private message.
 const request = new AsyncLocalStorage<ToolRequest>()
 export const currentToolRequest = () => request.getStore()
 

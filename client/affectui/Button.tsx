@@ -1,5 +1,3 @@
-// affectUI (MIT) · components/button.tsx · 1bded5c55fdf6b3328ecb166d84659f5240ca257
-// https://github.com/flohoeller/affectui — styles extracted to components.css.
 import * as React from "react";
 import { motionAllowed } from "../core/ui/interaction.ts";
 
@@ -13,19 +11,11 @@ import {
   type ReactNode,
 } from "react";
 
-/*
- * Button – a single self-contained file.
- */
-
 export type ButtonProps = ComponentPropsWithRef<"button"> & {
-  /** primary: dark and filled · secondary: white with an outline · ghost: text only · destructive: red, for deleting */
   variant?: "primary" | "secondary" | "ghost" | "destructive";
   size?: "sm" | "md" | "lg";
-  /** Shows a shimmer over the label and blocks clicks */
   loading?: boolean;
-  /** Icon before the label, e.g. an inline SVG */
   icon?: ReactNode;
-  /** Icon after the label */
   iconRight?: ReactNode;
 };
 
@@ -44,17 +34,12 @@ export function Button({
   ref,
   ...rest
 }: ButtonProps) {
-  // The shimmer copies the label, so it only works on plain text
   const text = typeof children === "string" ? children : undefined;
-  // An empty string or false is no label – the icon stays centered
   const hasLabel = children != null && children !== false && children !== "";
   const iconOnly = !hasLabel && Boolean(icon || iconRight);
-  // Unknown values fall back to the defaults instead of an unstyled button
   const tone = VARIANTS.includes(variant) ? variant : "primary";
   const scale = SIZES.includes(size) ? size : "md";
 
-  // Morph: when label or icon change, the width glides to its new size and the new content blurs in.
-  // Nothing animates on the first render.
   const inner = useRef<HTMLButtonElement | null>(null);
   const lastWidth = useRef(0);
   const [ready, setReady] = useState(false);
@@ -66,7 +51,6 @@ export function Button({
   const content = `${labelKey}|${iconKey}|${iconRightKey}`;
   const lastContent = useRef(content);
 
-  // Do not measure the entire button list again on unrelated status updates.
   React.useLayoutEffect(() => {
     const el = inner.current;
     if (!el) return;
@@ -108,14 +92,13 @@ export function Button({
           return onClick?.(event);
         }}
         onPointerEnter={(event) => {
-          // A label cut short shows its full text on hover
           const label = event.currentTarget.querySelector<HTMLElement>(".ui-button__label");
           if (label && text && !rest.title) label.title = label.scrollWidth > label.clientWidth + 1 ? text : "";
           onPointerEnter?.(event);
         }}
         {...rest}
       >
-        {/* New keys remount the parts that changed, which replays their enter animation */}
+        { }
         {icon && (
           <span className="ui-button__icon" aria-hidden="true" key={`icon-${iconKey}`} onErrorCapture={hideBroken}>
             {loading ? <Spinner /> : icon}
@@ -138,12 +121,10 @@ export function Button({
 const VARIANTS = ["primary", "secondary", "ghost", "destructive"];
 const SIZES = ["sm", "md", "lg"];
 
-/** An icon image that fails to load leaves an empty slot instead of a broken-image glyph */
 const hideBroken = (event: SyntheticEvent<HTMLElement>) => {
   if (event.target instanceof HTMLImageElement) event.target.style.visibility = "hidden";
 };
 
-/** Shown in place of the left icon while loading */
 const Spinner = () => (
   <svg
     className="ui-button__spinner"
@@ -158,7 +139,6 @@ const Spinner = () => (
   </svg>
 );
 
-/** A stable id per icon component, so swapping e.g. <CopyIcon /> for <CheckIcon /> counts as a change */
 const ids = new WeakMap<object, number>();
 let nextId = 1;
 function contentKey(node: ReactNode) {

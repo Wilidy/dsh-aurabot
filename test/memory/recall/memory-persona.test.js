@@ -672,31 +672,31 @@ test('生日支持中文月日和当日自述，排除引语、否定和无效�
 })
 
 test('群规律提炼只关联本群同人相近时段，单个账号的多日播报也可更新印象', async t => {
-  const s = setup(t, ({system,text}) => {
+  const s = setup(t, ({ system, text }) => {
     if (!isExtract(system)) return reflect
-    if (!text.includes('本群近期重复活动线索')) return JSON.stringify({facts:[]})
-    assert.match(system,/群友找抽卡机器人/)
-    return JSON.stringify({ facts:[], chat:{impression:'晚上九点常有群词云',vibe:'不要覆盖'},
-      people:[{qq:A,automated:true,persona:{speaker:A,text:'晚间发群词云'}},{qq:B,automated:true}] })
-  }, {keepChatlogDays: 14})
+    if (!text.includes('本群近期重复活动线索')) return JSON.stringify({ facts: [] })
+    assert.match(system, /群友找抽卡机器人/)
+    return JSON.stringify({ facts: [], chat: { impression: '晚上九点常有群词云', vibe: '不要覆盖' },
+      people: [{ qq: A, automated: true, persona: { speaker: A, text: '晚间发群词云' } }, { qq: B, automated: true }] })
+  }, { keepChatlogDays: 14 })
   const at = new Date()
-  at.setHours(21,0,0,0)
+  at.setHours(21, 0, 0, 0)
   const room = groupChat('777').chatId
   const other = groupChat('778').chatId
-  for(let n=4;n>=2;n--){
-    const t=at.getTime()-n*DAY
-    s.logs.set(dayKey(new Date(t)),[
-      row(room,A,'今天的群词云',t),
-      row(other,n===2?A:B,'今天的群词云',t),
+  for (let n = 4; n >= 2; n--) {
+    const t = at.getTime() - n * DAY
+    s.logs.set(dayKey(new Date(t)), [
+      row(room, A, '今天的群词云', t),
+      row(other, n === 2 ? A : B, '今天的群词云', t),
     ])
   }
-  const inferred=[]
-  const mem=s.make({inferBot:async (scope,id)=>inferred.push([scope,id])})
-  assert.equal((await mem.consolidate({includeToday:true})).ok,true)
-  assert.deepEqual(inferred,[[{platform:'qq',botId:'adapter-onebot'},A]])
-  const data=s.state()
-  assert.equal(data.chats[room].impression,'晚上九点常有群词云')
-  assert.equal(data.chats[room].vibe,'')
-  assert.equal(data.chats[other],undefined)
-  assert.equal(data.profiles[A].persona,'晚间发群词云')
+  const inferred = []
+  const mem = s.make({ inferBot: async (scope, id) => inferred.push([scope, id]) })
+  assert.equal((await mem.consolidate({ includeToday: true })).ok, true)
+  assert.deepEqual(inferred, [[{ platform: 'qq', botId: 'adapter-onebot' }, A]])
+  const data = s.state()
+  assert.equal(data.chats[room].impression, '晚上九点常有群词云')
+  assert.equal(data.chats[room].vibe, '')
+  assert.equal(data.chats[other], undefined)
+  assert.equal(data.profiles[A].persona, '晚间发群词云')
 })

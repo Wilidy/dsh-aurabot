@@ -1,6 +1,4 @@
 :where(.ab-root) .strike-swap { --ss-delay: 500ms; }
-
-/* Old word: two quick pen passes, then it steps back. */
 :where(.ab-root) .strike-swap-old { position: relative; display: inline-block; }
 :where(.ab-root) .strike-swap-old s {
   text-decoration: none;
@@ -22,13 +20,11 @@
 :where(.ab-root) .strike-swap-pen path {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  opacity: 0; /* hides the round-cap dot until the pen moves */
+  opacity: 0;
   animation: ab-oa-strike-swap-draw .32s cubic-bezier(.5, 0, .3, 1) var(--ss-delay) forwards;
 }
 :where(.ab-root) .strike-swap-pen path + path { animation-delay: calc(var(--ss-delay) + .3s); }
 :where(.ab-root) .strike-swap-pen:dir(ltr) { transform: scaleX(-1); }
-
-/* New word: space reserved by an invisible copy, the typed copy sits on top. */
 :where(.ab-root) .strike-swap-new { position: relative; display: inline-block; white-space: nowrap; }
 :where(.ab-root) .strike-swap-ghost { color: transparent; }
 :where(.ab-root) .strike-swap-typed {
@@ -44,13 +40,11 @@
   margin-inline-start: .1em;
   vertical-align: -.15em;
   border-radius: 1px;
-  background: var(--ss-caret, var(--g-accent, #f2fd53)); /* not text colour: a thin bar reads as «ا» */
+  background: var(--ss-caret, var(--g-accent, #f2fd53));
   opacity: 0;
   animation: ab-oa-strike-swap-blink .5s steps(1) calc(var(--ss-delay) + .6s) 1 forwards;
 }
 :where(.ab-root) .strike-swap[data-done] .strike-swap-caret { animation: ab-oa-strike-swap-out .25s ease-out forwards; opacity: 1; }
-
-/* Sound wave under the new word: draws in from the reading start, then flows slowly. */
 :where(.ab-root) .strike-swap-wave {
   position: absolute;
   inset-inline: 0;
@@ -64,7 +58,6 @@
 :where(.ab-root) .strike-swap-wave:dir(ltr) { clip-path: inset(0 100% 0 0); }
 :where(.ab-root) .strike-swap[data-done] .strike-swap-wave { animation: ab-oa-strike-swap-reveal .8s cubic-bezier(.3, 0, .2, 1) forwards; }
 :where(.ab-root) .strike-swap-wave svg {
-  /* physical left on purpose: the flow is a physical translateX, so the wave must start at the left edge in both directions */
   position: absolute;
   inset-block: 0;
   left: 0;
@@ -79,8 +72,6 @@
   animation: ab-oa-strike-swap-flow 6s linear infinite;
 }
 :where(.ab-root) .strike-swap-wave path { vector-effect: non-scaling-stroke; }
-
-/* Quiet: one slanted stroke, as if drawn by hand once; the old word steps back. */
 :where(.ab-root) .strike-swap-slash {
   position: absolute;
   inset-inline: -.08em;

@@ -5,8 +5,6 @@ import type {
   ScheduleOptions,
 } from '../../../../packages/sdk/types/context.js'
 
-// Standalone clients (e.g. Satori login discovery) have no plugin scope.
-// Use the same scheduler and let close()/dispose() release the registration.
 export const standaloneTimers = {
   setInterval(fn: () => unknown, ms: number, label = '定时任务') {
     return createScheduler().bind('standalone', off => off, async work => work()).every(label, ms, fn)

@@ -69,7 +69,6 @@ export async function targetOptions(lists: Lists, source: string, draft: Record<
     if (current()?.bot !== bot) return offline
     await Promise.all(guilds.slice(start, start + 4).map(async guild => {
       if (bot.protocol === 'onebot' || bot.protocol === 'onebot-v11') return add('group', guild.id, guild.name)
-      // 不支持子频道的平台可直接使用群号。列表读取失败时不能把服务器当成频道。
       const rows = await bot.getChannelList(guild.id).catch(error => {
         if (error?.code === 'UNSUPPORTED_API') add('group', guild.id, guild.name)
         else unavailable = true

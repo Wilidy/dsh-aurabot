@@ -1,4 +1,3 @@
-// 只识别供应商明确标出的输入拦截。普通 400、输出拦截和空正文都不属于此类。
 export function inputRejected(reason: any): boolean {
   if (!reason || reason.kind === 'completed') return false
   const parts: string[] = []

@@ -11,7 +11,6 @@ export type AdapterChat = {
 type Values = Record<string, any>
 const object = (v: unknown): v is Values => !!v && typeof v === 'object' && !Array.isArray(v)
 
-// 只保存用户明确选中的字段。清空覆盖后，后续修改的分组默认值也应立即生效。
 export function adapterChatPatch(input: unknown): AdapterChat {
   const result: AdapterChat = {}
   if (!object(input)) return result
@@ -34,7 +33,6 @@ export function normalizeAdapterChats(raw: unknown): Record<string, AdapterChat>
   return result
 }
 
-// 已选的会话模型优先。覆盖值不会启用被停用或未通过过滤的能力。
 export function adapterChatPolicy(base: ChatPolicy, patch?: AdapterChat, roomModel = false): ChatPolicy {
   if (!patch) return base
   const policy = { ...base }

@@ -331,7 +331,6 @@ export function registerBackups({
       pushTimer = undefined
       const config = getConfig().backup?.remote
       if (!config?.enabled || !alive()) return
-      // Arm tomorrow's timer even when another backup is running today.
       scheduleRemoteBackup()
       if (config.provider === 'local') {
         if (!backupJob?.running && !zipJob?.running && !pushJob?.running) startZip()

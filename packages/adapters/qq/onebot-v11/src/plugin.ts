@@ -21,7 +21,6 @@ export function apply(ctx: PluginContext, config: Config) {
   if (config.connectionMode === 'notrainmeow') {
     const { selfId, expandForwards, imageTransport } = config
     if (!selfId?.trim()) throw Error('请填写本机 QQ 号')
-    // 仅向托管连接提供公共设置，保留但绝不使用外置网关的令牌和地址。
     return applyOneBotAdapter(ctx, { selfId, expandForwards, imageTransport }, {
       adapterName: name,
       mode: 'notrainmeow',

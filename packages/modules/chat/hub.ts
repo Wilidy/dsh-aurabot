@@ -432,14 +432,13 @@ export function createHub({
   const turnHooks = hooks?.prompt
     ? { ...hooks, prompt: (content, info) => hooks.prompt(content, turnContext(info)) }
     : hooks
-  // Shared by mounted tools, DSH pre-execution, and the last guard after approval.
   function checkChatTool(sessionId, name: string) {
     const key = sessionKey(sessionId)
     const room = chatOfSession(key)
     if (!room) return '会话已失效。'
     if (room.startsWith('system:')) return
     const state = turnState.get(key)
-    const session = turnContext({sessionId, chat: {chatId: room}}).session
+    const session = turnContext({ sessionId, chat: { chatId: room } }).session
     const cfg = getConfig()
     const token = state?.turnToken
     if (token?.blocked || token?.superseded || token?.toolsBlocked) return '本轮请求已结束。'
@@ -523,8 +522,6 @@ export function createHub({
         if (turnState.get(sid)?.turnToken?.review)
           return [tasks.tool(() => resolveActor(true))]
         const { collaborate, inquire } = tasks.coordination.tools(resolveActor)
-        // Let the built-in chat plugin register optional tools in the normal folded
-        // catalog. Keep the original task tool resident for isolated review turns.
         Object.assign(context, { chatUtilities: [collaborate, inquire, library.tool(resolveActor)] })
         const task = tasks.tool(() => resolveActor(true))
         return task.taskMode() ? [...build(), task] : build()
@@ -603,7 +600,7 @@ export function createHub({
     recordReview: chatLog.recordReview,
     botOf,
     canRenderVoice: tts?.canRender,
-    authorityOf: (scope,message) => services?.('session-authority')?.read(scope,message),
+    authorityOf: (scope, message) => services?.('session-authority')?.read(scope, message),
     getConfig,
     log,
     hooks,
@@ -778,7 +775,6 @@ export function createHub({
   function recoverInput(chatId, key, batch) {
     const record = store.rejectInput(chatId, key, batch)
     if (!record) return
-    // 不调用 resetChat。它会清除拒绝发生后才进入队列的新消息。
     chatLog.bumpRevision()
     groupRefs.delete(chatId)
     scenes.forgetRoom(chatId)
@@ -1196,7 +1192,7 @@ export function createHub({
     runSubagentTurn,
     subagentFor,
     turnAuthority: (sessionId) =>
-      turnContext({sessionId, chat: {chatId: chatOfSession(sessionId)}}).session.authority,
+      turnContext({ sessionId, chat: { chatId: chatOfSession(sessionId) } }).session.authority,
     turnSendersAllOwner,
     turnDirectFromOwner,
 

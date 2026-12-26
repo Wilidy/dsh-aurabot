@@ -7,7 +7,6 @@ import type { MessageEvent } from '../../../types/core/session.ts'
 import { h, toText } from '../element/element.ts'
 import { fromSatori, toSatoriBody } from './satori.ts'
 
-// 平台解码器已经生成元素树时直接复用，仅在读取协议正文时编码。
 export function adapterMessage(input: InboundMessage) {
   const elements = input.elements?.length ? input.elements : input.content ? [h.text(input.content)] : []
   let encoded: string | undefined

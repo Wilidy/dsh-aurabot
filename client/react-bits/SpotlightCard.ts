@@ -1,6 +1,3 @@
-// React Bits SpotlightCard's falloff, adapted to the single Canvas pointer
-// layer. Both intensity and colour follow the theme. Bake the gradient once,
-// then move/scale this small layer without repainting the whole card.
 function falloff(softness: number) {
   const soft = Math.max(0, Math.min(softness, 1))
   const core = (1 - soft) ** 1.5 * .85

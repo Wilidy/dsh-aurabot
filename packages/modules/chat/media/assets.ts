@@ -19,7 +19,6 @@ const remove = (file: string) => {
   try { unlinkSync(file) } catch (e) { if (e.code !== 'ENOENT') throw e }
 }
 
-// A disposable, account-local index. No blobs or signed download URLs in chat storage.
 export function assetStore(dir: string, getConfig, botOf, log, now = Date.now) {
   const options = () => mediaLimits(getConfig().media)
   const cutoff = () => now() - options().cacheHours * 3600000
@@ -43,7 +42,7 @@ export function assetStore(dir: string, getConfig, botOf, log, now = Date.now) {
     if (!/^[a-f0-9]{64}$/.test(digest)) throw Error('媒体索引异常')
     return join(dir, digest)
   }
-  function drop(where: string, ...params: (number|string)[]) {
+  function drop(where: string, ...params: (number | string)[]) {
     const conn = index()
     const rows = conn.prepare('DELETE FROM assets WHERE ' + where + ' RETURNING digest').all(...params)
     const used = conn.prepare('SELECT 1 FROM assets WHERE digest=? LIMIT 1')
@@ -119,7 +118,7 @@ export function assetStore(dir: string, getConfig, botOf, log, now = Date.now) {
           } finally { await stream.cancel().catch(() => {}) }
         } else {
           await append(await elementBytes(src.startsWith('data:') || attrs.src ?
-            { type: element.type, attrs: { url: src.replace(/^data:[^,]+;base64,/i,'base64://') } } : element, entry.kind === 'image' ? bot : null,
+            { type: element.type, attrs: { url: src.replace(/^data:[^,]+;base64,/i, 'base64://') } } : element, entry.kind === 'image' ? bot : null,
             { signal, maxBytes: limit, cache: false, allowLocal: false, allowLanFile: false }))
         }
       } finally { await handle.close() }
@@ -162,7 +161,7 @@ export function assetStore(dir: string, getConfig, botOf, log, now = Date.now) {
         kind, slot, name: String(name).slice(0, 160) }
       const id = key(entry)
       if (pending.has(id) || index().prepare('SELECT 1 FROM assets WHERE id=?').get(id)) return
-      const weight = Object.values(element.attrs || {}).reduce<number>((n,v) => n + (typeof v === 'string' ? v.length * 2 : 0), 0)
+      const weight = Object.values(element.attrs || {}).reduce<number>((n, v) => n + (typeof v === 'string' ? v.length * 2 : 0), 0)
       if (pending.size >= 128 || queuedBytes + weight > 64 * 1024 ** 2) {
         log.warn('媒体缓存队列已满，跳过新附件', kind)
         return

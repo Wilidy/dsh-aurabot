@@ -93,8 +93,8 @@ test('市场面板显示下载量并可按热度排序', () => {
 })
 test('市场面板连续滚动时延迟视口外卡片布局', () => {
   const css = readFileSync(new URL('../../client/core/ui/base-styles.css', import.meta.url), 'utf8')
-  assert.match(css, /\.ab-market-grid>\.ab-card\{[^}]*content-visibility:auto/)
-  assert.match(css, /\.ab-market-grid>\.ab-card\{[^}]*contain-intrinsic-block-size:auto \d+px/)
+  assert.match(css, /\.ab-market-grid\s*>\s*\.ab-card\s*\{[^}]*content-visibility:\s*auto\b/)
+  assert.match(css, /\.ab-market-grid\s*>\s*\.ab-card\s*\{[^}]*contain-intrinsic-block-size:\s*auto\s+\d+px/)
 })
 test('市场面板版本链接使用 GitHub 清单来源', () => {
   assert.match(panel, /title="在 GitHub 查看 package.json"/)

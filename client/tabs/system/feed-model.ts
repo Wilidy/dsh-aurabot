@@ -34,7 +34,6 @@ export interface FeedBot {
   rooms: Map<string, FeedRoom>
 }
 
-// chat-patch 用 platform/selfId 切换联系人。AuraBot 还需区分同一账号的不同适配器实例。
 export function groupMessages(connections: Connection[], rows: FeedMessage[], config?: unknown) {
   const bots = new Map<string, FeedBot>()
   const known = new Map<string, Connection>()
@@ -68,7 +67,6 @@ export function groupMessages(connections: Connection[], rows: FeedMessage[], co
     room.messages.push(m)
     room.last = m
     if (!m.outgoing) room.received = m.seq
-    // 按最近活动时间排列，同一个群的发送回执不覆盖已有群名。
     bot.rooms.delete(key)
     bot.rooms.set(key, room)
   }

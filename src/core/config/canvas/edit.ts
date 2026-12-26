@@ -2,14 +2,20 @@ import { appendOrder } from './placement.ts'
 import { randomUUID } from 'node:crypto'
 import { indexTree, type CanvasTree } from './tree.ts'
 
+type Move = { type: 'move'; id: string; groupId: string; before?: string }
 export type TreeEdit =
   | { type: 'add'; parentId: string; label: string }
   | { type: 'update'; id: string; label?: string; enabled?: boolean }
   | { type: 'disable'; id: string }
   | { type: 'remove'; id: string }
-  | { type: 'move'; id: string; groupId: string; before?: string }
+  | Move
+  | { type: 'moves'; items: Move[] }
 
 export function editTree(current: CanvasTree, change: TreeEdit, dirty?: ReadonlySet<string>): CanvasTree {
+  if (change.type === 'moves') {
+    if (!change.items.length || change.items.length > 32) throw Error('移动数量无效')
+    return change.items.reduce((state, move) => editTree(state, move, dirty), current)
+  }
   const next = structuredClone(current)
   const { nodes, children } = indexTree(next)
   if (change.type === 'add') {
@@ -26,7 +32,6 @@ export function editTree(current: CanvasTree, change: TreeEdit, dirty?: Readonly
     if (change.id === current.rootId) throw Error('禁止修改根分组')
     const node = nodes.get(change.id)
     if (!node) throw Error('找不到分组或插件实例')
-    // 拖动整个分组也不能绕过未保存保护。改名无需重启子树。
     if (dirty?.size && (change.type !== 'update' || change.enabled !== undefined)) {
       const affected = [node]
       for (const item of affected) {

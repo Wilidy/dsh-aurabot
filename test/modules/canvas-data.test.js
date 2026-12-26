@@ -445,7 +445,7 @@ test('父子组可以分别提供同名服务，消费者移动和祖先切换�
   assert.equal(observed.at(-1)[0], 'usa')
   await move(uuidOf('client'), root)
   assert.equal(modules.use('client').proxy.id, 'direct')
-  assert.deepEqual(observed, ['japan','usa','direct'].map(id => Array(4).fill(id)))
+  assert.deepEqual(observed, ['japan', 'usa', 'direct'].map(id => Array(4).fill(id)))
 })
 
 test('同组服务冲突只关闭后来者，原服务移出时不自动重试，手工开启后恢复', async t => {
@@ -496,14 +496,14 @@ test('移入和移出覆盖服务会重启两侧的依赖，旁支继续使用�
   const serviceId = uuidOf('local')
   const draft = uuidOf('new')
   await assert.rejects(move(serviceId, to, new Set([draft])), /未保存/)
-  assert.deepEqual(starts, [['old','local'], ['new','direct'], ['unaffected','direct']])
+  assert.deepEqual(starts, [['old', 'local'], ['new', 'direct'], ['unaffected', 'direct']])
   assert.equal(modules.use('unaffected').source(), undefined)
   assert.equal(modules.use('local'), null)
   await move(serviceId, to)
   assert.throws(() => retained[0](), /服务已停止/)
-  assert.deepEqual(starts.slice(3).sort(), [['new','local'], ['old','direct']])
+  assert.deepEqual(starts.slice(3).sort(), [['new', 'local'], ['old', 'direct']])
   await move(serviceId, from)
-  assert.deepEqual(starts.slice(5).sort(), [['new','direct'], ['old','local']])
+  assert.deepEqual(starts.slice(5).sort(), [['new', 'direct'], ['old', 'local']])
 })
 
 test('移入没有必需服务的分组后关闭，后续移入提供者也不自动重试', async t => {
@@ -704,7 +704,6 @@ test('根组混排浏览器、分组和多份 QQ 时，保存并重读后每次�
 
 test('先撤销根账号再重读配置，第二份 QQ 保留原位置和撤销资格，过期请求不影响同名新配置', async t => {
   profile(t)
-  // Only exercise config storage and the cancel handler. No server or adapter is started.
   const { registerConnectionRoutes } = await import('../../packages/app/panel/platform/connect.ts')
   const { loadConfig, commitConfig } = await import('../../src/core/config/state/persist.ts')
   const id = 'adapter-qq-official'
@@ -775,7 +774,7 @@ test('目标组内原子新建空配置，首份和副本均关闭，拒绝陈�
     [{ id: third.uuid, enabled: false, detached: true, config: {} }])
   assert.equal(third.raw.ext.voice.token, 'keep')
   assert.equal(third.raw.modules.voice.enabled, true)
-  const rows = canvasTree().instances.filter(x => x.groupId === groupId).sort((a,b) => a.order - b.order)
+  const rows = canvasTree().instances.filter(x => x.groupId === groupId).sort((a, b) => a.order - b.order)
   assert.deepEqual(rows.map(x => x.id), [first.uuid, second.uuid, third.uuid])
   assert.ok(rows.every(x => x.enabled === false))
   assert.equal(rows[0].instance, '')

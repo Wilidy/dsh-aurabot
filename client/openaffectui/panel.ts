@@ -12,7 +12,6 @@ import { FlashCard } from './ui/FlashCard.tsx'
 import { Disclosure } from './ui/Disclosure.tsx'
 import { Meter } from './ui/Meter.tsx'
 
-// Only controls whose styles ship with the primary shell belong here.
 export const Affect = Object.freeze({
   Button, Surface, EmptyState, Segmented, ShimmerBlock, ShimmerText, Switch, FlashCard, Disclosure,
   FieldControl, AreaControl, DialogSurface, Meter,
@@ -33,8 +32,6 @@ export function usePanelStyle(css: string) {
 type Catalog = typeof import('./catalog.ts')
 type Importer = (url: string) => Promise<{ default: (react: typeof React) => Catalog }>
 
-// One fetch per client revision. Failed module imports are cached by browsers,
-// so an explicit retry needs a fresh URL. Never generate a URL per render.
 export function createAffectLoader(importer: Importer = url => import(url)) {
   let cached: Catalog | undefined
   let request: Promise<Catalog> | undefined

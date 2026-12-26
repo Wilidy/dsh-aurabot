@@ -100,7 +100,6 @@ test('私聊扩展命令只在已授权的账号上执行；撤销与受限操�
         })
       ).sent,
     )
-  // 私聊已迁移到分级权限。已有的逐命令授权仍须能从配置加载和撤销。
   const edit = async (changes) => {
     const commands = (await request('/commands')).list
     const result = changePermissions(api.getConfig(), { id: guest, kind: 'private', changes }, commands)

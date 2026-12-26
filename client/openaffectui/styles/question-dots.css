@@ -1,5 +1,3 @@
-/* QuestionDots: one short bar per question. Tokens only, logical properties only.
-   The hit area is 28px tall; the visible bar is drawn by ::before. */
 :where(.ab-root) .qd { display: flex; align-items: center; gap: 4px; inline-size: 100%; }
 :where(.ab-root) .qd-dot {
   position: relative; flex: 1 1 0; min-inline-size: 6px; block-size: 28px;

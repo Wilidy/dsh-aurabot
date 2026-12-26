@@ -161,7 +161,6 @@ export function panelMetadata(source: UserModule): ModuleDef {
     if (!stat.isFile() || stat.size > 2 * 1024 * 1024) return def
     const code = readFileSync(file, 'utf8')
     const data = declarations(file.endsWith('.ts') ? stripTypeScriptTypes(code) : code)
-    // 停用的插件也要能显示声明，读取静态值时不执行入口。
     for (const key of ['reusable', 'scoped'] as const) {
       if (!data.has(key)) continue
       const value = data.get(key)
@@ -192,7 +191,6 @@ export function panelMetadata(source: UserModule): ModuleDef {
       const key = data.has('config') ? 'config' : 'Config'
       let schema = data.get(key)
       const ref = data.reexports.get(key)
-      // 只跟随一层插件目录内的相对重导出，不加载模块或执行任意函数。
       if (ref && /^\.\/[\w/-]+\.(?:m?js|ts)$/.test(ref.file)) {
         const entry = resolve(dirname(file), ref.file)
         const ts = entry.replace(/\.js$/, '.ts')

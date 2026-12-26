@@ -1,4 +1,3 @@
-// 选择器、Schema 和运行期过滤器共用的持久化标识。展示名称与连接别名不参与匹配。
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
 export interface BotSelection {

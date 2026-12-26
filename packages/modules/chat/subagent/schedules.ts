@@ -12,7 +12,6 @@ type Plan = Pick<Task, 'id' | 'sid' | 'room' | 'login' | 'rank' | 'scope' | 'use
   zone?: string
 }
 
-// A timer only admits a turn in the original session. Only that turn can start its saved goal.
 export function createTaskSchedules({ file, botOf, getConfig, eligible, wake, log, running }) {
   const plans = new Map<string, Plan>()
   const pending = new Map<string, Plan>()
@@ -60,7 +59,6 @@ export function createTaskSchedules({ file, botOf, getConfig, eligible, wake, lo
       else plans.delete(p.id)
       save()
     }
-    // Do not replay stale operations after downtime or overlap the previous occurrence.
     if (now - p.next >= 60000 || running(p.id)) return advance()
     if (botOf()?.status !== 'online') return
     if (!authorized(p)) {
@@ -75,7 +73,6 @@ export function createTaskSchedules({ file, botOf, getConfig, eligible, wake, lo
       ].join('\n'), {
         id: p.id,
         current: () => pending.get(p.id) === p && authorized(p),
-        // Persist admission before the parent call. A crash must not replay an admitted action.
         claim: () => {
           if (pending.get(p.id) !== p || !authorized(p)) throw Error('原计划已失效')
           advance()

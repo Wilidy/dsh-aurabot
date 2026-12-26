@@ -36,7 +36,6 @@ function sentTextOf(content: unknown): string {
   return String(content ?? '').trim()
 }
 
-// Only a live transport can vouch for the original sender of a deferred turn.
 const resumable = new WeakMap<Session, () => boolean>()
 export function canResume(session: Session): boolean {
   return resumable.get(session)?.() === true
@@ -237,7 +236,6 @@ export class Session implements SessionLike {
         userId: this.userId,
         userName: this.userName,
         replyTo: this.replyTo,
-        // Never reuse a platform message ID for a new input.
         messageId: canResume(this) ? 'execute-' + randomUUID() : undefined,
         content,
         guildId: this.guildId,

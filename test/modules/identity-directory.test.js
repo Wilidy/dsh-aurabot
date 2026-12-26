@@ -84,10 +84,10 @@ test('平台权限只按用户限制指令与子会话，跨实例封禁在插�
   assert.equal((await save(user, 3)).ok, true)
   assert.equal((await send()).sent[0].content, 'level 3')
   const channel = { ...user, kind: 'group', id: 'room/42', alias: '管理组' }
-  assert.equal((await save(channel, 4)).ok,false)
-  assert.equal((await send()).sent[0].content,'level 3')
+  assert.equal((await save(channel, 4)).ok, false)
+  assert.equal((await send()).sent[0].content, 'level 3')
   const channels = (await call('/panel/identities?table=channels')).rows
-  assert.ok(channels.some(row=>row.id===channel.id && !('effective' in row)))
+  assert.ok(channels.some(row => row.id === channel.id && !('effective' in row)))
   const before = await seen()
   await save({ ...user, botId: '' }, 0)
   assert.equal((await send()).sent.length, 0)

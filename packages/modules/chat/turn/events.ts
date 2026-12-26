@@ -21,7 +21,6 @@ import {
 } from '../../../../src/chat/reply/context/reply-marker.ts'
 import { redact } from '../../../../src/core/support/log/redact.ts'
 
-// 宿主把上下文和审批结果也作为 user/message 发送，它们不代表新的发言人。
 const hostNotices = new Set([
   'agent-instructions', 'chess-context', 'compact-basic', 'compact-checkpoint',
   'model-selection', 'plan-mode', 'ptc-mode', 'repeat-tool-reminder', 'runtime-context',
@@ -160,7 +159,6 @@ export function createTurnEvents({
 
       if (source?.kind === SOURCE_KIND) {
         if (!acceptInput(st, message.id)) {
-          // A repair, restored history or an unrecognized host message confers no rights.
           if (!st.accepted) st.accepted = new Set()
           return
         }
@@ -178,7 +176,6 @@ export function createTurnEvents({
       const kind = source?.kind
       if (hostNotices.has(kind)) return
       const background = backgroundSources.has(kind)
-      // 平台请求已提交但尚未回显。保留预挂的工具，执行权限仍由 acceptInput 确认。
       if (kind && kind !== 'user' && !background && !source.principal && st.stagedInputs?.size &&
           !st.accepted?.size && !st.directOwner) return
 
@@ -331,7 +328,6 @@ export function createTurnEvents({
       const turnToken = st.turnToken
       if (turnToken?.backgroundValid?.() === false) turnToken.blocked = true
       const finish = () => release(chatId, turnToken ?? key)
-      // Capture before pending turns overwrite the archive fields and delivery is queued.
       const impression = {
         contextAt: st.archiveContextAt,
         selfId: st.archiveSelf,
@@ -370,7 +366,6 @@ export function createTurnEvents({
       st.mergedText = ''
       const preface = st.toolPreface?.turn === d.turn ? st.toolPreface : null
       st.toolPreface = null
-      // 缺少正文标记时保持静默，不发起额外请求，也不让模型重复执行工具。
       st.toolText = ''
 
       const recordFinal = recordReceipt('turn:' + d.turn)

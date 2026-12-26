@@ -59,7 +59,6 @@ export async function readOriginal(store: Store, id: string, limit: number) {
   return { data, item: found.item }
 }
 
-// 只接受工作区内的相对路径。不跟随工作区内的联接、符号链接和硬链接。
 export async function workspaceFile(cfg, path: string, limit: number) {
   if (!path || isAbsolute(path) || /[:\0]/.test(path) || path.split(/[\\/]/).includes('..'))
     throw Error('请使用工作区内的相对路径')

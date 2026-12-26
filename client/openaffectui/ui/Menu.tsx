@@ -4,20 +4,11 @@ import { ChevronDown } from '../icons';
 
 export type MenuItem = { label: ReactNode; onSelect: () => void; icon?: ReactNode };
 
-/**
- * A button that opens a small list of actions (account menu). Esc, a click outside, or choosing an item closes it;
- * focus goes back to the button. Arrow keys move between the items, Home/End jump. `top` is optional content above
- * the items (a switch, a small choice) that does not close the menu when used. Open state can be controlled with
- * `open` + `onOpenChange`. Styles in src/styles/menu.css (same look as the Select list).
- */
 export function Menu({ label, items, menuLabel, className, top, open: openProp, onOpenChange }: {
-  /** Text on the button, e.g. the person's first name. */
   label: ReactNode;
   items: MenuItem[];
-  /** Accessible name of the list. */
   menuLabel?: string;
   className?: string;
-  /** Content above the items, e.g. a Segmented or a compact Switch. */
   top?: ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;

@@ -18,7 +18,6 @@ export function RuntimeStatus({ rows, toast }) {
   const [manual, setManual] = useState('')
 
   function readMachine(): Promise<Machine | null> {
-    // 首次悬停和紧接着的点击共用请求。触屏、键盘也可以直接点击。
     if (!pending.current) {
       pending.current = get('/panel/machine')
         .then((result) => (result.ok && result.machine?.runtime ? result.machine : null))
@@ -41,7 +40,6 @@ export function RuntimeStatus({ rows, toast }) {
         if (typeof text === 'string') {
           await navigator.clipboard.writeText(text)
         } else if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
-          // 触屏首次点击还没有采样。趁用户手势有效时提交写入，内容稍后提供。
           const blob = text.then((value) => {
             if (!value) throw new Error('无法获取运行环境')
             return new Blob([value], { type: 'text/plain' })

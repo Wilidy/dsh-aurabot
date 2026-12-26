@@ -1,4 +1,3 @@
-/* Avatar, Chip, AdCard, ProfileCard, TileLink. Soft surfaces and shadows, no borders. */
 :where(.ab-root) .avatar {
   flex: none; display: inline-grid; place-items: center; inline-size: var(--av, 40px); block-size: var(--av, 40px); border-radius: 50%; overflow: hidden;
   background: linear-gradient(135deg, hsl(var(--h, 210) 70% 78%), hsl(calc(var(--h, 210) + 40) 65% 66%));
@@ -12,8 +11,6 @@
 :where(.ab-root) .chip-busy { background: color-mix(in srgb, var(--oa-busy) 16%, transparent); color: color-mix(in srgb, var(--oa-busy) 75%, var(--oa-text)); }
 :where(.ab-root) .chip-bad { background: color-mix(in srgb, var(--oa-bad) 14%, transparent); color: var(--oa-bad); }
 :where(.ab-root) .chip-dark { background: var(--oa-primary); color: var(--oa-on-primary); }
-
-/* AdCard */
 :where(.ab-root) .adc {
   display: flex; flex-direction: column; gap: var(--oa-s3); padding: var(--oa-s4); border-radius: var(--oa-radius-panel); background: var(--oa-panel); color: var(--oa-text); text-decoration: none;
   box-shadow: 0 1px 2px color-mix(in srgb, var(--oa-text) 6%, transparent), 0 6px 22px color-mix(in srgb, var(--oa-text) 5%, transparent);
@@ -32,8 +29,6 @@
 :where(.ab-root) .adc-side { display: inline-flex; align-items: center; gap: var(--oa-s3); color: var(--oa-muted); font-size: var(--oa-fs-sm); }
 :where(.ab-root) .adc-n { white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
 :where(.ab-root) .adc-go { white-space: nowrap; padding: 6px 14px; border-radius: 999px; background: var(--oa-primary); color: var(--oa-on-primary); font-weight: 600; font-size: var(--oa-fs-md); }
-
-/* ProfileCard */
 :where(.ab-root) .pfc {
   display: flex; flex-direction: column; gap: var(--oa-s3); padding: var(--oa-s3); border-radius: var(--oa-radius-panel); background: var(--oa-panel); color: var(--oa-text); text-decoration: none;
   box-shadow: 0 1px 2px color-mix(in srgb, var(--oa-text) 6%, transparent), 0 6px 22px color-mix(in srgb, var(--oa-text) 5%, transparent);
@@ -60,8 +55,6 @@
 :where(.ab-root) .pfc-stats svg { color: #e0a93d; }
 :where(.ab-root) .pfc-tags { display: flex; flex-wrap: wrap; gap: 6px; padding-inline: var(--oa-s1); }
 :where(.ab-root) .pfc-go { margin-block-start: auto; align-self: stretch; text-align: center; padding: 9px; border-radius: 999px; background: var(--oa-soft); font-weight: 600; font-size: var(--oa-fs-md); }
-
-/* TileLink */
 :where(.ab-root) .tile {
   display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: var(--oa-s4); border-radius: var(--oa-radius-panel); background: var(--oa-soft); color: var(--oa-text); text-decoration: none;
   transition: background-color 0.25s var(--oa-ease), transform 0.35s var(--oa-ease), box-shadow 0.35s var(--oa-ease);
@@ -76,15 +69,11 @@
 :where(.ab-root) .tile:hover .tile-ic { transform: rotate(-6deg) scale(1.06); }
 :where(.ab-root) .tile-t { font-size: var(--oa-fs-lg); font-weight: 700; }
 :where(.ab-root) .tile-c { color: var(--oa-muted); font-size: var(--oa-fs-sm); }
-
-/* AdCard extras */
 :where(.ab-root) .adc-ago { margin-inline-start: auto; color: var(--oa-muted); font-size: var(--oa-fs-sm); white-space: nowrap; }
 :where(.ab-root) .adc-ver { flex: none; color: var(--oa-ok); }
 :where(.ab-root) .adc[data-status] { background: var(--oa-soft); box-shadow: none; }
 :where(.ab-root) .adc[data-status] > :not(.adc-top) { opacity: 0.6; }
 :where(.ab-root) .adc[data-status]:hover { transform: none; box-shadow: none; }
-
-/* pay never breaks; when space is short the applicants + action move under it */
 :where(.ab-root) .adc-foot { flex-wrap: wrap; row-gap: var(--oa-s2); }
 :where(.ab-root) .adc-pay { white-space: nowrap; }
 :where(.ab-root) .adc-side { margin-inline-start: auto; }

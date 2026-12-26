@@ -6,27 +6,17 @@ import { faNum } from './digits';
 export type UploadTrayItem = {
   id: string;
   name: string;
-  /** Small preview picture (a video has none). */
   thumb?: string | null;
   kind: 'image' | 'video';
-  /** `queued` waits its turn, `sending` shows the bar, `processing` is the server working on a video. */
   state: 'queued' | 'sending' | 'processing' | 'done' | 'error';
-  /** 0..100 while sending. */
   percent: number;
-  /** Plain line shown for `error`. */
   message?: string;
 };
 
-/**
- * A strip fixed at the bottom of the screen listing files being sent: preview, name, bar and percent; after a video is
- * sent it says «در حال آماده‌سازی ویدیو…». A failed file shows its line and «دوباره». It renders nothing when `items` is empty.
- * The page owns the list and the queue. Styles in src/styles/uploadtray.css. No borders.
- */
 export function UploadTray({ items, onRetry, onDismiss, title, labels }: {
   items: UploadTrayItem[];
   onRetry?: (id: string) => void;
   onDismiss?: (id: string) => void;
-  /** Header text; defaults to a count line. */
   title?: ReactNode;
   labels?: Partial<Record<'queued' | 'processing' | 'done' | 'retry' | 'dismiss' | 'collapse' | 'expand', string>>;
 }) {

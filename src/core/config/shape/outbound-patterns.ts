@@ -14,7 +14,6 @@ const oldKeyValuePattern = String.raw`\b(?:api[_-]?key|access[_-]?token|client[_
 const keyValueSecretPattern = oldKeyValuePattern.replace('api[_-]?', 'api[ _-]?')
 const privateKeyPattern = String.raw`-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----`
 
-// Keep each editable row focused on one path, host or credential format.
 const host = (pattern: string) => String.raw`(?<![\w.-])${pattern}(?![\w.-])`
 const path = (pattern: string) => String.raw`(?<![\w./:%-])/${pattern}`
 const localPatterns = [
@@ -48,7 +47,6 @@ const secretPatterns = [
 
 export const defaultPatterns = [...localPatterns, ...networkPatterns, ...secretPatterns]
 
-// 不向日志、用户或模型传递命中的原文或用户自定义正则。
 export function reviewCategory(source: string) {
   if (localPatterns.includes(source)) return 'path'
   if (networkPatterns.includes(source)) return 'network'

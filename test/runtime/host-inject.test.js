@@ -23,11 +23,9 @@ test('Cordis 按入口声明注入服务，启动后同时注册面板和工具�
     enabled: true, setupDone: true, workspaceDir: join(dir, 'workspace'),
   }))
 
-  // 服务由宿主提供，是否能通过 ctx 读取则由 Cordis 根据实际 inject 声明决定。
   const services = { ...fake.ctx.services, sessions: {}, timer: { interval: fake.ctx.interval } }
   for (const name of ['agents', 'webServer', 'workspaceRegistry', 'attachments', 'systemPrompt', 'llm', 'tools'])
     services[name] = fake.ctx[name]
-  // 通过平级插件提供服务。直接放在根上下文会让子插件继承访问权，掩盖漏声明。
   await root.plugin((ctx) => {
     ctx.reflect.mixin('timer', ['interval'])
     for (const [name, value] of Object.entries(services)) ctx.provide(name, value)

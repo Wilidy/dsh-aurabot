@@ -377,7 +377,7 @@ function setup(
   const hub = createHub({
     dsh: fake.ctx,
     services: name => name === 'session-authority'
-      ? { read: (_, {userId}) => userId === OWNER ? 5 : 1 } : null,
+      ? { read: (_, { userId }) => userId === OWNER ? 5 : 1 } : null,
     getConfig: () => cfg,
     outbox,
     log: Object.fromEntries(

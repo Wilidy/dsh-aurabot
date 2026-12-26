@@ -3,7 +3,6 @@ import React, { useEffect, useId, useRef, useState } from './react.ts'
 import { Button } from '../../openaffectui/ui/Button.tsx'
 import { moveMenuFocus } from './menu-focus.ts'
 
-/** A single set of actions serves both the desktop toolbar and its mobile disclosure. */
 export function ActionStrip({ label, children, className = '' }: {
   label: string
   children: ReactNode
@@ -54,7 +53,6 @@ export function ActionStrip({ label, children, className = '' }: {
           const target = event.target
           if (!open || !(target instanceof Element)) return
           if (!target.closest('button.ab-action-icon:enabled')) return
-          // 原生 dialog 在 showModal 时记住焦点。先交还给常驻按钮，避免关闭后找不到已收起的菜单项。
           close()
         }}>
         {children}

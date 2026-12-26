@@ -282,7 +282,6 @@ async function windowsSynth(text) {
     '$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;' +
     "$zh=$s.GetInstalledVoices()|Where-Object{$_.VoiceInfo.Culture.Name -eq 'zh-CN'}|Select-Object -First 1;" +
     'if($zh){$s.SelectVoice($zh.VoiceInfo.Name)};' +
-    // Windows 默认音色可能输出 22050 Hz，SILK 不能直接编码。固定为单声道 PCM。
     '$fmt=New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(24000,[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,[System.Speech.AudioFormat.AudioChannel]::Mono);' +
     `try{$s.SetOutputToWaveFile('${file.replace(/'/g, "''")}',$fmt);$s.Speak($t)}finally{$s.Dispose()}`
   const r = await run(
@@ -848,7 +847,7 @@ export async function textToSpeech(
       ) {
         const field = opt.engine === 'breeze' ? 'key' : 'apiKey'
         file = await activeRunCloud()(opt.engine, c[field], opt.keyPools?.[opt.engine], async (key) => {
-          if (opt.engine === 'breeze' && key && c.voiceId) await claimForSpeech(activeRunCloud(),opt,log)
+          if (opt.engine === 'breeze' && key && c.voiceId) await claimForSpeech(activeRunCloud(), opt, log)
           return local(clean, { ...c, [field]: key })
         })
       } else file = await local(clean, c)

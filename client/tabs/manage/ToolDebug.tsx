@@ -1,3 +1,4 @@
+import { FlowNumber } from '../../core/ui/CountText.tsx'
 import React, { useEffect, useState } from '../../core/ui/react.ts'
 import { AreaControl, FieldControl } from '../../openaffectui/ui/FieldControl.tsx'
 import { Btn, Card, Pending, Select } from '../../core/ui/ui.ts'
@@ -247,7 +248,7 @@ function ToolArguments({ tool, context, available, busy, setBusy }) {
       {response && (
         <Card
           title={failed ? '执行失败' : '执行完成'}
-          right={<small className="ab-muted">{response.elapsed} ms</small>}
+          right={<small className="ab-muted"><FlowNumber value={response.elapsed} /> ms</small>}
         >
           <div role={failed ? 'alert' : 'status'}>
             {response.message ||

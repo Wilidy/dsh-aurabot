@@ -30,7 +30,6 @@ export function colorReloadLine(line: string) {
   )
 }
 
-/** Development HMR status lines stay out of the terminal unless requested. */
 export function shouldLogReload() {
   return process.env.AURABOT_HMR_LOG === '1'
 }

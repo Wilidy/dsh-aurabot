@@ -5,7 +5,6 @@ type Origin = { x: number; y: number; time: number }
 const origins = new WeakMap<Element, Origin>()
 const dialogOrigins = new WeakMap<Element, Origin>()
 
-// Measure on activation, before menus disappear or showModal moves focus.
 export function rememberTrigger(event: { target: EventTarget; currentTarget: Element }) {
   origins.delete(event.currentTarget)
   const node = (event.target as Element).closest?.('button,[role=button],a')
@@ -18,8 +17,6 @@ export function rememberTrigger(event: { target: EventTarget; currentTarget: Ele
   })
 }
 
-// One highlight per scroll area. Move it from the previous row without
-// tracking the cursor on every frame or rendering the React list again.
 export function placeRowLight(list: HTMLElement, row: HTMLElement | null, kind: string) {
   const mark = list.querySelector<HTMLElement>(':scope > .' + kind)
   if (!mark) return
@@ -29,18 +26,15 @@ export function placeRowLight(list: HTMLElement, row: HTMLElement | null, kind: 
   }
   const rect = row.getBoundingClientRect()
   const area = list.getBoundingClientRect()
-  // Rectangles include the opening transform of a dialog. Work in local CSS pixels.
   const sx = area.width / list.offsetWidth || 1
   const sy = area.height / list.offsetHeight || 1
   const left = (rect.left - area.left) / sx - list.clientLeft
   const width = rect.width / sx
-  // Give plugin names and their status lights breathing room within the scrollport.
   const pad = row.closest('.canvas-entries') ? 8 : 0
   const start = Math.min(pad, Math.max(0, left))
   const end = Math.min(pad, Math.max(0, list.clientWidth - left - width))
   const x = left - start + list.scrollLeft
   const y = (rect.top - area.top) / sy - list.clientTop + list.scrollTop
-  // The same node survives section changes. CSS retargets from its live position.
   const transform = 'translate3d(' + x + 'px,' + y + 'px,0)'
   if (mark.style.transform && mark.style.transform !== transform) mark.dataset.travel = ''
   Object.assign(mark.style, {
@@ -85,8 +79,6 @@ function originFrame(node: HTMLElement, origin: Origin) {
   return { opacity: 0, transform: 'translate3d(' + x + 'px,' + y + 'px,0) scale(.16)' }
 }
 
-// The native top layer supplies focus isolation and Escape. This listener only
-// changes the trajectory of an anchored surface, never the dialog lifecycle.
 export function listenForDialogs(root: HTMLElement) {
   if (!root?.addEventListener) return
   const opening = (event: Event) => {
@@ -102,7 +94,6 @@ export function listenForDialogs(root: HTMLElement) {
       dialogOrigins.set(node, origin)
       const surface = node.querySelector<HTMLElement>(':scope > .ui-dlg__panel') ?? node
       node.style.setProperty('--ab-modal-entry', 'none')
-      // Full-width mobile sheets settle vertically without cropping their edges.
       const settle = surface.offsetWidth >= node.ownerDocument.documentElement.clientWidth - 4
         ? 'translateY(-4px)' : 'translateY(-3px) scale(1.012)'
       const animation = playMotion(surface, [
@@ -111,7 +102,6 @@ export function listenForDialogs(root: HTMLElement) {
         { opacity: 1, transform: 'none' },
       ], { duration: 495, easing: 'linear' })
       const release = () => node.style.removeProperty('--ab-modal-entry')
-      // Keep the default CSS entry off until close, or it would play a second time.
       node.addEventListener('close', release, { once: true })
       if (!animation) release()
     })
@@ -136,7 +126,6 @@ export function dismissDialog(node: HTMLDialogElement, done: () => void) {
   else finish()
 }
 
-// Reveal only the visible viewport. Long forms should not slow down the leading edge.
 export function revealPage(content: HTMLElement, switchingMode: boolean) {
   const panel = content.querySelector<HTMLElement>(':scope > .ab-view')
   if (!panel || !motionAllowed(panel)) return
@@ -145,10 +134,23 @@ export function revealPage(content: HTMLElement, switchingMode: boolean) {
     return () => enter?.cancel()
   }
   const reach = Math.ceil(Math.hypot(content.clientWidth, content.clientHeight))
-  const enter = playMotion(panel, [
-    { clipPath: 'circle(0px at 0 0)', opacity: .45 },
-    { opacity: 1, offset: .45 },
-    { clipPath: 'circle(' + reach + 'px at 0 0)', opacity: 1 },
-  ], { duration: 465, easing: 'cubic-bezier(.21,.62,.26,1)' })
-  return () => enter?.cancel()
+  const feather = Math.max(160, Math.min(560, reach * .43))
+  const mask = 'radial-gradient(circle at 0 0, black calc(var(--ab-reveal-radius) - ' +
+    feather + 'px), transparent var(--ab-reveal-radius))'
+  const supported = typeof CSS !== 'undefined' && 'registerProperty' in CSS && CSS.supports('mask-image', mask) &&
+    !!getComputedStyle(panel).getPropertyValue('--ab-reveal-radius')
+  const enter = playMotion(panel, supported ? [
+    { '--ab-reveal-radius': feather * .72 + 'px', opacity: .75 },
+    { '--ab-reveal-radius': reach + feather + 'px', opacity: 1 },
+  ] : [{ opacity: 0 }, { opacity: 1 }], { duration: 525, easing: 'cubic-bezier(.24,.58,.28,1)' })
+  if (!enter || !supported) return () => enter?.cancel()
+  const previous = panel.style.maskImage
+  panel.style.maskImage = mask
+  let live = true
+  const clear = () => {
+    if (live) panel.style.maskImage = previous
+    live = false
+  }
+  void enter.finished.then(clear, clear)
+  return () => { clear(); enter.cancel() }
 }

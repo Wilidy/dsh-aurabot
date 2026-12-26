@@ -11,10 +11,6 @@
 .ab-root .ab-welcome-options:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; border-radius: 12px; }
 .ab-root .ab-welcome-options .canvas-appearance {padding-bottom: 12px}
 .ab-root .ab-welcome-options .window-mini { aspect-ratio: 2.3; }
-@media (min-width: 560px) {
-  .ab-root .ab-welcome-options .canvas-mode { display: flex; }
-  .ab-root .ab-welcome-options .mode-track { width: 68%; }
-}
 @media (max-height: 760px) {
   .ab-root .ab-welcome-options .canvas-appearance { gap: 12px; }
   .ab-root .ab-welcome-options .window-card { padding-block: 14px; }

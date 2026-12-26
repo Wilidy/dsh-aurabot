@@ -4,7 +4,6 @@ import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
 
-// 原生 ORT 初始化可能直接终止宿主。与消息防抖模型共用 WASM 运行时，跨热重载复用会话。
 type Ort = typeof import('onnxruntime-web/wasm')
 type Model = { ort: Ort; session: import('onnxruntime-web/wasm').InferenceSession }
 type RuntimeCache = {

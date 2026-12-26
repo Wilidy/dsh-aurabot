@@ -62,7 +62,6 @@ export function createExtraction(deps: Record<string, any>) {
     selfIds,
   } = deps
   const dayKey = (...args) => deps.dayKey(...args)
-  // persist：立刻单独落盘，冲突时基于最新状态重放（不重新调模型）。没有事务存储时直接执行。
   const persist: <T>(apply: () => T) => Promise<T> = deps.persist ?? (async (apply) => apply())
   const flush: () => Promise<boolean> = deps.flush ?? (async () => true)
 
@@ -313,7 +312,6 @@ export function createExtraction(deps: Record<string, any>) {
         return reflected > resetAt && dayKey(new Date(reflected)) === dayKey()
       }
       if (!allowReflection() || reflectedToday()) return { ok: true, added: n, insights: 0 }
-      // 先把「今天已回顾」落盘再调模型，写入冲突也不会让同一个聊天一天回顾很多次。
       await persist(() => {
         const state = load()
         if (reflectedToday()) return

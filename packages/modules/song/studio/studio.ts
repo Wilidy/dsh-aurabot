@@ -461,7 +461,6 @@ export function createSongStudio({
 
   async function expandZip(python, zip, dir) {
     mkdirSync(dir, { recursive: true })
-    // 使用已准备好的 Python，避免 Windows 的 Expand-Archive 解压失败却返回成功。
     await runInstallCommand(python, ['-m', 'zipfile', '-e', zip, dir], {
       log,
       timeoutMs: 10 * 60_000,

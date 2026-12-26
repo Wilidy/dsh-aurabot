@@ -134,7 +134,6 @@ test('根聊天按纯配置分支顺序选人格和模型，独立聊天只沿�
   assert.deepEqual(routes('10001'), ['friend', 'other'])
   assert.deepEqual(routes('10002'), ['game', 'other'])
   chatPolicy.run(policy(''), () => {
-    // 主人私聊命中 friend，群动态缺少发言人，只命中 game。两边都不应串读。
     assert.equal(canShare('game'), false)
     assert.equal(canShare('friend'), false)
   })

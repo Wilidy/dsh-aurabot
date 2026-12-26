@@ -1,4 +1,3 @@
-/** 诊断只显示主机和端口，保留真实请求路径及鉴权参数给连接器。 */
 export function gatewayAddress(value?: string) {
   if (!value) return
   try {
@@ -16,7 +15,6 @@ export function gatewayAddress(value?: string) {
   }
 }
 
-/** 浏览器和接入接口共用。提示不回显地址中的访问令牌。 */
 export function oneBotAddressError(settings: {
   connectionMode?: unknown
   wsUrl?: unknown

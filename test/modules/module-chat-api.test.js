@@ -52,7 +52,6 @@ async function setup(t, options = {}) {
     activity = [],
     deliveries = []
   let muted = false
-  // 本组测试只使用假宿主，避免默认云端识别提前消费 WAV。
   cfg.voice.asrApi.provider = ''
   const recognizer = createRecognizer(
     { harness: fake.ctx, root: { config: cfg }, ...hostCtx(), config: {}, logger: { debug() {} } },

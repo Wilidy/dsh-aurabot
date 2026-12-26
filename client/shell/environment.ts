@@ -31,7 +31,6 @@ export function memoryUsage(machine: Machine) {
     : '未知'
 }
 
-// 这段文字可能直接公开到 GitHub。不要序列化整个响应、机器人列表或浏览器 UA。
 export function issueEnvironment(machine: Machine) {
   const rt = machine.runtime
   const components = [

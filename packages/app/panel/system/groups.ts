@@ -13,16 +13,20 @@ function label(value: unknown) {
   return value.trim()
 }
 
-// 客户端只提交一个操作，不能覆盖整棵树、实例状态或插件声明。
+function parseMove(item) {
+  if (item?.type !== 'move') throw Error('移动参数无效')
+  return { type: 'move' as const, id: uuid(item.id), groupId: uuid(item.groupId),
+    before: item.before === undefined ? undefined : uuid(item.before) }
+}
+
 function parseChange(change): Exclude<TreeEdit, { type: 'disable' }> {
   switch (change?.type) {
     case 'add':
       return { type: 'add', parentId: uuid(change.parentId), label: label(change.label) }
-    case 'move':
-      return {
-        type: 'move', id: uuid(change.id), groupId: uuid(change.groupId),
-        before: change.before === undefined ? undefined : uuid(change.before),
-      }
+    case 'move': return parseMove(change)
+    case 'moves':
+      if (!Array.isArray(change.items) || !change.items.length || change.items.length > 32) throw Error('移动数量无效')
+      return { type: 'moves', items: change.items.map(parseMove) }
     case 'update': {
       const { enabled, label: name } = change
       if (enabled === undefined && name === undefined) throw Error('请指定分组名称或开关')

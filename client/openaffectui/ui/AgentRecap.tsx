@@ -6,65 +6,37 @@ import {
 import { Bot, Check, CircleCheck, Loader2, TriangleAlert, User } from '../icons';
 import { RollingNumber } from './RollingNumber';
 
-/*
- * Agent Recap – "what the agents did while you were away", written from scratch to match the look and
- * motion of the public affectUI demo (watched as a user, no source read).
- * The night is a small line chart (a smooth peak per event, an area fading out below); under it a board of
- * three lanes – needs you / failed / done – whose cards are acted on right where they stand.
- * Styles live in src/styles/recap.css (imported by ui.css).
- *
- * Exact (seen in the demo): chart is linear in time, hourly grid, one peak per event with a dot on it, the line
- * draws in while dots pop and cards blur in as the line passes them, header counts count along, lane counts are
- * totals, cards keep their place when acted on (state tag + Undo), every lane keeps room for `limit` cards.
- * Estimated: peak widths and heights, durations and curves, snap distance.
- */
-
 export type RecapKind = 'needs' | 'failed' | 'done';
 
 export type RecapEvent = {
   id: string;
-  /** When it happened: a Date, an ISO string or a timestamp in ms. Events without a readable time are left out. */
   at: Date | string | number;
   kind: RecapKind;
   title: string;
   detail?: string;
-  /** A small mark for the card – an icon, usually. */
   logo?: ReactNode;
-  /** Merged events («۳۸ تیکت») – also makes the peak taller. */
   count?: number;
-  /** The main action of a needs / failed card («تأیید», «تلاش دوباره»). */
   action?: string;
-  /** Past tense of the action, shown once it ran («تأیید شد»). */
   doneLabel?: string;
 };
 
 export type AgentRecapProps = {
   events: RecapEvent[];
-  /** When the person left. Defaults to a little before the first event. */
   since?: Date | string | number;
-  /** Now. Defaults to the time the component first renders. */
   until?: Date | string | number;
-  /** The main action ("primary") or Review. Return a promise and the card shows it working; a rejection puts the card back. */
   onAction?: (event: RecapEvent, action: 'primary' | 'review') => void | Promise<unknown>;
   onUndo?: (event: RecapEvent) => void;
   onRedo?: (event: RecapEvent) => void;
-  /** Cards per lane at most; every lane keeps room for this many. */
   limit?: number;
-  /** How long the night replays on open, in ms. 0 shows everything at once. */
   replay?: number;
   title?: string;
   locale?: string;
   className?: string;
-  /** Only shows what happened: cards have no action, undo or redo buttons */
   readOnly?: boolean;
-  /** With readOnly: a «دیدن» button on every card; `label` renames it */
   onOpen?: (event: RecapEvent) => void;
   openLabel?: string;
-  /** Lanes to show, in order (default: all three). Counts in the header follow. */
   lanes?: RecapKind[];
-  /** Other names for the lanes and the header counts */
   laneLabels?: Partial<Record<RecapKind, string>>;
-  /** What an empty lane says */
   laneEmpty?: Partial<Record<RecapKind, string>>;
 };
 
@@ -72,9 +44,9 @@ type CardState = 'working' | 'resolved' | 'undone';
 type Item = { ev: RecapEvent; ms: number; t: number; h: number };
 type Role = 'primary' | 'undo' | 'redo';
 
-const H = 96;                 // chart height, px
-const BASE = H - 3.5;         // where the line rests, px from the top
-const CHART_PAD = 14;         // snap distance, px
+const H = 96;
+const BASE = H - 3.5;
+const CHART_PAD = 14;
 
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
 const toMs = (v: Date | string | number | undefined): number | null => {
@@ -83,7 +55,6 @@ const toMs = (v: Date | string | number | undefined): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-/** Peak height as a share of the chart: 1 event ≈ 0.63, many merged ones up to ≈ 0.83. */
 const peak = (count?: number) => {
   const f = count && count > 6 ? clamp(Math.log(count / 6) / Math.log(38 / 6), 0, 1) : 0;
   return 0.63 + 0.2 * f;
@@ -123,12 +94,10 @@ export function AgentRecap({
   const df = useMemo(() => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }), [locale]);
   const ff = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeStyle: 'short' }), [locale]);
 
-  /* ---- replay setup (decided once, on mount) ---- */
   const [intro] = useState(() => replay > 0);
   const [now] = useState(() => Date.now());
   const initialIds = useRef<Set<string> | null>(null);
 
-  /* ---- model: sorted, clamped events ---- */
   const model = useMemo(() => {
     const valid = events
       .map((ev) => ({ ev, ms: toMs(ev.at) }))
@@ -141,9 +110,8 @@ export function AgentRecap({
     const items: Item[] = valid
       .map(({ ev, ms }) => ({ ev, ms, t: clamp((ms - s) / (u - s), 0, 1), h: peak(ev.count) }))
       .sort((a, b) => a.ms - b.ms);
-    // hour lines
     const hours: number[] = [];
-    const long = u - s > 2 * 86400000; // more than two days: day lines and dates instead of hour lines and clock times
+    const long = u - s > 2 * 86400000;
     const d = new Date(s);
     if (long) d.setHours(0, 0, 0, 0); else d.setMinutes(0, 0, 0);
     const bump = () => (long ? d.setDate(d.getDate() + 1) : d.setHours(d.getHours() + 1));
@@ -157,7 +125,6 @@ export function AgentRecap({
 
   if (initialIds.current === null) initialIds.current = new Set(model.items.map((i) => i.ev.id));
 
-  /* ---- chart width ---- */
   const [W, setW] = useState(656);
   useLayoutEffect(() => {
     const el = plotRef.current;
@@ -186,7 +153,6 @@ export function AgentRecap({
     return { line: p, area: `${p}L${W} ${H}L0 ${H}Z` };
   }, [W, curveY]);
 
-  /* ---- intro: the line draws itself (CSS, same clock as the dots and cards); counts follow that clock ---- */
   const [passed, setPassed] = useState<Set<string>>(() => new Set());
   useEffect(() => {
     if (!intro) return;
@@ -203,12 +169,9 @@ export function AgentRecap({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-    // the replay is scheduled once, for the events that were there when it opened
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [intro, replay]);
   const isPassed = (id: string) => !intro || passed.has(id) || !(initialIds.current?.has(id));
 
-  /* ---- card states ---- */
   const [st, setSt] = useState<Record<string, CardState>>({});
   const [live, setLive] = useState('');
   const focusNext = useRef<{ id: string; role: Role } | null>(null);
@@ -228,7 +191,6 @@ export function AgentRecap({
   const wantFocus = (id: string, role: Role) => {
     const card = cardEl(id);
     const ae = document.activeElement;
-    // only follow the person: if they already went elsewhere, leave focus alone
     if (card && ae && ae !== document.body && !card.contains(ae)) return;
     focusNext.current = { id, role };
   };
@@ -259,7 +221,7 @@ export function AgentRecap({
     setState(ev.id, 'resolved');
     setLive(`${doneLabelOf(ev)}: ${ev.title}`);
   };
-  const runReview = (ev: RecapEvent) => { try { void onAction?.(ev, 'review'); } catch { /* the app handles it */ } };
+  const runReview = (ev: RecapEvent) => { try { void onAction?.(ev, 'review'); } catch {  } };
   const runUndo = (ev: RecapEvent) => {
     onUndo?.(ev);
     if (ev.kind === 'done') { wantFocus(ev.id, 'redo'); setState(ev.id, 'undone'); setLive(`واگرد شد: ${ev.title}`); }
@@ -272,7 +234,6 @@ export function AgentRecap({
     setLive(`دوباره انجام شد: ${ev.title}`);
   };
 
-  /* ---- counts ---- */
   const stOf = (ev: RecapEvent): CardState | undefined => st[ev.id];
   const live_ = model.items.filter((i) => isPassed(i.ev.id));
   const sum = {
@@ -283,7 +244,6 @@ export function AgentRecap({
   const laneCount = (kind: RecapKind) =>
     model.items.filter(({ ev }) => ev.kind === kind && (kind === 'done' ? stOf(ev) !== 'undone' : stOf(ev) !== 'resolved')).length;
 
-  /* ---- pointing: chart <-> cards ---- */
   const [chart, setChart] = useState<{ x: number; snap: string | null } | null>(null);
   const [hotCard, setHotCard] = useState<string | null>(null);
   const [focusCard, setFocusCard] = useState<string | null>(null);
@@ -309,7 +269,6 @@ export function AgentRecap({
     setChart({ x: best ? best.t * W : x, snap: best ? best.ev.id : null });
   };
 
-  // keep the tip inside the chart
   useLayoutEffect(() => {
     const tip = tipRef.current;
     if (!tip || !tipItem) return;
@@ -524,5 +483,4 @@ export function AgentRecap({
   );
 }
 
-/** @deprecated kept only so `ui/index.ts` still compiles; the recap no longer takes stat tiles. */
 export type RecapStat = { label: string; value: number };

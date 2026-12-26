@@ -23,7 +23,6 @@ else
   release=$(gh release view "$tag" --json assets,name)
 fi
 
-# 同版提交单独保留预编译包，已发布的版本链接始终指向原来的文件。
 archive="aurabot-$current.tgz"
 digest=$(sha256sum "$archive" | cut -d' ' -f1)
 size=$(stat -c%s "$archive")
@@ -57,7 +56,6 @@ gh release download "$tag" --pattern development.json --output verified.json
 cmp "$manifest" verified.json
 echo "site=$site" >> "$GITHUB_OUTPUT"
 
-# 给仍在读取上一版清单的客户端保留下载窗口。
 gh api "$repo/releases/tags/$tag" | jq -r --arg keep "aurabot-$digest.tgz" '
   [.assets[] | select(.name | test("^aurabot-[a-f0-9]{64}[.]tgz$"))]
   | sort_by(.created_at) | reverse | .[3:][] | select(.name != $keep) | .name' |

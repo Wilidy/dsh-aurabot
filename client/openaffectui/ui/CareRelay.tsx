@@ -7,41 +7,24 @@ const SPARK_DIP = 'M0 14 L10 13 L20 15 L30 13 L40 14 L50 16 L60 22 L70 29 L80 33
 
 export type CareRelayScene = {
   id: string;
-  /** Tab text, e.g. a time of day. */
   tab: string;
   tone: 'ok' | 'check';
-  /** Clock shown on the phone. */
   clock?: string;
-  /** What the phone screen says: one status line and up to three short lines under it, each "label: value". */
   status: string;
   lines: string[];
-  /** Small heart-rate line on the phone: steady or a dip. */
   trend?: 'flat' | 'dip';
-  /** One short line at the bottom of the phone, e.g. who got an SMS. */
   foot?: string;
-  /** One reply per person, same order as `people`. Empty string = this person gets nothing. */
   replies: string[];
-  /** Desktop screen only: one row per wearer, e.g. room + state. `flag` marks the one to check. */
   rows?: { label: string; value: string; flag?: boolean }[];
-  /** Index in `wearers` of the person to check; that face gets the alert ring. */
   flag?: number;
 };
 
 type Wearer = { src: string; alt: string; name: string };
 
-/**
- * Marketing picture of "who wears it -> phone app (with the ring) -> the people who hear about it".
- * Several scenes (a calm day, a night alert) switch with a segmented control and step on their own
- * every few seconds until the viewer picks one.
- * Wide screens: one row in the page direction. Phones: one column. No borders.
- */
 export function CareRelay({ label, wearer, wearers, device = 'phone', ring, appName, people, scenes, interval = 6500 }: {
   label: string;
-  /** One person (family). */
   wearer?: Wearer;
-  /** Several people (care home); shown as a small group of faces. */
   wearers?: Wearer[];
-  /** Phone for a family, desktop screen for a care-home nurse station. */
   device?: 'phone' | 'desktop';
   ring?: { src: string; width?: number; height?: number };
   appName: string;

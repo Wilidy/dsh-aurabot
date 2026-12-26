@@ -1,4 +1,3 @@
-// The console and the runtime use the same order and the same delegation limits.
 export const rankNames = ['黑名单', '普通用户', '创作用户', '表情维护员', '管理员', '主人']
 export interface FileGrant {
   platform: string
@@ -112,7 +111,6 @@ export function permits(cfg: any, rank: number, key: Feature): boolean {
   return (values === undefined ? defaults[id] : Array.isArray(values) ? values : []).includes(key)
 }
 
-// Shell access subsumes every file operation. Never expose it as a fallback for a revoked grant.
 export const fullHost = (cfg: any, rank = 5) =>
   (['harness', 'localRead', 'localSend', 'localWrite', 'web'] as const).every((key) =>
     permits(cfg, rank, key),

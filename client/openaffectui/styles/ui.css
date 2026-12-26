@@ -12,7 +12,6 @@
 :where(.ab-root) .btn-ghost { background: transparent; padding-inline: var(--oa-s3); }
 :where(.ab-root) .btn-ghost:hover:not(:disabled) { background: var(--oa-soft); }
 :where(.ab-root) .btn:focus-visible { outline: 2px solid var(--oa-ring); outline-offset: 2px; }
-/* off: the same pill, faded (a filled primary turns into a pale pill with a quiet label, not a grey blob) */
 :where(.ab-root) .btn:disabled { opacity: 0.55; cursor: default; }
 :where(.ab-root) .btn-primary:disabled:not([data-loading]) { opacity: 1; background: color-mix(in srgb, var(--oa-primary) 16%, var(--oa-panel)); color: color-mix(in srgb, var(--oa-text) 45%, transparent); }
 :where(.ab-root) .btn-ghost:disabled { opacity: 0.45; }
@@ -44,9 +43,6 @@
 :where(.ab-root) .section-head h2 { font-size: var(--oa-fs-lg); font-weight: 600; }
 :where(.ab-root) .section-aside { color: var(--oa-muted); font-size: var(--oa-fs-sm); }
 :where(.ab-root) .section-hint { margin: 0; color: var(--oa-muted); font-size: var(--oa-fs-md); line-height: 1.8; max-inline-size: 62ch; }
-/* Section with a drawing (round frame, size --section-art-size).
-   narrow: [title | frame | aside] in one row, hint under it.
-   wide: title + hint at the start, frame at the inline-end side, aside on the frame's bottom edge. */
 :where(.ab-root) .has-art { --section-art-size: 64px; }
 :where(.ab-root) .has-art .section-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: var(--oa-s2); }
 :where(.ab-root) .has-art .section-head h2 { grid-column: 1; justify-self: start; }
@@ -61,13 +57,10 @@
   :where(.ab-root) .has-art .section-head h2 { grid-column: 1; grid-row: 1; }
   :where(.ab-root) .has-art .section-hint { grid-column: 1; grid-row: 2; }
   :where(.ab-root) .has-art .section-art { grid-column: 2; grid-row: 1 / span 2; margin-block-end: var(--section-art-end, 20px); }
-  /* no aside on the frame: no room for it; --section-art-end below 0 lets the frame hang beside the next row */
   :where(.ab-root) .has-art .section-head:not(:has(.section-aside)) .section-art { margin-block-end: var(--section-art-end, 0px); }
   :where(.ab-root) .has-art .section-aside { grid-column: 2; grid-row: 1 / span 2; justify-self: center; align-self: start; position: relative; z-index: 1;
     margin-block-start: calc(var(--section-art-size) - 20px); }
 }
-
-/* one plain sentence under a page title */
 :where(.ab-root) .page-intro {
   display: flex; align-items: flex-start; gap: var(--oa-s2); margin: var(--oa-s2) 0 0; padding: var(--oa-s3) var(--oa-s4);
   border-radius: var(--oa-radius-card); background: var(--oa-soft); color: var(--oa-muted);
@@ -102,7 +95,6 @@
   transition: color 0.2s var(--oa-ease);
 }
 :where(.ab-root) .seg-opt[aria-checked='true'] { color: var(--oa-text); font-weight: 500; }
-/* dark: the chosen option must read as the lit one, so the thumb is lighter than the track (the panel tone is darker than it) */
 :where(.ab-root)[data-oa-dark] .seg { --seg-thumb: var(--oa-soft-2); }
 :where(.ab-root) .seg-opt:focus-visible { outline: 2px solid var(--oa-ring); outline-offset: 1px; }
 :where(.ab-root) .seg[data-size='sm'] { padding: 2px; }
@@ -133,8 +125,6 @@
 @keyframes ab-oa-dot-pulse { 50% { opacity: 0.35; } }
 :where(.ab-root) .dot-warn { background: var(--oa-busy); opacity: 1; }
 :where(.ab-root) .dot-info { background: var(--oa-info, var(--oa-muted)); opacity: 1; }
-
-/* StatNumber: count without a lone zero */
 :where(.ab-root) .statnum { display: inline-flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
 :where(.ab-root) .statnum-big .statnum-v { font-size: 28px; font-weight: 700; line-height: 1.15; }
 :where(.ab-root) .statnum-small { flex-direction: row; align-items: baseline; gap: 6px; }

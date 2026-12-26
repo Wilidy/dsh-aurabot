@@ -1,37 +1,18 @@
 import * as React from 'react';
-/*
- * Decision Inbox – ported from affectui.com (MIT licence)
- * https://www.affectui.com/components/decision-inbox
- *
- * Copyright (c) affectui. Permission is hereby granted, free of charge, to any person obtaining a copy of this
- * software and associated documentation files, to deal in the software without restriction, including the rights
- * to use, copy, modify, merge, publish, distribute, sublicense and/or sell copies, subject to this notice being
- * kept in all copies or substantial portions of the software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY
- * OF ANY KIND.
- *
- * Changes from the original: Persian copy and digits, RTL (logical properties), panel colour tokens with light and
- * dark, no 1px borders, styles in styles/decision.css instead of an injected <style>, and keyboard focus is kept
- * after an answer (it moves to the confirmation, then to the next open decision).
- */
 import { useEffect, useRef, useState } from 'react';
 import { faNum } from './digits';
 
 export type Decision = {
   id: string;
   title: string;
-  /** Short context under the title */
   detail?: string;
-  /** Main answer, shown as the dark button */
   primary: string;
-  /** Other answer, shown as the light button */
   secondary: string;
-  /** Starts folded to one muted line – click to open */
   collapsed?: boolean;
 };
 
 export type DecisionInboxProps = {
   decisions: Decision[];
-  /** Called with the decision and the chosen answer */
   onDecide?: (decision: Decision, answer: 'primary' | 'secondary') => void;
   className?: string;
 };
@@ -53,16 +34,13 @@ export function DecisionInbox({ decisions, onDecide, className }: DecisionInboxP
   const [tick, setTick] = useState(0);
 
   const open = decisions.filter((d) => !state[d.id]?.answered).length;
-  // 1284 → «۱٬۲۸۴»
   const count = faNum(open);
 
   const decide = (d: Decision, answer: 'primary' | 'secondary') => {
     patch(d.id, { answered: answer === 'primary' ? d.primary : d.secondary });
-    // The pressed button is replaced by the confirmation: keep keyboard focus on it
     focusAfter.current = 'done';
     focusId.current = d.id;
     onDecide?.(d, answer);
-    // Show the confirmation for a moment, then fold the row away and open the next folded one
     window.setTimeout(() => {
       const hadFocus = !!rowRefs.current[d.id]?.contains(document.activeElement);
       setState((s) => {
@@ -79,7 +57,6 @@ export function DecisionInbox({ decisions, onDecide, className }: DecisionInboxP
     }, 1100);
   };
 
-  // Focus hand-over after an answer: confirmation first, then the next open decision (or the heading)
   useEffect(() => {
     const mode = focusAfter.current;
     if (!mode) return;
@@ -164,8 +141,6 @@ export function DecisionInbox({ decisions, onDecide, className }: DecisionInboxP
     </section>
   );
 }
-
-/* ---------- Icons ---------- */
 
 const AlertIcon = () => (
   <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">

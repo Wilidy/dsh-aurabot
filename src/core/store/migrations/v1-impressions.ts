@@ -140,7 +140,6 @@ export function collectImpressions(state: MemoryState, blocked: Set<string>): Im
       if (Number.isFinite(m[k])) item[k] = m[k]
     if (typeof m.tier === 'string' || Number.isFinite(m.tier)) item.tier = m.tier
     if (Array.isArray(m.tags)) item.tags = m.tags.map(clean).filter(Boolean)
-    // 保留扩展属性，显式取消置顶与未设置是两种状态。
     const cls = clean(m.cls)
     if (cls) item.cls = cls
     if (typeof m.pin === 'boolean') item.pin = m.pin

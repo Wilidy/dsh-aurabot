@@ -3,13 +3,9 @@ import * as React from 'react';
 import { useId, type ButtonHTMLAttributes, type ReactNode } from 'react';
 
 type Props = {
-  /** `ghost` is the quiet one: no fill until hovered, but with the same height and padding as the others (for «ویرایش», «جزئیات بیشتر»). */
   variant?: 'primary' | 'soft' | 'ghost' | 'plain';
-  /** Plain actions keep the layout of their containing menu, row or toolbar. */
   buttonRef?: React.Ref<HTMLButtonElement>;
-  /** Shows a small spinner and blocks presses (use while a request is running). */
   loading?: boolean;
-  /** Why the button is off: a short line under it, shown only while it is disabled. */
   reason?: ReactNode;
 } & ButtonHTMLAttributes<HTMLButtonElement>;
 

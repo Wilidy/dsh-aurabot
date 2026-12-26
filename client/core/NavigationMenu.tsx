@@ -9,7 +9,6 @@ export function useNavMenu({ select, rename, add, remove, canvas }) {
   const [menu, setMenu] = useState(null)
   const popup = useRef(null)
   const close = () => setMenu(null)
-  // 手机抽屉与桌面导航使用不同节点。来源被卸载时，临时菜单不能悬在新布局里。
   React.useLayoutEffect(() => {
     if (menu && !menu.anchor.isConnected) close()
   })

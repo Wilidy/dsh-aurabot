@@ -38,7 +38,6 @@ export function stripImageNotes(text: string) {
 }
 
 export function createImageNotes(file?: string) {
-  // 未挂载表情库时仍可使用聊天识别，也兼容既有账号的文字缓存。
   const fallback = createStickerLabels(file)
   const fingerprints = new Map<string, Fingerprint>()
 
@@ -77,7 +76,6 @@ export function createImageNotes(file?: string) {
       const item = fingerprints.get(key) ?? { hash: key, md5: digest(bytes, 'md5'), hint: '' }
       let description =
         labeled.get(item.md5) || labels.get(item.hash)?.name || fallback.get(item.hash)?.name
-      // 独立识图结果仅用于本轮，不写入表情库，失败时也不把原图转交另一服务商。
       if (describe && !item.sticker && !description) {
         signal?.throwIfAborted()
         const caption = await describe({ data: bytes.toString('base64'), mediaType: block.mediaType })
@@ -96,7 +94,6 @@ export function createImageNotes(file?: string) {
         try {
           label = await recognize(bytes, item.hint)
         } catch {
-          // 插件热重载等异常不能阻止用户的原图进入聊天。
         }
         signal?.throwIfAborted()
         description = safe(label?.name)
@@ -110,7 +107,6 @@ export function createImageNotes(file?: string) {
         })
         if (mode !== 'both') continue
       }
-      // 已知图片也占一个真实附图序号，但无需模型再次写入描述。
       pending.push(description ? { hash: '', md5: '', hint: '' } : item)
       blocks.push(block)
     }

@@ -2,11 +2,6 @@ import * as React from 'react';
 import { useId } from 'react';
 import { cx } from './yv';
 
-/**
- * Tiny trend drawing without axes: a smooth line with a soft fade under it, or rounded bars. The first value sits at the start side
- * (right when `rtl`, the default), the newest at the other end, like the day chart. `endDot` marks the newest point.
- * Colour is the current text colour unless `color` is given (a tile or card with data-area sets it for you).
- */
 export function Sparkline({ values, style = 'line', color, strokeWidth = 2, endDot = false, fill = true, rtl = true, label, className }: {
   values: number[];
   style?: 'line' | 'bars';
@@ -15,7 +10,6 @@ export function Sparkline({ values, style = 'line', color, strokeWidth = 2, endD
   endDot?: boolean;
   fill?: boolean;
   rtl?: boolean;
-  /** Accessible description; the drawing is hidden from screen readers without it. */
   label?: string;
   className?: string;
 }) {

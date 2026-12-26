@@ -1,11 +1,6 @@
 import * as React from 'react';
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 
-/**
- * Pick one of a few cards (a radio group): each has a `title`, an optional small `note`, and a `price` block at
- * the inline end (with an optional struck-through `was`). The chosen card is tinted and carries a dot. No borders.
- * Styles in src/styles/choicecards.css.
- */
 export function ChoiceCards<T extends string>({ label, value, options, onChange, disabled }: {
   label: string;
   value: T;

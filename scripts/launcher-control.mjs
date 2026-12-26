@@ -15,7 +15,6 @@ function read(path) {
   }
 }
 
-// 只在持有启动锁时监听。每次启动换一个标识，旧请求不会关闭后来启动的实例。
 export function listenForStop(stop) {
   const file = controlFile()
   const id = randomUUID()

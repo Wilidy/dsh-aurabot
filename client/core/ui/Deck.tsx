@@ -4,7 +4,6 @@ import { CoverFlow } from '../../affectui/CoverFlow.tsx'
 
 type Item = { id: string; label: string }
 
-// Keep preview and activation separate. Reflection is opt-in for stateless covers.
 export function Deck<T extends Item>({
   label, items, initial, controlsFirst = false, reflection = false, renderCard, renderActions, activate,
 }: {

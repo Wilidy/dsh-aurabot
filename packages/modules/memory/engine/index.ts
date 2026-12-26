@@ -315,7 +315,6 @@ export function createMemoryStore({
     const at = Date.now()
     const previous = recentGlimpses(chat, at)
     if (previous.some(g => g.text === item.text)) return false
-    // Cap noisy taggers without delaying a new social interaction behind a topic.
     if (previous.some(g => g.kind === item.kind && at - g.at < 60_000)) return false
     state.chats ||= {}
     state.chats[chatId] = { ...chat, updatedAt: at,
@@ -1499,7 +1498,6 @@ export function createMemoryStore({
         if (!allowedPerson(item, state) || !remembers(item.speaker, state)) continue
         const existing = known.get(item.id)
         if (existing) {
-          // 同一来源的旧条目只补缺失属性，保留 V2 编辑过的正文和显式设置。
           if (
             existing.forgottenAt ||
             existing.chatId !== item.chatId ||

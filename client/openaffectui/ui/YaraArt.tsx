@@ -2,10 +2,6 @@ import * as React from 'react';
 import { useId } from 'react';
 import { cx } from './yv';
 
-/**
- * Soft drawing for the top of a calm page (door, empty state). `kind` 'ring' is the green ring with small tinted dots around it,
- * 'home' is a house with a heart and two people. Decorative: hidden from screen readers. Colours come from the host's CSS variables.
- */
 export function YaraArt({ kind = 'ring', size = 220, className }: { kind?: 'ring' | 'home'; size?: number; className?: string }) {
   const gid = `yvart${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   return (

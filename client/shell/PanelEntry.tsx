@@ -2,8 +2,6 @@ import React from '../core/ui/react.ts'
 import { Component } from 'react'
 import { AurabotPage } from './panel.ts'
 
-// TabBoundary only covers page contents. Keep failures during shell startup
-// inside the plugin slot so the host can still display a retry action.
 export class PanelEntry extends Component<object, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() {

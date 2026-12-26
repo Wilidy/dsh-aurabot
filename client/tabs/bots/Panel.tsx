@@ -1,8 +1,11 @@
+import { AutoHeight } from '../../core/ui/AutoHeight.tsx'
+import { FlowNumber } from '../../core/ui/CountText.tsx'
 import { sandboxAdapterId } from '../../../src/core/bot/sandbox.ts'
 import { platformSearch } from '../../core/canvas.ts'
 import { oneBotAddressError } from '../../../packages/adapters/qq/onebot-v11/src/endpoint.ts'
 import styles from './panel.css'
 import React from '../../core/ui/react.ts'
+import { SegmentedControl } from '../../affectui/SegmentedControl.tsx'
 import { DialogSurface } from '../../openaffectui/ui/Modal.tsx'
 import { Button } from '../../openaffectui/ui/Button.tsx'
 import { SatoriAccount } from '../overview/satori-account.ts'
@@ -109,6 +112,8 @@ export function ConnectGuide({
   st,
   reserved = undefined,
   guideRequest = '',
+  prepareSlot = async () => reserved,
+  cancelGuide = undefined,
   initialId = '',
   initialPlatform = '',
   initialSettings = {},
@@ -230,6 +235,10 @@ export function ConnectGuide({
       if (step === '2') {
         if (scanning) instance = scan.state.instance
         else {
+          if (reserved?.draft) {
+            request.reserved = await prepareSlot()
+            if (!request.reserved) return setError('无法创建配置，请检查分组后重试。')
+          }
           const connected = await post('/panel/connect', {
             ...request,
             phase: 'connect',
@@ -298,133 +307,138 @@ export function ConnectGuide({
   return (
     <div className="ab-connect ab-guide">
       <StepProgress label="接入适配器" step={progress} total={visibleSteps.length} />
-      <div key={step} className="ab-guide-step ab-step-content">
-        <h3 ref={heading} tabIndex={-1}>
-          <small>{progress + ' / ' + visibleSteps.length}</small>
-          {step === '4' && !online ? '检查连接' : stepLabels[step] || ''}
-        </h3>
-        {step === '0' && (
-          <div className="ab-guide-fields">
-            {platformIds.map((id) =>
-              option(id, platformLabel(id), platform, setPlatform, platformHomepage(id)),
-            )}
-            {!platformIds.length && (
-              <p className="ab-muted">请先在插件市场安装适配器。</p>
-            )}
-          </div>
-        )}
-        {step === '1' && (
-          <div className="ab-guide-fields">
-            {available.map((a) => option(a.id, adapterLabel(a), adapterId, changeAdapter))}
-          </div>
-        )}
-        {step === '4' && (
-          <PairNewBot
-            offerImport={onebotQQ && st.modules?.some(mod => mod.id === 'stickers' && mod.running)}
-            instance={created}
-            selfId={number}
-            toast={toast}
-            enabled={st.config.enabled}
-            onOnlineChange={setOnline}
-            onBoundChange={setOwnerBound}
-            onPaired={onPaired}
-          />
-        )}
-        {step === '2' && (
-          <div className="ab-schema-form">
-            {officialQQ && (
-              <div className="ab-guide-fields" role="radiogroup" aria-label="连接方式">
-                {option('qr', '手机 QQ 扫码', method, setMethod)}
-                {option('manual', '手动填写凭据', method, setMethod)}
-              </div>
-            )}
-            {onebotQQ && (
-              <div className="ab-guide-fields" role="radiogroup" aria-label="QQ 接入方式">
-                {option('auto', '内置协议，接入本机 QQ', onebotMethod, setOnebotMethod)}
-                {option(
-                  'manual',
-                  '连接已有的 OneBot v11 服务',
-                  onebotMethod,
-                  setOnebotMethod,
-                )}
-                {onebotAuto && (
-                  <p className="ab-muted">下一步将下载并托管 NotRainMeow，接入时需注入本机 QQ。</p>
-                )}
-              </div>
-            )}
-            {scanning && (
-              <QQScan
-                provider={bilibili ? '哔哩哔哩' : 'QQ'}
-                state={scan.state}
-                retry={scan.retry}
-              />
-            )}
-            {scanning && scan.state.instance && (
-              <ConnectionProgress instance={scan.state.instance} enabled={st.config.enabled} />
-            )}
-            {!scanning &&
-              (!onebotQQ || onebotManual) &&
-              fields
-                .filter((f) => !(onebotQQ && f.key === 'connectionMode'))
-                .map((f) => (
-                  <Row
-                    key={f.key}
-                    label={f.label || f.key}
-                    hint={f.hint !== f.label ? f.hint : undefined}
-                    fieldKey={f.key}
-                    required={f.required || (onebotManual && (f.key === 'selfId' || f.key === 'wsUrl'))}
-                  >
-                    <SchemaField
-                      field={f}
-                      siblings={settings}
-                      value={settings[f.key]}
-                      saved={false}
-                      onChange={(v) =>
-                        setSettings((prev) => ({
-                          ...prev,
-                          ...(adapterId === 'adapter-satori' && {
-                            selfId: '',
-                            loginPlatform: '',
-                          }),
-                          [f.key]: v,
-                        }))
-                      }
-                    />
-                  </Row>
-                ))}
-            {adapterId === 'adapter-satori' && (
-              <SatoriAccount
-                settings={settings}
-                platform={platform}
-                change={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
-              />
-            )}
-          </div>
-        )}
-        {step === 'notrainmeow' && (
-          <div className="ab-guide-fields">
-            <NotRainMeowSetup
-              requestId={requestId}
-              reserved={reserved}
-              connectedInstance={created}
-              onConnected={({ instance, uin }) => {
-                setCreated(instance)
-                if (uin) setSettings((prev) => ({ ...prev, selfId: uin }))
-                toast('已注入 QQ 并接入机器人', 'ok')
-              }}
-              onCancelled={() => {
-                setStep('2')
-                toast('已取消初始化并清理临时文件', 'ok')
-              }}
-              onFallbackManual={() => {
-                setOnebotMethod('manual')
-                setStep('2')
-              }}
+      <AutoHeight>
+        <div key={step} className="ab-guide-step ab-step-content">
+          <h3 ref={heading} tabIndex={-1}>
+            <small><FlowNumber value={progress} /> / <FlowNumber value={visibleSteps.length} /></small>
+            {step === '4' && !online ? '检查连接' : stepLabels[step] || ''}
+          </h3>
+          {step === '0' && (
+            <div className="ab-guide-fields">
+              {platformIds.map((id) =>
+                option(id, platformLabel(id), platform, setPlatform, platformHomepage(id)),
+              )}
+              {!platformIds.length && (
+                <p className="ab-muted">请先在插件市场安装适配器。</p>
+              )}
+            </div>
+          )}
+          {step === '1' && (
+            <div className="ab-guide-fields">
+              {available.map((a) => option(a.id, adapterLabel(a), adapterId, changeAdapter))}
+            </div>
+          )}
+          {step === '4' && (
+            <PairNewBot
+              offerImport={onebotQQ && st.modules?.some(mod => mod.id === 'stickers' && mod.running)}
+              instance={created}
+              selfId={number}
+              toast={toast}
+              enabled={st.config.enabled}
+              onOnlineChange={setOnline}
+              onBoundChange={setOwnerBound}
+              onPaired={onPaired}
             />
-            {created && <ConnectionProgress instance={created} enabled={st.config.enabled} />}
-          </div>
-        )}
-      </div>
+          )}
+          {step === '2' && (
+            <div className="ab-schema-form">
+              {officialQQ && (
+                <div className="ab-guide-fields" role="radiogroup" aria-label="连接方式">
+                  {option('qr', '手机 QQ 扫码', method, setMethod)}
+                  {option('manual', '手动填写凭据', method, setMethod)}
+                </div>
+              )}
+              {onebotQQ && (
+                <div className="ab-guide-fields" role="radiogroup" aria-label="QQ 接入方式">
+                  {option('auto', '内置协议，接入本机 QQ', onebotMethod, setOnebotMethod)}
+                  {option(
+                    'manual',
+                    '连接已有的 OneBot v11 服务',
+                    onebotMethod,
+                    setOnebotMethod,
+                  )}
+                  {onebotAuto && (
+                    <p className="ab-muted">下一步将下载并托管 NotRainMeow，接入时需注入本机 QQ。</p>
+                  )}
+                </div>
+              )}
+              {scanning && (
+                <QQScan
+                  provider={bilibili ? '哔哩哔哩' : 'QQ'}
+                  state={scan.state}
+                  retry={scan.retry}
+                />
+              )}
+              {scanning && scan.state.instance && (
+                <ConnectionProgress instance={scan.state.instance} enabled={st.config.enabled} />
+              )}
+              {!scanning &&
+                (!onebotQQ || onebotManual) &&
+                fields
+                  .filter((f) => !(onebotQQ && f.key === 'connectionMode'))
+                  .map((f) => (
+                    <Row
+                      key={f.key}
+                      label={f.label || f.key}
+                      hint={f.hint !== f.label ? f.hint : undefined}
+                      fieldKey={f.key}
+                      required={f.required || (onebotManual && (f.key === 'selfId' || f.key === 'wsUrl'))}
+                    >
+                      <SchemaField
+                        field={f}
+                        siblings={settings}
+                        value={settings[f.key]}
+                        saved={false}
+                        onChange={(v) =>
+                          setSettings((prev) => ({
+                            ...prev,
+                            ...(adapterId === 'adapter-satori' && {
+                              selfId: '',
+                              loginPlatform: '',
+                            }),
+                            [f.key]: v,
+                          }))
+                        }
+                      />
+                    </Row>
+                  ))}
+              {adapterId === 'adapter-satori' && (
+                <SatoriAccount
+                  settings={settings}
+                  platform={platform}
+                  change={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
+                />
+              )}
+            </div>
+          )}
+          {step === 'notrainmeow' && (
+            <div className="ab-guide-fields">
+              <NotRainMeowSetup
+                requestId={requestId}
+                reserved={reserved}
+                prepareSlot={prepareSlot}
+                onBusy={onBusy}
+                connectedInstance={created}
+                onConnected={({ instance, uin }) => {
+                  setCreated(instance)
+                  if (uin) setSettings((prev) => ({ ...prev, selfId: uin }))
+                  toast('已注入 QQ 并接入机器人', 'ok')
+                }}
+                onCancelled={() => {
+                  if (cancelGuide) return cancelGuide()
+                  setStep('2')
+                  toast('已取消初始化并清理临时文件', 'ok')
+                }}
+                onFallbackManual={() => {
+                  setOnebotMethod('manual')
+                  setStep('2')
+                }}
+              />
+              {created && <ConnectionProgress instance={created} enabled={st.config.enabled} />}
+            </div>
+          )}
+        </div>
+      </AutoHeight>
       {error && (
         <p role="alert" className="ab-note err">
           {error}
@@ -442,7 +456,6 @@ export function ConnectGuide({
             onClick={() => {
               setError('')
               if (step === 'notrainmeow') {
-                void post('/panel/qq-notrainmeow/cancel', {})
                 setStep('2')
                 return
               }
@@ -614,6 +627,10 @@ function PairNewBot({ instance, selfId, toast, offerImport, enabled, onOnlineCha
 
 function BindOwner({ row, owners, toast, reload, onBoundChange = undefined, inline = false }) {
   const [ticket, setTicket] = useState(null)
+  const [method, setMethod] = useState('manual')
+  const [recipient, setRecipient] = useState('')
+  const [code, setCode] = useState('')
+  const manual = method === 'manual'
   const [busy, setBusy] = useState(false)
   const current = owners.filter(
     (o) => o.platform === row.platform && (o.botId === row.id || (!row.instanceScoped && !o.botId)),
@@ -627,10 +644,11 @@ function BindOwner({ row, owners, toast, reload, onBoundChange = undefined, inli
     const timer = setTimeout(() => setTicket(null), Math.max(0, ticket.expires - Date.now()))
     return () => clearTimeout(timer)
   }, [ticket])
-  const bind = async () => {
+  const bind = async (action: string) => {
     setBusy(true)
     try {
       const result = await post('/panel/connect/owner', {
+        action, recipient: manual ? undefined : recipient.trim(), code: action === 'verify' ? code.trim() : undefined,
         instance: row.instance,
         platform: row.platform,
         botId: row.id,
@@ -640,7 +658,11 @@ function BindOwner({ row, owners, toast, reload, onBoundChange = undefined, inli
         toast(result.message, 'err')
         return
       }
-      setTicket({ ...result, count: current.length })
+      setCode('')
+      if (action === 'verify') {
+        setTicket(null)
+        toast('已绑定主人', 'ok')
+      } else setTicket({ ...result, count: current.length })
       await reload()
     } finally {
       setBusy(false)
@@ -654,7 +676,20 @@ function BindOwner({ row, owners, toast, reload, onBoundChange = undefined, inli
       {current.map((o) => (
         <small key={o.userId}>{(o.role === 4 ? '管理员' : '拥有者') + ' · ' + o.userId}</small>
       ))}
-      {activeTicket && (
+      {!hasOwner && <SegmentedControl aria-label="绑定主人方式" fullWidth disabled={busy}
+        options={[{ value: 'manual', label: '手动私聊验证' }, { value: 'send', label: '机器人主动私聊验证' }]}
+        value={method} onChange={value => { if (!busy) { setTicket(null); setCode(''); setMethod(value) } }} />}
+      {!manual && !hasOwner && <>
+        <label>你的平台用户 ID
+          <input className="ab-input wide" value={recipient} disabled={busy} placeholder="请输入自己的用户 ID"
+            onChange={e => { setRecipient(e.currentTarget.value); setTicket(null); setCode('') }} />
+        </label>
+        {activeTicket && <label>已发送私聊，请在 5 分钟内输入收到的验证码
+          <input className="ab-input wide" value={code} disabled={busy} autoComplete="one-time-code" placeholder="AB-…"
+            onChange={e => setCode(e.currentTarget.value)} />
+        </label>}
+      </>}
+      {manual && activeTicket && (
         <div className="ab-note" role="status">
           机器人已上线，请将此验证码私聊发送给机器人以绑定主人（五分钟有效）
           <code style={{ display: 'block', userSelect: 'all' }}>{ticket.code}</code>
@@ -664,10 +699,11 @@ function BindOwner({ row, owners, toast, reload, onBoundChange = undefined, inli
         <small>主人可以在已放行的会话中授权管理员、管理名单。</small>
       ) : (
         <div className="ab-bind-actions">
-          {activeTicket && <Btn small kind="primary" disabled={busy}
+          {manual && activeTicket && <Btn small kind="primary" disabled={busy}
             onClick={() => copy(ticket.code, toast, '验证码已复制，请私聊发送给机器人')}>复制验证码</Btn>}
-          <Btn small disabled={busy} onClick={bind}>
-            {activeTicket ? '重新生成验证码' : '生成绑定验证码'}
+          {!manual && activeTicket && <Btn kind="primary" small disabled={busy || !code.trim()} onClick={() => bind('verify')}>验证并绑定</Btn>}
+          <Btn small disabled={busy || (!manual && !recipient.trim())} onClick={() => bind(manual ? 'issue' : 'send')}>
+            {manual ? activeTicket ? '重新生成验证码' : '生成绑定验证码' : activeTicket ? '重新发送验证码' : '发送私聊验证码'}
           </Btn>
         </div>
       )}
@@ -837,9 +873,12 @@ function BotList({ rows, owners, toast, reload, go, config }) {
   )
 }
 
-// Dismissing a new connection rolls back exactly this slot. Other adapters and
-// previously saved instances never enter this dialog.
-export function AdapterGuide({ reserved, st, toast, reloadAccounts, close }) {
+export function AdapterGuide({ reserved, st, toast, reloadAccounts, close, createSlot = undefined }) {
+  const slot = useRef(reserved.draft ? null : reserved)
+  const prepareSlot = async () => {
+    if (!slot.current) slot.current = await createSlot()
+    return slot.current
+  }
   const { data, error, load } = useAdapters(false)
   const dialog = useRef(null)
   const closing = useRef(false)
@@ -859,8 +898,14 @@ export function AdapterGuide({ reserved, st, toast, reloadAccounts, close }) {
     closing.current = true
     setFinishing(true)
     setCancelError('')
-    if (!completed) {
+    if (completed && !slot.current && !await prepareSlot()) {
+      closing.current = false
+      setFinishing(false)
+      return
+    }
+    if (!completed && slot.current) {
       try {
+        const reserved = slot.current
         const instance = reserved.instance ? reserved.moduleId + '@' + reserved.instance : reserved.moduleId
         const result = await post('/panel/connect/remove', {
           instance, requestId, reserved: { id: reserved.id, groupId: reserved.groupId },
@@ -882,7 +927,8 @@ export function AdapterGuide({ reserved, st, toast, reloadAccounts, close }) {
     } catch {
       toast('配置已更新，暂时无法刷新账号，请稍后刷新。', 'err')
     }
-    close(completed, configure)
+    if (reserved.draft && completed) close(completed, configure, slot.current)
+    else close(completed, configure)
   }
   return (
     <DialogSurface
@@ -920,6 +966,8 @@ export function AdapterGuide({ reserved, st, toast, reloadAccounts, close }) {
         <ConnectGuide
           reserved={reserved}
           guideRequest={requestId}
+          prepareSlot={prepareSlot}
+          cancelGuide={() => finish(false)}
           initialId={target.id}
           initialPlatform={target.platforms.length === 1 ? target.platforms[0] : ''}
           adapters={[target]}

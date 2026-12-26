@@ -1,3 +1,4 @@
+import { FlowNumber, VersionText } from '../../core/ui/CountText.tsx'
 import React, { useRef, useState } from '../../core/ui/react.ts'
 import { DialogSurface } from '../../openaffectui/ui/Modal.tsx'
 import { Button } from '../../openaffectui/ui/Button.tsx'
@@ -100,7 +101,7 @@ export function MarketUpdates({ items, progress, single, onClose, onUpdated, onL
                 </th>
                 <td>{item.installed}</td>
                 <td aria-hidden="true">→</td>
-                <td>{item.version}</td>
+                <td><VersionText value={item.version} from={item.installed} /></td>
               </tr>
             )
           })}
@@ -109,8 +110,8 @@ export function MarketUpdates({ items, progress, single, onClose, onUpdated, onL
       <div role="status">
         {running ? (progress ? '正在更新「' + progress.name + '」…' : '正在更新…') :
           result && !firstInstall && results.size > 0 &&
-            '已更新 ' + (items.length - failed.length) + ' / ' + items.length + ' 个插件' +
-            (startFailures.length ? '，其中 ' + startFailures.length + ' 个启动失败' : '')}
+            <>已更新 <FlowNumber value={items.length - failed.length} /> / <FlowNumber value={items.length} /> 个插件
+              {startFailures.length > 0 && <>，其中 <FlowNumber value={startFailures.length} /> 个启动失败</>}</>}
       </div>
       <div className="ab-dialog-actions">
         {result && issues.length > 0 && (

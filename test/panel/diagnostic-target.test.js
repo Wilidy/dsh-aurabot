@@ -97,7 +97,6 @@ test('只有概览明确请求且归档全部成功、登录未变化时才重�
   assert.equal(calls.length, 1)
 })
 
-
 test('批量重开逐账号请求重置用量，去重并跳过沙盒，忙碌或连接失败不影响其余账号', async () => {
   const a = { id: 'a', platform: 'qq', selfId: '123' }
   const calls = []

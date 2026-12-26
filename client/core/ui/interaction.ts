@@ -1,10 +1,7 @@
-// Skip detached targets when a page unmounts during an interaction.
 export function motionAllowed(element: Element | null) {
   return !!element && element.isConnected !== false
 }
 
-// Wait for the *current* collapse, including its cancellation. No listener or
-// timeout is needed when the theme disables transitions or the page is hidden.
 export function afterTransition(element: HTMLElement, property: string, done: () => void) {
   const transition = element.getAnimations?.().find(animation =>
     'transitionProperty' in animation && animation.transitionProperty === property)

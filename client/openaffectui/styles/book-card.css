@@ -1,5 +1,3 @@
-/* BookCard: a small 3D book standing on a tinted stage, then its text.
-   The book itself (faces, open state) lives in book.css. */
 :where(.ab-root) .book-card {
   position: relative;
   display: grid;
@@ -25,12 +23,9 @@
   container-type: inline-size;
   perspective: 520px;
   border-radius: var(--g-r-stage, 12px);
-  background:
-    radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--book-tint, var(--g-surface-2, var(--oa-soft))) 34%, transparent), transparent 68%),
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--book-tint, var(--g-surface-2, var(--oa-soft))) 34%, transparent), transparent 68%),
     var(--g-surface-2, var(--oa-soft));
 }
-
-/* shadow on the floor; spreads and fades as the book lifts */
 :where(.ab-root) .book-card-floor {
   position: absolute;
   inset-block-end: 12cqi;

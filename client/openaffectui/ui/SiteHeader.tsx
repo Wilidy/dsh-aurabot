@@ -3,14 +3,12 @@ import type { ElementType, ReactNode } from 'react';
 import { LinkButton } from './LinkButton';
 import { SiteHeaderMenu } from './SiteHeaderMenu';
 
-/** Sticky light site header: brand, anchor links, one call-to-action. Links wrap on phones. */
 export function SiteHeader({ brand, links, cta, actions, pinnedActions, mobileMenu, as: Link = 'a' }: {
   brand: ReactNode;
   as?: ElementType;
   links: { label: string; href: string }[];
   cta?: { label: string; href: string };
   actions?: ReactNode;
-  /** Actions visible beside the brand and menu on small screens. */
   pinnedActions?: ReactNode;
   mobileMenu?: boolean;
 }) {

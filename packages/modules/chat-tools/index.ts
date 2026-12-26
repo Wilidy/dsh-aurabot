@@ -263,8 +263,8 @@ export function apply(ctx, config) {
         )
       if (!hub) return tools
       tools.push(...attachmentTools(ctx, { bot, hub, chat, target, session, environmentReview }))
-      if (session?.platformTurn && session.userId && ctx.root.config.files?.enabled && bot.supports?.('file',target.type))
-        tools.push(outputTool(ctx,{bot,hub,chat,target,session}))
+      if (session?.platformTurn && session.userId && ctx.root.config.files?.enabled && bot.supports?.('file', target.type))
+        tools.push(outputTool(ctx, { bot, hub, chat, target, session }))
       tools.push(
         defineTool({
           name: 'search_chatlog',

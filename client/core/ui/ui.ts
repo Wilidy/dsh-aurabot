@@ -1,3 +1,4 @@
+export { FlowNumber, VersionText, CountText } from './CountText.tsx'
 export * from './Controls.tsx'
 export { Pending, RetryNotice } from './Pending.tsx'
 export { StepProgress, ValueSwap } from './Progress.tsx'

@@ -207,7 +207,7 @@ export function createQuoteResolver({
         .trim()
         .slice(0, forwarded ? QUOTE_FORWARD_MAX_CHARS : 300)
       if (disk?.length && !parsed.images.length && !parsed.stickers.length) {
-        parsed.images = disk.map(row => ({ type:'image', attrs:{ assetId:row.id } }))
+        parsed.images = disk.map(row => ({ type: 'image', attrs: { assetId: row.id } }))
       }
       out.images = parsed.images
       out.stickers = parsed.stickers

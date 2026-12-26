@@ -6,7 +6,6 @@ const palette = [
   'var(--plot-7, #9976cb)', 'var(--plot-other, #92a2bc)',
 ]
 
-// Drawing true wedges keeps both radial edges at the origin even for tiny slices.
 export function sector(start: number, length: number) {
   const at = (percent: number) => {
     const angle = percent * Math.PI / 50
@@ -16,13 +15,9 @@ export function sector(start: number, length: number) {
   return 'M0 0 L' + at(start) + ' A92 92 0 ' + (length > 50 ? 1 : 0) + ' 1 ' + at(start + length) + ' Z'
 }
 
-// Limit the number of sectors, never the underlying data. Tiny sources retain
-// their names, values and navigation targets in the list.
 export function distribution(rows: Portion[]) {
   const visible = rows.filter(row => Number.isFinite(row.value) && row.value > 0)
   const total = visible.reduce((sum, row) => sum + row.value, 0)
-  // Keep the caller's semantic legend order even if small rows occur first.
-  // Only collapse when at least two items would share a sector.
   const major = visible.filter(row => row.value / total >= .035)
   const merge = visible.length > palette.length || (visible.length > 3 && visible.length - major.length > 1)
   const keep = new Set(merge

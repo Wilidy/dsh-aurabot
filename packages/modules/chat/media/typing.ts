@@ -1,6 +1,5 @@
 import type { PluginContext } from '../../../../src/types/plugin/ctx.ts'
 
-// 每个聊天实例独立管理输入状态，只有主实例向其他插件公开此服务。
 export function registerTyping(ctx: PluginContext, publish = true) {
   const active = new Set<() => void>()
   ctx.on('dispose', () => {

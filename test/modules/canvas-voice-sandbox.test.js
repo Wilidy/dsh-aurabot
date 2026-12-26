@@ -94,7 +94,6 @@ test('沙盒聊天在发送前审查之后才调用内置渲染器，语音条�
   assert.ok(path, sent[0].content.slice(0, 100))
   assert.deepEqual(Buffer.from(await (await fetch(state.url + path)).arrayBuffer()), bytes)
 
-  // 只有语音移到子组，根聊天不能看到子组渲染器。保留相邻文字，不能把标签里的文本送出。
   const change = edit => app.modules.changeGroup(edit, canvasTree().revision)
   const tree = await change({ type: 'add', label: '子组', parentId: canvasTree().rootId })
   const groupId = tree.groups.find(row => row.label === '子组').id

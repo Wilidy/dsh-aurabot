@@ -1,3 +1,4 @@
+import { FlowNumber } from '../../core/ui/CountText.tsx'
 import React, { useEffect, useMemo, useRef, useState } from '../../core/ui/react.ts'
 import { FieldControl } from '../../openaffectui/ui/FieldControl.tsx'
 import { Button } from '../../openaffectui/ui/Button.tsx'
@@ -79,7 +80,6 @@ function Avatar({ bot, room, message }: { bot: FeedBot; room?: FeedRoom; message
   </span>
 }
 
-// 相册中的所有附件共用滚动区的一个观察器。
 const watchers = new WeakMap<Element, {
   observer: IntersectionObserver
   listeners: Map<Element, (visible: boolean) => void>
@@ -187,14 +187,13 @@ function Conversation({ bot, room, matches, paused, pause, back }) {
     <footer>
       <span>{paused ? '已暂停' : '实时'} · 只读</span>
       <Button variant="plain" disabled={start === 0} onClick={() => { pause(true); setPage(page + 1) }}>更早</Button>
-      <span>{start + 1}–{end} / {matches.length}</span>
+      <span><FlowNumber value={start + 1} />–<FlowNumber value={end} /> / <FlowNumber value={matches.length} /></span>
       <Button variant="plain" disabled={!page} onClick={() => setPage(page - 1)}>较新</Button>
     </footer>
   </section>
 }
 
-// 将 chat-patch 的 Messages / FriendBody / Chat 布局移植到面板的 React 运行时。
-export function MessageFeed({ st, onAddBot }) {
+export function MessageFeed({ st, onAddBot, go }) {
   const [paused, setPaused] = useState(false)
   const { rows, error, loaded, epoch, baseline } = useFeed(paused)
   const root = useRef(null)
@@ -272,7 +271,7 @@ export function MessageFeed({ st, onAddBot }) {
           </g>
           <g className="feed-letter">
             <path d="M27 7H59Q75 7 75 23V40Q75 55 59 55H38L22 66V55Q10 54 10 41V23Q10 7 27 7Z" fill="var(--surface)"/>
-            {[30,42,54].map(x => <circle key={x} cx={x} cy="31" r="2.8" fill="currentColor" stroke="none"/>)}
+            {[30, 42, 54].map(x => <circle key={x} cx={x} cy="31" r="2.8" fill="currentColor" stroke="none"/>)}
           </g>
         </svg>
         <h3>{offline ? '暂无在线的平台机器人' : '还没有接入平台机器人'}</h3>
@@ -286,7 +285,7 @@ export function MessageFeed({ st, onAddBot }) {
         <header>
           <div>
             <strong>消息列表</strong>
-            <small>{query ? '匹配 ' + filtered.size + ' 个会话' : accounts.length + ' 个机器人'}</small>
+            <small>{query ? '匹配 ' : ''}<FlowNumber value={query ? filtered.size : accounts.length} />{query ? ' 个会话' : ' 个机器人'}</small>
           </div>
           <Btn small tourAction="add-bot" onClick={addBot}>添加机器人</Btn>
         </header>
@@ -340,7 +339,13 @@ export function MessageFeed({ st, onAddBot }) {
       {showing && current && active ?
         <Conversation key={JSON.stringify([epoch, active.key, query])} bot={current} room={active}
           matches={filtered.get(active.key)} paused={paused} pause={setPaused} back={() => setInChat(false)} /> :
-        <div className="feed-empty">{query ? '没有匹配的消息' : current && !rooms.length ? '等待机器人收发消息' : '请选择会话'}</div>}
+        <div className="feed-empty">{query ? '没有匹配的消息' : current && !rooms.length ? (
+          <div className="feed-wait">
+            <strong>等待机器人收发消息</strong>
+            <Btn onClick={() => go('access')}>需要将群聊接入白名单才可以收到消息哦</Btn>
+            <small>也可以用主人账号私聊机器人，请它将群聊加入白名单，或在目标群发送唤醒指令。</small>
+          </div>
+        ) : '请选择会话'}</div>}
     </div>}
   </section>
 }

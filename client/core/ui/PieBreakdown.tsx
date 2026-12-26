@@ -3,7 +3,7 @@ import { Button } from '../../openaffectui/ui/Button.tsx'
 import { Seg } from './Controls.tsx'
 import { Disclosure } from './Disclosure.tsx'
 import { distribution, sector, type Portion } from './distribution.ts'
-import { CountText, exactCount as exact } from './CountText.tsx'
+import { FlowNumber, CountText, exactCount as exact } from './CountText.tsx'
 
 type BreakdownMode = { label: string; unit: string; rows: Portion[] }
 
@@ -18,7 +18,7 @@ function share(part: number, whole: number) {
 export function PieBreakdown({ title, modes, footer, limit = 4 }: {
   title: string
   modes: [BreakdownMode, ...BreakdownMode[]]
-  footer?: string
+  footer?: import('react').ReactNode
   limit?: number
 }) {
   const [mode, select] = useState(0)
@@ -32,15 +32,16 @@ export function PieBreakdown({ title, modes, footer, limit = 4 }: {
             tabs={{ label: title + '统计方式' }} onChange={select} />
         )}
       </header>
-      <PieContent key={current.label} {...current} limit={limit} />
+      <PieContent {...current} limit={limit} />
       {footer && <p className="ab-plot-caption">{footer}</p>}
     </section>
   )
 }
 
-function PieContent({ rows, unit, limit }: BreakdownMode & { limit: number }) {
+function PieContent({ rows, unit, limit, label }: BreakdownMode & { limit: number }) {
   const [hover, highlight] = useState(null)
   const [pinned, pin] = useState(null)
+  React.useLayoutEffect(() => { highlight(null); pin(null) }, [label])
   const { total, arcs, items } = useMemo(() => distribution(rows), [rows]) as ReturnType<typeof distribution>
   const key = hover ?? pinned
   const focused = items.find(row => row.key === key)
@@ -63,7 +64,7 @@ function PieContent({ rows, unit, limit }: BreakdownMode & { limit: number }) {
         <i aria-hidden="true" style={{ background: row.arc.color }} />
         <span>{row.label}</span>
         <b><CountText value={row.value} /></b>
-        <small>{share(row.value, total)}</small>
+        <small><FlowNumber value={share(row.value, total)} /></small>
       </Button>
     )
   }
@@ -88,7 +89,7 @@ function PieContent({ rows, unit, limit }: BreakdownMode & { limit: number }) {
       <div className="ab-plot-list">
         {items.slice(0, limit).map(renderItem)}
         {items.length > limit && (
-          <Disclosure label={'更多（' + (items.length - limit) + '）'} less="收起" className="ab-plot-more"
+          <Disclosure key={label} label={'更多（' + (items.length - limit) + '）'} less="收起" className="ab-plot-more"
             onToggle={open => {
               highlight(null)
               if (!open && items.slice(limit).some(item => item.key === pinned)) pin(null)

@@ -5,7 +5,6 @@ type MeterProps = { label: string; max?: number; className?: string } & (
   | { role: 'progressbar'; value?: number }
 )
 
-/** An unknown transfer size is indeterminate. Don't announce a made-up percentage. */
 export function Meter({ value, max = 100, label, role = 'meter', className }: MeterProps) {
   const limit = Number.isFinite(max) && max > 0 ? max : 100
   const pending = role === 'progressbar' && !Number.isFinite(value)

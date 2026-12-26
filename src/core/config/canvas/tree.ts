@@ -10,7 +10,6 @@ export { UUID }
 type Node = CanvasGroup | CanvasInstance
 type Mapping = { id: string; uuid: string; instance?: string }
 
-// 来源和版本属于加载决策，不能改变已分配的包身份。
 export const packageName = (id: string) => pluginPackage(id.toLowerCase())
 
 export function emptyTree(): CanvasTree {
@@ -24,7 +23,6 @@ export function emptyTree(): CanvasTree {
     instances: [],
   }
 }
-
 
 export function indexTree(tree: CanvasTree) {
   return buildIndex(tree, false)
@@ -90,7 +88,6 @@ function buildIndex(tree: CanvasTree, legacy: boolean) {
     if (!siblings) throw Error('找不到所属分组')
     siblings.push(node)
   }
-  // 每个非根节点只有一个父组。存在不可达节点即成环，迭代遍历避免深层嵌套爆栈。
   const active = new Set<string>()
   const queue: Node[] = [root]
   for (const node of queue) {
@@ -106,7 +103,6 @@ function buildIndex(tree: CanvasTree, legacy: boolean) {
   return { groups, nodes, children, packages, byName, byPackage, active }
 }
 
-// 从运行中的加载器取声明。配置文件和备份不能自行授权多开。
 export type ReusablePolicy = (id: string) => boolean | undefined
 
 export function checkReuse(entries: Mapping[], reusable: ReusablePolicy) {
@@ -120,8 +116,6 @@ export function checkReuse(entries: Mapping[], reusable: ReusablePolicy) {
   }
 }
 
-// Only persisted layouts and backup imports can contain the former service subgroups.
-// Validate the old parent chain first. A paused service must not start on migration.
 export function upgradeRootPlacement(tree: CanvasTree) {
   if (!Array.isArray(tree?.packages) || !Array.isArray(tree.instances)) return false
   const restricted = new Set(tree.packages.filter(pkg => rootSingleton(pkg.name)).map(pkg => pkg.id))
@@ -156,7 +150,6 @@ export function checkBindings(tree: CanvasTree, entries: Mapping[], legacy = fal
   return index
 }
 
-// 只在配置实例实际增减时更新归属。旧实例的顺序、所属组与 UUID 全部保留。
 export function bindInstances(tree: CanvasTree, entries: Mapping[]): CanvasTree {
   const index = indexTree(tree)
   const packages = [...tree.packages]

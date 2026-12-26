@@ -1,5 +1,3 @@
-// Never derive authority from the model's text, an old session or the last speaker.
-// Keep IDs in memory only. The host echoes the submitted message ID on admission.
 export function stageInput(state, id: string, sender, opts, messageId: string) {
   const pending = state.stagedInputs ??= new Map()
   pending.set(id, {
@@ -26,8 +24,6 @@ export function acceptInput(state, id: string) {
   return true
 }
 
-// Before admission the initial senders are used only to construct the tool catalog.
-// Running tools must additionally check that the input was accepted.
 export function actors(state): string[] {
   return [...(state?.accepted ?? state?.senders ?? [])]
 }

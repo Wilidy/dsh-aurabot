@@ -23,7 +23,6 @@ function clean(value: string, size = 120) {
   return text.length > size ? text.slice(0, size) + '…' : text
 }
 
-// 文本用于列表和搜索，气泡用有序片段。附件地址、原始事件和引用正文不下发。
 function preview(msg: InboundMessage, attach: (node: Element) => FeedAttachment | undefined) {
   if (!msg.elements?.length) return { text: clean(msg.content, 1024), parts: undefined }
   const parts: (string | FeedAttachment)[] = []
@@ -106,7 +105,6 @@ export function createMessageFeed(ffmpegPath?: () => string) {
         if (expired) seen.delete(expired)
       }
     } catch {
-      // 无法预览的消息不能影响正常收发。
     }
   }
 

@@ -2,11 +2,6 @@ import * as React from 'react';
 import type { ReactNode } from 'react';
 import { cx, type TintArea } from './yv';
 
-/**
- * Row for use inside a card: optional `icon` in a 40px tinted square, a `title` with a muted `caption` under it
- * (above it when `captionAbove`, like «خواب دیشب» over the value), and a `trailing` text or node at the end.
- * Rows are separated by space, never by lines. A link when `href` is given, a button when `onClick` is.
- */
 export function ListRow({ title, caption, captionAbove = false, icon, area = 'neutral', trailing, href, onClick, className }: {
   title: string;
   caption?: string;

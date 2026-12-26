@@ -128,7 +128,6 @@ test('后台思考与主动私聊按调用分组选择账号、聊天、人格�
   const purpose = app.modules.use('purpose', name)
   const select = () => purpose.select(target)
   const future = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10) + ' 12:00'
-  // 主动私聊固定在根。子组权限变化不影响根提醒，工作组仍须丢弃迟到的答复。
   const reminder = select().addReminder(future, '根私聊提醒')
   assert.equal(reminder.ok, true, JSON.stringify(reminder))
   assert.equal(select().reminders()[0].id, reminder.id)

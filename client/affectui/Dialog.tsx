@@ -1,5 +1,3 @@
-// affectUI (MIT) · components/dialog.tsx · 1bded5c55fdf6b3328ecb166d84659f5240ca257
-// https://github.com/flohoeller/affectui — styles extracted to components.css.
 import * as React from "react";
 
 import {
@@ -17,18 +15,6 @@ import {
   type RefObject,
 } from "react";
 
-/*
- * Dialog – a single self-contained file.
- * A modal window on a dimmed backdrop: a white card with a title, a quiet line, any content and a close ×, its actions
- * on the gray tray below.
- * It is a native <dialog> opened with showModal(), so it sits in the top layer, the page behind it is inert and the
- * browser keeps the focus inside. Escape and a press on the backdrop close it, the focus goes to the first control
- * (or one you pick) and back to what opened it, and the page under it stops scrolling. Long content scrolls inside
- * while the title and the actions stay put. On phones it becomes a sheet from the bottom.
- * AlertDialog, exported from the same file, asks to confirm one thing: backdrop cancels, the focus on the safe
- * action, a red confirm button for things that can't be undone.
- */
-
 type TriggerProps = {
   onClick?: (e: ReactMouseEvent<HTMLElement>) => void;
   "aria-haspopup"?: "dialog";
@@ -36,38 +22,23 @@ type TriggerProps = {
 };
 
 type Shared = Omit<ComponentPropsWithoutRef<"dialog">, "title" | "open" | "children" | "onCancel" | "onClose"> & {
-  /** Shows it – pass it with onOpenChange to control it, or leave it out and use trigger */
   open?: boolean;
-  /** Open from the start when it isn't controlled */
   defaultOpen?: boolean;
-  /** Called with false on Escape, a backdrop press, the × or an action – and with true from the trigger */
   onOpenChange?: (open: boolean) => void;
-  /** A button that opens it – it gets the click, aria-haspopup and aria-expanded, and the focus back on close */
   trigger?: ReactElement<TriggerProps>;
-  /** The heading – it also names the dialog */
   title: ReactNode;
-  /** A quiet line under the title – read out with it */
   description?: ReactNode;
-  /** sm: 400px · md: 480px · lg: 720px – never wider than the window */
   size?: "sm" | "md" | "lg";
-  /** Any width instead of a size, e.g. 560 or "40rem" */
   width?: number | string;
-  /** The control that gets the focus on open – by default the first one in the content, then in the footer */
   initialFocus?: RefObject<HTMLElement | null>;
-  /** Stays inside its nearest positioned parent (an app frame, a preview) instead of covering the window */
   contained?: boolean;
 };
 
 export type DialogProps = Shared & {
-  /** The content – it scrolls when it is taller than the window */
   children?: ReactNode;
-  /** The actions, aligned to the end – they stay in view while the content scrolls */
   footer?: ReactNode;
-  /** A press on the backdrop closes it */
   closeOnBackdrop?: boolean;
-  /** Shows the close × in the corner */
   closeButton?: boolean;
-  /** The ×'s accessible name and tooltip */
   closeLabel?: string;
 };
 
@@ -115,17 +86,11 @@ export function Dialog({
 }
 
 export type AlertDialogProps = Shared & {
-  /** More than the description – a list of what goes, a checkbox */
   children?: ReactNode;
-  /** The confirm button's label – say what happens, e.g. "Delete agent" */
   confirmLabel?: ReactNode;
-  /** The safe button's label – it gets the focus */
   cancelLabel?: ReactNode;
-  /** Confirmed – return a promise to keep it open with a busy button until it settles (it stays open if it fails) */
   onConfirm?: () => void | Promise<unknown>;
-  /** Cancelled – by the button, Escape or the trigger again */
   onCancel?: () => void;
-  /** A red confirm button – for things that can't be undone */
   danger?: boolean;
 };
 
@@ -165,7 +130,6 @@ export function AlertDialog({
       await result;
       setOpen(false);
     } catch {
-      // Stays open, so it can be tried again
     } finally {
       setBusy(false);
     }
@@ -213,8 +177,6 @@ export function AlertDialog({
   );
 }
 
-/* ---------- The layer both build on ---------- */
-
 type LayerProps = Omit<Shared, "defaultOpen" | "onOpenChange" | "trigger"> & {
   open: boolean;
   onDismiss: () => void;
@@ -227,7 +189,6 @@ type LayerProps = Omit<Shared, "defaultOpen" | "onOpenChange" | "trigger"> & {
   children?: ReactNode;
 };
 
-/** How long the way out takes – the backdrop and the card fade, a sheet slides down */
 const EXIT_MS = 200;
 
 function Layer({
@@ -259,10 +220,8 @@ function Layer({
   dismiss.current = onDismiss;
   const blocked = useRef(busy);
   blocked.current = busy;
-  // Contained and open from the first render (a demo, a restored view) leaves the focus where it is
   const firstOpen = useRef(open);
 
-  // Shown while open and through the way out; a new open during the way out picks it up again
   const [shown, setShown] = useState(open);
   const [leaving, setLeaving] = useState(false);
   const [was, setWas] = useState(open);
@@ -282,7 +241,6 @@ function Layer({
     return () => window.clearTimeout(t);
   }, [leaving]);
 
-  // Open: into the top layer (or in place when contained), the page locked, the focus inside; closed: all undone
   React.useLayoutEffect(() => {
     const el = layer.current;
     if (!shown || !el) return;
@@ -306,15 +264,12 @@ function Layer({
     }
     firstOpen.current = false;
 
-    // Escape inside an open list (a combobox, select or menu in the dialog) closes only that list: the key goes on to
-    // the control, and the browser's close request it sets off is ignored – the next Escape closes the dialog
     let listEscape = false;
     let listTimer = 0;
     const inOpenList = (t: EventTarget | null) => {
       const hit = t instanceof Element ? t.closest('[aria-expanded="true"], :popover-open') : null;
       return !!hit && hit !== el && el.contains(hit);
     };
-    // Escape: the native cancel when modal, a key listener when contained
     const cancel = (e: Event) => {
       e.preventDefault();
       if (listEscape) {
@@ -323,9 +278,7 @@ function Layer({
       }
       if (!blocked.current) dismiss.current();
     };
-    // Closed by the browser itself (a second Escape) – tell the owner; while busy it opens again
     const closed = () => {
-      // A close from an earlier run of this effect (React re-runs it, e.g. in Strict Mode) lands while it's open again
       if (el.open) return;
       if (!blocked.current) return dismiss.current();
       if (modal) el.showModal();
@@ -339,7 +292,6 @@ function Layer({
           listTimer = window.setTimeout(() => (listEscape = false));
           return;
         }
-        // Keeps a page's own Escape (closing a detail view) from firing as well
         e.stopPropagation();
         if (!modal && !e.defaultPrevented) cancel(e);
       }
@@ -359,9 +311,8 @@ function Layer({
       const at = document.activeElement;
       if (back?.isConnected && (inside || !at || at === document.body)) back.focus({ preventScroll: true });
     };
-  }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown]);
 
-  // A press that starts and ends on the backdrop closes it; when it can't, the card gives a small nudge instead
   const downOnBackdrop = useRef(false);
   const onBackdrop = (e: ReactMouseEvent<HTMLDialogElement>) => {
     const hit = downOnBackdrop.current && e.target === e.currentTarget;
@@ -405,7 +356,7 @@ function Layer({
             </div>
             {close && (
               <button type="button" className="ui-dlg__close" aria-label={close.label} title={close.label} onClick={close.onClick}>
-                {/* Cancel01 – Hugeicons Free (MIT, © Hugeicons, hugeicons.com) */}
+                { }
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
                   <path d="M18 6L6.00081 17.9992M17.9992 18L6 6.00085" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
@@ -420,9 +371,6 @@ function Layer({
   );
 }
 
-/* ---------- Helpers ---------- */
-
-/** Controlled when open is passed, its own state otherwise; the third value remembers the trigger for the way back */
 function useOpenState(open: boolean | undefined, defaultOpen: boolean | undefined, onOpenChange: ((open: boolean) => void) | undefined) {
   const [own, setOwn] = useState(defaultOpen ?? false);
   const opener = useRef<HTMLElement | null>(null);
@@ -436,7 +384,6 @@ function useOpenState(open: boolean | undefined, defaultOpen: boolean | undefine
   return [value, set, opener] as const;
 }
 
-/** The trigger with the click that opens it – it is remembered, so the focus comes back to it even in Safari */
 function withTrigger(trigger: ReactElement<TriggerProps> | undefined, open: boolean, setOpen: (open: boolean) => void, opener: RefObject<HTMLElement | null>) {
   if (!trigger || !isValidElement(trigger)) return null;
   return cloneElement(trigger, {
@@ -451,13 +398,10 @@ function withTrigger(trigger: ReactElement<TriggerProps> | undefined, open: bool
   });
 }
 
-/** Text or an element – not true, false, null or an empty string */
 const shows = (v: ReactNode) => v != null && typeof v !== "boolean" && v !== "";
-
 
 const FOCUSABLE = "input, textarea, select, button, [href], [tabindex], [contenteditable='true']";
 
-/** The controls inside that are shown and reachable by Tab */
 const controls = (root: Element | null) =>
   root
     ? [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
@@ -466,7 +410,6 @@ const controls = (root: Element | null) =>
     : [];
 const firstControl = (root: Element | null) => controls(root)[0] ?? null;
 
-/** Contained: Tab and Shift+Tab go round inside, like the browser does for a modal */
 function trapTab(e: KeyboardEvent, root: HTMLElement) {
   const list = controls(root);
   if (!list.length) return e.preventDefault();
@@ -483,13 +426,11 @@ function trapTab(e: KeyboardEvent, root: HTMLElement) {
   }
 }
 
-/** The page stops scrolling while a dialog is open – counted, so stacked dialogs unlock only once the last closes */
 let locks = 0;
 let saved: { overflow: string; gutter: string } | null = null;
 function lockScroll() {
   if (locks++ > 0) return;
   const html = document.documentElement;
-  // The scrollbar's room is kept, so the page doesn't shift sideways
   const bar = window.innerWidth - html.clientWidth;
   saved = { overflow: html.style.overflow, gutter: html.style.scrollbarGutter };
   html.style.overflow = "hidden";

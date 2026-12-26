@@ -96,7 +96,6 @@ export interface SaveChatOptions {
   topics?: string
   impression?: string
   clearAll?: boolean
-  /** null 恢复跟随全局设置，省略时保留原值。 */
   autoUpdate?: boolean | null
 }
 

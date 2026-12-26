@@ -3,8 +3,6 @@ import { artworkClicks, artworkFrames, backgroundClick } from './artwork-motion.
 
 type Motif = { dark: boolean; id: string }
 
-// Local coordinates stay valid while the whole artwork sways. Cache the
-// path samples until resize and let the compositor move a soft patch of light.
 function useArtworkMotion(accent: string, dark: boolean) {
   const ref = React.useRef(null)
   React.useEffect(() => {
@@ -66,7 +64,6 @@ function useArtworkMotion(accent: string, dark: boolean) {
     }
     glow.addEventListener('transitionend', finishDodge)
     const tapped = artworkClicks()
-    // The aperture stays still. Rotate the complete knot inside its own square viewport.
     const rotor = box.querySelector<SVGGElement>('.ab-knot-turn') ?? box
     let angle = 0
     const react = (event: MouseEvent) => {
@@ -78,13 +75,11 @@ function useArtworkMotion(accent: string, dark: boolean) {
         transform, easing: 'cubic-bezier(.4,0,.25,1)',
       })), { duration: next.duration, fill: 'forwards' })
       if (accent === 'mono' || accent === 'coffee') {
-        // Resume the light on the arms now facing the viewport.
         flight?.cancel()
         clearTimeout(timer)
         timer = setTimeout(launch, next.duration + 12000)
       }
       motion.onfinish = () => {
-        // One sixth of a turn exactly matches the next lobe. Reuse the original raster at rest.
         if (accent === 'mono') angle = 0
         rotor.style.transform = angle ? 'rotate(' + angle + 'deg)' : ''
         motion?.cancel()
@@ -142,8 +137,6 @@ function Whale({ dark, id }: Motif) {
   )
 }
 
-// A ribbon with a bevel on each end where it tucks under its neighbour.
-// Rotating this outline by 60° keeps all six joins and the central hexagon aligned.
 const ribbon = [
   'M-38 4 V-51.96 A8 8 0 0 1 -34 -58.89 L20 -90.07',
   'A52.57 52.57 0 0 1 94.3 -23.35 L80.3 -31.43',
@@ -179,7 +172,6 @@ function Ribbons({ dark, id }: Motif) {
 }
 
 function Gemini({ dark, id }: Motif) {
-  // Only the near point reaches the viewport. The four curves form one complete star.
   const edge = 'M0 640 C0 318 318 0 640 0 C318 0 0 -318 0 -640'
   const star = edge + ' C0 -318 -318 0 -640 0 C-318 0 0 318 0 640Z'
   return (
@@ -211,8 +203,8 @@ function Gemini({ dark, id }: Motif) {
 }
 
 function Rays({ dark, id }: Motif) {
-  const arms = [[1100,80],[620,42],[910,64],[760,48],[980,74],[648,51],
-    [1080,72],[710,52],[900,60],[800,56],[1050,75],[680,46]]
+  const arms = [[1100, 80], [620, 42], [910, 64], [760, 48], [980, 74], [648, 51],
+    [1080, 72], [710, 52], [900, 60], [800, 56], [1050, 75], [680, 46]]
   const grain = 'url(#' + id + ')'
   return (
     <>
@@ -239,7 +231,6 @@ function Rays({ dark, id }: Motif) {
   )
 }
 
-// The artwork shares the 1478 × 1064 design coordinates. Render just its lower-right crop.
 const motifs = { ocean: Whale, mono: Ribbons, ink: Gemini, coffee: Rays }
 export function CanvasArtwork({ accent, dark }: { accent: string; dark: boolean }) {
   const ref = useArtworkMotion(accent, dark)

@@ -141,8 +141,6 @@ export function apply(
       if (typeof text !== 'string' || text.length > 8000)
         return { ok: false, message: '消息长度不能超过 8000 字' }
       const message = await server.sendCompanion(room, text, files)
-      // Opening a conversation on send must render history and the receipt in one commit.
-      // A failed history read must not turn an acknowledged send into a retry.
       const history = body.withHistory === true
         ? await server.companionSnapshot(room).catch(() => undefined)
         : undefined

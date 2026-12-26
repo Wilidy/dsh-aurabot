@@ -3,7 +3,7 @@ import { FieldControl } from '../openaffectui/ui/FieldControl.tsx'
 import { Dialog } from '../affectui/Dialog.tsx'
 import { Button } from '../openaffectui/ui/Button.tsx'
 import { dismissDialog, hoverRowEvents } from './ui/panel-motion.ts'
-import { groupPlugins, instanceDirectory, pluginQuery } from './canvas.ts'
+import { groupView, groupPlugins, instanceDirectory, pluginQuery } from './canvas.ts'
 
 export function GroupPicker({ canvas, mods, onAdded }) {
   const dialog = useRef(null)
@@ -22,6 +22,11 @@ export function GroupPicker({ canvas, mods, onAdded }) {
   const safeIndex = Math.min(activeIndex, count - 1)
   async function create(moduleId: string) {
     if (dialog.current?.closest('dialog')?.dataset.leaving) return
+    if (moduleId === 'adapter-onebot' && canvas.connect && !groupView(tree, picker).frozen) {
+      pick('')
+      onAdded(picker, { id: 'onebot-draft', moduleId, groupId: picker, draft: true })
+      return
+    }
     const result = await canvas.apply({ type: 'instance', groupId: picker, moduleId })
     if (!result?.created) return
     pick('')
@@ -39,7 +44,7 @@ export function GroupPicker({ canvas, mods, onAdded }) {
       event.preventDefault()
       const next = (safeIndex + (event.key === 'ArrowDown' ? 1 : -1) + count) % count
       setActiveIndex(next)
-      dialog.current?.querySelectorAll('.ab-picker-list button')[next]?.scrollIntoView({block: 'nearest'})
+      dialog.current?.querySelectorAll('.ab-picker-list button')[next]?.scrollIntoView({ block: 'nearest' })
     } else if (event.key === 'Enter') {
       const target = matches[safeIndex]
       if (target && !target.reason && !busy) {

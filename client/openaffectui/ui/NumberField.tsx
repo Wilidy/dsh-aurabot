@@ -3,16 +3,11 @@ import { useId, type ReactNode } from 'react';
 
 const PERSIAN = '۰۱۲۳۴۵۶۷۸۹';
 const ARABIC = '٠١٢٣٤٥٦٧٨٩';
-/** «۱٬۲۰۰٬۰۰۰» / «1,200,000» / «١٢٠٠» → 1200000 (digits of any script; everything else ignored). null when no digit. */
 export function parseDigits(raw: string): number | null {
   const ascii = raw.replace(/[۰-۹]/g, (c) => String(PERSIAN.indexOf(c))).replace(/[٠-٩]/g, (c) => String(ARABIC.indexOf(c))).replace(/\D/g, '');
   return ascii ? Number(ascii) : null;
 }
 
-/**
- * A whole-number field that shows the value with Persian digits and thousand separators («۱٬۲۰۰٬۰۰۰») while you type.
- * `value` is the number (or null when empty); `unit` is a small word at the end («تومان»). Reuses the TextField look.
- */
 export function NumberField({ label, value, onChange, unit, hint, error, disabled, id, className }: {
   label: string;
   value: number | null;

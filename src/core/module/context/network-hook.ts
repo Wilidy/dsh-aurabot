@@ -10,7 +10,6 @@ export interface NetworkPolicy {
 }
 export type NetworkResolver = (plugin: ModuleRecord, inherited?: boolean) => NetworkPolicy | undefined
 
-// 多个 AuraBot 可共用宿主进程。原生函数只包装一次，策略和生存期按内核分开。
 const active = new Map<NetworkResolver, AbortController>()
 let restore: (() => void) | undefined
 
@@ -41,8 +40,6 @@ function currentPolicy() {
   return { signals, dispatcher: policy?.dispatcher }
 }
 
-// Node 的 WebSocket 第三个实参会被忽略。先用无效 URL 检测第二参数字典，
-// 不支持 dispatcher 的构造器不能拿真实目标做试探性直连。
 function acceptsDispatcher(Socket: typeof WebSocket) {
   const probe = new Error()
   try {
@@ -70,7 +67,6 @@ function wrapNetwork() {
         signal.throwIfAborted()
         const options = { ...init, signal }
         if (policy.dispatcher) options.dispatcher = policy.dispatcher
-        // 连接池和网络栈的内部定时器不属于某一次调用。
         return runPlugin(undefined, () => Reflect.apply(target, self, [input, options]))
       } catch (error) {
         return Promise.reject(error)
@@ -91,7 +87,6 @@ function wrapNetwork() {
           ? protocols : { protocols: protocols ?? [] }
         args = [url, { ...options, dispatcher: policy.dispatcher }]
       }
-      // 握手和连接池的内部任务留在宿主，事件回调恢复建连时的插件上下文。
       const ws = runPlugin(undefined, () => Reflect.construct(target, args, newTarget)) as WebSocket
       const dispatch = AsyncLocalStorage.bind(ws.dispatchEvent)
       Object.defineProperty(ws, 'dispatchEvent', { configurable: true, writable: true, value: dispatch })

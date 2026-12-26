@@ -7,7 +7,6 @@ export function sleepSync(ms: number) {
   } catch {}
 }
 
-// Windows 上读取中的文件也可能短暂拒绝替换。只重试文件操作，避免重放业务逻辑。
 export function retryFileBusy<T>(operation: () => T): T {
   for (let delay = 5; ; delay *= 2) {
     try {
@@ -35,7 +34,6 @@ export function writeAtomicText(file: string, text: string, { flush = false, mod
     }
     retryFileBusy(() => renameSync(temp, file))
   } catch (error) {
-    // 只清理本次独占创建的临时文件，保留原文件和首次写入错误。
     try {
       retryFileBusy(() => unlinkSync(temp))
     } catch {}

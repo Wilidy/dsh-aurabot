@@ -1,5 +1,4 @@
 export interface CanvasGroup {
-  // 旧版根目录分类升级为可启停的分组，保留原先的全局服务可见性。
   sharedRoot?: boolean
   id: string
   parentId: string | null

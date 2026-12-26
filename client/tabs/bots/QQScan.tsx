@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from '../../core/ui/react.ts'
 import { Button } from '../../openaffectui/ui/Button.tsx'
-import { get, post } from '../../core/api/api.ts'
+import { API, post } from '../../core/api/api.ts'
 import { Btn } from '../../core/ui/ui.ts'
 import { watchScan, type ScanState } from './scan-session.ts'
 
@@ -118,13 +118,17 @@ function formatBytes(bytes: number): string {
 export function NotRainMeowSetup({
   requestId,
   reserved,
+  prepareSlot,
+  onBusy,
   connectedInstance,
   onConnected,
   onCancelled,
   onFallbackManual,
 }: {
   requestId: string
-  reserved?: { id: string; groupId: string }
+  reserved?: { id: string; groupId: string; draft?: boolean }
+  prepareSlot: () => Promise<{ id: string; groupId: string } | undefined>
+  onBusy: (busy: boolean) => void
   connectedInstance: string
   onConnected: (info: { instance: string; uin: string; nickname: string }) => void
   onCancelled: () => void
@@ -145,9 +149,9 @@ export function NotRainMeowSetup({
 
   const startInit = async () => {
     setError('')
-    const res = await post('/panel/qq-notrainmeow/init', {})
+    const res = await post('/panel/qq-notrainmeow/init', { requestId })
     if (!res.ok) {
-      setError(String(res.message || '初始化内置协议端失败'))
+      setStatus({ phase: 'failed', error: String(res.message || '初始化内置协议端失败') } as NotRainMeowStatus)
       return
     }
     setStatus(res.status)
@@ -158,7 +162,7 @@ export function NotRainMeowSetup({
     if (connectedRef.current) return
     if (polling.current) return
     polling.current = true
-    const res = await get('/panel/qq-notrainmeow/status').finally(() => {
+    const res = await post('/panel/qq-notrainmeow/status', { requestId }).finally(() => {
       polling.current = false
     })
     if (connectedRef.current) return
@@ -187,18 +191,21 @@ export function NotRainMeowSetup({
   }
 
   const cancelInit = async () => {
-    await post('/panel/qq-notrainmeow/cancel', {})
+    await post('/panel/qq-notrainmeow/cancel', { requestId })
     onCancelled()
   }
 
   const inject = async (pid: number) => {
     setInjectingPid(pid)
     injectingRef.current = true
+    onBusy(true)
     setError('')
     try {
+      const slot = reserved?.draft ? await prepareSlot() : reserved
+      if (reserved && !slot) return setError('配置创建失败，请检查分组后重试。')
       const res = await post('/panel/qq-notrainmeow/inject', {
         pid,
-        requestId, reserved,
+        requestId, reserved: slot,
       })
       if (res.status) setStatus(res.status)
       if (!res.ok) {
@@ -213,6 +220,7 @@ export function NotRainMeowSetup({
         nickname: String(res.nickname || ''),
       })
     } finally {
+      onBusy(false)
       injectingRef.current = false
       setInjectingPid(0)
     }
@@ -221,7 +229,18 @@ export function NotRainMeowSetup({
   useEffect(() => {
     if (startedRef.current) return
     startedRef.current = true
-    void startInit()
+    if (!connectedRef.current) void startInit()
+    const pageHide = () => {
+      if (!connectedRef.current && !injectingRef.current) void fetch(API + '/panel/qq-notrainmeow/cancel', {
+        method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ requestId }),
+      }).catch(() => {})
+    }
+    window.addEventListener('pagehide', pageHide)
+    return () => {
+      window.removeEventListener('pagehide', pageHide)
+      startedRef.current = false
+      if (!connectedRef.current) void post('/panel/qq-notrainmeow/cancel', { requestId })
+    }
   }, [])
 
   useEffect(() => {
@@ -298,10 +317,10 @@ export function NotRainMeowSetup({
           </div>
         </div>
       )}
-      {phase === 'failed' && (
+      {(phase === 'failed' || phase === 'cancelled') && (
         <div className="ab-nrm-progress">
           <p role="alert" className="ab-note err">
-            {status?.error || '内置协议端初始化失败'}
+            {status?.error || (phase === 'cancelled' ? '接入已中断，请重试。' : '内置协议端初始化失败')}
           </p>
           <div className="ab-nrm-actions">
             <Btn small kind="primary" onClick={() => void startInit()}>

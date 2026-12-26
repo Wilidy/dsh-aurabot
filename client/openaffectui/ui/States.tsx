@@ -5,7 +5,6 @@ import { Inbox, CircleAlert } from '../icons';
 import { Button } from './Button';
 import { ShimmerBlock } from './Shimmer';
 
-/** Stacked placeholder blocks with the shared shimmer sweep while a screen loads. */
 export function Skeleton({ rows = 3, height = 64 }: { rows?: number; height?: number }) {
   return (
     <div className="skel-stack" aria-busy="true" aria-label="در حال بارگذاری">
@@ -14,7 +13,6 @@ export function Skeleton({ rows = 3, height = 64 }: { rows?: number; height?: nu
   );
 }
 
-/** Nothing here yet: an icon, a sentence, and optionally the next step. */
 export function EmptyState({ icon: Icon = Inbox, title, hint, action, visual, className }: { icon?: LucideIcon; title: ReactNode; hint?: string; action?: ReactNode; visual?: ReactNode; className?: string }) {
   return (
     <div className={className ? 'empty ' + className : 'empty'}>
@@ -26,7 +24,6 @@ export function EmptyState({ icon: Icon = Inbox, title, hint, action, visual, cl
   );
 }
 
-/** A failed load, with a retry. */
 export function Notice({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <div className="empty" role="alert">
@@ -37,8 +34,7 @@ export function Notice({ message, onRetry }: { message: string; onRetry?: () => 
   );
 }
 
-/** A quiet box with a sentence and, optionally, buttons for the next step. */
-export function Callout({ children, action, role, tone }: { children: ReactNode; action?: ReactNode; role?: 'status' | 'note' | 'alert'; /** 'bad' tints it red (a danger the person must read). */ tone?: 'bad' }) {
+export function Callout({ children, action, role, tone }: { children: ReactNode; action?: ReactNode; role?: 'status' | 'note' | 'alert';  tone?: 'bad' }) {
   return (
     <div className="callout" role={role} data-tone={tone}>
       <p className="callout-t">{children}</p>

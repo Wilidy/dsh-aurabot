@@ -109,7 +109,7 @@ test('真实入站管线用同一份名单处理绑定、跨会话授权、黑�
   const allow = (kind, id, action = 'add') => tool('chat_whitelist').execute({ action, kind, id })
   const block = (kind, id, action = 'add') => tool('chat_blacklist').execute({ action, kind, id })
   assert.equal(await pm('boss'), false)
-  await send('private', 'boss', 'boss', bot, pairing.issue('alpha', 'bot', 'self').code)
+  await send('private', 'boss', 'boss', bot, '请绑定 **' + pairing.issue('alpha', 'bot', 'self').code + '** 谢谢')
   assert.equal(await group('boss'), false)
   assert.equal(await pm('guest'), false)
   const mention = (userId) =>

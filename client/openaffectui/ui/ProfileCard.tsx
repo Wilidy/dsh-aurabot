@@ -6,17 +6,12 @@ import { Avatar } from './Avatar';
 import { Chip } from './Chip';
 import { faNum } from './digits';
 
-/**
- * A person offering work: avatar, name and role, rating, a row of sample-work tiles, tags and a link.
- * Tiles are gradients (`hue`) until real images (`src`) exist. Styles in src/styles/cards.css.
- */
 export function ProfileCard({
   name, role, hue = 210, avatar, rating, jobs, verified, available, availableLabel = 'الان آزاده', gallery = [], tags = [], href = '#', as: Tag = 'a', action, price,
 }: {
   name: string;
   role: string;
   hue?: number;
-  /** Photo URL for the round avatar; initials when missing. */
   avatar?: string;
   rating?: number;
   jobs?: number;
@@ -28,7 +23,6 @@ export function ProfileCard({
   href?: string;
   as?: ElementType;
   action?: ReactNode;
-  /** Optional line under the stats, e.g. «از ۱ میلیون تومان». Styles in src/styles/people.css. */
   price?: ReactNode;
 }) {
   return (

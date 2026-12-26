@@ -155,7 +155,6 @@ export function registerModuleRoutes({
           throw Error('实例已移除')
         const next = { ...cfg, modules: { ...cfg.modules }, ext: { ...cfg.ext } }
         if (!instance || master.baseDisabled) {
-          // 副实例有各自的 UUID 和开关。最后一份移除后释放包的配置记录。
           if (rows.length) {
             next.modules[id] = { ...master, enabled: rows.some(row => row.enabled !== false),
               baseDisabled: true, baseEnabled: false, copiesOnly: true }

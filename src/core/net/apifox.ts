@@ -2,7 +2,6 @@ import type { DownloadFetch } from './github-download.ts'
 
 const endpoint = 'https://web-proxy.apifox.cn/api/v1/request'
 
-// api-hN / api-oN 按逗号分隔字段，字段内的逗号和等号由代理转义。
 function fields(headers: Headers, prefix: string) {
   const entries: [string, string][] = []
   for (let i = 0; headers.has(prefix + i); i++) {
@@ -34,7 +33,6 @@ function proxyHeaders(request: Request, url: URL) {
   return headers
 }
 
-// 显式代理请求不带宿主凭据，也不继承 HTTP 客户端的默认请求头。
 export async function apifoxFetch(fetcher: DownloadFetch, input: string | URL | Request, init?: RequestInit) {
   const request = new Request(input, init)
   request.signal.throwIfAborted()

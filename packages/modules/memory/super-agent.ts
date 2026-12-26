@@ -122,7 +122,6 @@ export function createSuperAgent(
       delivered: { $gt: now() - day },
     }
     const sources = await state.db.select('memory_group_reply', filter).groupBy('channel').execute()
-    // Only these rows have already been restricted by platform, bot, login and persona.
     const readable = (channel: string) => {
       if (!channel) return false
       const key = roomOf(channel) ? channel : !/^(group|private|channel):/.test(channel)

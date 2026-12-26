@@ -393,39 +393,39 @@ test('默认市场源并发竞速 GitHub Raw、Pages 与 5 个镜像，自动排
   assert.ok(aborted.length > 0, '胜出后应自动取消其余在途请求')
 })
 
-test('市场按已安装清单的服务声明判断依赖，并指向实际提供方',async () => {
-  const {index,entry,market,deps} = fixture('consumer')
+test('市场按已安装清单的服务声明判断依赖，并指向实际提供方', async () => {
+  const { index, entry, market, deps } = fixture('consumer')
   const provider = fixture('service-provider')
   entry.requires = ['bilibili']
-  index.entries.push({...provider.entry, displayName:'网上冲浪',provides:['bilibili']})
-  const status = async () => (await market.list({force:true})).list[0].blocked
-  assert.match(await status(),/网上冲浪/)
+  index.entries.push({ ...provider.entry, displayName: '网上冲浪', provides: ['bilibili'] })
+  const status = async () => (await market.list({ force: true })).list[0].blocked
+  assert.match(await status(), /网上冲浪/)
   await provider.market.install(provider.id)
   deps.mods.status = provider.deps.mods.status
-  assert.match(await status(),/网上冲浪/)
-  const path = join(provider.target,'package.json')
-  const pkg = JSON.parse(readFileSync(path,'utf8'))
+  assert.match(await status(), /网上冲浪/)
+  const path = join(provider.target, 'package.json')
+  const pkg = JSON.parse(readFileSync(path, 'utf8'))
   pkg.aurabot.provides = ['bilibili']
-  writeFileSync(path,JSON.stringify(pkg))
-  assert.equal(await status(),'')
+  writeFileSync(path, JSON.stringify(pkg))
+  assert.equal(await status(), '')
 })
 
-test('旧插件先以原压缩包校验解压内容，同版本新包也可更新，本地改动优先保护',async () => {
-  const {market, id, target, entry} = fixture('old-digest')
-  assert.equal((await market.install(id)).ok,true)
-  const {localSha256,...legacy} = market.source(id)
-  const file = join(target,'.aurabot-source.json')
+test('旧插件先以原压缩包校验解压内容，同版本新包也可更新，本地改动优先保护', async () => {
+  const { market, id, target, entry } = fixture('old-digest')
+  assert.equal((await market.install(id)).ok, true)
+  const { localSha256, ...legacy } = market.source(id)
+  const file = join(target, '.aurabot-source.json')
   writeFileSync(file, JSON.stringify(legacy))
-  assert.equal((await market.list()).list[0].modified,false)
-  assert.equal(market.source(id).localSha256,localSha256)
-  entry.artifact.sha256='a'.repeat(64)
-  assert.equal((await market.list({force:true})).list[0].update,true)
-  writeFileSync(join(target,'lib','index.js'),'// 修改过')
+  assert.equal((await market.list()).list[0].modified, false)
+  assert.equal(market.source(id).localSha256, localSha256)
+  entry.artifact.sha256 = 'a'.repeat(64)
+  assert.equal((await market.list({ force: true })).list[0].update, true)
+  writeFileSync(join(target, 'lib', 'index.js'), '// 修改过')
   const info = (await market.list()).list[0]
-  assert.equal(info.update,false)
-  assert.equal(info.modified,true)
-  assert.equal((await market.updateMany([{id,from:entry.version,to:entry.version,sha256:entry.artifact.sha256}])).ok,false)
-  assert.equal(readFileSync(join(target,'lib','index.js'),'utf8'),'// 修改过')
+  assert.equal(info.update, false)
+  assert.equal(info.modified, true)
+  assert.equal((await market.updateMany([{ id, from: entry.version, to: entry.version, sha256: entry.artifact.sha256 }])).ok, false)
+  assert.equal(readFileSync(join(target, 'lib', 'index.js'), 'utf8'), '// 修改过')
 })
 
 test('依赖服务有多个提供者时列出可选插件，并允许使用已启动的服务', async () => {

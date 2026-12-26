@@ -1,4 +1,3 @@
-// Adapted from DavidHDev/react-bits for the Canvas market and loading states. See LICENSE.md.
 import React, { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 
 export type LatticeStatus = 'working' | 'done' | 'error';

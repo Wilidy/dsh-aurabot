@@ -1,3 +1,4 @@
+import { FlowNumber, VersionText } from './CountText.tsx'
 import React, { useEffect, useRef, useState } from './react.ts'
 import { panelGet, post } from '../api/api.ts'
 import { Btn } from './ui.ts'
@@ -220,7 +221,7 @@ export function FrameworkUpdate({ update, checkingSince = 0 }) {
     <div className="ab-release-poll">
       <div className="ab-update-line">
         <strong role="status">{label}</strong>
-        <small>{elapsed} 秒</small>
+        <small><FlowNumber value={elapsed} /> 秒</small>
       </div>
       <Meter className="ab-update-track" role="progressbar" label={label} />
     </div>
@@ -231,19 +232,19 @@ export function FrameworkUpdate({ update, checkingSince = 0 }) {
       <div className="ab-update-line">
         <strong role="status">{label}</strong>
         {task.version && (
-          <b>{percent === undefined ? 'v' + task.version : percent + '%'}</b>
+          <b>{percent === undefined ? <>v<VersionText value={task.version} /></> : <FlowNumber value={percent + '%'} />}</b>
         )}
       </div>
       <Meter className="ab-update-track" role="progressbar" label={label} value={percent} />
       <div className="ab-update-line ab-small">
         <span>
           {downloading && task.total
-            ? size(task.received) + ' / ' + size(task.total)
+            ? <><FlowNumber value={size(task.received)} /> / <FlowNumber value={size(task.total)} /></>
             : locked
               ? '此阶段无法取消，请等待完成'
-              : '已用时 ' + elapsed + ' 秒'}
+              : <>已用时 <FlowNumber value={elapsed} /> 秒</>}
         </span>
-        {downloading && <span>已用时 {elapsed} 秒</span>}
+        {downloading && <span>已用时 <FlowNumber value={elapsed} /> 秒</span>}
       </div>
       {notice && <div role="status">{notice}</div>}
       {!locked && (

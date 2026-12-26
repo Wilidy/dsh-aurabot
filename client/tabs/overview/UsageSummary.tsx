@@ -2,7 +2,7 @@ import React from '../../core/ui/react.ts'
 import { useEffect, useState } from '../../core/ui/react.ts'
 import { DateRange } from './date-range.ts'
 import { panelGet, CACHE_TTL } from '../../core/api/api.ts'
-import { Btn, Card, Pending, RetryNotice, Seg, ValueSwap } from '../../core/ui/ui.ts'
+import { Btn, Card, Pending, RetryNotice, Seg, FlowNumber, ValueSwap } from '../../core/ui/ui.ts'
 import { DailyColumns, UsageBreakdown, dayKeys } from './UsageCharts.tsx'
 import { pluginSettingsTab, internalFeatures, pluginTab } from '../../core/nav.ts'
 import { fmtTokens } from '../../core/ui/format.ts'
@@ -18,7 +18,7 @@ const reportDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' 
 const today = () => reportDate.format(new Date())
 
 function ChatContextUsage({ sample }) {
-  const number = (n: number) => n.toLocaleString('zh-CN')
+  const number = (n: number) => <FlowNumber value={n} />
   const time =
     sample &&
     new Date(sample.at).toLocaleString('zh-CN', {
@@ -47,7 +47,7 @@ function ChatContextUsage({ sample }) {
             </div>
             <div>
               <dt>工具占输入</dt>
-              <dd>{sample.toolShare == null ? '—' : (sample.toolShare * 100).toFixed(1) + '%'}</dd>
+              <dd><FlowNumber value={sample.toolShare == null ? '—' : (sample.toolShare * 100).toFixed(1) + '%'} /></dd>
             </div>
             <div>
               <dt>工具定义</dt>
@@ -165,8 +165,6 @@ export function UsageSummary({ st, go }) {
     }
   }, [query, day, revision, invalid])
 
-  // Today's and yesterday's breakdowns are embedded in the same seven-day
-  // response. Never combine its totals with a previous custom report.
   const report = snapshot?.day === day ? snapshot.value : null
   const value = range === 'custom' ? (custom?.day === day && custom.query === query ? custom.value : null) : report
   const current = range === 'custom' || range === '7' ? value?.current : value?.ranges?.[range]

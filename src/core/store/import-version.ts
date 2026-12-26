@@ -72,7 +72,6 @@ export function importPreviousV2(root: string) {
       if (before !== stamp(lstatSync(path)))
         throw Error('迁移期间旧版数据发生变化，请停止旧实例后重试：' + path)
     }
-    // Windows 不能直接替换目录。所有源文件核验完成后，只移除最初看到的空目录。
     let removed = false
     try {
       if (existing) {

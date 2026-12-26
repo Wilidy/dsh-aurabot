@@ -18,7 +18,6 @@ const inflate = promisify(inflateRaw)
 function verified(font: Buffer) {
   return font.length === fontSize && createHash('sha256').update(font).digest('hex') === fontDigest
 }
-// v7.9 压缩包首项是常规字重。只取这个成员，线路忽略 Range 时及时停止读取。
 const headerSize = 54
 const packedSize = 8516723
 const length = headerSize + packedSize
@@ -54,7 +53,6 @@ async function fetchRegular(fetcher: DownloadFetch, proxy: boolean, lifetime?: A
     headers: { Range: 'bytes=' + start + '-' + (end - 1) }, signal,
   })
   let response = await request(release, 0, length)
-  // Apifox 会返回 GitHub 的跳转，分片请求避免大文件超过网关限制。
   if ([301, 302, 303, 307, 308].includes(response.status)) {
     await response.body?.cancel()
     const asset = new URL(response.headers.get('location') || '', release)
@@ -88,7 +86,6 @@ function systemFontDirs() {
     join(homedir(), '.fonts'), join(homedir(), '.local/share/fonts')]
 }
 
-// 只检查字体名。浏览器优先读自己的 local() 字体，不把宿主机的个人字体文件暴露给访问者。
 export async function hasMapleCN(dirs = systemFontDirs()) {
   const regular = /^maple[-_ ]?mono(?:[-_ ]?nf)?[-_ ]?cn(?:[-_ ]?regular)?\.(?:ttf|otf)$/i
   for (const dir of dirs) {
@@ -117,8 +114,6 @@ async function validCache(file: string) {
 
 export function registerFontRoute({ http, getClient, log, lifetime = () => undefined as AbortSignal | undefined, installed = hasMapleCN }) {
   let pending: Promise<string> | undefined
-  // Retain a fingerprint only. Concurrent requests share verification and the
-  // actual response is streamed without pinning the decoded font in JS memory.
   let checked = ''
   async function load() {
     const file = join(cacheDirectory('fonts', 'maple-v7.9'), fileName)

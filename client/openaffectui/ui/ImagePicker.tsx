@@ -3,14 +3,8 @@ import { useId, useRef, type ReactNode } from 'react';
 import { ImagePlus, Play, X } from '../icons';
 import { faNum } from './digits';
 
-export type PickedImage = { id: string; src: string; name?: string; /** `src` is a video file: the tile shows its first frame with a play mark. */ video?: boolean };
+export type PickedImage = { id: string; src: string; name?: string;  video?: boolean };
 
-/**
- * Choose pictures from the phone or computer and see small previews with a remove button.
- * The page owns the list (it makes the preview `src`, e.g. with URL.createObjectURL, and frees it) and gets the new files in `onAdd`.
- * Shows «۳ از ۱۰» when `max` is more than 1. `renderExtra` puts something under each tile (a select, a caption).
- * Styles in src/styles/imagepicker.css. No borders.
- */
 export function ImagePicker({
   label, items, onAdd, onRemove, max = 10, min, accept = 'image/*', hint, error, addLabel, renderExtra, round, id, className,
 }: {
@@ -19,15 +13,12 @@ export function ImagePicker({
   onAdd: (files: File[]) => void;
   onRemove: (id: string) => void;
   max?: number;
-  /** Shown in the counter as the goal: «۳ از ۱۰ (حداقل ۳)». */
   min?: number;
   accept?: string;
   hint?: ReactNode;
-  /** Plain error text; also marks the picker invalid. */
   error?: string | null;
   addLabel?: string;
   renderExtra?: (item: PickedImage, index: number) => ReactNode;
-  /** Round tiles (a profile photo): use with `max={1}`. */
   round?: boolean;
   id?: string;
   className?: string;

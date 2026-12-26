@@ -1,3 +1,4 @@
+import { FlowNumber } from '../../core/ui/CountText.tsx'
 import type { ReactNode } from 'react'
 import { navIcon } from '../../core/ui/icons.ts'
 import { useSegmentTrack } from '../../core/ui/ui.ts'
@@ -48,7 +49,7 @@ export function MarketToolbar({
         <Button variant="plain" type="button" className="ab-btn primary ab-market-update"
           disabled={loading || disabled || updateDisabled || !updates}
           aria-busy={Boolean(updating)} onClick={onUpdate}>
-          {updating || (updates > 0 ? '一键更新（' + updates + '）' : '一键更新')}
+          {updating || (updates > 0 ? <>一键更新（<FlowNumber value={updates} />）</> : '一键更新')}
         </Button>
       </div>
     </div>
@@ -100,7 +101,7 @@ export function MarketFilters({ groups, labels, value, onChange }: FilterProps) 
       {options.map(([key, count]) => (
         <Button variant="plain" type="button" key={key} aria-pressed={value === key} onClick={() => onChange(key)}>
           {label(key)}
-          <small>{count}</small>
+          <small><FlowNumber value={count} /></small>
         </Button>
       ))}
       <select aria-label={name} value={value} onChange={(e) => onChange(e.target.value)}>

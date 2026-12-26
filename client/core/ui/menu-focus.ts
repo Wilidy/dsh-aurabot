@@ -1,4 +1,3 @@
-/** Move focus only between visible, enabled actions, including entry from the disclosure button. */
 export function moveMenuFocus(
   event: Pick<KeyboardEvent, 'key' | 'preventDefault' | 'stopPropagation'>,
   menu: HTMLElement | null,

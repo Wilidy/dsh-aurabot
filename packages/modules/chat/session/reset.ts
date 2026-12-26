@@ -10,7 +10,6 @@ import { roomKey } from '../../../../src/core/bot/room.ts'
 import { sessionKey } from '../context/context.ts'
 import type { createSessionStore } from '../store/sessions.ts'
 
-// 未运行的聊天实例也保留了会话映射。清理时只处理存储，不为关闭的分组创建引擎。
 export function storedReset(store: ReturnType<typeof createSessionStore>, dsh, log) {
   const { map, updateMap } = store
   function resetChat(chatId: string, cutoff: number, release?: (key: string) => void) {

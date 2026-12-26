@@ -1,9 +1,4 @@
 import * as React from 'react';
-/*
- * Compact Breakdown. Written from scratch to match the look and motion of the public affectUI demo
- * (https://www.affectui.com/components/compact-breakdown). No vendor code was used: sizes, colours and timings
- * were read from the public demo like a user would (screenshots / frames) and the API follows its public docs.
- */
 import {
   useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState,
   type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
@@ -13,38 +8,27 @@ import { faNum } from './digits';
 
 export type BreakdownItem = { id?: string; label: string; value: number; color?: string };
 export type BreakdownPeriod = { id: string; label: string };
-/** Kept under the old name too, so earlier imports keep compiling. */
 export type BreakdownPart = BreakdownItem;
 
 export type CompactBreakdownProps = {
-  /** The parts of the shown period; the list ranks them by value, the bar keeps their places. Give an id when labels can change. */
   items: BreakdownItem[];
   title?: string;
-  /** Options of the period switch; no switch when left out. */
   periods?: BreakdownPeriod[];
   period?: string;
   defaultPeriod?: string;
   onPeriodChange?: (id: string) => void;
-  /** Change against the previous period in percent (12.4 or -3). */
   delta?: number;
-  /** Formats every value (total, rows, hovered part). Receives raw, possibly fractional numbers while they roll: round inside. */
   format?: (value: number) => string;
-  /** Line under the big number while nothing is hovered. */
   totalLabel?: string;
-  /** Replaces the line on the tray; null hides it. */
   footer?: ReactNode | null;
   className?: string;
 };
 
-/* ---------- helpers ---------- */
-
-const DURATION = 520; // every number and the bar share this one tween (estimated from frames)
-const FLIP_MS = 520; // rows trading places
+const DURATION = 520;
+const FLIP_MS = 520;
 const FOLD_MS = 460;
 const defaultFormat = (n: number) => faNum(Math.round(n));
 
-
-/** cubic-bezier(x1,y1,x2,y2) as a function of progress. */
 function makeBezier(x1: number, y1: number, x2: number, y2: number): (k: number) => number {
   const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
   const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
@@ -63,14 +47,10 @@ function makeBezier(x1: number, y1: number, x2: number, y2: number): (k: number)
     return sy(t);
   };
 }
-const ROLL = makeBezier(0.2, 0.5, 0.3, 1); // fitted to the demo's number roll
+const ROLL = makeBezier(0.2, 0.5, 0.3, 1);
 
 type Tween = { from: number; to: number; t0: number };
 
-/**
- * One frame loop for every number and every bar width. Each key glides from where it is to its new target;
- * keys that change in the same moment start together, so total, rows and bar move in step.
- */
 function useTweens(targets: Record<string, number>) {
   const cur = useRef<Record<string, number>>({});
   const tw = useRef<Record<string, Tween>>({});
@@ -118,12 +98,9 @@ function useTweens(targets: Record<string, number>) {
   return (k: string): number => cur.current[k] ?? 0;
 }
 
-/** Stops running slides only: the fold and fade of a row are CSS transitions and must keep going. */
 function cancelSlides(el: HTMLElement) {
   el.getAnimations().forEach((a) => { if (!('transitionProperty' in a)) a.cancel(); });
 }
-
-/* ---------- rows (they stay until they have folded away) ---------- */
 
 type Part = { key: string; label: string; value: number; color?: string };
 type Row = { key: string; label: string; color?: string; open: boolean; fresh?: boolean };
@@ -138,7 +115,6 @@ function normalise(items: BreakdownItem[]): Part[] {
   });
 }
 
-/** Keeps rows that dropped out (they fold away) and inserts new ones next to their neighbour. */
 function mergeRows(prev: Row[], parts: Part[]): Row[] {
   const next: Row[] = prev.map((r) => {
     const p = parts.find((x) => x.key === r.key);
@@ -153,8 +129,6 @@ function mergeRows(prev: Row[], parts: Part[]): Row[] {
   });
   return next;
 }
-
-/* ---------- period switch ---------- */
 
 function PeriodSwitch({ periods, value, onChange, label }: {
   periods: BreakdownPeriod[]; value: string; onChange: (id: string) => void; label: string;
@@ -221,8 +195,6 @@ function PeriodSwitch({ periods, value, onChange, label }: {
   );
 }
 
-/* ---------- main component ---------- */
-
 const pctText = (share: number, any: boolean): string => {
   const r = Math.round(share * 100);
   return `${faNum(any && r === 0 ? 1 : r)}٪`;
@@ -237,17 +209,14 @@ export function CompactBreakdown({
   const parts = normalise(items);
   const partOf = new Map(parts.map((p) => [p.key, p]));
 
-  /* period (controlled or not) */
   const [inner, setInner] = useState(defaultPeriod ?? periods?.[0]?.id ?? '');
   const activePeriod = period ?? inner;
   const pick = (id: string) => { if (period === undefined) setInner(id); onPeriodChange?.(id); };
 
-  /* looks: each part keeps its own for good */
   const looks = useRef(new Map<string, number>());
   parts.forEach((p) => { if (!looks.current.has(p.key)) looks.current.set(p.key, looks.current.size); });
   const colorOf = (key: string, color?: string): string => color ?? `var(--bkd-c${(looks.current.get(key) ?? 0) % 7})`;
 
-  /* rows: derived from the parts during render, so nothing renders a step late */
   const [rows, setRows] = useState<Row[]>(() => parts.map((p) => ({ key: p.key, label: p.label, color: p.color, open: true })));
   const partSig = parts.map((p) => p.key).join('\u0001');
   const [lastSig, setLastSig] = useState(partSig);
@@ -268,7 +237,6 @@ export function CompactBreakdown({
     return () => window.clearTimeout(id);
   }, [rows]);
 
-  /* hover / focus: one part lights up */
   const [hov, setHov] = useState<string | null>(null);
   const hovRow = hov !== null ? rows.find((r) => r.key === hov && partOf.has(r.key)) : undefined;
   const hovKey = hovRow ? hovRow.key : null;
@@ -288,7 +256,6 @@ export function CompactBreakdown({
   const leave = (e: ReactPointerEvent) => { if (e.pointerType === 'mouse') setHov(null); };
   const tap = (key: string) => (e: ReactPointerEvent) => { if (e.pointerType !== 'mouse') setHov((h) => (h === key ? null : key)); };
 
-  /* every animated number and width in one loop */
   const totalT = parts.reduce((s, p) => s + p.value, 0);
   const targets: Record<string, number> = { big: hovKey !== null ? partOf.get(hovKey)!.value : totalT };
   rows.forEach((r) => { targets[`v:${r.key}`] = partOf.get(r.key)?.value ?? 0; });
@@ -298,7 +265,6 @@ export function CompactBreakdown({
   const empty = !(totalT > 0);
   const share = (key: string) => (sumC > 0 ? val(`v:${key}`) / sumC : 0);
 
-  /* ranking: by value, high to low; leaving rows keep their old place while they fold away */
   const prevOrder = useRef<string[]>([]);
   const ranked = rows
     .map((r, slot) => ({ r, slot }))
@@ -312,7 +278,6 @@ export function CompactBreakdown({
   });
   const orderSig = order.map((r) => r.key).join('\u0001');
 
-  /* rows slide to their new rank (FLIP): measure where they were before this render, play from there */
   const listRef = useRef<HTMLUListElement>(null);
   const liEls = useRef(new Map<string, HTMLLIElement>());
   const committedSig = useRef(orderSig);
@@ -335,11 +300,9 @@ export function CompactBreakdown({
       if (Math.abs(d) < 0.5) return;
       el.animate([{ transform: `translateY(${d}px)` }, { transform: 'translateY(0)' }], { duration: FLIP_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderSig]);
   useEffect(() => { prevOrder.current = order.map((r) => r.key); });
 
-  /* text for the line under the number and for screen readers */
   const hasDelta = typeof delta === 'number' && Number.isFinite(delta);
   const deltaDir = !hasDelta ? 0 : delta! > 0 ? 1 : delta! < 0 ? -1 : 0;
   const deltaText = hasDelta

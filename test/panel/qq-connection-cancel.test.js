@@ -9,8 +9,6 @@ const id = 'adapter-qq-official'
 const requestId = 'b'.repeat(32)
 const credentials = { appId: '3571', clientSecret: 'test-only' }
 
-// Exercise the real panel handlers and configuration merge in memory.
-// No HTTP server, account login, SDK session or on-disk profile is started.
 function fixture({ copy = false } = {}) {
   const second = randomUUID()
   const instance = copy ? id + '@' + second : id

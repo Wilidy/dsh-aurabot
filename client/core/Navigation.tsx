@@ -51,7 +51,7 @@ const TABS: TabDef[] = [
   { id: 'imagegen', label: '画图', flag: 'imageGen.enabled' },
   {
     id: 'video',
-    label: '视频',
+    label: '生成视频',
     flagFn: (cfg) => {
       const v = cfg.video || {}
       const p = v.provider || 'local'
@@ -82,6 +82,7 @@ const TABS: TabDef[] = [
   },
   { id: 'mood', label: '心情', flag: 'mood.enabled' },
   { id: 'memory', label: '记忆', flag: 'memory.enabled' },
+  { id: 'local', label: '自定义服务', navGroup: 'services' },
   { id: 'song', label: '翻唱', flag: 'song.enabled' },
   { id: 'browser', label: '浏览器' },
   { id: 'security', label: '安全防护' },
@@ -298,8 +299,6 @@ function revealNavEntry(scroll: HTMLElement, row: HTMLElement) {
   return true
 }
 
-// Use the same reveal for the plugin root and its nested folders. As in
-// affectUI Tree View, keep visited rows during a reversal, hidden from focus.
 function NavBranch({ open, children }: { open: boolean; children: ReactNode }) {
   return <div className="v2-group-body ab-nav-branch" data-open={open || undefined} inert={!open || undefined}>
     {children}
@@ -414,8 +413,6 @@ function NavBar({
   const rootTabs = new Set<string>()
   for (const t of tabs) {
     if (t.id === 'bots' || defaults.workbench.includes(t.id) || footer.includes(t.id)) continue
-    // A saved placement wins even when an extension has missing or outdated
-    // navigation metadata. Nested entries are rendered by their own folder.
     const entry = mapped.get(t.id)
     if (entry) {
       if (entry.groupId === tree.rootId) rootTabs.add(t.id)
@@ -492,13 +489,13 @@ function NavBar({
     控制台: '⌘',
   }
   const workbenchIcons = {
-    manage:'M9 3h6l.5 3 2 1L20 6l2 5-2 2v2l1 2-4 4-3-2h-4l-3 2-4-4 1-3v-2L2 10l2-4 3 1 2-1zM15 12a3 3 0 1 0-6 0 3 3 0 1 0 6 0',
-    connect:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
-    access:'M4 4h16v16H4zM7 8h10M7 12h10M7 16h6',
-    security:'M12 2l9 4v6q0 7-9 10-9-3-9-10V6zM9 12l2 2 4-4',
-    backup:'M3 6a9 4 0 1 0 18 0 9 4 0 1 0-18 0v12a9 4 0 1 0 18 0V6M3 12a9 4 0 1 0 18 0',
-    market:'M4 7h5V5a2.5 2.5 0 0 1 5 0v2h4v5h1.5a2.5 2.5 0 0 1 0 5H18v4H4v-5h1.5a2.5 2.5 0 0 0 0-5H4z',
-    modules:'M12 2v13m-5-5 5 5 5-5M3 15v5h18v-5',
+    manage: 'M9 3h6l.5 3 2 1L20 6l2 5-2 2v2l1 2-4 4-3-2h-4l-3 2-4-4 1-3v-2L2 10l2-4 3 1 2-1zM15 12a3 3 0 1 0-6 0 3 3 0 1 0 6 0',
+    connect: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+    access: 'M4 4h16v16H4zM7 8h10M7 12h10M7 16h6',
+    security: 'M12 2l9 4v6q0 7-9 10-9-3-9-10V6zM9 12l2 2 4-4',
+    backup: 'M3 6a9 4 0 1 0 18 0 9 4 0 1 0-18 0v12a9 4 0 1 0 18 0V6M3 12a9 4 0 1 0 18 0',
+    market: 'M4 7h5V5a2.5 2.5 0 0 1 5 0v2h4v5h1.5a2.5 2.5 0 0 1 0 5H18v4H4v-5h1.5a2.5 2.5 0 0 0 0-5H4z',
+    modules: 'M12 2v13m-5-5 5 5 5-5M3 15v5h18v-5',
     appearance: 'M12 2a10 10 0 0 0 0 20c4 0 1-4 2-6s8 1 8-5c0-5-5-9-10-9ZM7 10a1 1 0 1 0 0 .1M12 7a1 1 0 1 0 0 .1M17 10a1 1 0 1 0 0 .1',
     about: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5.5M12 7.6v.1',
     overview: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
@@ -616,7 +613,7 @@ function NavBar({
     )
   }
   const orderedApps = arrange('workbench')
-  const topWorkbenchIds = ['overview','messages'].filter(id => byId.has(id))
+  const topWorkbenchIds = ['overview', 'messages'].filter(id => byId.has(id))
   const rootOpen = !folded.includes('canvas-root')
   const consoleItems = arrange('控制台')
   const moreItems = orderedApps.filter((id) => id !== 'messages' && moreWorkbench.includes(id))
@@ -710,13 +707,13 @@ function NavBar({
               </div>
               <NavBranch open={rootOpen}><div className="canvas-entries">
                 {!tree && item('global')}
-                {[...rootTabs].filter(tab => !mapped.has(tab)).map(tab => item(tab))}
                 {tree && index.children.get(tree.rootId).map(row => {
                   if (row.id === GLOBAL_LINK) return item('global', tree.rootId)
                   if ('parentId' in row) return folder(row, 0, false)
                   const tab = instanceTab(row)
                   return rootTabs.has(tab) ? item(tab, tree.rootId) : null
                 })}
+                {[...rootTabs].filter(tab => !mapped.has(tab)).map(tab => item(tab))}
               </div></NavBranch>
             </React.Fragment>
           ))}

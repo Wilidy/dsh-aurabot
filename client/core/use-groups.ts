@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from './ui/react.ts'
 import { panelGet, post } from './api/api.ts'
 import { askText, askDialog } from './ui/dialog.ts'
 import type { GroupCatalog } from './canvas.ts'
+import { previewMove, type NavMove } from './group-order.ts'
 import { visibleTree } from './console-view.ts'
 
-// 侧栏和设置面板共用一份有版本号的目录。加载配置时，忽略早于本次移动的读取结果。
+type MoveBatch = { controller: AbortController; saved: GroupCatalog; preview: GroupCatalog; pending: NavMove[]; rollback: () => void }
+
 export function useGroups(ready: boolean, revision: unknown, navigation: unknown) {
   const [tree, setTree] = useState(null as GroupCatalog | null)
   const [picker, setPicker] = useState({ id: '' as string | null, search: '' })
@@ -14,6 +16,12 @@ export function useGroups(ready: boolean, revision: unknown, navigation: unknown
   const [query, setQuery] = useState(0)
   const lock = useRef(false)
   const sequence = useRef(0)
+  const moves = useRef(null as MoveBatch | null)
+  const latestDirty = useRef(new Set<string>())
+  useEffect(() => () => {
+    moves.current?.controller.abort()
+    moves.current = null
+  }, [])
   const refresh = () => setQuery(n => n + 1)
   useEffect(() => {
     if (!ready || lock.current) return
@@ -39,6 +47,63 @@ export function useGroups(ready: boolean, revision: unknown, navigation: unknown
     const selected = tab.startsWith('folder:') ? tab.slice(7) : ''
     const show = (id: string) => go(id === tree?.rootId ? 'global' : 'folder:' + id)
     const dirty = new Set<string>(tree ? dirtyIds(tree.instances) : [])
+    latestDirty.current = dirty
+    function move(change: NavMove, restoreShortcut: () => void) {
+      if (!tree || (lock.current && !moves.current)) return false
+      const active = moves.current
+      if (active?.pending.length >= 32) {
+        toast('正在保存移动，请稍后再试', 'err')
+        return false
+      }
+      const batch: MoveBatch = active ?? { controller: new AbortController(), saved: tree, preview: tree, pending: [], rollback: restoreShortcut }
+      try {
+        batch.preview = previewMove(batch.preview, change)
+      } catch (e) {
+        toast(e.message, 'err')
+        return false
+      }
+      if (!batch.pending.length) batch.rollback = restoreShortcut
+      batch.pending.push(change)
+      setTree(batch.preview)
+      if (!active) {
+        moves.current = batch
+        lock.current = true
+        sequence.current++
+        setBusy(true)
+        void drain(batch)
+      }
+      return true
+    }
+    async function drain(batch: MoveBatch) {
+      try {
+        while (batch.pending.length) {
+          const items = batch.pending.splice(0)
+          const rollback = batch.rollback
+          const change = items.length === 1 ? items[0] : { type: 'moves', items }
+          const timeout = setTimeout(() => batch.controller.abort(), 30000)
+          const result = await post('/modules/tree/edit', {
+            revision: batch.saved.revision, change, dirty: [...latestDirty.current],
+          }, batch.controller.signal).finally(() => clearTimeout(timeout))
+          if (moves.current !== batch) return
+          if (!result?.ok || !Array.isArray(result.instances) || !Array.isArray(result.groups) || !Number.isSafeInteger(result.revision)) {
+            rollback()
+            toast(batch.controller.signal.aborted ? '保存超时，正在核对插件位置' : result?.message || '移动未保存，已恢复原位置', 'err')
+            refresh()
+            break
+          }
+          batch.saved = visibleTree(result)
+          setError('')
+        }
+      } finally {
+        if (moves.current === batch) {
+          moves.current = null
+          lock.current = false
+          setTree(batch.saved)
+          setBusy(false)
+          void reloadAccounts().catch(() => refresh())
+        }
+      }
+    }
     async function apply(change, expected = tree?.revision) {
       if (!tree || !change || lock.current) return
       if (expected !== tree.revision) {
@@ -59,7 +124,6 @@ export function useGroups(ready: boolean, revision: unknown, navigation: unknown
           if (change.type === 'reload') await reloadAccounts()
           return
         }
-        // 等待运行状态同步后一起切换分组视图，避免把停用前后的数据拼在一起。
         const toggling = change.type === 'update' && change.enabled !== undefined
         if (toggling) await reloadAccounts()
         setTree(visibleTree(result))
@@ -74,8 +138,6 @@ export function useGroups(ready: boolean, revision: unknown, navigation: unknown
             (skipped.length ? '。跳过不可复用的插件 ' + skipped.map(x => x.moduleId).join('、') : ''))
         }
         if (!toggling) {
-          // A successful edit has already committed. Preserve its created ID
-          // so that the guide can still finish or roll back this exact entry.
           try {
             await reloadAccounts()
           } catch {
@@ -127,14 +189,13 @@ export function useGroups(ready: boolean, revision: unknown, navigation: unknown
       if (result.action === 'accept') return apply({ type: 'remove', id: row.id })
     }
     function pickRoot(search = '') {
-      // 首次加载时目录可能尚未返回。保留打开意图，拿到真实根组后再显示。
       if (!tree && error) {
         toast('正在重新读取插件分组', 'ok')
         refresh()
       }
       setPicker({ id: null, search })
     }
-    return { tree, picker: picker.id ?? tree?.rootId, pickerSearch: picker.search, pick, pickRoot, selected, busy, error, dirty, refresh, locateCopy, apply, add, show, renameGroup, removeGroup, empty }
+    return { tree, picker: picker.id ?? tree?.rootId, pickerSearch: picker.search, pick, pickRoot, selected, busy, moving: !!moves.current, move, error, dirty, refresh, locateCopy, apply, add, show, renameGroup, removeGroup, empty }
   }
   return { tree, connect }
 }

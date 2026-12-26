@@ -1,8 +1,3 @@
-/*
- * AutonomyDial: card with a three-stop dial and the agent's actions gliding between two groups.
- * Measured from the public affectUI demo (432px card, 26px stops, 9px gap, 32.5px rows).
- * Rows, headings and notes are absolutely placed; JS only sets their translateY.
- */
 :where(.ab-root) .dial {
   --dial-ring: color-mix(in srgb, var(--oa-text) 10%, transparent);
   --dial-seg: var(--oa-soft);
@@ -36,8 +31,6 @@
   --dial-risky-bg: #3b261a;  --dial-risky-fg: #ffa057;
   --dial-bad-bg: #42201f;    --dial-bad-fg: #ff977d;
 }
-
-/* ---- header: title, subtitle, the stops ---- */
 :where(.ab-root) .dial-top { padding: 18px 17px 20px; box-shadow: 0 1px 0 var(--oa-soft); display: flex; flex-direction: column; gap: 15px; }
 :where(.ab-root) .dial-id { display: flex; align-items: center; gap: 12px; }
 :where(.ab-root) .dial-ico { flex: none; inline-size: 16px; display: grid; place-items: center; color: var(--dial-info); }
@@ -57,8 +50,6 @@
 :where(.ab-root) .dial-stop[data-on] { background: var(--dial-seg-on); color: var(--oa-text); box-shadow: var(--dial-seg-shadow); }
 :where(.ab-root) .dial-stop:focus-visible { outline: 2px solid var(--oa-ring); outline-offset: 2px; }
 :where(.ab-root) .dial-stop:disabled { cursor: default; }
-
-/* ---- body: the two groups ---- */
 :where(.ab-root) .dial-body { padding: 12px 11px; }
 :where(.ab-root) .dial-list { position: relative; }
 :where(.ab-root) .dial[data-ready] .dial-list { transition: height 0.38s var(--dial-ease) 0.06s; }
@@ -82,8 +73,6 @@
 :where(.ab-root) .dial-num[data-out] { animation: ab-oa-dial-num-out 0.14s ease-out both; }
 @keyframes ab-oa-dial-num-in { from { opacity: 0; transform: translateY(75%); } to { opacity: 1; transform: none; } }
 @keyframes ab-oa-dial-num-out { to { opacity: 0; transform: translateY(-65%); } }
-
-/* the heading of the lower group and the "nothing here" notes come back after every move */
 :where(.ab-root) .dial-head[data-reveal] > .dial-hb, :where(.ab-root) .dial-empty[data-reveal] > span { animation: ab-oa-dial-reveal 0.28s var(--dial-ease) 0.16s both; }
 @keyframes ab-oa-dial-reveal {
   from { opacity: 0; transform: translateY(8px); clip-path: inset(55% 0 0 0); }
@@ -99,8 +88,6 @@
 }
 :where(.ab-root) .dial-empty[data-show] { opacity: 1; }
 :where(.ab-root) .dial[data-ready] .dial-empty { transition: opacity 0.2s ease; }
-
-/* ---- action rows ---- */
 :where(.ab-root) .dial-row {
   block-size: 32px; padding-inline: 6px 2px; border-radius: 8px;
   display: flex; align-items: center; gap: 12px;

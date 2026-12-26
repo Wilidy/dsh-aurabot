@@ -8,20 +8,13 @@ import { useHistoryClose } from './useHistoryClose';
 export type LightboxItem = {
   id: string | number;
   kind: 'image' | 'video';
-  /** Big picture (or the poster of a video). */
   src: string;
-  /** Video file URL. */
   video?: string | null;
   duration?: number | null;
   w?: number;
   h?: number;
 };
 
-/**
- * Full-screen viewer: one photo (or a video with the browser's own controls) on a dark layer, with previous / next
- * buttons and the arrow keys (in a right-to-left page ← goes forward). Nothing plays by itself. Esc, a click on the
- * dark area and the browser's back button close it. `start` is the index it opens at. Styles in src/styles/lightbox.css.
- */
 export function Lightbox({ open, onClose, items, start = 0, className }: {
   open: boolean;
   onClose: () => void;

@@ -5,21 +5,13 @@ import { useHistoryClose } from './useHistoryClose';
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
-/**
- * Bottom sheet on phones, centred dialog from 761px up. Opens only when told to. Esc, a click on the dim and the
- * browser's back button close it (one history entry, see useHistoryClose). Tab stays inside; focus returns to what opened it.
- * `className` lands on the dim layer, so a page can re-colour the sheet by overriding the kit variables there
- * (the sheet is rendered in a portal and does not inherit from the page). Styles in src/styles/sheet.css.
- */
 export function Sheet({ open, onClose, title, hint, children, className, style, closeLabel = 'بستن' }: {
   open: boolean;
   onClose: () => void;
   title: string;
-  /** Small grey line under the title. */
   hint?: ReactNode;
   children?: ReactNode;
   className?: string;
-  /** Inline style of the dim layer (e.g. custom properties). */
   style?: CSSProperties;
   closeLabel?: string;
 }) {

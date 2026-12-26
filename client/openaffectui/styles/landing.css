@@ -1,5 +1,3 @@
-/* Landing pieces: SiteHeader, Hero, StepFlow, FeatureCard/Grid, ScreenshotFrame, SiteFooter.
-   No borders: tone, space and soft shadow only. Logical properties, RTL-safe, 360px-safe. */
 :where(.ab-root) .lp-header { position: sticky; inset-block-start: 0; z-index: 20; background: color-mix(in srgb, var(--oa-panel) 92%, transparent); backdrop-filter: blur(10px); box-shadow: 0 2px 14px color-mix(in srgb, var(--oa-text) 6%, transparent); }
 :where(.ab-root) .lp-header-in { display: flex; align-items: center; flex-wrap: wrap; gap: var(--oa-s2) var(--oa-s4); max-inline-size: 1120px; margin-inline: auto; padding: var(--oa-s2) var(--oa-s4); }
 :where(.ab-root) .lp-brand { font-weight: 700; font-size: var(--oa-fs-lg); color: var(--oa-text); margin-inline-end: auto; }
@@ -72,9 +70,6 @@
 :where(.ab-root) .lp-footer a:hover { color: var(--oa-text); }
 :where(.ab-root) .lp-footer-note { padding: var(--oa-s3) var(--oa-s4); border-radius: var(--oa-radius-card); background: var(--oa-panel); color: var(--oa-muted); font-size: var(--oa-fs-sm, 0.8125rem); line-height: 1.9; }
 @media (min-width: 760px) { :where(.ab-root) .lp-footer-top { flex-direction: row; justify-content: space-between; } :where(.ab-root) .lp-footer-brand { flex: none; min-inline-size: 180px; } }
-
-
-/* EscalationFlow: quiet "if -> these -> then" sentence. One column by default, one row from 960px. No boxes. */
 :where(.ab-root) .lp-esc { --esc-ink: var(--oa-primary); --esc-line: color-mix(in srgb, var(--oa-muted) 45%, transparent); display: flex; flex-direction: column; align-items: center; gap: 0; max-inline-size: 1120px; margin-inline: auto; padding: var(--oa-s4); }
 :where(.ab-root) .lp-esc-part { display: flex; flex-direction: column; align-items: center; }
 :where(.ab-root) .lp-esc-arrow { position: relative; display: block; inline-size: 10px; block-size: 40px; margin-block: var(--oa-s2); }
@@ -99,8 +94,6 @@
   :where(.ab-root) .lp-esc-arrow::after { inset-inline: auto 0; inset-block: 0; inline-size: 7px; block-size: 10px; clip-path: polygon(0 0, 100% 50%, 0 100%); }
   :where(.ab-root) .lp-esc-arrow:dir(rtl)::after { clip-path: polygon(100% 0, 0 50%, 100% 100%); }
 }
-
-/* PhotoBanner: photo + medium black veil + centred white text */
 :where(.ab-root) .lp-pban { position: relative; margin: var(--oa-s6) 0; border-radius: var(--r-lg, 20px); overflow: hidden; min-block-size: 280px; display: grid; }
 :where(.ab-root) .lp-pban > img { grid-area: 1/1; inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
 :where(.ab-root) .lp-pban::after { content: ''; grid-area: 1/1; background: rgb(0 0 0 / .5); }
@@ -109,8 +102,6 @@
 :where(.ab-root) .lp-pban-text p[data-first] { font-size: clamp(1.4rem, 4vw, 2.5rem); font-weight: 800; line-height: 1.5; opacity: 1; }
 :where(.ab-root) .lp-pban-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--oa-s4); margin: var(--oa-s6) 0; }
 :where(.ab-root) .lp-pban-row > .lp-pban { margin: 0; aspect-ratio: 3 / 2; min-block-size: 0; min-inline-size: 0; }
-
-/* CareRelay: wearer -> phone + ring -> people. */
 :where(.ab-root) .lp-relay { --relay-ok: var(--oa-ok, #2f9e5f); --relay-check: #d9822b; --relay-tone: var(--relay-ok); max-inline-size: 1120px; margin-inline: auto; padding: var(--oa-s4); display: grid; gap: var(--oa-s6); }
 :where(.ab-root) .lp-relay[data-tone="check"] { --relay-tone: var(--relay-check); }
 :where(.ab-root) .lp-relay-tabs { justify-self: center; }
@@ -175,8 +166,6 @@
 @keyframes ab-oa-lp-relay-draw { from { stroke-dashoffset: 400; } }
 :where(.ab-root) .lp-relay-foot { margin: auto 0 8px; padding: 7px 9px; border-radius: 10px; background: var(--oa-soft); font-size: 10.5px; line-height: 1.6; color: var(--oa-muted); text-align: center; animation: ab-oa-lp-relay-in .5s .3s ease both; }
 :where(.ab-root) .lp-relay[data-tone="check"] .lp-relay-foot { color: color-mix(in srgb, var(--relay-tone) 75%, var(--oa-text)); background: color-mix(in srgb, var(--relay-tone) 10%, var(--oa-panel)); font-weight: 700; }
-
-/* CareRelay: care home (several wearers, nurse-station desktop) */
 :where(.ab-root) .lp-relay-row[data-device="desktop"] { grid-template-columns: 180px minmax(24px, .5fr) 330px minmax(24px, .5fr) minmax(330px, 1.8fr); }
 :where(.ab-root) .lp-relay-group { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--oa-s4) var(--oa-s3); justify-items: center; }
 :where(.ab-root) .lp-relay-group li { display: grid; justify-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--oa-muted); }

@@ -41,7 +41,6 @@ function sourceOf({ type, attrs }: Element): Source | undefined {
   const raw = candidates.find(v => typeof v === 'string' && /^(?:https?:\/\/|base64:\/\/|data:[^;,]*;base64,)/i.test(v))
   if (raw && raw.length > (/^https?:/i.test(raw) ? 8192 : 34 * MB)) return
   const url = raw?.replace(inlinePrefix, 'base64://') || ''
-  // Only opaque adapter identifiers. Never treat a message field as a local path.
   const identifier = (v: unknown) => typeof v === 'string' && /^[\w+=.-]{1,512}$/.test(v) && !v.includes('..') ? v : ''
   const file = identifier(attrs.file) || identifier(attrs.url)
   const fileId = identifier(attrs.fileId || attrs.file_id || attrs.id)
@@ -92,7 +91,6 @@ async function load(entry: Entry, resolve: ResolveBot, signal: AbortSignal): Pro
   return { bytes, mime }
 }
 
-// Keep private sources and decoded bytes out of the feed JSON. Both budgets are shared across rooms.
 export function createFeedMedia(ffmpegPath = () => '') {
   const entries = new Map<string, Entry>()
   const cache = new Map<string, Asset>()

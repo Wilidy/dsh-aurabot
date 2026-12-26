@@ -591,7 +591,7 @@ export function createIdentityDirectory(
             channelId: [...r.channelId],
             channelNicknames: r.channelNicknames.map((entry) => ({ ...entry })),
             owner: owner(r),
-            ...(r.kind === 'user' ? { effective: level(r) } : {level:null}),
+            ...(r.kind === 'user' ? { effective: level(r) } : { level: null }),
           })),
         more: matches.length > offset + limit,
       }

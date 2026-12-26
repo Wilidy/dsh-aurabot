@@ -58,6 +58,7 @@ function makeReact() {
     useLayoutEffect: effect,
     useId: () => 'field-' + slot(() => null),
     useRef: (value) => slots[slot(() => ({ current: value }))],
+    useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
     useCallback: (fn) => fn,
     useMemo: (fn) => fn(),
   }
@@ -466,6 +467,7 @@ test('指令详情和旧指令链接共用控制台的管理功能入口，保�
   assert.equal(page?.props['aria-label'], '指令管理 · ' + name)
   assert.match(text(page), /正在加载指令配置/)
   find(detail, (n) => n.props?.['data-tab'] === 'manage').props.onClick()
+  await flush()
   assert.ok(find(panel.render().tree, (n) => n.props?.['data-page'] === 'manage'))
 })
 

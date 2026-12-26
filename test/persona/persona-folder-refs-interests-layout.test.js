@@ -253,7 +253,8 @@ test('#94: 插件详情页在说明和配置项之前展示开关、能力、状
     ['已注册指令与工具', /className="ab-capabilities"/],
     ['停用提示', /插件已停用。配置可以先保存，启用后生效。/],
     ['启动失败提示', /\{topStartupFailure\}/],
-    ['使用说明', /<PluginUsage\b/],
+    ['服务提示', /\{notice.text\}/],
+    ['使用说明', /curTab.id !== 'database' && usage\}/],
     ['配置项', /<PageView\b/],
   ]
   let previous = -1
@@ -263,4 +264,12 @@ test('#94: 插件详情页在说明和配置项之前展示开关、能力、状
     assert.ok(index > previous, name + '的展示顺序有误')
     previous = index
   }
+})
+
+test('数据库和插件表单的说明紧贴配置，状态和启动入口先展示', () => {
+  const db = readFileSync(new URL('../../packages/modules/database/web/Panel.tsx', import.meta.url), 'utf8')
+  assert.match(db, /插件已启用，服务已经就绪。[^]*?<\/p>\s*\{usage\}\s*<Seg/)
+  const ext = readFileSync(new URL('../../client/tabs/system/ModulePanels.tsx', import.meta.url), 'utf8')
+  assert.match(ext, /<ConflictNotice[^>]*\/>\s*\{usage\}\s*<Card title="实例配置"/)
+  assert.match(ext, /ab-page-launch[^]*?最近的报错[^]*?<PluginUsage usage=\{m.usage\} \/> : usage\}\s*\{visible.length/)
 })

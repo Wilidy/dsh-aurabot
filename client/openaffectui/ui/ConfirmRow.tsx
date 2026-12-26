@@ -2,7 +2,6 @@ import * as React from 'react';
 import type { ReactNode } from 'react';
 import { Button } from './Button';
 
-/** One shared «are you sure?» row: a question and two buttons. Replaces hand-made confirm blocks. */
 export function ConfirmRow({
   question, confirmLabel, cancelLabel = 'بی‌خیال', onConfirm, onCancel, busy = false, danger = false, label, className,
 }: {
@@ -12,9 +11,7 @@ export function ConfirmRow({
   onConfirm: () => void;
   onCancel: () => void;
   busy?: boolean;
-  /** Tints the question red (for deletes). */
   danger?: boolean;
-  /** Accessible name of the group. */
   label?: string;
   className?: string;
 }) {

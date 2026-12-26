@@ -4,29 +4,18 @@ import { Segmented } from './Segmented';
 import { TextArea } from './TextArea';
 import { Chip } from './Chip';
 
-/**
- * A new version of a text set against the old one, sentence by sentence. Unchanged sentences flow as plain text;
- * a changed sentence is tinted and shows the original below it; an added sentence is tinted green with a small badge.
- * Each changed or added sentence has a three-way choice (keep / old or remove / edit) and, while editing, a text box.
- * The component only shows and reports: `picks` holds the choices (a sentence with no entry is "keep") and `onPick`
- * is called with the new choice. Plain text only. Styles in src/styles/sentencecompare.css.
- */
-
 export type SentenceCompareKind = 'same' | 'changed' | 'added';
 export type SentenceComparePickValue = 'new' | 'old' | 'edit';
 
 export type SentenceCompareSentence = {
   id: string;
-  /** The new text. */
   text: string;
-  /** The old text (empty for an added sentence). */
   before: string;
   kind: SentenceCompareKind;
 };
 
 export type SentenceCompareBlock = {
   tag: 'h2' | 'h3' | 'p' | 'li';
-  /** For `li` blocks: which list they belong to. Consecutive `li` blocks of the same kind share one list. Default 'ul'. */
   list?: 'ul' | 'ol';
   sentences: SentenceCompareSentence[];
 };
@@ -34,23 +23,15 @@ export type SentenceCompareBlock = {
 export type SentenceComparePick = { pick: SentenceComparePickValue; text?: string };
 
 export type SentenceCompareLabels = {
-  /** Option that keeps the new sentence. */
   keep?: string;
-  /** Option that goes back to the old sentence (changed sentences). */
   old?: string;
-  /** Same option on an added sentence: drop it. */
   remove?: string;
   edit?: string;
-  /** Shown before the original text under a changed sentence. */
   originalPrefix?: string;
-  /** Small badge on an added sentence. */
   addedBadge?: string;
-  /** Shown instead of an added sentence that is set to be removed. */
   removedNote?: string;
   editPlaceholder?: string;
-  /** Accessible name of each three-way choice. */
   pickLabel?: string;
-  /** Label of the text box while editing. */
   editLabel?: string;
 };
 
@@ -68,14 +49,11 @@ const DEFAULT_LABELS: Required<Omit<SentenceCompareLabels, 'editPlaceholder'>> &
 
 export type SentenceCompareProps = {
   blocks: SentenceCompareBlock[];
-  /** Choices by sentence id. No entry means 'new'. */
   picks: Record<string, SentenceComparePick>;
   onPick: (id: string, value: SentenceComparePick) => void;
   labels?: SentenceCompareLabels;
-  /** Longest edited sentence. */
   editMax?: number;
   disabled?: boolean;
-  /** Heading level used for `h2` blocks (`h3` blocks get one more). Default 3, so the page's own h1/h2 stay above. */
   headingLevel?: 2 | 3 | 4 | 5;
   className?: string;
 };

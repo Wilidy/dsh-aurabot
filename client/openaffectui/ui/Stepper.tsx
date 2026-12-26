@@ -2,17 +2,10 @@ import * as React from 'react';
 import { Check } from '../icons';
 import { faNum } from './digits';
 
-/**
- * Where you are in a short flow. "dots": numbered circles joined by a line (sign-up: phone, code, done).
- * "bar": one small segment per step with the current label (questions: 2 of 5).
- * Written from scratch (look only at the free affectUI Progress Tracker).
- */
 export function Stepper({
   steps, current, variant = 'dots', label = 'مرحله‌ها', className,
 }: {
-  /** Step names. For the bar variant they may be empty strings. */
   steps: string[];
-  /** Zero-based index of the step you are on. steps.length means all done. */
   current: number;
   variant?: 'dots' | 'bar';
   label?: string;

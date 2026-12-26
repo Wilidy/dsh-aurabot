@@ -411,7 +411,6 @@ test('概览忽略当前提交，刷新后仍隐藏，手动检查或新提交�
       return ui.panelTest.UpdateNotes({ st, toast() {} })
     }
     draw()
-    // 同一版本只在首次挂载发起检查。
     ui.React.commit()
     await delay(0)
     return { draw, store: ui.store }

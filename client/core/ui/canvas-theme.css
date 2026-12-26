@@ -1,4 +1,3 @@
-/* AuraBot Canvas 精致二次元扁平星辉控制台样式，严格限定在 .ab-root 内。 */
 .ab-root[data-scheme] {
   --t-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --t-spring: cubic-bezier(0.3, 1.32, 0.45, 1);
@@ -22,7 +21,7 @@
   -webkit-font-smoothing: antialiased;
   --space: clamp(14px, 1.42vw, 24px);
   --rim: color-mix(in srgb, var(--ink) 26%, transparent);
-  --glass: color-mix(in srgb, var(--ink) 6%, transparent);
+  --glass: color-mix(in srgb, var(--surface) 93%, transparent);
   --body-size: calc(16px * var(--ab-scale));
   font-size: var(--body-size);
   --heading-size: calc(clamp(19px, 1.5vw, 25px) * var(--ab-scale));
@@ -32,7 +31,6 @@
   --sky: var(--canvas);
   --rim: var(--hair2);
   --plot-main: var(--acc);
-  --glass: color-mix(in srgb, var(--surface) 93%, transparent);
 }
 .ab-root[data-scheme='default-dark'] {
   --plot-secondary: #98f2d8;
@@ -64,7 +62,7 @@
 .ab-root .ab-canvas-motif > svg { overflow: visible; }
 .ab-canvas-motif > .ab-edge-glow {
   position: absolute; left: -56px; top: -56px; width: 112px; height: 112px;
-  pointer-events:none; opacity:0;
+  pointer-events: none; opacity: 0;
 }
 .ab-edge-glow::before {
   content: ''; position: absolute; inset: 0;
@@ -153,8 +151,6 @@
 .ab-root[data-scheme] [data-nav-resizing] > .v2-nav-resize::before {
   opacity: 0.85;
 }
-
-/* 左侧栏：霜瓷玻璃底 + 指针星光追踪层 + 清晰分段。 */
 .ab-root[data-scheme] .v2-nav {
   position: relative;
   isolation: isolate;
@@ -191,8 +187,7 @@
   border: 1px solid var(--t-line);
   background: color-mix(in srgb, var(--surface) 84%, transparent);
   color: var(--sub);
-  transition:
-    border-color 140ms,
+  transition: border-color 140ms,
     background-color 140ms,
     color 140ms,
     box-shadow 140ms;
@@ -223,8 +218,7 @@
 }
 
 .ab-root[data-scheme] .v2-nav .v2-indicator {
-  transition:
-    transform 210ms var(--t-spring),
+  transition: transform 210ms var(--t-spring),
     left 180ms var(--t-ease),
     right 180ms var(--t-ease),
     height 140ms var(--t-ease),
@@ -236,8 +230,7 @@
   border-radius: 11px;
   padding: 5px 10px 5px 12px;
   color: var(--sub);
-  transition:
-    background-color 130ms var(--t-ease),
+  transition: background-color 130ms var(--t-ease),
     color 130ms var(--t-ease),
     transform 120ms var(--t-ease);
 }
@@ -284,8 +277,6 @@
   outline: 2px solid var(--acc);
   outline-offset: -2px;
 }
-
-/* 分组树：星轨细线 + 紧凑缩进 + 暂停态霜化降饱和。 */
 .ab-root[data-scheme] .v2-nav .v2-folder {
   margin-block: 2px;
 }
@@ -302,8 +293,7 @@
   min-height: 32px;
   border-radius: 8px;
   color: var(--dim);
-  transition:
-    color 130ms,
+  transition: color 130ms,
     background-color 130ms;
 }
 .ab-root[data-scheme] .v2-nav .v2-folder .v2-group-head > button.v2-folder-toggle:hover {
@@ -316,8 +306,7 @@
   padding: 5px 9px 5px 8px;
   border-radius: 11px;
   color: var(--ink);
-  transition:
-    background-color 130ms,
+  transition: background-color 130ms,
     color 130ms,
     box-shadow 130ms;
 }
@@ -351,7 +340,6 @@
 .ab-root[data-scheme] .v2-nav .v2-folder[data-paused] .v2-item > button[aria-current='page'] {
   opacity: 0.88;
 }
-/* 拖拽幽灵卡与精准光带落点 */
 .ab-root[data-scheme] .v2-nav [data-lifted] {
   opacity: 0.34;
   outline: 1.5px dashed var(--acc);
@@ -364,8 +352,7 @@
   height: 6px;
   left: 6px;
   right: 6px;
-  background:
-    radial-gradient(circle at 3px 50%, var(--eye) 3px, transparent 3.2px),
+  background: radial-gradient(circle at 3px 50%, var(--eye) 3px, transparent 3.2px),
     linear-gradient(90deg, var(--eye), var(--acc)) center / calc(100% - 4px) 2px no-repeat;
 }
 .ab-root[data-scheme] .v2-nav [data-insert='inside'] {
@@ -397,7 +384,6 @@
 }
 .ab-root .v2-nav[data-dragging] { user-select: none; cursor: grabbing; }
 .ab-root .v2-nav[data-dragging] :is([data-canvas-id], [data-order-key]) > :is(button, .v2-grip) {
-  /* 保持命中的整行不动，按钮本身可以让位。 */
   pointer-events: none;
 }
 .ab-root .v2-nav[data-dragging] .v2-nav-scroll { overflow-anchor: none; }
@@ -415,24 +401,21 @@
   color: var(--acc);
   pointer-events: none;
 }
-.ab-root .v2-nav[data-dragging] [data-insert='inside'] .v2-status { visibility:hidden }
+.ab-root .v2-nav[data-dragging] [data-insert='inside'] .v2-status { visibility: hidden }
 .ab-root[data-scheme] .v2-nav .v2-drag-ghost {
-  transition:
-    transform 140ms var(--t-spring);
+  transition: transform 140ms var(--t-spring);
 }
-.ab-root[data-scheme] .v2-nav [data-canvas-id] > button {transition:translate 160ms var(--t-spring),scale 160ms var(--t-spring),background-color 140ms}
-.ab-root .v2-nav [data-insert=before] > button {translate:0 5px}
+.ab-root[data-scheme] .v2-nav [data-canvas-id] > button {transition: translate 160ms var(--t-spring),scale 160ms var(--t-spring),background-color 140ms}
+.ab-root .v2-nav [data-insert=before] > button {translate: 0 5px}
 .ab-root .v2-nav [data-insert=after] > button,
-.ab-root .v2-nav .v2-folder[data-insert=after] > .v2-group-head > button {translate:0 -5px}
-.ab-root .v2-nav [data-insert=inside] > button {scale:1.04}
+.ab-root .v2-nav .v2-folder[data-insert=after] > .v2-group-head > button {translate: 0 -5px}
+.ab-root .v2-nav [data-insert=inside] > button {scale: 1.04}
 .ab-root[data-scheme] .v2-nav [data-canvas-id] {
-  transition:
-    background-color 140ms var(--t-ease),
+  transition: background-color 140ms var(--t-ease),
     opacity 140ms var(--t-ease),
     outline-color 140ms var(--t-ease);
 }
-
-/* 主画布：清冷瓷面 + 粘性毛玻璃页眉 + 精致路径胶囊。 */
+@property --ab-reveal-radius { syntax: '<length>'; inherits: false; initial-value: 0px; }
 .ab-root[data-scheme] .ab-content {
   scrollbar-gutter: stable;
   background: transparent;
@@ -496,8 +479,7 @@
   color: var(--ink);
   background: var(--glass);
   cursor: pointer;
-  transition:
-    transform 240ms var(--t-spring),
+  transition: transform 240ms var(--t-spring),
     background-color 180ms;
 }
 .ab-root .ab-topbar-mode-btn:hover {
@@ -514,14 +496,12 @@
   box-sizing: border-box;
   border: 1px solid var(--rim);
   background: var(--glass);
-  box-shadow:
-    inset 0 1px 3px #ffffff06,
+  box-shadow: inset 0 1px 3px #ffffff06,
     0 1px 5px #0000000a;
   border-radius: 16px;
   padding: var(--space) clamp(18px, 1.8vw, 32px);
   min-width: 0;
-  transition:
-    border-color 180ms,
+  transition: border-color 180ms,
     box-shadow 180ms,
     transform 220ms var(--t-spring);
 }
@@ -550,8 +530,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.7em;
-  transition:
-    background-color 180ms,
+  transition: background-color 180ms,
     transform 200ms var(--t-spring);
 }
 .ab-root .window-button:hover {
@@ -589,8 +568,7 @@
   padding: 3px 6px;
   border-radius: 7px;
   cursor: pointer;
-  transition:
-    background-color 120ms,
+  transition: background-color 120ms,
     color 120ms;
 }
 .ab-root[data-scheme] .ab-crumbs .ab-canvas-path button + button::before {
@@ -615,8 +593,6 @@
   letter-spacing: -0.02em;
   line-height: 1.24;
 }
-
-/* 右上角 SVG 图标工具栏：晶透玻璃底座 + 灵动按压回弹 */
 .ab-root[data-scheme] .ab-view-heading .ab-action-strip {
   gap: 4px;
   padding: 4px;
@@ -644,8 +620,7 @@
   background: transparent;
   color: var(--sub);
   cursor: pointer;
-  transition:
-    background-color 140ms var(--t-ease),
+  transition: background-color 140ms var(--t-ease),
     color 140ms var(--t-ease),
     transform 130ms var(--t-spring),
     box-shadow 140ms;
@@ -670,7 +645,7 @@
   box-shadow: 0 4px 12px -5px color-mix(in srgb, var(--acc-fill) 75%, transparent);
 }
 .ab-root[data-scheme] .ab-action-strip .ab-action-icon[aria-pressed='true']:enabled:hover {
-  background:var(--acc-fill);
+  background: var(--acc-fill);
   filter: brightness(1.06);
   color: var(--acc-ink);
 }
@@ -685,8 +660,6 @@
     height: 40px;
   }
 }
-
-/* 下拉菜单与右键菜单：通透玻璃浮层 */
 .ab-root[data-scheme] .ab-nav-menu {
   position: fixed;
   inset: auto;
@@ -728,8 +701,7 @@
   font-size: 13.5px;
   font-weight: 500;
   color: var(--ink);
-  transition:
-    background-color 120ms,
+  transition: background-color 120ms,
     color 120ms;
 }
 .ab-root[data-scheme] .ab-canvas-add .ab-reset-options button:hover,
@@ -740,8 +712,6 @@
   color: var(--acc);
   outline: 0;
 }
-
-/* 命令搜索弹窗 */
 .ab-root[data-scheme] .v2-palette[open] {
   position: relative;
   padding: 10px 10px 12px;
@@ -773,8 +743,6 @@
   color: var(--acc);
   font-weight: 600;
 }
-
-/* 卡片、能力徽章与表单控件：克制精致、细腻高光边界 */
 .ab-root[data-scheme] .ab-card {
   background: var(--glass);
   border: 1px solid var(--t-line);
@@ -913,8 +881,7 @@
   );
   border-color: transparent;
   color: var(--acc-ink);
-  box-shadow:
-    0 6px 16px -8px color-mix(in srgb, var(--acc-fill) 72%, transparent),
+  box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--acc-fill) 72%, transparent),
     inset 0 1px 0 rgb(255 255 255 / 0.24);
 }
 .ab-root[data-scheme] .ab-btn.primary:hover:not(:disabled) {
@@ -930,8 +897,6 @@
   background: var(--acc-wash);
   color: var(--acc);
 }
-
-/* 浮层保存栏：毛玻璃灵动岛胶囊 */
 .ab-root[data-scheme] .ab-savebar {
   border: 1px solid color-mix(in srgb, var(--acc) 40%, var(--t-line-strong));
   border-radius: 999px;
@@ -988,8 +953,6 @@
 @container savebar (max-width: 260px) {
   .ab-root[data-scheme] .ab-savebar .msg::after { display: none; }
 }
-
-/* 概览舞台区：星辉几何极光纹理 + 精致控制舱 + 卡片数据层次 */
 .ab-root[data-scheme] .ab-stage {
   border: 1px solid var(--t-line);
   border-radius: 22px;
@@ -999,8 +962,7 @@
 .ab-root[data-scheme] .ab-stage-top {
   position: relative;
   padding: 24px 28px;
-  background:
-    radial-gradient(
+  background: radial-gradient(
       420px 220px at 8% 0%,
       color-mix(in srgb, var(--acc) 14%, transparent),
       transparent 72%
@@ -1020,8 +982,7 @@
   width: 92px;
   height: 92px;
   border-radius: 26px;
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--acc) 26%, var(--t-line)),
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--acc) 26%, var(--t-line)),
     0 14px 30px -16px color-mix(in srgb, var(--acc) 60%, transparent);
 }
 .ab-root[data-scheme] .ab-stage-portrait > span {
@@ -1032,11 +993,10 @@
   );
 }
 .ab-root[data-scheme] .ab-ov-bot-row {
-  isolation:isolate;
-  contain:layout paint;
+  isolation: isolate;
+  contain: layout paint;
   border-radius: 16px;
-  transition:
-    border-color 150ms,
+  transition: border-color 150ms,
     transform 150ms var(--t-ease);
 }
 .ab-root[data-scheme] .ab-ov-bot-row:hover {
@@ -1044,13 +1004,13 @@
 }
 .ab-root[data-scheme] .ab-ov-bot-id,
 .ab-root[data-scheme] .ab-ov-bot-mood {
-  position:relative;
-  inset:auto;
-  height:auto;
-  min-height:0;
-  transform:none;
-  writing-mode:horizontal-tb;
-  text-orientation:mixed;
+  position: relative;
+  inset: auto;
+  height: auto;
+  min-height: 0;
+  transform: none;
+  writing-mode: horizontal-tb;
+  text-orientation: mixed;
 }
 .ab-root[data-scheme] .ab-ov-bot-avatar {
   background: linear-gradient(
@@ -1063,8 +1023,7 @@
   background: linear-gradient(90deg, var(--acc-fill), var(--eye));
 }
 .ab-root[data-scheme] .ab-boot {
-  background:
-    radial-gradient(
+  background: radial-gradient(
       380px 220px at 90% 0%,
       color-mix(in srgb, var(--eye) 14%, transparent),
       transparent 70%
@@ -1084,8 +1043,6 @@
 .ab-root[data-scheme] .ab-kbd {
   font-family: var(--ab-mono);
 }
-
-/* 添加配置 / 多份配置弹窗：通透玻璃弹窗 + 键盘高亮反馈 */
 .ab-root[data-scheme] .ab-group-picker {
   width: min(92vw, 540px);
   padding: 22px 24px;
@@ -1113,8 +1070,7 @@
   border: 1px solid var(--t-line);
   border-radius: 13px;
   background: var(--surface);
-  transition:
-    border-color 130ms,
+  transition: border-color 130ms,
     background-color 130ms,
     transform 120ms var(--t-ease);
 }
@@ -1153,8 +1109,6 @@
   background: var(--off-bg);
   color: var(--off);
 }
-
-/* 导航和状态入口 */
 .ab-root[data-scheme] .v2-nav:not([data-collapsed]) > header {
   border: 0;
   gap: 15px;
@@ -1261,19 +1215,19 @@
   padding-inline-start: 10px;
 }
 .ab-root[data-scheme] .v2-nav .v2-folder-toggle svg {
-  box-sizing:border-box;
-  width:24px;
-  height:24px;
-  padding:3px;
-  background:var(--glass);
-  border:1px solid var(--rim);
-  border-radius:8px;
-  transition:transform 240ms var(--t-spring), background 160ms;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+  background: var(--glass);
+  border: 1px solid var(--rim);
+  border-radius: 8px;
+  transition: transform 240ms var(--t-spring), background 160ms;
 }
 .ab-root[data-scheme] .v2-nav .v2-folder-toggle:is(:hover,[aria-expanded=true]) svg {
-  color:var(--acc);
-  background:var(--acc-soft);
-  border-color:transparent;
+  color: var(--acc);
+  background: var(--acc-soft);
+  border-color: transparent;
 }
 .ab-root .ab-branch-chevron { display: inline-grid; place-items: center; flex: none; width: 22px; height: 24px; margin-inline-start: auto; border-radius: 7px; color: var(--acc); background: var(--acc-wash); }
 .ab-root .ab-branch-chevron svg { width: 18px; height: 18px; transform: rotate(-90deg); transition: transform .24s var(--t-spring); }
@@ -1283,17 +1237,16 @@
 }
 .ab-root .canvas-entries .v2-item .v2-label { min-width: 0; flex: 1 1 auto; text-align: start; }
 .ab-root .canvas-entries .v2-status { flex: none; }
-/* Built-in desktop rail. Narrow drawers and manually resized rails keep compact controls. */
-.ab-root[data-scheme^='default-'] .v2-nav {
+.ab-root:is([data-scheme^='default-'],[data-theme-trim]) .v2-nav {
   background: var(--panel);
   box-shadow: inset -1px 0 var(--hair);
 }
-.ab-root[data-scheme^='default-'] .v2-nav > header > .v2-brand-btn {
+.ab-root:is([data-scheme^='default-'],[data-theme-trim]) .v2-nav > header > .v2-brand-btn {
   color: var(--brand-on);
   background: var(--brand-fill);
   box-shadow: none;
 }
-.ab-root[data-scheme^='default-'] .ab-wrap > .v2-nav:not([data-collapsed]) {
+.ab-root:is([data-scheme^='default-'],[data-theme-trim]) .ab-wrap > .v2-nav:not([data-collapsed]) {
   padding: 18px 11px 40px 16px;
 }
 @container ab-nav (min-width: 218px) {
@@ -1424,8 +1377,7 @@
   box-shadow: none;
 }
 .ab-root[data-scheme] .ab-switch:after {
-  transition:
-    width 150ms,
+  transition: width 150ms,
     transform 260ms var(--t-spring);
 }
 .ab-root[data-scheme] .ab-switch {
@@ -1469,7 +1421,6 @@
     font-size: 13px;
   }
 }
-/* 窄屏和移动态 */
 @media (max-width: 640px) {
   .ab-root[data-scheme] .ab-wrap {
     padding: 0;
@@ -1598,8 +1549,6 @@
 .ab-root[data-scheme] .v2-nav:not([data-collapsed]) header .ab-runtime {
   flex: none;
 }
-
-/* 字体偏好在控制台根节点生效，字样预览单独应用各自字栈。 */
 @font-face {
   font-family: 'AuraBot Maple';
   src: local('Maple Mono CN'), local('Maple Mono CN Regular'), local('MapleMono-CN-Regular'),
@@ -1612,7 +1561,6 @@
   font-family: var(--ab-font);
   font-variant-numeric: lining-nums tabular-nums;
 }
-/* Maple Mono CN uses wider CJK advances than the proportional UI fonts. */
 .ab-root[data-font=maple] { --maple-spacing: 1; }
 .ab-root[data-font=maple], .ab-root .font-setting [data-font=maple] {
   --ab-font: 'AuraBot Maple', DengXian, '等线', 'Yuanti SC', '圆体', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
@@ -1633,15 +1581,15 @@
   font-size: var(--entry-size);
   color: var(--ink);
 }
-.ab-root[data-scheme] .v2-nav:not([data-collapsed]) :is(.v2-group-head > button:not(.v2-folder-toggle),.v2-folder-link) {font-size:var(--entry-size)}
-.ab-root[data-scheme] .v2-nav:not([data-collapsed]) .v2-folder-body .v2-item > button:first-child {padding-left:12px}
+.ab-root[data-scheme] .v2-nav:not([data-collapsed]) :is(.v2-group-head > button:not(.v2-folder-toggle),.v2-folder-link) {font-size: var(--entry-size)}
+.ab-root[data-scheme] .v2-nav:not([data-collapsed]) .v2-folder-body .v2-item > button:first-child {padding-left: 12px}
 @container ab-nav (max-width:205px) {
   .ab-root[data-scheme] .v2-nav:not([data-collapsed]) .v2-group .v2-item > button:first-child {
     padding-inline: 14px 5px;
     min-height: 40px;
-    font-size:calc(15px * var(--ab-scale));
+    font-size: calc(15px * var(--ab-scale));
   }
-  .ab-root[data-scheme] .v2-nav:not([data-collapsed]) :is(.v2-group-head > button:not(.v2-folder-toggle),.v2-folder-link,.v2-item:not(.v2-group *) > button:first-child) {font-size:calc(15px * var(--ab-scale))}
+  .ab-root[data-scheme] .v2-nav:not([data-collapsed]) :is(.v2-group-head > button:not(.v2-folder-toggle),.v2-folder-link,.v2-item:not(.v2-group *) > button:first-child) {font-size: calc(15px * var(--ab-scale))}
 }
 @media (max-width: 640px) {
   .ab-root[data-scheme] .v2-drawer .v2-nav:not([data-collapsed]) {
@@ -1700,38 +1648,42 @@
 @keyframes ab-drawer-in { from { transform: translateX(-100%); } }
 @keyframes ab-drawer-shade { from { opacity: 0; } }
 .ab-root .account-face {
-  display:inline-grid;
-  position:relative;
-  place-items:center;
-  width:var(--avatar-size,36px);
-  height:var(--avatar-size,36px);
-  flex:none;
-  vertical-align:middle;
+  display: inline-grid;
+  position: relative;
+  place-items: center;
+  width: var(--avatar-size,36px);
+  height: var(--avatar-size,36px);
+  flex: none;
+  vertical-align: middle;
 }
 .ab-root .account-face > :is(img,b) {
-  grid-area:1/1;
-  display:grid;
-  place-items:center;
-  width:100%;height:100%;object-fit:cover;
-  border-radius:50%;
-  background:var(--acc-wash);
-  color:var(--acc);
-  font:500 calc(var(--avatar-size,36px) * .44)/1 var(--ab-font);
+  grid-area: 1/1;
+  display: grid;
+  place-items: center;
+  width: 100%;height: 100%;object-fit: cover;
+  border-radius: 50%;
+  background: var(--acc-wash);
+  color: var(--acc);
+  font: 500 calc(var(--avatar-size,36px) * .44)/1 var(--ab-font);
 }
-.ab-root .account-face img {position:absolute;inset:0}
-.ab-root .account-face img[hidden] {display:none}
-.ab-root .account-face:not([data-online]) > :is(img,b) {filter:grayscale(1);opacity:.72}
+.ab-root .account-face img {position: absolute;inset: 0}
+.ab-root .account-face img[hidden] {display: none}
+.ab-root .account-face:not([data-online]) > :is(img,b) {filter: grayscale(1);opacity: .72}
 .ab-root .account-face::after {
-  content:'';position:absolute;bottom:1%;right:1%;width:23%;height:23%;border-radius:50%;
-  background:#96a1b4;box-shadow:0 0 0 2px var(--surface);
+  content: '';position: absolute;bottom: 1%;right: 1%;width: 23%;height: 23%;border-radius: 50%;
+  background: #96a1b4;box-shadow: 0 0 0 2px var(--surface);
 }
-.ab-root .account-face[data-online]::after {background:#40dba0}
+.ab-root .account-face[data-online]::after {background: #40dba0}
 
 .ab-root .ab-plugin-usage {
   margin-block-end: 16px;
   color: var(--sub);
   font-weight: 400;
   overflow-wrap: anywhere;
+}
+.ab-root .ab-grid > .ab-plugin-usage,
+.ab-root .ab-database > .ab-note {
+  margin-block: 0;
 }
 .ab-root .ab-plugin-usage h3 {
   color: var(--ink);
@@ -1830,43 +1782,43 @@
   gap: 8px;
   flex-wrap: wrap;
 }
-.ab-root .ab-view-heading:has(.ab-action-strip) {position:relative;z-index:3}
+.ab-root .ab-view-heading:has(.ab-action-strip) {position: relative;z-index: 3}
 .ab-root[data-scheme] .ab-content :is(input:not([type]),input[type=text],input[type=url],input[type=search],input[type=email],input[type=password],textarea)[data-empty] {
-  background-image:linear-gradient(color-mix(in srgb,var(--sub) 28%,transparent) 0 0);
-  background-size:100% 1px;
-  background-repeat:no-repeat;
-  background-origin:content-box;
-  background-position:center;
+  background-image: linear-gradient(color-mix(in srgb,var(--sub) 28%,transparent) 0 0);
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+  background-origin: content-box;
+  background-position: center;
 }
 .ab-root[data-scheme] .ab-content :is(input,textarea)[data-empty]:placeholder-shown:not([placeholder=""]) {
-  background-position:center calc(50% + .6em);
+  background-position: center calc(50% + .6em);
 }
 @media (min-width: 769px) and (hover: hover) {
-  .ab-root .ab-action-strip .ab-action-icon {position:relative}
+  .ab-root .ab-action-strip .ab-action-icon {position: relative}
   .ab-root .ab-action-strip .ab-action-icon[data-hint]::after {
-    content:attr(data-hint);
-    position:absolute;
-    z-index:40;
-    inset:calc(100% + 8px) 0 auto auto;
-    width:max-content;
-    max-width:min(260px,70vw);
-    white-space:normal;
-    padding:6px 10px;
-    border:1px solid var(--rim);
-    border-radius:9px;
-    color:var(--ink);
-    background:var(--surface);
-    box-shadow:0 5px 15px #0002;
-    font:500 13px/1.5 var(--ab-font, sans-serif);
-    opacity:0;
-    pointer-events:none;
-    transform:translateY(-3px);
-    transition:opacity .12s,transform .12s;
+    content: attr(data-hint);
+    position: absolute;
+    z-index: 40;
+    inset: calc(100% + 8px) 0 auto auto;
+    width: max-content;
+    max-width: min(260px,70vw);
+    white-space: normal;
+    padding: 6px 10px;
+    border: 1px solid var(--rim);
+    border-radius: 9px;
+    color: var(--ink);
+    background: var(--surface);
+    box-shadow: 0 5px 15px #0002;
+    font: 500 13px/1.5 var(--ab-font, sans-serif);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-3px);
+    transition: opacity .12s,transform .12s;
   }
   .ab-root .ab-action-strip .ab-action-icon:not([aria-expanded=true]):is(:hover,:focus-visible)::after {
-    opacity:1;
-    transform:none;
-    transition-delay:180ms;
+    opacity: 1;
+    transform: none;
+    transition-delay: 180ms;
   }
 }
 @media (max-width: 768px) {
@@ -2015,10 +1967,19 @@
     font-size: calc(14px * var(--ab-scale));
   }
 }
-.ab-root .window-light:has(> .ab-theme-artwork) { background: none; }
-.ab-root .window-light:has(> .ab-theme-artwork)::before { content: none; }
+.ab-root .window-light:has(> :is(.ab-theme-artwork, .ab-theme-scene)) { background: none; }
+.ab-root .window-light:has(> :is(.ab-theme-artwork, .ab-theme-scene))::before { content: none; }
 .ab-root .window-light > .ab-theme-artwork {
   width: 100%;
   height: 100%;
   opacity: .24;
+}
+.ab-root[data-theme-trim] .v2-nav .ab-branch-chevron { background: transparent; }
+.ab-root .window-light > .ab-theme-scene {
+  position: absolute;
+  inset: 0;
+  background: right bottom / contain no-repeat;
+}
+@media (max-width: 720px) {
+  .ab-root .window-light > .ab-theme-scene { background-size: 155% auto; }
 }

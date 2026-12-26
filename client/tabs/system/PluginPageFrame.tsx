@@ -45,7 +45,7 @@ export function PluginPageFrame({
       url.origin,
     )
   }
-  useEffect(send, [key, appearance.accent, url])
+  useEffect(send, [key, mode, appearance.accent, url])
   if (!['http:', 'https:'].includes(url.protocol)) return <p>无法打开此地址</p>
   if (/\.(json|txt|md|xml|csv)$/i.test(url.pathname))
     return (

@@ -22,7 +22,6 @@ test('按 DSH 继承工具规则切换主会话的可见工具，混合发言时
       return () => local.delete(name)
     },
     restrict({ allow, deny = [] }) {
-      // DSH accepts arbitrary deny names but validates inherited allow names.
       if (allow?.some(name => !inherited.includes(name)))
         throw Error('unknown tool; known inherited tools: ' + inherited.join(', '))
       const filter = name => (!allow || allow.includes(name)) && !deny.includes(name)

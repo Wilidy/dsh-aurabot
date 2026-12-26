@@ -1,4 +1,3 @@
-/* LinkButton: .btn on an <a>, plus a larger size. */
 :where(.ab-root) a.btn { text-decoration: none; }
 :where(.ab-root) .btn-lg { height: 46px; padding-inline: var(--oa-s5); font-size: var(--oa-fs-lg); font-weight: 600; }
 :where(.ab-root) .btn:focus-visible { outline: 2px solid var(--oa-ring); outline-offset: 2px; }

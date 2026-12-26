@@ -87,7 +87,6 @@ function makeKernelFixture(t, { builtins = [], initialConfig = {}, core = {} } =
   }
 }
 
-
 test('覆盖配置不进入实例文件，重排同名插件的实例后各自保留密钥', t => {
   makeKernelFixture(t)
   const schemas = new Map([['example', [

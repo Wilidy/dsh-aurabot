@@ -13,8 +13,6 @@ import { withChatSettings } from '../../modules/chat/context/settings.ts'
 
 type RevisitOrigin = { chat: string; senders: string[] }
 
-// 主动任务没有可复用的入站 Session。只从真实连接和当前注册表构造目标，
-// 不把上一个异步回调的身份带进无人值守的群聊。
 export function createBackgroundScope({ registry, modules, getConfig, current }) {
   return function resolve(target: Target, origin?: RevisitOrigin) {
     try { assertTarget(target) } catch { return }
@@ -26,7 +24,6 @@ export function createBackgroundScope({ registry, modules, getConfig, current })
     if (!bot?.selfId || isSandboxBot(bot)) return
     const selfId = bot.selfId
     const room = roomKey(target)
-    // 周期检查从插件自己的分组发起，不能因某次读取恰好发生在其他聊天回合而改变归属。
     const bound: ChatBinding | undefined = caller?.moduleId === 'purpose' ? undefined : current.getStore()
     const senders = origin ? [...new Set(origin.senders)] : [target.type === 'private' ? target.id : '']
     function lookup() {

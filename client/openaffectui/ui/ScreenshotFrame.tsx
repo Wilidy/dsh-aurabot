@@ -1,5 +1,4 @@
 import * as React from 'react';
-/** Soft rounded frame with shadow around a real screenshot. Lazy image with intrinsic size. */
 export function ScreenshotFrame({ src, alt, width, height, caption }: {
   src: string; alt: string; width: number; height: number; caption?: string;
 }) {

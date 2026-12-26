@@ -210,7 +210,6 @@ test('正式宿主升级旧沙盒后保留开关、群聊、私聊和附件，�
   url = await ready(true)
   await validateOnline()
 
-  // 内置沙盒固定在根。子组配置、复制和暂停均不能带走首页沙盒。
   const initial = canvasTree()
   const nested = await app.modules.changeGroup({ type: 'add', parentId: initial.rootId, label: '暂停测试' }, initial.revision)
   const group = nested.groups.find(row => row.label === '暂停测试')
@@ -236,7 +235,6 @@ test('正式宿主升级旧沙盒后保留开关、群聊、私聊和附件，�
   url = await ready(true)
   await validateOnline()
 
-  // 离线维护要求启停状态优先于沙盒和核心模块的首次默认值。
   fixture.dispose()
   const before = canvasTree()
   const row = before.instances.find(instance => instance.moduleId === id)

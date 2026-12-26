@@ -6,7 +6,6 @@ import { developmentPlugins, linkedRepository } from '../dev-repositories.ts'
 import { scanUser, userDir, type ModuleDef, type UserModule } from '../loader.ts'
 import { panelMetadata } from './panel-metadata.ts'
 
-// 恢复与日常加载共享来源选择。切换开发模式只替换入口，配置仍用原来的 ID。
 export function pluginSources(builtins: ReadonlyMap<string, ModuleDef>) {
   const devDir = process.env.AURABOT_DEV === '1' && process.env.AURABOT_DEV_PLUGINS
   const roots = devDir ? [userDir(), devDir] : [userDir()]
@@ -25,7 +24,6 @@ export function pluginSources(builtins: ReadonlyMap<string, ModuleDef>) {
   return { devDir, roots, scanSources }
 }
 
-// 只读取本机静态声明。缺包时保留离线配置，实际运行仍受加载器限制。
 export function restorePolicy(builtins: ModuleDef[]): ReusablePolicy {
   const flags = new Map(builtins.map(def => [packageName(def.id), def.reusable === true]))
   let sources: Map<string, UserModule> | undefined
@@ -41,11 +39,6 @@ export function restorePolicy(builtins: ModuleDef[]): ReusablePolicy {
   }
 }
 
-// 发现包不等于添加配置。只有框架负责在空档案中安装这一组初始能力。
-//
-// 这份清单只包含启动控制台和默认陪伴态确实需要的能力。模型、人格、
-// 聊天、记忆、表情包等作用域覆盖能力必须由用户在插件配置中主动添加，
-// 否则空档案会被悄悄填满一批用户从未选择过的配置。
 const initialPlugins = new Set([
   'hook', 'logger', 'database-sqlite', 'database', 'subscriptions', 'http', 'browser', 'ffmpeg',
   'voice', 'imagegen', 'asr', 'outbound-filter', sandboxAdapterId,

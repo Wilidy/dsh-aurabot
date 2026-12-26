@@ -2,33 +2,20 @@ import * as React from 'react';
 import { faNum } from './digits';
 import { cx } from './yv';
 
-/** Weekday letters by JS getDay() (0 = Sunday): ی د س چ پ ج ش. */
 export const WEEKDAY_LETTERS = ['ی', 'د', 'س', 'چ', 'پ', 'ج', 'ش'] as const;
 
-const AREA = 96; // px of the tallest bar
+const AREA = 96;
 
-/**
- * Seven bars for the last seven days, oldest first (so the oldest sits at the right edge in RTL), with the Persian weekday
- * letter under each and the value above. Today is the green bar; the others are quiet grey. An optional usual-range band
- * is drawn behind the bars. A null value shows «—» and a short stub. Styles: src/styles/v3-weekbars.css.
- */
 export function WeekBars({ values, endWeekday, labels, today, bandLow, bandHigh, min, max, format, label, className }: {
-  /** Exactly seven values, oldest first; the last one is today. Missing days are null. */
   values: (number | null)[];
-  /** JS getDay() of the last bar (0 = Sunday ... 6 = Saturday); left out, today's weekday in the browser. */
   endWeekday?: number;
-  /** Seven letters to use instead of the computed weekday letters. */
   labels?: string[];
-  /** Index of the emphasised bar (default: the last). */
   today?: number;
   bandLow?: number;
   bandHigh?: number;
-  /** Value range of the bars; left out, it is taken from the data with some air so small differences stay visible. */
   min?: number;
   max?: number;
-  /** Text of a value above a bar (default: Persian digits). */
   format?: (v: number) => string;
-  /** Accessible name of the whole chart. */
   label?: string;
   className?: string;
 }) {

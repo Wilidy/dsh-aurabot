@@ -19,8 +19,6 @@ async function directory(path: string) {
   return realpath(path)
 }
 
-// Only the server remembers the original paths. An explicit second request
-// can remove verified copies, never an arbitrary path supplied by the panel.
 export function workspaceTransfer(current: () => string) {
   type Receipt = { from: string; to: string; files: Map<string, string>; folders: string[]; expires: number }
   const receipts = new Map<string, Receipt>()

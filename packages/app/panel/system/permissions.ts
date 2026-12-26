@@ -48,7 +48,6 @@ export function registerPermissionRoutes({
           const known = rows.get(key)
           rows.set(key, { kind: known?.kind || 'group', id, name: known?.name && known.name !== id ? known.name : name || id })
         }
-        // OneBot 的群就是频道，逐群查询会再次请求整个群资料。
         if (b.protocol === 'onebot' || b.protocol === 'onebot-v11') {
           for (const g of guilds) put(g.id, g.name)
           return
@@ -95,7 +94,7 @@ export function registerPermissionRoutes({
     )
       return { ok: false, message: '权限修改需要 POST JSON 请求' }
     const body = await readBody(req)
-    if (body?.kind !== 'group') return {ok:false,message:'仅支持群聊设置'}
+    if (body?.kind !== 'group') return { ok: false, message: '仅支持群聊设置' }
     const result = changePermissions(getConfig(), body || {}, pipeline.list())
     if (!result.ok) return result
     setConfig(result.config)
@@ -127,7 +126,6 @@ export function registerPermissionRoutes({
       const wanted = new Set(exact.map((rule) => rule.id))
       for (const row of directory.labelsFor(wanted, users))
         remember(row.platform, row.botId, row.id, row.label)
-      // 只为通讯录缺少的名字读取相应在线账号，按账号合并请求。
       const online = bots.list().filter((bot) => bot.status === 'online')
       await Promise.all(
         online.map(async (bot) => {
@@ -144,7 +142,6 @@ export function registerPermissionRoutes({
             for (const row of contacts)
               if (ids.has(row.id)) remember(bot.platform, bot.id, row.id, row.name || row.nick)
           } catch {
-            // 部分适配器不能列举好友或群，仍显示原始 ID。
           }
         }),
       )

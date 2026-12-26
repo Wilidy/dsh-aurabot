@@ -1,11 +1,8 @@
-/* Stepper: dots with a joining line, or a row of small bars. */
 :where(.ab-root) .stp { --stp-ease: cubic-bezier(0.22, 1, 0.36, 1); margin: 0; padding: 0; list-style: none; }
 :where(.ab-root) .stp-sr { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-/* dots */
 :where(.ab-root) .stp-dots { display: flex; align-items: flex-start; justify-content: center; gap: 0; }
 :where(.ab-root) .stp-item { position: relative; display: flex; flex: 1 1 0; flex-direction: column; align-items: center; gap: 6px; min-inline-size: 0; text-align: center; }
-:where(.ab-root) .stp-item::before { /* line towards the next step; drawn from the item's start edge to the next dot */
+:where(.ab-root) .stp-item::before {
   content: ''; position: absolute; inset-block-start: 13px; inset-inline-start: calc(50% + 18px); inline-size: calc(100% - 36px); block-size: 2px; border-radius: 1px;
   background: color-mix(in srgb, var(--oa-text) 12%, transparent);
 }
@@ -20,8 +17,6 @@
 :where(.ab-root) .stp-item[data-state='done'] .stp-dot { background: color-mix(in srgb, var(--oa-ok) 16%, transparent); color: var(--oa-ok); }
 :where(.ab-root) .stp-name { color: var(--oa-muted); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; transition: color 0.3s ease; }
 :where(.ab-root) .stp-item[data-state='now'] .stp-name { color: var(--oa-text); font-weight: 500; }
-
-/* bar */
 :where(.ab-root) .stp-segs { display: flex; gap: 4px; }
 :where(.ab-root) .stp-seg { flex: 1 1 0; block-size: 4px; border-radius: 2px; background: color-mix(in srgb, var(--oa-text) 10%, transparent); transition: background-color 0.35s ease; }
 :where(.ab-root) .stp-seg[data-state='done'] { background: var(--oa-text); }

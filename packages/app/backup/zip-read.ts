@@ -139,7 +139,7 @@ export async function readEntry(
   const invalid = () => new Error('备份文件校验失败：' + entry.name)
   if (output && entry.method === 0) {
     let checksum = 0
-    for (let offset = 0; offset < entry.size; ) {
+    for (let offset = 0; offset < entry.size;) {
       const part = await readExact(
         fh,
         Math.min(1024 * 1024, entry.size - offset),

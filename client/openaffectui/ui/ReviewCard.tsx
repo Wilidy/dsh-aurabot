@@ -3,13 +3,10 @@ import { Star } from '../icons';
 import { Avatar } from './Avatar';
 import { faNum } from './digits';
 
-/** One review: who wrote it, what job, stars, short text. Styles in src/styles/people.css. */
 export function ReviewCard({ name, hue = 210, job, stars, text, ago }: {
   name: string;
   hue?: number;
-  /** What the job was, e.g. «عروسی». */
   job?: string;
-  /** 1..5 */
   stars: number;
   text: string;
   ago?: string;

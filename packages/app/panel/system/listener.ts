@@ -6,7 +6,6 @@ import { loopbackEntry } from './loopback-entry.ts'
 
 export function consoleListener(ctx, log) {
   const instanceId = randomUUID()
-  // 旧书签和 Pocket 的实例探测仍使用此地址，登录完全由 DSH 处理。
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: '/aurabot/login',

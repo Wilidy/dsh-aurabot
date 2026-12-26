@@ -20,9 +20,10 @@ const getCached = (p, force = false) => {
   })
 }
 
-const post = (p, body?) =>
+const post = (p, body?, signal?: AbortSignal) =>
   fetch(API + p, {
     method: 'POST',
+    signal,
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body || {}),
   })

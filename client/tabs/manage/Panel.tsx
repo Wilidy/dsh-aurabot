@@ -1,3 +1,4 @@
+import { FlowNumber } from '../../core/ui/CountText.tsx'
 import React from '../../core/ui/react.ts'
 import { FieldControl } from '../../openaffectui/ui/FieldControl.tsx'
 import { CommandList } from './Commands.tsx'
@@ -52,7 +53,7 @@ export function ManageRenderers({ mods, st, go, reload }) {
       title="XML 渲染器"
       right={
         <div className="ab-flex">
-          <span className="ab-muted">{rows.length} 个实例</span>
+          <span className="ab-muted"><FlowNumber value={rows.length} /> 个实例</span>
           {reload && <Btn small onClick={() => reload()}>刷新</Btn>}
         </div>
       }
@@ -77,7 +78,7 @@ export function ManageRenderers({ mods, st, go, reload }) {
           </div>
           {groups.map(({ title, usage, names }) => (
             <div key={title}>
-              <span>{title} · {names.length}</span>
+              <span>{title} · <FlowNumber value={names.length} /></span>
               <small className="ab-muted">{usage}</small>
               <div className="ab-renderer-tags">
                 {names.map((name) => <code key={name}>{name}</code>)}
@@ -195,7 +196,7 @@ export function ManageTools({ mods, st, go, visible = true, origin = 'manage' })
       )}
       {preview && (
         <Btn kind="ghost" small onClick={() => go('manage', 'ab-manage-tools')}>
-          {'查看全部 ' + catalog.length + ' 个工具'}
+          查看全部 <FlowNumber value={catalog.length} /> 个工具
         </Btn>
       )}
     </Card>

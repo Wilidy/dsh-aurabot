@@ -1,5 +1,3 @@
-/* Chat Composer – written from scratch to match the look and motion of the public affectUI demo.
-   Panel tokens only; light/dark follow :root[data-theme='dark']; no 1px borders (tint + soft shadow). */
 :where(.ab-root) .cc {
   --cc-label: var(--oa-muted);
   --cc-ink: var(--oa-text);
@@ -19,25 +17,20 @@
 :where(.ab-root)[data-oa-dark] .cc { --cc-blue: #60a5fa; --cc-red: #f87171; --cc-red-bg: color-mix(in srgb, #ef4444 16%, transparent); }
 
 :where(.ab-root) .cc-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-/* the white card */
 :where(.ab-root) .cc-card {
   position: relative;
   border-radius: 14px;
   background: var(--oa-panel);
-  box-shadow:
-    0 0 0 0.5px color-mix(in srgb, var(--oa-text) 8%, transparent),
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--oa-text) 8%, transparent),
     0 1px 1px -1px color-mix(in srgb, var(--oa-text) 12%, transparent),
     0 4px 10px -6px color-mix(in srgb, var(--oa-text) 10%, transparent);
 }
 :where(.ab-root)[data-oa-dark] .cc-card { background: var(--oa-panel); box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--oa-text) 14%, transparent), inset 0 0.5px 0 color-mix(in srgb, var(--oa-text) 6%, transparent), 0 6px 14px -8px rgb(0 0 0 / 0.6); }
 :where(.ab-root) .cc-card > :not(.cc-fill) { position: relative; z-index: 1; }
-
-/* one hover fill that fades in under the pointer and glides between rows */
 :where(.ab-root) .cc-fill {
   position: absolute;
   top: 0;
-  left: 0; /* physical on purpose: positioned with translate from measured rects */
+  left: 0;
   inline-size: 0;
   block-size: 0;
   z-index: 0;
@@ -50,8 +43,6 @@
 }
 :where(.ab-root) .cc-fill[data-on='1'] { opacity: 1; }
 :where(.ab-root) .cc-fill[data-snap] { transition: none; }
-
-/* message field */
 :where(.ab-root) .cc-main { padding: 17px 17px 0; }
 :where(.ab-root) .cc-field {
   display: block;
@@ -80,8 +71,6 @@
 :where(.ab-root) .cc-live .cc-w { color: color-mix(in srgb, var(--oa-muted) 62%, transparent); animation: ab-oa-cc-word 0.26s var(--cc-glide) both; transition: color 0.22s ease; }
 :where(.ab-root) .cc-live.is-commit .cc-w { color: var(--oa-text); }
 @keyframes ab-oa-cc-word { from { opacity: 0; filter: blur(3px); transform: translateY(2px); } to { opacity: 1; filter: blur(0); transform: none; } }
-
-/* toolbar */
 :where(.ab-root) .cc-bar { display: flex; align-items: center; gap: 5px; padding: 17px 12px 12px; }
 :where(.ab-root) .cc-spacer { flex: 1 1 0; min-inline-size: 0; }
 :where(.ab-root) .cc-end { display: grid; justify-items: end; align-items: center; }
@@ -117,8 +106,6 @@
 :where(.ab-root) .cc-plus { padding: 0; }
 :where(.ab-root) .cc-icon-btn { padding: 0; }
 :where(.ab-root) .cc-discard { padding: 0; border-radius: 9px; color: var(--oa-text); background: var(--oa-panel); box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--oa-text) 9%, transparent), 0 1px 3px -1px color-mix(in srgb, var(--oa-text) 18%, transparent); }
-
-/* request approval: ring while idle, red pill once granted */
 :where(.ab-root) .cc-approve { display: inline-grid; justify-items: start; align-items: center; padding: 0; min-inline-size: 0; box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--oa-text) 8%, transparent); transition: color 0.18s ease, background-color 0.35s ease, box-shadow 0.35s ease; }
 :where(.ab-root) .cc-approve > span { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px 0 10px; white-space: nowrap; transition: opacity 0.32s ease, filter 0.32s ease; }
 :where(.ab-root) .cc-approve > .cc-ap-a { justify-self: stretch; }
@@ -131,8 +118,6 @@
 :where(.ab-root) .cc-hand { flex: none; transform-origin: 55% 90%; }
 :where(.ab-root) .cc-approve[data-state='loading'] .cc-hand { animation: ab-oa-cc-wave 0.7s ease-in-out infinite; }
 @keyframes ab-oa-cc-wave { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-16deg); } 50% { transform: rotate(14deg); } 80% { transform: rotate(-8deg); } }
-
-/* the label shimmer: two light sweeps over the loading time */
 :where(.ab-root) .cc-label { --cc-shine: color-mix(in srgb, var(--oa-muted) 38%, var(--oa-panel)); }
 :where(.ab-root) [data-state='loading'] .cc-label {
   background: linear-gradient(100deg, var(--cc-label) 38%, var(--cc-shine) 50%, var(--cc-label) 62%) 100% 0 / 260% 100% no-repeat;
@@ -142,15 +127,11 @@
   animation: ab-oa-cc-sweep calc(var(--cc-load, 1300ms) / 2) ease-in-out 2;
 }
 @keyframes ab-oa-cc-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
-
-/* model button */
 :where(.ab-root) .cc-model { padding: 0 8px 0 10px; gap: 4px; }
 :where(.ab-root) .cc-model-name { padding-inline-end: 2px; }
 :where(.ab-root) .cc-chev { transition: transform 0.26s var(--cc-glide); }
 :where(.ab-root) .cc-model[data-open='1'] { color: var(--cc-ink); }
 :where(.ab-root) .cc-model[data-open='1'] .cc-chev { transform: rotate(180deg); }
-
-/* send / use */
 :where(.ab-root) .cc-send {
   display: inline-flex; align-items: center; justify-content: center;
   inline-size: 34px; block-size: 34px; margin: 0; padding: 0;
@@ -161,12 +142,8 @@
 }
 :where(.ab-root) .cc-send:active:not(:disabled) { transform: scale(0.94); }
 :where(.ab-root) .cc-send:disabled { background: var(--oa-soft); color: color-mix(in srgb, var(--oa-muted) 70%, transparent); cursor: default; }
-
-/* dotted audio trace (always left-to-right, scrolls toward the buttons' opposite side) */
 :where(.ab-root) .cc-trace { display: inline-flex; align-items: center; justify-content: space-between; inline-size: 94px; block-size: 20px; margin-inline-end: 6px; }
 :where(.ab-root) .cc-trace i { display: block; inline-size: 3px; min-block-size: 3px; border-radius: 2px; background: var(--cc-blue); transition: height 0.1s linear; }
-
-/* tray */
 :where(.ab-root) .cc-tray {
   display: grid;
   padding: 7px 10px 5px;
@@ -200,8 +177,6 @@
 @keyframes ab-oa-cc-hop { 0%, 50%, 100% { transform: translateY(0); } 22% { transform: translateY(-5px); } 36% { transform: translateY(0); } }
 :where(.ab-root) .cc-folder { color: var(--cc-blue); }
 :where(.ab-root) .cc-go { color: var(--oa-muted); opacity: 0.7; }
-
-/* model picker: morphs out of the corner next to its button */
 :where(.ab-root) .cc-pop {
   --cc-blue: #3b82f6;
   position: fixed;
@@ -233,16 +208,11 @@
 :where(.ab-root) .cc-opt-check { flex: none; color: var(--cc-blue); }
 :where(.ab-root) .cc-pop-list .cc-opt { animation: ab-oa-cc-opt-in 0.24s 0.06s var(--cc-glide, ease) both; }
 @keyframes ab-oa-cc-opt-in { from { opacity: 0; } to { opacity: 1; } }
-
-/* narrow: the approval button collapses to its icon */
 @container (max-width: 430px) {
   :where(.ab-root) .cc-ap-label { display: none; }
   :where(.ab-root) .cc-approve > span { padding: 0 8px; }
   :where(.ab-root) .cc-bar { padding-inline: 10px; }
 }
-
-
-/* showcase-only chat layout (used by DemoChat) */
 :where(.ab-root) .demo-chat { display: flex; flex-direction: column; gap: var(--oa-s3); }
 :where(.ab-root) .demo-chat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--oa-s3); }
 :where(.ab-root) .demo-chat-msg { display: flex; flex-direction: column; gap: var(--oa-s1); max-inline-size: 85%; }
@@ -251,7 +221,5 @@
 :where(.ab-root) .demo-chat-bubble { margin: 0; padding: var(--oa-s2) var(--oa-s4); border-radius: var(--oa-radius-card); font-size: var(--oa-fs-md); line-height: 1.8; overflow-wrap: anywhere; white-space: pre-wrap; }
 :where(.ab-root) .demo-chat-user .demo-chat-bubble { background: var(--oa-primary); color: var(--oa-on-primary); }
 :where(.ab-root) .demo-chat-assistant .demo-chat-bubble { background: var(--oa-soft); }
-
-/* simple: a plain message box for talking to a person (field + send only) */
 :where(.ab-root) .cc[data-simple] .cc-main { padding: 14px 16px 0; }
 :where(.ab-root) .cc[data-simple] .cc-bar { padding: 6px 10px 10px; }

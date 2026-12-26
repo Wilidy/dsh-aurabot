@@ -3,8 +3,6 @@ import type { BotLike } from '../../../types/adapter/bot.ts'
 import { withAuraToolPrefix } from '../../../tools/index.ts'
 import type { ModuleRecord } from '../loader.ts'
 
-// These reply elements are handled by the built-in chat delivery pipeline,
-// independently of Satori component registration.
 const replyTags = new Map([
   ['stickers', ['sticker']],
   ['chat', ['message', 'text', 'img', 'file', 'quote']],
@@ -31,7 +29,6 @@ export function rendererInfo(
     try {
       for (const name of Object.keys(bot.replyElements ?? {})) extensions.add(name)
     } catch {
-      // An adapter can be disconnecting while the panel is reading its status.
     }
     for (const [cap, name] of standardMessageElements) {
       for (const type of ['private', 'group', 'channel'] as const) {
@@ -43,7 +40,6 @@ export function rendererInfo(
             break
           }
         } catch {
-          // Unsupported target types must not hide other capabilities.
         }
       }
     }

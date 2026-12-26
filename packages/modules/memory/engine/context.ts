@@ -79,7 +79,6 @@ export function createContextBuilder(deps: ContextDeps) {
     const samePerson = !isSharedRoom(chat.chatId)
 
     const owners = ownersForRoom(getConfig(), chat.chatId)
-    // Person cards aggregate private facts and must never be rendered in a group.
     const people = samePerson ? (chat.userId ? [chat.userId] : []) :
       [...new Set<string>((hub?.speakersOf?.(sessionId) || []).map(String).reverse())]
         .filter(qq => !owners.includes(qq))

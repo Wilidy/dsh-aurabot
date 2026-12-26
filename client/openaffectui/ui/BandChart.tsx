@@ -3,9 +3,7 @@ import { useMemo } from 'react';
 import { cx, toFaDigits } from './yv';
 
 export type BandChartPoint = {
-  /** Hour of the day, 0 to 24 (fractions allowed: 9.5 = 9:30). */
   hour: number;
-  /** null = no reading; the line breaks there. */
   value: number | null;
 };
 
@@ -14,32 +12,19 @@ const H = 120;
 const PAD = 12;
 const LABEL_Y = H + 16;
 
-/**
- * Day line with the person's usual range as a soft green band. Quiet by design: no grid, no value axis; hours along the bottom
- * (Persian digits, the axis text itself runs left to right). Missing readings leave gaps, a lone reading shows as a small dot,
- * and the newest reading is marked with a dot (amber when it is outside the band). Time starts at the right edge like the
- * kit's HrDayChart (`rtl`, default); pass rtl={false} to run left to right. Styles: src/styles/v3-bandchart.css.
- */
 export function BandChart({ points, bandLow, bandHigh, min, max, from = 0, to = 24, ticks = [0, 6, 12, 18], nowLabel, rtl = true, gapHours, current = true, label, className }: {
   points: BandChartPoint[];
   bandLow?: number;
   bandHigh?: number;
-  /** Value range of the plot; left out, it is taken from the data and band with some air. */
   min?: number;
   max?: number;
-  /** Window in hours (default 0 to 24). */
   from?: number;
   to?: number;
-  /** Hours that get a label (default 0, 6, 12, 18). */
   ticks?: number[];
-  /** Label under the newest reading, e.g. «الان». Ticks too close to it are dropped. */
   nowLabel?: string;
   rtl?: boolean;
-  /** A hole longer than this many hours between two readings also breaks the line. */
   gapHours?: number;
-  /** Mark the newest reading (default true). */
   current?: boolean;
-  /** Accessible description, e.g. «ضربان امروز». */
   label?: string;
   className?: string;
 }) {

@@ -3,6 +3,7 @@ import { FieldControl } from '../../../../client/openaffectui/ui/FieldControl.ts
 import { Button } from '../../../../client/openaffectui/ui/Button.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { LoadSkeleton } from '../../../../client/core/ui/Pending.tsx'
+import { usePageEdit } from '../../../../client/core/ui/page-edits.ts'
 import styles from './panel.css'
 import { rankNames as rank } from '../../../../src/core/config/permissions.ts'
 import { get, post } from '../../../../client/core/api/api.ts'
@@ -34,15 +35,19 @@ interface CellEdit {
   value: string
 }
 
-export function DatabasePage({ toast }: { toast(message: string, kind?: string): void }) {
+interface PendingCell extends CellEdit {
+  table: string
+  type: string
+}
+
+export function DatabasePage({ toast, usage }: { usage?: React.ReactNode; toast(message: string, kind?: string): void }) {
   const [view, setView] = useState('tables')
   const identities = view === 'identities'
   const [selectedTable, setTable] = useState('user'),
     [filter, setFilter] = useState(''),
     [page, setPage] = useState(0)
   const table = identities ? 'user' : selectedTable
-  const saving = useRef(false),
-    cancelBlur = useRef(false)
+  const saving = useRef(false)
   const [tables, setTables] = useState<string[] | null>(null),
     [groups, setGroups] = useState<IdentityGroup[]>([]),
     [data, setData] = useState<TableData | null>(null)
@@ -117,9 +122,71 @@ export function DatabasePage({ toast }: { toast(message: string, kind?: string):
       setBusy(false)
     }
   }
+  const [pending, setPending] = useState<Record<string, PendingCell>>({})
+  usePageEdit(Object.keys(pending).length > 0, {
+    label: '数据库 · ' + Object.keys(pending).length + ' 个单元格',
+    discard() {
+      setPending({})
+      setEdit(null)
+    },
+    async save() {
+      if (saving.current) return false
+      const writes = []
+      for (const [id, entry] of Object.entries(pending)) {
+        const { table, key, column, value, type } = entry
+        try {
+          let next: unknown = value
+          if (type === 'json' || type === 'boolean') next = JSON.parse(value)
+          if (type === 'boolean' && typeof next !== 'boolean') throw Error()
+          if (['integer', 'unsigned', 'double', 'float'].includes(type)) {
+            next = Number(value)
+            if (!value.trim() || !Number.isFinite(next)) throw Error()
+            if (['integer', 'unsigned'].includes(type) && !Number.isSafeInteger(next)) throw Error()
+            if (type === 'unsigned' && Number(next) < 0) throw Error()
+          }
+          writes.push({ id, table, key: JSON.parse(key), patch: { [column]: next } })
+        } catch {
+          toast(table + ' · ' + column + ' 字段值格式不正确', 'err')
+          return false
+        }
+      }
+      saving.current = true
+      setBusy(true)
+      setEdit(null)
+      const done = []
+      try {
+        for (const { id, ...payload } of writes) {
+          const result = await post(api + 'edit', payload)
+          if (!result.ok) throw Error(result.message || '数据库保存失败')
+          done.push(id)
+        }
+        return true
+      } finally {
+        if (done.length) {
+          setPending(current => {
+            const remaining = { ...current }
+            for (const id of done) delete remaining[id]
+            return remaining
+          })
+          refresh(n => n + 1)
+        }
+        saving.current = false
+        setBusy(false)
+      }
+    },
+  })
   function cell(row, key, column) {
-    const type = data.fields[column],
-      value = row[column]
+    const type = data.fields[column]
+    const id = JSON.stringify([table, key, column])
+    const value = pending[id]?.value ?? row[column]
+    const change = (value: string) => {
+      setPending(current => {
+        const next = { ...current }
+        if (value === asText(row[column])) delete next[id]
+        else next[id] = { table, key, column, value, type }
+        return next
+      })
+    }
     const identity = table === 'user' || table === 'channel'
     const authority = identity && column === 'auth'
     const editable =
@@ -138,10 +205,10 @@ export function DatabasePage({ toast }: { toast(message: string, kind?: string):
         <Button variant="plain"
           type="button"
           className="ab-db-cell"
+          data-pending={!!pending[id] || undefined}
           disabled={busy}
           title={'编辑 ' + column}
           onClick={() => {
-            cancelBlur.current = false
             setEdit({ key, column, value: asText(value) })
           }}
         >
@@ -150,34 +217,8 @@ export function DatabasePage({ toast }: { toast(message: string, kind?: string):
       ) : (
         display
       )
-    async function save(raw) {
-      const finish = () =>
-        setEdit((current) => (current?.key === key && current?.column === column ? null : current))
-      if (raw === asText(value)) {
-        finish()
-        return
-      }
-      try {
-        let next = raw
-        if (type === 'json' || type === 'boolean') next = JSON.parse(raw)
-        if (['integer', 'unsigned', 'double', 'float'].includes(type)) {
-          next = Number(raw)
-          if (!raw.trim() || !Number.isFinite(next)) throw Error()
-        }
-        if (
-          await write('edit', {
-            table,
-            key: JSON.parse(key),
-            patch: { [column]: next },
-          })
-        )
-          finish()
-      } catch {
-        toast('字段值格式不正确', 'err')
-      }
-    }
     if (authority) {
-      const options = table !== 'user' || value === 5 ? rank : rank.slice(0, row.botId ? 5 : 1)
+      const options = table !== 'user' || row[column] === 5 ? rank : rank.slice(0, row.botId ? 5 : 1)
       return (
         <div
           onBlur={(e) => {
@@ -196,7 +237,7 @@ export function DatabasePage({ toast }: { toast(message: string, kind?: string):
               value: String(i),
               label: i + ' · ' + name,
             }))}
-            onChange={(value) => void save(value)}
+            onChange={(value) => { change(value); setEdit(null) }}
           />
         </div>
       )
@@ -204,30 +245,28 @@ export function DatabasePage({ toast }: { toast(message: string, kind?: string):
     const editor = {
       autoFocus: true,
       'aria-busy': busy,
-      title: 'Enter 保存，Esc 取消',
+      title: 'Enter 完成编辑，Esc 取消',
       className: 'ab-db-cell-input',
       'aria-label': '编辑 ' + column,
-      value: edit.value,
-      'data-empty': !edit.value || undefined,
+      value: asText(value),
+      'data-empty': !asText(value) || undefined,
       onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Escape') {
           e.preventDefault()
-          cancelBlur.current = true
+          change(edit.value)
           setEdit(null)
         }
         if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
           e.preventDefault()
-          void save(edit.value)
+          setEdit(null)
         }
       },
     }
     return (
       <FieldControl
         {...editor}
-        onChange={(e) => setEdit({ ...edit, value: e.target.value })}
-        onBlur={(e) => {
-          if (!saving.current && !cancelBlur.current) void save(e.target.value)
-        }}
+        onChange={(e) => change(e.target.value)}
+        onBlur={() => setEdit(null)}
       />
     )
   }
@@ -238,7 +277,6 @@ export function DatabasePage({ toast }: { toast(message: string, kind?: string):
     setColumns({})
     setQuery('q=')
   }
-  // The catalog and the initial rows arrive independently. Reveal the layout together.
   const waiting = !catalogError && !error && (!tables || !data)
   return (
     <div className="ab-grid ab-database" aria-busy={waiting}>
@@ -255,6 +293,7 @@ export function DatabasePage({ toast }: { toast(message: string, kind?: string):
           </Btn>
         )}
       </p>
+      {usage}
       <Seg
         value={view}
         options={[

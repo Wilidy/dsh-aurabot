@@ -3,14 +3,8 @@ import { useState } from 'react';
 
 export type ProductImage = { src: string; alt: string; width?: number; height?: number };
 
-/**
- * One big product photo with small thumbnails under it. `main` overrides the big photo from outside
- * (e.g. the chosen color); tapping a thumbnail shows that one. No borders: tinted stage, ring on the chosen thumb.
- * Styles in src/styles/product.css.
- */
 export function ProductGallery({ images, main, label = 'عکس‌های محصول', className }: {
   images: ProductImage[];
-  /** Photo to show when the viewer has not tapped a thumbnail since `main` last changed. */
   main?: ProductImage;
   label?: string;
   className?: string;

@@ -126,7 +126,6 @@ test('以沙盒为测试传输，模拟真实账号连续七天核对主动私�
       },
     },
   )
-  // 只有传输层使用本地回环。调度器应跳过真正的沙盒账号。
   const account = {
     platform: 'qq', id: 'one', selfId: handle.bot.selfId, status: 'online',
     sendPrivateMessage: handle.bot.sendPrivateMessage.bind(handle.bot),

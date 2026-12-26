@@ -1,7 +1,6 @@
 import * as React from 'react';
 import type { CSSProperties } from 'react';
 
-/** Initials on a soft gradient (hue 0-360), or a photo when `src` is given. */
 export function Avatar({ name, hue = 210, size = 40, src, className }: {
   name: string;
   hue?: number;

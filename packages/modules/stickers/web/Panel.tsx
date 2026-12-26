@@ -1,3 +1,4 @@
+import { SaveBar } from '../../../../client/core/ui/SaveBar.tsx'
 import styles from './panel.css'
 import { confirmAction } from '../../../../client/core/ui/dialog.ts'
 import { accountName } from '../../../../client/core/ui/bot-account.ts'
@@ -37,7 +38,6 @@ const collectors = [
 
 function Stickers(props) {
   const [tab, setTab] = useState('settings')
-  // 第一次打开才请求账号图库。切回设置时保留用户的选择和进行中的导入。
   const [openedLibrary, setOpenedLibrary] = useState(false)
   return (
     <div className="ab-grid ab-stickers-panel">
@@ -784,7 +784,7 @@ function StickerCell({
   }
   const complete = Boolean(it.edited || (it.description && it.category))
   const status = captioning ? '正在 AI 补全中' : complete ? '已补全' : '待补全'
-  const values = draft || {
+  const original = {
     name: it.name || '',
     description: it.description || '',
     subject: it.subject || '',
@@ -792,6 +792,8 @@ function StickerCell({
     tags: (it.tags || []).join(' '),
     expected: it.edited || it.revision || '',
   }
+  const values = draft || original
+  const changed = !!draft && Object.keys(fields).some(key => values[key] !== original[key])
   useEffect(() => {
     if (!open) return
     const dialog = modal.current
@@ -868,6 +870,13 @@ function StickerCell({
           elementRef={modal}
           className="ab-dialog sticker-details"
           aria-label="编辑表情标注"
+          onKeyDown={event => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+              event.preventDefault()
+              event.stopPropagation()
+              if (changed) void save(false)
+            }
+          }}
           onCancel={(e) => {
             e.preventDefault()
             close()
@@ -893,6 +902,8 @@ function StickerCell({
               ×
             </Button>
           </div>
+          {changed && !captioning && <SaveBar save={() => save(false)} busy={busy}
+            discard={() => { setDraft(null); setError('') }} />}
           <div className="sticker-editor">
             <img src={API + scoped('/sticker/image?md5=' + it.md5)} alt={it.name || '表情'} />
             {captioning ? (
@@ -930,9 +941,6 @@ function StickerCell({
                     onChange={(e) => setHint(e.target.value)}
                   />
                 </label>
-                <Btn small kind="primary" disabled={busy} onClick={() => save(false)}>
-                  保存
-                </Btn>
                 <Btn small disabled={!hint.trim() || busy} onClick={() => save(true)}>
                   {busy ? '处理中…' : 'AI 纠正这张'}
                 </Btn>

@@ -39,7 +39,6 @@ export const defaultInboundAccess: InboundAccess = {
 type Actor = { platform: string; id: string }
 type Incoming = { type: string; channelId: string; userId: string }
 
-// 统一平台入口、控制台会话限制和插件显式查询。每次读取当前配置，保存后立即生效。
 export function createInboundFilter(read: () => InboundAccess | undefined) {
   const membership = (bot: Actor, message: Incoming) =>
     listMembership(read() ?? defaultInboundAccess, bot, message)

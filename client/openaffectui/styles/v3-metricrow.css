@@ -1,8 +1,7 @@
-/* MetricRow. Needs v3-base.css. */
 :where(.ab-root) .v3-row { display: flex; align-items: center; gap: 10px; inline-size: 100%; min-block-size: 52px; padding: 12px 0; margin: 0; border: 0; background: none; text-align: start; min-inline-size: 0; }
 :where(.ab-root) button.v3-row { cursor: pointer; border-radius: var(--v3-r-s); }
 :where(.ab-root) button.v3-row:focus-visible { outline: 2px solid var(--v3-text); outline-offset: 2px; }
-:where(.ab-root) .v3-row + .v3-row { box-shadow: 0 -1px 0 var(--v3-surface2); } /* tone gap between rows */
+:where(.ab-root) .v3-row + .v3-row { box-shadow: 0 -1px 0 var(--v3-surface2); }
 :where(.ab-root) .v3-row-ic { flex: none; display: inline-grid; place-items: center; color: var(--v3-muted); }
 :where(.ab-root) .v3-row-name { flex: 1; min-inline-size: 0; font-size: 0.9rem; font-weight: 500; }
 :where(.ab-root) .v3-row-val { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }

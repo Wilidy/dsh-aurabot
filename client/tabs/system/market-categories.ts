@@ -2,7 +2,6 @@ export const CATEGORY_LABEL = { tool: '工具', social: '互动服务', prompt: 
 
 type Item = { category?: string, kind?: string }
 
-// 兼容旧索引。kind 用于能力发现，不再叠加一个可见分类。
 export function marketCategory(item: Item): keyof typeof CATEGORY_LABEL {
   const category = item.category || item.kind
   if (category === 'prompt' || category === 'creative') return 'prompt'

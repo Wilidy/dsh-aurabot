@@ -19,7 +19,6 @@ export async function resolveShare(input: string, signal: AbortSignal, request =
   return { id: link.id, part: part ?? link.part ?? 1 }
 }
 
-// Read public videos anonymously. Never forward account cookies or expose signed CDN links.
 export async function downloadBili(
   video: { id: string; part: number },
   maxBytes: number,

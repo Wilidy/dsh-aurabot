@@ -1,171 +1,166 @@
-.ab-root[data-scheme] .ab-content > .ab-view {animation:none}
-.ab-root .ab-topbar-mode-btn svg {animation:none}
-.ab-root .ab-topbar-mode-btn g {transform-origin:12px 12px}
+.ab-root[data-scheme] .ab-content > .ab-view {animation: none}
+.ab-root .ab-topbar-mode-btn svg {animation: none}
+.ab-root .ab-topbar-mode-btn g {transform-origin: 12px 12px}
 .ab-root .ab-topbar-mode-btn [data-mode=ambient] .ab-mode-room,
-.ab-root .ab-topbar-mode-btn [data-mode=dashboard] .ab-mode-grid {opacity:0;transform:rotate(-70deg) scale(.48)}
-.ab-root .ab-topbar-mode-btn rect {transform-box:fill-box; transform-origin:center}
-.ab-root [data-leaving] {pointer-events:none}
-.ab-root .ab-picker-list {position:relative;isolation:isolate}
+.ab-root .ab-topbar-mode-btn [data-mode=dashboard] .ab-mode-grid {opacity: 0;transform: rotate(-70deg) scale(.48)}
+.ab-root .ab-topbar-mode-btn rect {transform-box: fill-box; transform-origin: center}
+.ab-root [data-leaving] {pointer-events: none}
+.ab-root .ab-picker-list {position: relative;isolation: isolate}
 .ab-root .ab-hover-track {
-  display:block;position:absolute;inset:0 auto auto 0;border-radius:10px;
-  pointer-events:none;opacity:0;z-index:-1;
-  background:color-mix(in srgb,var(--acc) 11%,transparent);
-  transition:transform .28s var(--ab-soft-ease),opacity .15s,width .2s var(--ab-soft-ease),height .2s var(--ab-soft-ease);
+  display: block;position: absolute;inset: 0 auto auto 0;border-radius: 10px;
+  pointer-events: none;opacity: 0;z-index: -1;
+  background: color-mix(in srgb,var(--acc) 11%,transparent);
+  transition: transform .28s var(--ab-soft-ease),opacity .15s,width .2s var(--ab-soft-ease),height .2s var(--ab-soft-ease);
 }
-.ab-root .ab-sel-pop .ab-hover-track {background:color-mix(in srgb,var(--acc) 9%,transparent)}
-.ab-root [data-dragging] .ab-hover-track {display:none}
-
-/* Canvas adaptations of affectUI's free Button, Icon Button, Progress Tracker,
-   Shimmer Loader, Popover and Dialog. Preserve theme colours, shape and density. */
+.ab-root .ab-sel-pop .ab-hover-track {background: color-mix(in srgb,var(--acc) 9%,transparent)}
+.ab-root [data-dragging] .ab-hover-track {display: none}
 .ab-root {
   --ab-soft-ease:cubic-bezier(.22,1,.36,1);
   --ab-settle:cubic-bezier(.18,.88,.25,1.28);
 }
 .ab-root[data-scheme] .ab-btn:not(.danger,.primary,.ghost) {
-  border-color:color-mix(in srgb,var(--ink) 16%,transparent);
-  background:color-mix(in srgb,var(--surface) 64%,var(--glass));
-  box-shadow:inset 0 1px 0 #ffffff0d,0 1px 2px #0409240b;
+  border-color: color-mix(in srgb,var(--ink) 16%,transparent);
+  background: color-mix(in srgb,var(--surface) 64%,var(--glass));
+  box-shadow: inset 0 1px 0 #ffffff0d,0 1px 2px #0409240b;
 }
 .ab-root[data-scheme] .ab-btn.primary {
-  border:1px solid color-mix(in srgb,var(--ink) 9%,transparent);
-  background:var(--acc-fill);
-  box-shadow:inset 0 1px 0 #ffffff35,0 3px 8px -5px var(--acc-fill);
+  border: 1px solid color-mix(in srgb,var(--ink) 9%,transparent);
+  background: var(--acc-fill);
+  box-shadow: inset 0 1px 0 #ffffff35,0 3px 8px -5px var(--acc-fill);
 }
-.ab-root[data-scheme] .ab-btn.ghost {background:transparent; border-color:var(--t-line)}
-.ab-root[data-scheme] .ab-btn:is(.sm,.ghost) {border-radius:10px}
+.ab-root[data-scheme] .ab-btn.ghost {background: transparent; border-color: var(--t-line)}
+.ab-root[data-scheme] .ab-btn:is(.sm,.ghost) {border-radius: 10px}
 .ab-root[data-scheme] .ab-ov-bots-head .ab-btn {
-  min-height:34px;padding:5px 12px;font-size:.9em;
+  min-height: 34px;padding: 5px 12px;font-size: .9em;
 }
 .ab-root[data-scheme] .ab-btn:not(.primary,.danger):hover:enabled {
-  background:color-mix(in srgb,var(--acc) 13%,var(--surface));
-  border-color:color-mix(in srgb,var(--acc) 35%,var(--t-line));
+  background: color-mix(in srgb,var(--acc) 13%,var(--surface));
+  border-color: color-mix(in srgb,var(--acc) 35%,var(--t-line));
 }
 .ab-root[data-scheme] .ab-btn[data-ui="button"]:active:enabled,
-.ab-root .ab-topbar-mode-btn:active {transform:none; scale:.956}
+.ab-root .ab-topbar-mode-btn:active {transform: none; scale: .956}
 .ab-root[data-scheme] .ab-topbar-mode-btn {
-  background:color-mix(in srgb,var(--surface) 52%,transparent);
-  border-radius:13px;
+  background: color-mix(in srgb,var(--surface) 52%,transparent);
+  border-radius: 13px;
 }
 .ab-root[data-scheme] .ab-topbar-mode-btn:hover {
-  background:var(--acc-wash);border-color:var(--acc);color:var(--acc)
+  background: var(--acc-wash);border-color: var(--acc);color: var(--acc)
 }
 .ab-root[data-scheme] .ab-group-picker {
   --picker-ink:color-mix(in srgb,var(--ink) 72%,var(--sub));
-  border-radius:22px;box-shadow:inset 0 1px 0 #fff1,0 26px 74px -18px #03091966,0 3px 12px #03091921;
+  border-radius: 22px;box-shadow: inset 0 1px 0 #fff1,0 26px 74px -18px #03091966,0 3px 12px #03091921;
 }
-.ab-root[data-scheme] .ab-group-picker .ab-picker-list {gap:3px;scrollbar-gutter:stable}
+.ab-root[data-scheme] .ab-group-picker .ab-picker-list {gap: 3px;scrollbar-gutter: stable}
 .ab-root[data-scheme] .ab-group-picker .ab-picker-list button {
-  text-align:start;background:transparent;border:1px solid transparent;padding:10px 12px;
+  text-align: start;background: transparent;border: 1px solid transparent;padding: 10px 12px;
 }
 .ab-root[data-scheme] .ab-group-picker .ab-picker-list button:enabled {
-  flex-direction:row;align-items:center;gap:10px;flex-wrap:nowrap;
+  flex-direction: row;align-items: center;gap: 10px;flex-wrap: nowrap;
 }
-.ab-root[data-scheme] .ab-group-picker .ab-picker-list button > span {flex:1 1 auto;min-width:0;text-align:start;overflow-wrap:anywhere}
-.ab-root[data-scheme] .ab-group-picker .ab-picker-list button > small {flex:none;margin-inline-start:auto;white-space:nowrap}
+.ab-root[data-scheme] .ab-group-picker .ab-picker-list button > span {flex: 1 1 auto;min-width: 0;text-align: start;overflow-wrap: anywhere}
+.ab-root[data-scheme] .ab-group-picker .ab-picker-list button > small {flex: none;margin-inline-start: auto;white-space: nowrap}
 .ab-root[data-scheme] .ab-group-picker .ab-picker-list button > span small:first-child:not(:only-child) {
-  color:var(--sub);font-family:var(--ab-mono);font-size:.76rem;
+  color: var(--sub);font-family: var(--ab-mono);font-size: .76rem;
 }
 .ab-root[data-scheme] .ab-group-picker .ab-picker-list button:enabled::after {
-  content:'';display:block;flex:none;width:7px;height:7px;transform:rotate(45deg);
-  border-block-start:1.7px solid;border-inline-end:1.7px solid;margin-inline-end:5px;
-  opacity:0;color:var(--acc);translate:-6px 0;
+  content: '';display: block;flex: none;width: 7px;height: 7px;transform: rotate(45deg);
+  border-block-start: 1.7px solid;border-inline-end: 1.7px solid;margin-inline-end: 5px;
+  opacity: 0;color: var(--acc);translate: -6px 0;
 }
 .ab-root[data-scheme] .ab-group-picker .ab-picker-list button:enabled:is([data-active],:focus-visible)::after {
-  opacity:1;translate:0;
+  opacity: 1;translate: 0;
 }
-.ab-root[data-scheme] .ab-group-picker .ab-picker-list button > span small {color:var(--picker-ink);line-height:1.5}
-.ab-root[data-scheme] .ab-group-picker input[type=search] {min-height:40px;border-radius:12px}
-.ab-root .ab-update-track.meter {overflow:hidden;height:6px;border-radius:10px;position:relative}
+.ab-root[data-scheme] .ab-group-picker .ab-picker-list button > span small {color: var(--picker-ink);line-height: 1.5}
+.ab-root[data-scheme] .ab-group-picker input[type=search] {min-height: 40px;border-radius: 12px}
+.ab-root .ab-update-track.meter {overflow: hidden;height: 6px;border-radius: 10px;position: relative}
 .ab-root .ab-update-track .meter-fill {
-  position:relative;overflow:hidden;border-radius:inherit;
-  background:linear-gradient(100deg,var(--acc),color-mix(in srgb,var(--acc) 68%,var(--ink)));
+  position: relative;overflow: hidden;border-radius: inherit;
+  background: linear-gradient(100deg,var(--acc),color-mix(in srgb,var(--acc) 68%,var(--ink)));
 }
-.ab-root [data-ui=steps] > i,.ab-root .ab-update-track .meter-fill {isolation:isolate}
+.ab-root [data-ui=steps] > i,.ab-root .ab-update-track .meter-fill {isolation: isolate}
 .ab-root .ab-update-track .meter-fill::before {
-  content:'';position:absolute;inset:0;transform:translateX(-110%);
-  background:linear-gradient(106deg,transparent 24%,#fff9 50%,transparent 76%);
+  content: '';position: absolute;inset: 0;transform: translateX(-110%);
+  background: linear-gradient(106deg,transparent 24%,#fff9 50%,transparent 76%);
 }
-.ab-root[data-scheme] .ab-update-track .pending {width:36%}
-.ab-root .ab-update-progress .ab-update-line strong {font-weight:550}
+.ab-root[data-scheme] .ab-update-track .pending {width: 36%}
+.ab-root .ab-update-progress .ab-update-line strong {font-weight: 550}
 .ab-root[data-scheme] :is(.ab-input, .ab-textarea, .ab-select, .ab-sel-btn, .ab-sel-search) {
-  transition:background-color .18s,border-color .18s,box-shadow .24s var(--ab-soft-ease);
+  transition: background-color .18s,border-color .18s,box-shadow .24s var(--ab-soft-ease);
 }
 .ab-root[data-scheme] :is(.ab-input,.ab-textarea,.ab-sel-btn,.ab-sel-search):enabled:focus-visible:not([aria-invalid=true]) {
-  outline:none;border-color:var(--acc);
-  box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 18%,transparent);
+  outline: none;border-color: var(--acc);
+  box-shadow: 0 0 0 3px color-mix(in srgb,var(--acc) 18%,transparent);
 }
-.ab-root[data-scheme] .ab-sel:has(.ab-sel-search) .ab-sel-btn {border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 18%,transparent)}
-.ab-root[data-scheme] .ab-sel input.ab-sel-search:enabled:not([aria-invalid=true]) {background:transparent;border:0;outline:none;box-shadow:none;}
-.ab-root .ab-sel:has(.ab-sel-search) .ab-sel-btn > :not(.chev) {visibility:hidden}
-.ab-root .ab-sel .chev {transition:transform .28s var(--ab-soft-ease)}
-.ab-root .ab-sel.open .chev {transform:rotate(180deg)}
-.ab-root .ab-sel-pop[popover] {box-shadow:0 12px 42px -15px #04091e55,0 2px 6px #04091e0f;border-radius:14px}
-.ab-root .ab-group-picker[data-leaving]::backdrop {animation:ab-picker-scrim-out 235ms ease both}
-@keyframes ab-picker-scrim-out {to{opacity:0}}
+.ab-root[data-scheme] .ab-sel:has(.ab-sel-search) .ab-sel-btn {border-color: var(--acc);box-shadow: 0 0 0 3px color-mix(in srgb,var(--acc) 18%,transparent)}
+.ab-root[data-scheme] .ab-sel input.ab-sel-search:enabled:not([aria-invalid=true]) {background: transparent;border: 0;outline: none;box-shadow: none;}
+.ab-root .ab-sel:has(.ab-sel-search) .ab-sel-btn > :not(.chev) {visibility: hidden}
+.ab-root .ab-sel .chev {transition: transform .28s var(--ab-soft-ease)}
+.ab-root .ab-sel.open .chev {transform: rotate(180deg)}
+.ab-root .ab-sel-pop[popover] {box-shadow: 0 12px 42px -15px #04091e55,0 2px 6px #04091e0f;border-radius: 14px}
+.ab-root .ab-group-picker[data-leaving]::backdrop {animation: ab-picker-scrim-out 235ms ease both}
+@keyframes ab-picker-scrim-out {to {opacity: 0}}
 @keyframes ab-ink-rise {
-  from {opacity:0;filter:blur(3px);transform:translateY(6px) scale(.978)}
-  to {opacity:1;filter:none;transform:none}
+  from {opacity: 0;filter: blur(3px);transform: translateY(6px) scale(.978)}
+  to {opacity: 1;filter: none;transform: none}
 }
-@keyframes ab-rail-shine {to {transform:translateX(110%)}}
+@keyframes ab-rail-shine {to {transform: translateX(110%)}}
 @keyframes ab-meter-search {
-  0% {transform:translateX(-105%)}
-  47% {transform:translateX(77%) scaleX(1.42)}
-  100% {transform:translateX(285%)}
+  0% {transform: translateX(-105%)}
+  47% {transform: translateX(77%) scaleX(1.42)}
+  100% {transform: translateX(285%)}
 }
 @keyframes ab-pop-near {
-  from {opacity:0;scale:.95;translate:0 -7px}
-  to {opacity:1;scale:1;translate:none}
+  from {opacity: 0;scale: .95;translate: 0 -7px}
+  to {opacity: 1;scale: 1;translate: none}
 }
 .ab-root [role=tabpanel]:not([hidden]):not(#ab-manage-panel),
 .ab-root #ab-manage-panel > .ab-card {
-  animation:ab-tab-slide .35s var(--ab-soft-ease) backwards;
+  animation: ab-tab-slide .35s var(--ab-soft-ease) backwards;
 }
 .ab-root :is(.ab-btn,.ab-action-icon,.ab-topbar-mode-btn,.ab-sel-btn,.ab-picker-list button,.ab-sel-opt,.ab-fold-trigger,.ab-chat-bar button) {
-  transition:background-color 165ms ease,box-shadow 210ms ease,border-color 165ms ease,
+  transition: background-color 165ms ease,box-shadow 210ms ease,border-color 165ms ease,
     color 160ms ease,opacity 175ms ease,scale 315ms var(--ab-settle),transform 260ms var(--ab-soft-ease);
 }
 .ab-root :is(.ab-btn,.ab-topbar-mode-btn,.ab-action-icon,.ab-chat-bar button):enabled:active {
-  scale:.955;transition-duration:85ms;
+  scale: .955;transition-duration: 85ms;
 }
 .ab-root .ab-topbar-mode-btn g {
-  transition:transform 490ms var(--ab-settle),opacity 285ms ease;
+  transition: transform 490ms var(--ab-settle),opacity 285ms ease;
 }
 .ab-root .ab-topbar-mode-btn rect {
-  transition:translate 350ms var(--ab-settle),rx 250ms ease;
+  transition: translate 350ms var(--ab-settle),rx 250ms ease;
 }
-.ab-root .ab-topbar-mode-btn:hover .ab-mode-grid rect:nth-child(1){translate:-1px -1px}
-.ab-root .ab-topbar-mode-btn:hover .ab-mode-grid rect:nth-child(2){translate:1px -1px}
-.ab-root .ab-topbar-mode-btn:hover .ab-mode-grid rect:nth-child(3){translate:-1px 1px}
-.ab-root .ab-topbar-mode-btn:hover .ab-mode-grid rect:nth-child(4){translate:1px 1px}
-.ab-root .ab-picker-list button::after {transition:translate 285ms var(--ab-settle),opacity 160ms ease}
+.ab-root .ab-topbar-mode-btn:hover .ab-mode-grid rect:nth-child(1) {translate: -1px -1px}
+.ab-root .ab-topbar-mode-btn:hover .ab-mode-grid rect:nth-child(2) {translate: 1px -1px}
+.ab-root .ab-topbar-mode-btn:hover .ab-mode-grid rect:nth-child(3) {translate: -1px 1px}
+.ab-root .ab-topbar-mode-btn:hover .ab-mode-grid rect:nth-child(4) {translate: 1px 1px}
+.ab-root .ab-picker-list button::after {transition: translate 285ms var(--ab-settle),opacity 160ms ease}
 .ab-root :is(.ab-update-progress,.release-headline,.ab-update-line strong) {
-  animation:ab-ink-rise 440ms var(--ab-soft-ease) backwards;
+  animation: ab-ink-rise 440ms var(--ab-soft-ease) backwards;
 }
 .ab-root .ab-sel-pop:popover-open {
-  transform-origin:50% 0;animation:ab-pop-near 270ms var(--ab-soft-ease) backwards;
+  transform-origin: 50% 0;animation: ab-pop-near 270ms var(--ab-soft-ease) backwards;
 }
-.ab-root .ab-update-track .meter-fill {transition:transform 450ms var(--ab-soft-ease)}
-.ab-root .ab-update-track .meter-fill::before {animation:ab-rail-shine 1.35s ease-out 1}
-.ab-root .ab-update-track .meter-fill.pending {animation:ab-meter-search 1.48s cubic-bezier(.46,.08,.38,.96) infinite}
-.ab-root .ab-update-track .meter-fill.pending::before {animation-iteration-count:infinite}
-@keyframes ab-tab-slide {from {opacity:.32;translate:-4px -5px}}
-
-/* Each rail has a persistent selection and a separate pointer highlight. */
-.ab-root[data-scheme] .v2-nav .v2-foot-actions {position:relative; isolation:isolate}
+.ab-root .ab-update-track .meter-fill {transition: transform 450ms var(--ab-soft-ease)}
+.ab-root .ab-update-track .meter-fill::before {animation: ab-rail-shine 1.35s ease-out 1}
+.ab-root .ab-update-track .meter-fill.pending {animation: ab-meter-search 1.48s cubic-bezier(.46,.08,.38,.96) infinite}
+.ab-root .ab-update-track .meter-fill.pending::before {animation-iteration-count: infinite}
+@keyframes ab-tab-slide {from {opacity: .32;translate: -4px -5px}}
+.ab-root[data-scheme] .v2-nav .v2-foot-actions {position: relative; isolation: isolate}
 .ab-root[data-scheme] .v2-nav .v2-indicator,
 .ab-root .ab-hover-track {
-  position:absolute; inset:0 auto auto 0; opacity:0; z-index:-1;
-  transition:opacity .19s ease;
+  position: absolute; inset: 0 auto auto 0; opacity: 0; z-index: -1;
+  transition: opacity .19s ease;
 }
 .ab-root[data-scheme] .v2-nav .v2-indicator {
-  background:linear-gradient(100deg,color-mix(in srgb,var(--acc) 29%,transparent),color-mix(in srgb,var(--acc) 16%,transparent));
+  background: linear-gradient(100deg,color-mix(in srgb,var(--acc) 29%,transparent),color-mix(in srgb,var(--acc) 16%,transparent));
   box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--acc) 16%,transparent);
 }
-.ab-root[data-scheme^='default-'] .v2-nav .v2-indicator {
+.ab-root:is([data-scheme^='default-'],[data-theme-trim]) .v2-nav .v2-indicator {
   background: var(--acc-wash);
   box-shadow: none;
 }
-.ab-root[data-scheme] .v2-nav .v2-foot-actions .v2-item > button:first-child[aria-current=page] {background:none}
+.ab-root[data-scheme] .v2-nav .v2-foot-actions .v2-item > button:first-child[aria-current=page] {background: none}
 .ab-root .ab-hover-track[data-travel],
 .ab-root[data-scheme] .v2-nav .v2-indicator[data-travel] {
   transition: transform .4s cubic-bezier(.2,.85,.22,1.04), opacity .18s ease,
@@ -175,8 +170,8 @@
   transition-duration: .5s,.2s,.34s,.34s;
 }
 .ab-root .v2-nav .ab-hover-track {
-  background:color-mix(in srgb,var(--acc-wash) 55%,transparent);
-  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 8%,transparent);
+  background: color-mix(in srgb,var(--acc-wash) 55%,transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--acc) 8%,transparent);
 }
 @media (hover:hover) {
   .ab-root[data-scheme] .v2-nav :is(.v2-item > button:first-child, .v2-group-head > button):hover,
@@ -186,13 +181,13 @@
 }
 
 .ab-root[data-scheme] .v2-nav .ab-nav-branch {
-  display:grid; grid-template-rows:0fr; opacity:0; visibility:hidden;
-  transition:grid-template-rows .32s var(--ab-soft-ease),opacity .18s ease,visibility 0s linear .32s;
+  display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden;
+  transition: grid-template-rows .32s var(--ab-soft-ease),opacity .18s ease,visibility 0s linear .32s;
 }
 .ab-root[data-scheme] .v2-nav .ab-nav-branch[data-open] {
-  grid-template-rows:1fr; visibility:visible; opacity:1;
-  transition-delay:0s;
+  grid-template-rows: 1fr; visibility: visible; opacity: 1;
+  transition-delay: 0s;
 }
 .ab-root[data-scheme] .v2-nav .ab-nav-branch > div {
-  overflow:clip; min-height:0; padding-block:0;
+  overflow: clip; min-height: 0; padding-block: 0;
 }

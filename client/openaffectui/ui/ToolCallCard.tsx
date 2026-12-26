@@ -12,76 +12,37 @@ import {
 } from 'react';
 import { faNum } from './digits';
 
-/*
- * Tool Call Card – ported from affectui.com (MIT licence)
- * https://www.affectui.com/components/tool-call-card
- *
- * Copyright (c) affectui. Permission is hereby granted, free of charge, to any person obtaining a copy of this
- * software and associated documentation files, to deal in the software without restriction, including the rights
- * to use, copy, modify, merge, publish, distribute, sublicense and/or sell copies, subject to this notice being
- * kept in all copies or substantial portions of the software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY
- * OF ANY KIND.
- *
- * Changes from the original: Persian copy, digits and time format, RTL (logical properties, JSON stays LTR), panel
- * colour tokens with light and dark, no 1px borders, styles in styles/toolcall.css instead of an injected <style>.
- * Behaviour, DOM, timings and curves are the original's.
- *
- * One tool call of an AI agent: a header with the tool's icon, its name in mono, a short summary and the status
- * (spinner with a live timer, a check with the duration, or "ناموفق"). Click it open to see the arguments and the
- * result as highlighted JSON, each with a copy button; long blocks are capped with a fade and "نمایش همه". Errors
- * show the message and a retry button. ToolCallGroup folds several cards into one line.
- */
-
 export type ToolCallStatus = "running" | "success" | "error";
 
 export type ToolCallCardProps = {
-  /** Tool name as the agent calls it, shown in mono – e.g. "search_web" */
   name: string;
-  /** Short human summary – e.g. "Searched the web for 'CRM pricing 2026'" */
   summary?: ReactNode;
-  /** Icon in the tile on the left – defaults to a wrench */
   icon?: ReactNode;
   status: ToolCallStatus;
-  /** Arguments the tool was called with – objects are pretty-printed, JSON strings parsed */
   args?: unknown;
-  /** What the tool returned – objects are pretty-printed, JSON strings parsed, other text shown as is */
   result?: unknown;
-  /** Error message, shown when status is "error" */
   error?: string;
-  /** When the call started (ms since epoch, e.g. Date.now()) – the live timer counts from here */
   startedAt?: number;
-  /** Final duration in ms – otherwise measured while the card shows "running" */
   duration?: number;
-  /** Start expanded (uncontrolled) */
   defaultOpen?: boolean;
-  /** Expanded state (controlled) */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** Opens the card when the call fails and closes it again on the next run, unless someone toggled it */
   openOnError?: boolean;
-  /** Shows a Retry button next to the error */
   onRetry?: () => void;
-  /** Height in px after which arguments and result are capped with a fade and "Show all" */
   maxCodeHeight?: number;
   className?: string;
 };
 
 export type ToolCallGroupProps = {
-  /** ToolCallCard elements – the group reads their name, icon, status and duration */
   children: ReactNode;
-  /** Label once all calls are done – defaults to "Used 3 tools" */
   label?: string;
-  /** Label while any call is running */
   runningLabel?: string;
-  /** Total duration in ms – otherwise the sum of the cards' durations, or the time measured while running */
   duration?: number;
   defaultOpen?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   className?: string;
 };
-
-/* ---------- Card ---------- */
 
 export function ToolCallCard({
   name,
@@ -109,7 +70,6 @@ export function ToolCallCard({
     onOpenChange?.(next);
   };
 
-  // Open on failure, close again on the next run – only while nobody has toggled it by hand
   const [prevStatus, setPrevStatus] = useState(status);
   const [autoOpened, setAutoOpened] = useState(false);
   if (status !== prevStatus) {
@@ -218,8 +178,6 @@ export function ToolCallCard({
   );
 }
 
-/* ---------- Group ---------- */
-
 export function ToolCallGroup({
   children,
   label,
@@ -234,15 +192,12 @@ export function ToolCallGroup({
   const [openState, setOpenState] = useState(defaultOpen);
   const open = openProp ?? openState;
 
-  // Read the cards' props to summarise them in the header
   const calls = Children.toArray(children)
     .filter(isValidElement)
     .map((c) => (c as ReactElement<Partial<ToolCallCardProps>>).props);
   const running = calls.some((c) => c.status === "running");
   const failed = calls.filter((c) => c.status === "error").length;
 
-  // Time spent with tools running, added up across stretches (e.g. a pause before a retry)
-  // Counts from the earliest running card that knows when it started, so the group never shows less than its cards
   const since = calls.reduce<number | undefined>(
     (min, c) => (c.status === "running" && c.startedAt != null && (min == null || c.startedAt < min) ? c.startedAt : min),
     undefined,
@@ -301,8 +256,6 @@ export function ToolCallGroup({
   );
 }
 
-/* ---------- Pieces ---------- */
-
 const OPEN_MAX = 640;
 
 function CodeSection({ label, value, cap }: { label: string; value: unknown; cap: number }) {
@@ -311,7 +264,6 @@ function CodeSection({ label, value, cap }: { label: string; value: unknown; cap
   const [full, setFull] = useState(false);
   const [height, setHeight] = useState(0);
 
-  // Natural height of the block – decides whether it needs the cap and how far "Show all" opens
   useLayoutEffect(() => {
     const el = pre.current;
     const inner = el?.firstElementChild;
@@ -337,7 +289,6 @@ function CodeSection({ label, value, cap }: { label: string; value: unknown; cap
         className="ui-tc__code"
         data-capped={(capped && !full) || undefined}
         data-scroll={(capped && full && height > OPEN_MAX) || undefined}
-        // Open, a very long block stops at a few screens and scrolls inside – no 200,000px card
         style={capped ? { maxHeight: full ? Math.min(height, OPEN_MAX) : cap } : undefined}
       >
         <code>{json ? highlight(text) : text}</code>
@@ -413,9 +364,6 @@ function WrenchIcon() {
   );
 }
 
-/* ---------- Helpers ---------- */
-
-/** Live ms while running, the final value after. accumulate = add up several running stretches. */
 function useStopwatch(running: boolean, startedAt: number | undefined, accumulate: boolean) {
   const start = useRef<number | null>(null);
   const base = useRef(0);
@@ -442,7 +390,6 @@ function useStopwatch(running: boolean, startedAt: number | undefined, accumulat
 const tenths = (n: number) => n.toLocaleString('fa-IR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const two = (n: number) => `${n < 10 ? '۰' : ''}${faNum(n)}`;
 
-/** ۴۵۰ میلی‌ثانیه, ۱۲٫۳ ثانیه, ۲ دقیقه و ۰۵ ثانیه, ۳ ساعت و ۱۲ دقیقه – the live timer always shows tenths below a minute */
 function formatMs(ms: number, live: boolean) {
   if (!live && ms < 1000) return `${faNum(Math.max(1, Math.round(ms)))} میلی‌ثانیه`;
   if (ms < 60_000) return `${tenths(Math.floor(ms / 100) / 10)} ثانیه`;
@@ -460,7 +407,6 @@ function toText(value: unknown): { text: string; json: boolean } {
       try {
         return { text: JSON.stringify(JSON.parse(t), null, 2), json: true };
       } catch {
-        /* not JSON – shown as plain text */
       }
     }
     return { text: value, json: false };
@@ -473,7 +419,6 @@ function toText(value: unknown): { text: string; json: boolean } {
   }
 }
 
-// Strings (keys when followed by a colon), literals and numbers – everything else stays punctuation
 const TOKEN = /("(?:[^"\\]|\\.)*")(\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
 
 function highlight(text: string): ReactNode[] {
@@ -509,7 +454,6 @@ async function copyText(text: string) {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
-    // Older browsers and non-secure contexts
     const area = document.createElement("textarea");
     area.value = text;
     area.style.cssText = "position:fixed;opacity:0";

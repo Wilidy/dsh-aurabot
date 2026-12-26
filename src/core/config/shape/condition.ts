@@ -14,7 +14,6 @@ export type Test = (subject: Subject) => boolean | undefined
 const record = (v: any) => v && typeof v === 'object' && !Array.isArray(v)
 const negate = (result: ReturnType<Test>) => result === undefined ? undefined : !result
 
-// 未知与 false 分开处理，避免没有频道的上线事件命中「频道不等于 X」。
 export function compileCondition(rule: unknown, known?: ReadonlySet<string>): Test {
   let count = 0
   function invalid(): never {
@@ -50,7 +49,6 @@ export function compileCondition(rule: unknown, known?: ReadonlySet<string>): Te
     if (!Array.isArray(options) || !options.length || options.length > 512) invalid()
     const matchers: Test[] = options.map(v => {
       if (field === 'bot' || field === 'channel') {
-        // 适配器实例 UUID 与平台登录身份共同绑定，换号或恢复为新实例后必须重新确认。
         if (!validTarget(field, v) || (known && !known.has(v.adapterId))) invalid()
         const channel = field === 'channel'
         const ref = v as Partial<ChannelSelection>

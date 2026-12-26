@@ -139,8 +139,6 @@ test('分组接入两份 OneBot，拒绝过期回调，备份换机和再次重�
     return result
   }
   const root = canvasTree().rootId
-  // Cancelling a fresh guide removes that slot even when the main configuration
-  // was deleted and an independently stored copy remains. A stale close is safe.
   const reserve = async () => {
     const { created } = await change({ type: 'instance', moduleId: name, groupId: root })
     const row = canvasTree().instances.find(item => item.id === created)

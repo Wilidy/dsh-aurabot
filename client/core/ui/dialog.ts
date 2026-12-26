@@ -16,7 +16,6 @@ interface DialogOptions {
   requiredMessage?: string
 }
 
-// Promise-based prompts use the same anchor and exit path as the React picker.
 function openPrompt(dialog: HTMLDialogElement) {
   dialog.setAttribute("data-oa-dialog", "")
   dialog.oncancel = event => {

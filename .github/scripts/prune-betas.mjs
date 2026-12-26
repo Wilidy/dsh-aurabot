@@ -46,7 +46,6 @@ if (import.meta.main) {
   const pkg = JSON.parse(api(repo + '/contents/package.json?ref=v2'))
   const version = JSON.parse(Buffer.from(pkg.content, 'base64').toString()).version
   if ('v' + version === TAG) {
-    // Collect all pages before deleting anything, so page boundaries cannot shift.
     const pages = JSON.parse(api(repo + '/releases?per_page=100', '--paginate', '--slurp'))
     for (const row of obsoleteBetas(pages.flat(), TAG)) {
       console.log('Removing superseded release (keeping Git tag):', row.tag_name)

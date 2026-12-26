@@ -71,7 +71,6 @@ export function taskFile(scope: { platform: string; botId: string }, instance = 
   return dataDir('modules-data', 'chat', ...(instance ? ['instances', instance] : []), 'tasks', key + '.json')
 }
 
-// 仅在接入账号、恢复分组或启动时检查，空队列和已完成的历史记录无需创建引擎。
 export function hasPendingTasks(scope: { platform: string; botId: string }, instance?: string) {
   const file = taskFile(scope, instance)
   const pending = (path: string, match: (row: any) => boolean) => {
@@ -79,7 +78,6 @@ export function hasPendingTasks(scope: { platform: string; botId: string }, inst
     try {
       return JSON.parse(readFileSync(path, 'utf8')).some(match)
     } catch {
-      // 交给任务模块报告损坏并阻止覆盖。
       return true
     }
   }
@@ -124,7 +122,6 @@ export function createTasks({ scope, instance = '', getConfig, botOf, dsh, rankO
     running: id => [...jobs.values()].some(t => t.scheduleId === id && active(t)),
   })
 
-  // One outbox per instance. A busy parent has not consumed the notice yet.
   function schedule(delay = 100) {
     if (timer || stopped) return
     timer = setTimeout(() => {
@@ -191,7 +188,6 @@ export function createTasks({ scope, instance = '', getConfig, botOf, dsh, rankO
   function cleanup(t: Task, run: Live) {
     const activation = run.activation
     if (!activation) return
-    // Never block the main chat on host disposal. Retain the deny guard if teardown hangs.
     const watchdog = setTimeout(() => {
       interrupt(t)
       t.cleanup = '宿主未确认退出，已再次强制中断，请核实外部进程'
@@ -257,7 +253,6 @@ export function createTasks({ scope, instance = '', getConfig, botOf, dsh, rankO
         ] : []),
       ].join('\n')
       signal.throwIfAborted()
-      // Release the reset barrier even if the provider ignores startup cancellation.
       const aborted = new Promise<never>((_, reject) =>
         signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
       const activation = await openHarnessSession(dsh, async () => {
@@ -362,7 +357,6 @@ export function createTasks({ scope, instance = '', getConfig, botOf, dsh, rankO
       if (tool.startsWith('browser_')) return t.scope === 'host' && workerTool(name)
       const target = targetForAccount(room, botOf())
       if (!target || rankOf(target, user) < rank) return false
-      // A worker has no live platform message for grants, relays or management.
       return !/^(?:task(?:_|$)|send_|autotelic_|set_user_bot$|search_chatlog$|chat_history$|subagent)/.test(tool) &&
         ['tools', 'web', 'drawing', 'media', 'attachments', 'outputs'].includes(toolFeature(tool))
     }
@@ -451,7 +445,6 @@ export function createTasks({ scope, instance = '', getConfig, botOf, dsh, rankO
     const instruction = t.instruction + '\n' + label + '：' + goal
     if (!goal || instruction.length > 6000) throw Error('请提供补充要求，任务总长度不超过 6000 字')
     if (scoped && !t.scopedChanges) {
-      // Lock down before steer, including calls already awaiting approval.
       if (t.scope === 'host') run.limitTools()
       t.scopedChanges = true
       save()
@@ -483,7 +476,7 @@ export function createTasks({ scope, instance = '', getConfig, botOf, dsh, rankO
       try {
         const c = resolve()
         if (!stopped && !damaged && c && !c.review) return access(getConfig(), c.room, c.user, c.rank)
-      } catch { /* An unverified turn may only report why the task cannot start. */ }
+      } catch {  }
     }
     return Object.assign(defineTool({
       name: 'task',
@@ -571,7 +564,6 @@ export function createTasks({ scope, instance = '', getConfig, botOf, dsh, rankO
     if (matches.length > 1) return 'clarify'
   }
 
-  // A process restart loses activation handles. Never replay a shell command blindly.
   if (existsSync(file)) {
     try {
       const rows: Task[] = JSON.parse(readFileSync(file, 'utf8'))
@@ -585,7 +577,6 @@ export function createTasks({ scope, instance = '', getConfig, botOf, dsh, rankO
           t.evidence = '重启时失去执行句柄，已请求中断，执行结果未知，未自动重跑。'
           t.notice = 'pending'
         } else if (t.notice === 'sending') {
-          // Parent admission was claimed before the restart. Do not submit twice.
           t.notice = 'done'
         }
       }
@@ -612,7 +603,6 @@ export function createTasks({ scope, instance = '', getConfig, botOf, dsh, rankO
         } catch (error) {
           log.warn('无法复核任务权限', t.id, error.message)
         }
-        // Do not wake a session with withdrawn authorization, even after restoration.
         finish(t, 'interrupted', '任务权限已变更，已请求中断，未自动重跑。', false)
       }
     },

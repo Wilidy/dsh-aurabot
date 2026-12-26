@@ -1,11 +1,6 @@
 import * as React from 'react';
 import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 
-/**
- * Page tabs: a quiet row of labels, the active one on a tinted pill. Arrow keys move (reading direction aware).
- * Pass `children` to render the active panel under the row (role=tabpanel); or leave it out and render yourself.
- * Styles in src/styles/tabs.css.
- */
 export function Tabs<T extends string>({ label, value, items, onChange, children, className }: {
   label: string;
   value: T;

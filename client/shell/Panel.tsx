@@ -1,3 +1,4 @@
+import { LocalApi } from '../tabs/system/local/Panel.tsx'
 import { CompanionStatus } from '../tabs/overview/Activity.tsx'
 import { Groups, GroupActions } from '../tabs/global/Groups.tsx'
 import { groupView, platformSearch, displayNameKey } from '../core/canvas.ts'
@@ -21,7 +22,10 @@ import { TextReveal } from '../affectui/TextReveal.tsx'
 import { IconButton } from '../affectui/IconButton.tsx'
 import { listenForDialogs, rememberTrigger, revealPage } from '../core/ui/panel-motion.ts'
 import { playMotion } from '../core/ui/interaction.ts'
+import { themeVariant, type PluginTheme } from '../../src/core/config/plugin-themes.ts'
 import { paletteCss } from '../../src/core/config/appearance-css.ts'
+import { SaveBar } from '../core/ui/SaveBar.tsx'
+import { PageEdits, usePageEdits } from '../core/ui/page-edits.ts'
 import { describeChanges } from '../core/ui/change-summary.ts'
 import { pluginChange } from '../core/ui/plugin-draft.ts'
 import { internalFeatures } from '../core/nav.ts'
@@ -37,6 +41,7 @@ import { openV1 } from './V1Rollback.tsx'
 import { LayoutTour, tourSection, useGuideReady } from './LayoutTour.tsx'
 import { RuntimeStatus } from './runtime-status.ts'
 import { Disclosure } from '../core/ui/Disclosure.tsx'
+import { serviceNotice } from '../core/ui/service-notice.ts'
 import { databaseContribution } from '../core/ui/database-status.ts'
 import { BrandMark } from '../core/ui/brand-mark.ts'
 import { PluginControls } from '../core/ui/reset-settings.ts'
@@ -137,7 +142,8 @@ const nativePages = {
   ...voicePages,
   ...stickerPages,
   ...imagePages,
-  video: rootConfigPage(videoConfig, '生视频'),
+  video: rootConfigPage(videoConfig, '生成视频'),
+  local: LocalApi,
   ...purposePages,
   ...memeWikiPages,
   ...autotelicPages,
@@ -551,7 +557,24 @@ function AurabotPage() {
   }, [])
   const bootRef = useRef(null)
   const schemeKey = resolvedKey(appearance, boot?.themes)
-  const schemeDark = (boot?.themes?.[schemeKey] ?? builtInThemes[schemeKey])?.mode === "dark"
+  const followSystem = appearance.mode === 'system' && Boolean(boot?.themes?.[schemeKey]?.alternate)
+  const media = useMemo(() => followSystem ? window.matchMedia?.('(prefers-color-scheme: dark)') : null, [followSystem])
+  const subscribe = useCallback((notify: () => void) => {
+    media?.addEventListener('change', notify)
+    return () => media?.removeEventListener('change', notify)
+  }, [media])
+  const systemDark = React.useSyncExternalStore(subscribe, () => media?.matches ?? false)
+  const mode = followSystem ? (systemDark ? 'dark' : 'light') : appearance.mode
+  const extraThemes = useMemo(() => {
+    const entries = Object.entries<PluginTheme>(boot?.themes ?? {})
+    return Object.fromEntries(entries.map(([id, theme]) => {
+      const variant = themeVariant(theme, mode)
+      return [id, variant === theme ? theme : { ...variant, name: theme.name, order: theme.order, alternate: theme }]
+    }))
+  }, [boot?.themes, mode])
+  const extensionCss = useMemo(() => Object.entries(extraThemes).map(paletteCss).join('\n'), [extraThemes])
+  const extension = extraThemes[schemeKey]
+  const schemeDark = (extension ?? builtInThemes[schemeKey])?.mode === 'dark'
   const configRevRef = useRef(null)
   const draftSnapRef = useRef(null)
   const backupPreview = useRef({})
@@ -600,7 +623,6 @@ function AurabotPage() {
     }
     let accessRetries = 0
     const retryLater = (failure, bootstrapping = false) => {
-      // 重装时宿主可能短暂恢复会话。持续拒绝时停止轮询，保留手动重试。
       const denied = failure.code === 'AUTH'
       if (denied && accessRetries++ >= 2) {
         setBootErr(failure)
@@ -852,6 +874,32 @@ function AurabotPage() {
   }, [])
   const routeIndex = useRef(window.history?.state?.aurabotRoute?.index ?? 0)
   const manageEntry = useRef(tab === 'commands' ? 'commands' : undefined)
+  const confirmLeave = async () => {
+    if (navigating.current) return false
+    if (savingRef.current && dirtyRef.current) return false
+    if (dirtyRef.current) {
+      navigating.current = true
+      try {
+        const choice = await askDialog({
+          title: pageTitle + '有未保存的更改',
+          message: [...pageEdits.labels(), configDirty && describeChanges(
+            draftBaseRef.current,
+            draft,
+            mods,
+            (id) => navTabs.find((t) => t.id === pluginTab(id))?.navLabel,
+          )].filter(Boolean).join('\n'),
+          accept: '保存并离开',
+          discard: '撤销并离开',
+        })
+        if (choice.action === 'cancel') return false
+        if (choice.action === 'accept' && !(await save())) return false
+        if (choice.action === 'discard') discardDraft()
+      } finally {
+        navigating.current = false
+      }
+    }
+    return true
+  }
   const go = async (id, focusId = '', fromHistory = false) => {
     id = visibleRoute(id)
     if (id.startsWith('new-bot:')) {
@@ -866,28 +914,7 @@ function AurabotPage() {
       if (focusId === 'ab-adapter-chat') setAdapterChatTab(id)
       return true
     }
-    if (navigating.current) return false
-    if (dirtyRef.current) {
-      navigating.current = true
-      try {
-        const choice = await askDialog({
-          title: pageTitle + '有未保存的更改',
-          message: describeChanges(
-            draftBaseRef.current,
-            draft,
-            mods,
-            (id) => navTabs.find((t) => t.id === pluginTab(id))?.navLabel,
-          ),
-          accept: '保存并离开',
-          discard: '撤销并离开',
-        })
-        if (choice.action === 'cancel') return false
-        if (choice.action === 'accept' && !(await save())) return false
-        if (choice.action === 'discard') discardDraft()
-      } finally {
-        navigating.current = false
-      }
-    }
+    if (!(await confirmLeave())) return false
     if (id === 'manage' || id === 'commands') {
       manageEntry.current =
         id === 'commands' || tab.startsWith('cmd:')
@@ -946,7 +973,8 @@ function AurabotPage() {
     return () => window.removeEventListener('popstate', handlePop)
   }, [])
 
-  const dirty = useMemo(() => {
+  const pageEdits = usePageEdits()
+  const configDirty = useMemo(() => {
     if (!draft || !draftBaseRef.current) return false
     const modules = st?.modules || []
     const defaults = st?.defaults
@@ -959,9 +987,13 @@ function AurabotPage() {
     )
     return !settingsEqual(normDraft, normBase)
   }, [draft, st?.modules, st?.defaults])
+  const dirty = configDirty || pageEdits.dirty
   dirtyRef.current = dirty
   const setD = (d) => setDraft(d)
   const discardDraft = () => {
+    if (savingRef.current) return
+    pageEdits.discard()
+    if (!configDirty) return
     dirtyRef.current = false
     setSaveConflict('')
     if (draftBaseRef.current) setDraft(clone(draftBaseRef.current))
@@ -1050,7 +1082,7 @@ function AurabotPage() {
       dirtyRef.current = false
       setSt({ ...r, serverOffset: r.serverTime ? r.serverTime - Date.now() : 0 })
       setDraft(clone(r.config))
-      toast(r.message || '保存好了', 'ok')
+      if (!pageEdits.dirty || override) toast(r.message || '保存好了', 'ok')
       await cleanup()
       return true
     }
@@ -1098,7 +1130,7 @@ function AurabotPage() {
           }
         : prev,
     )
-    toast(r.message || '保存好了', 'ok')
+    if (!pageEdits.dirty || override) toast(r.message || '保存好了', 'ok')
     await cleanup()
     return true
   }
@@ -1110,18 +1142,27 @@ function AurabotPage() {
     }
   }, [savedAt])
   const savingRef = useRef(false)
+  const [savingPage, setSavingPage] = useState(false)
   const save = async (override?) => {
     if (savingRef.current) return false
     savingRef.current = true
+    setSavingPage(true)
     try {
-      const ok = await saveImpl(override)
+      if ((override || configDirty || !pageEdits.dirty) && !(await saveImpl(override))) return false
+      const ok = !override && pageEdits.dirty ? await pageEdits.save() : true
+      if (pageEdits.dirty) {
+        dirtyRef.current = !ok || !!override
+        if (ok && !override) toast('保存成功', 'ok')
+      }
       if (ok) setSavedAt(Date.now())
       return ok
     } catch (error) {
+      if (pageEdits.dirty) dirtyRef.current = true
       toast('保存失败：' + (error && error.message ? error.message : error), 'err')
       return false
     } finally {
       savingRef.current = false
+      setSavingPage(false)
     }
   }
   saveRef.current = save
@@ -1141,14 +1182,23 @@ function AurabotPage() {
   }
 
   useEffect(() => {
+    const warn = (event) => {
+      if (!dirtyRef.current) return
+      event.preventDefault()
+      event.returnValue = ''
+    }
     const onKey = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && dirtyRef.current) {
+      if (!e.defaultPrevented && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && dirtyRef.current) {
         e.preventDefault()
         saveRef.current && saveRef.current()
       }
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('beforeunload', warn)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('beforeunload', warn)
+    }
   }, [])
 
   const guideReady = useGuideReady(ready && guide !== 'closed' &&
@@ -1182,11 +1232,11 @@ function AurabotPage() {
         className="ab-root"
         data-scheme={schemeKey}
         data-oa-dark={schemeDark ? "" : undefined}
-        data-accent={activeAccent(appearance.accent, schemeKey)}
+        data-accent={extension?.trim ? undefined : activeAccent(appearance.accent, schemeKey)}
         data-font={appearance.font ?? 'maple'}
         style={{ '--ab-scale': appearanceScale(appearance.fontSize, appearance.font) } as React.CSSProperties}
       >
-        {boot?.themes && <style>{Object.entries(boot.themes).map(paletteCss).join('\n')}</style>}
+        {extensionCss && <style>{extensionCss}</style>}
         <PanelLayout
           navigation={<NavBar tabs={shellTabs} cur={shellCur} go={go} mark={() => null} />}
         >
@@ -1387,7 +1437,7 @@ function AurabotPage() {
       if (enabled && change.hasDraft) {
         const decision = await askDialog({
           title: '启用「' + mod.name + '」？',
-          message: '将使用上次保存的配置启动插件。本页草稿会保留，可随时用底部的「保存设置」提交。',
+          message: '将使用上次保存的配置启动插件。本页草稿会保留，可随时用顶部的「保存设置」提交。',
           accept: '按已保存配置启用',
         })
         if (decision.action !== 'accept') return null
@@ -1464,7 +1514,7 @@ function AurabotPage() {
   const props = {
     st,
     boot,
-    extraThemes: boot?.themes || {},
+    extraThemes,
     probeService,
     changePlugin,
     onModuleChange,
@@ -1619,6 +1669,7 @@ function AurabotPage() {
   const contributions = curTab.instance
     ? pageMod?.instances?.find((row) => row.id === curTab.instance)
     : databaseContribution(pageMod, mods)
+  const notice = serviceNotice(contributions)
   const pageConnection =
     pageMod?.kind === 'adapter' &&
     st.connections?.find((row) => row.instanceId === curTab.id.slice(4))
@@ -1671,7 +1722,7 @@ function AurabotPage() {
       ? '工具调试 · ' + debugRoute[3]
       : selected.pageTitle
   const adapterTitle = pageMod?.kind === 'adapter' && !selected.renamed && pageTitle.split(' · ')
-  const featuredPage = ['overview','appearance','about'].includes(pageId)
+  const featuredPage = ['overview', 'appearance', 'about'].includes(pageId)
   const ambient = pageId === 'overview' && overviewMode === 'ambient'
   const showCrumbTitle = curTab.page || ['overview', 'market'].includes(pageId)
   const group =
@@ -1691,6 +1742,26 @@ function AurabotPage() {
           : curTab.ext
             ? ExtPage
             : nativePages[curTab.id] || Overview
+
+  const usage = !curTab.page && pageMod?.usage && (
+    <PluginUsage
+      usage={pageMod.usage}
+      extra={
+        pageMod?.id === 'server-satori' ? (
+          sandboxUrl ? <p>本机接入地址 <code>{new URL('/satori/v1', sandboxUrl).href}</code></p>
+            : <p>本机接入地址暂不可用。</p>
+        ) : pageMod?.id === 'adapter-onebot' && (selectedInstance ? selectedInstance.config : cfg.ext?.[pageMod.id])?.connectionMode === 'notrainmeow' ? (
+          <NotRainMeowUsageLink
+            running={Boolean(pageMod.running)}
+            statusKey={
+              String(pageConnection?.status || '') + ':' + String(pageMod.running || '')
+            }
+            toast={toast}
+          />
+        ) : null
+      }
+    />
+  )
 
   const TAB_KEYS = {
     access: ['inboundAccess'],
@@ -1719,6 +1790,7 @@ function AurabotPage() {
     stickers: ['stickers'],
     imagegen: ['imageGen'],
     video: ['video', 'local'],
+    local: ['local'],
     speakup: ['speakUp', 'ext'],
     autotelic: [],
     mood: ['mood', 'memory'],
@@ -1736,6 +1808,7 @@ function AurabotPage() {
     return { normDraft, normBase }
   })() : null
   const tabDirty = (id) => {
+    if (pageEdits.dirty && id === curTab.id) return true
     if (!normalized) return false
     const { normDraft, normBase } = normalized
     if (id === 'model') return !settingsEqual(normDraft.ext?.llm, normBase.ext?.llm)
@@ -1976,10 +2049,11 @@ function AurabotPage() {
     <div
       className="ab-root"
       onClickCapture={rememberTrigger}
+      data-theme-trim={extension?.trim ? '' : undefined}
       data-theme-picker={pageId === 'appearance' || showAppearance ? '' : undefined}
       data-scheme={schemeKey}
       data-oa-dark={schemeDark ? "" : undefined}
-      data-accent={activeAccent(appearance.accent, schemeKey)}
+      data-accent={extension?.trim ? undefined : activeAccent(appearance.accent, schemeKey)}
       data-font={appearance.font ?? 'maple'}
       style={{ '--ab-scale': appearanceScale(appearance.fontSize, appearance.font) } as React.CSSProperties}
       data-saved={savedAt && !dirty ? '' : undefined}
@@ -1990,9 +2064,11 @@ function AurabotPage() {
       <div className="window-light" aria-hidden>
         {schemeKey.startsWith('default-')
           ? <CanvasArtwork accent={activeAccent(appearance.accent, schemeKey)} dark={schemeKey === 'default-dark'} />
-          : <ThemeArtwork artwork={boot?.themes?.[appearance.scheme]?.artwork} />}
+          : extension?.scene
+            ? <div className="ab-theme-scene" style={{ backgroundImage: 'url(/aurabot/api' + extension.scene + ')' }} />
+            : <ThemeArtwork artwork={extension?.artwork} />}
       </div>
-      {boot?.themes && <style>{Object.entries(boot.themes).map(paletteCss).join('\n')}</style>}
+      {extensionCss && <style>{extensionCss}</style>}
       {checkMigration && (
         <WelcomeMigration
           visible={guide === 'migration'}
@@ -2009,7 +2085,7 @@ function AurabotPage() {
         <WelcomeAppearance
           appearance={appearance}
           changeAppearance={changeAppearance}
-          extraThemes={boot?.themes || {}}
+          extraThemes={extraThemes}
           next={() => setGuide('tour')}
           close={() => setGuide('migration')}
         />
@@ -2029,10 +2105,14 @@ function AurabotPage() {
       )}
       {reserved && (
         <AdapterGuide key={reserved.id} reserved={reserved} st={st} toast={toast}
-          reloadAccounts={reloadAccounts} close={(completed, configure) => {
+          createSlot={async () => {
+            const result = await canvas.apply({ type: 'instance', groupId: reserved.groupId, moduleId: reserved.moduleId })
+            return result?.instances?.find(row => row.id === result.created)
+          }}
+          reloadAccounts={reloadAccounts} close={(completed, configure, slot = reserved) => {
             setReserved(null)
             canvas.refresh()
-            if (completed) void go(instanceTab(reserved), configure ? 'ab-adapter-chat' : '')
+            if (completed) void go(instanceTab(slot), configure ? 'ab-adapter-chat' : '')
           }} />
       )}
       <PanelLayout
@@ -2056,24 +2136,7 @@ function AurabotPage() {
           />
         }
       >
-        {dirty && (
-          <div className="ab-savebar-anchor">
-            <div className="ab-savebar" role="region" aria-label="未保存的更改">
-              <span className="msg">有改动还没保存</span>
-              <span className="ab-muted ab-small">
-                <span className="ab-kbd">Ctrl</span>
-                {' + '}
-                <span className="ab-kbd">S</span>
-              </span>
-              <Btn kind="ghost" onClick={discardDraft}>
-                撤销
-              </Btn>
-              <Btn kind="primary" onClick={() => save()}>
-                保存设置
-              </Btn>
-            </div>
-          </div>
-        )}
+        {dirty && <SaveBar save={save} discard={discardDraft} busy={savingPage} />}
         <div className="ab-topbar" data-featured={featuredPage || undefined}>
           {ambient && <CompanionStatus st={st} go={go} add={canvas.pickRoot} />}
           {featuredPage ? (!ambient && <h2><ViewTitle text={pageId === 'overview' ? '运行概览' : pageTitle} /></h2>) : <nav className="ab-crumbs" aria-label="位置">
@@ -2139,6 +2202,7 @@ function AurabotPage() {
               'security',
               'voice',
               'imagegen',
+              'local',
               'video',
               'group',
               'speakup',
@@ -2260,41 +2324,9 @@ function AurabotPage() {
                       : pageConnection.reason || '正在连接') + '。可在下方修改连接参数并保存。'}
               </p>
             )}
-          {!curTab.page &&
-            curTab.id !== 'database' &&
-            !disabledPage && !pathView?.frozen &&
-            !contributions?.configError &&
-            contributions?.serviceState &&
-            !(contributions.serviceState === 'failed' && !contributions.running) && (
-              <p
-                className={cx(
-                  'ab-note',
-                  contributions?.serviceState === 'ready'
-                    ? 'ab-service-ready'
-                    : contributions?.serviceState === 'failed' || !contributions?.running
-                      ? 'err'
-                      : contributions?.serviceState === 'testing'
-                        ? 'warn ab-service-testing'
-                        : 'warn',
-                )}
-                role="status"
-              >
-                {contributions?.serviceState === 'inactive'
-                  ? '存储驱动已启动，数据库服务尚未启用。'
-                  : contributions?.serviceState === 'testing'
-                  ? '正在检测服务…'
-                  : contributions?.serviceState === 'ready'
-                    ? '✓ 最近一次服务调用成功。'
-                    : contributions?.serviceState === 'failed'
-                      ? (contributions.running ? '服务检测失败。' : '插件启动失败。') +
-                        (contributions.serviceError || contributions.error || '')
-                      : contributions?.serviceState === 'configured'
-                        ? '本地检查通过，尚未验证实际调用。'
-                        : contributions.running
-                          ? '插件已启动，等待首次调用或手动测试。'
-                          : '插件已启用，尚未运行。'}
-              </p>
-            )}
+          {!curTab.page && curTab.id !== 'database' && !disabledPage && !pathView?.frozen && notice && (
+            <p className={cx('ab-note', notice.tone)} role="status">{notice.text}</p>
+          )}
           {!curTab.page && pageMod?.kind === 'adapter' && (
             <AdapterChatCard
               key={'chat:' + curTab.id + (adapterChatTab === curTab.id ? ':open' : ':closed')}
@@ -2314,67 +2346,52 @@ function AurabotPage() {
               }))}
             />
           )}
-          {!curTab.page && pageMod?.usage && (
-            <PluginUsage
-              usage={pageMod.usage}
-              extra={
-                pageMod?.id === 'server-satori' ? (
-                  sandboxUrl ? <p>本机接入地址 <code>{new URL('/satori/v1', sandboxUrl).href}</code></p>
-                    : <p>本机接入地址暂不可用。</p>
-                ) : pageMod?.id === 'adapter-onebot' && (selectedInstance ? selectedInstance.config : cfg.ext?.[pageMod.id])?.connectionMode === 'notrainmeow' ? (
-                  <NotRainMeowUsageLink
-                    running={Boolean(pageMod.running)}
-                    statusKey={
-                      String(pageConnection?.status || '') + ':' + String(pageMod.running || '')
-                    }
-                    toast={toast}
-                  />
-                ) : null
-              }
-            />
-          )}
+          {!curTab.ext && curTab.id !== 'database' && usage}
           <FieldDefaults.Provider value={baseFieldDefaults}>
             <FieldSaved.Provider value={st.config}>
               <TabBoundary onHome={() => go('overview')}>
-                <PageView
-                  {...props}
-                  backupPreview={curTab.id === 'backup' ? backupPreview : undefined}
-                  triggerFieldSpotlight={triggerFieldSpotlight}
-                  debugRoute={debugRoute}
-                  name={commandEditName || undefined}
-                  returnTab={commandReturnTab || undefined}
-                  initialManageTab={manageEntry.current}
-                  onSelectCommand={(cmdName) => {
-                    setCommandReturnTab(curTab.id)
-                    go('cmd:' + cmdName)
-                  }}
-                  canvas={canvas}
-                  openPlugin={openPlugin}
-                  navTabs={sidebarTabs}
-                  markTab={renderTabMark}
-                  lastSyncAt={lastSyncAt}
-                  onAddBot={tourConnect ? () => {
-                    pendingTourAdd.current = true
-                    setGuide('migration')
-                  } : canvas.pickRoot}
-                  openLayoutTour={() => {
-                    setTourStep(0)
-                    setGuide('appearance')
-                  }}
-                  accountCards={accountCards}
-                  runState={status}
-                  overviewMode={overviewMode}
-                  overviewVisit={overviewVisit}
-                  appearance={appearance}
-                  changeAppearance={changeAppearance}
-                  dirty={dirty}
-                  reloadAccounts={reloadAccounts}
-                  instance={curTab.instance}
-                  runtimeHint={runtimeHint}
-                  page={curTab.page}
-                  mod={curTab.ext}
-                  extensions={voiceExtensions}
-                />
+                <PageEdits.Provider value={{ register: pageEdits.register, confirmLeave }}>
+                  <PageView
+                    {...props}
+                    usage={usage}
+                    backupPreview={curTab.id === 'backup' ? backupPreview : undefined}
+                    triggerFieldSpotlight={triggerFieldSpotlight}
+                    debugRoute={debugRoute}
+                    name={commandEditName || undefined}
+                    returnTab={commandReturnTab || undefined}
+                    initialManageTab={manageEntry.current}
+                    onSelectCommand={(cmdName) => {
+                      setCommandReturnTab(curTab.id)
+                      go('cmd:' + cmdName)
+                    }}
+                    canvas={canvas}
+                    openPlugin={openPlugin}
+                    navTabs={sidebarTabs}
+                    markTab={renderTabMark}
+                    lastSyncAt={lastSyncAt}
+                    onAddBot={tourConnect ? () => {
+                      pendingTourAdd.current = true
+                      setGuide('migration')
+                    } : canvas.pickRoot}
+                    openLayoutTour={() => {
+                      setTourStep(0)
+                      setGuide('appearance')
+                    }}
+                    accountCards={accountCards}
+                    runState={status}
+                    overviewMode={overviewMode}
+                    overviewVisit={overviewVisit}
+                    appearance={appearance}
+                    changeAppearance={changeAppearance}
+                    dirty={dirty}
+                    reloadAccounts={reloadAccounts}
+                    instance={curTab.instance}
+                    runtimeHint={runtimeHint}
+                    page={curTab.page}
+                    mod={curTab.ext}
+                    extensions={voiceExtensions}
+                  />
+                </PageEdits.Provider>
               </TabBoundary>
             </FieldSaved.Provider>
           </FieldDefaults.Provider>

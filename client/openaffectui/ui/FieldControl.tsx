@@ -1,7 +1,5 @@
 import * as React from 'react'
 
-// Shared by the labelled OpenAffectUI fields and Canvas's schema rows, which
-// already own the label and hint. Do not trim whitespace or remount a live input.
 type Input = React.InputHTMLAttributes<HTMLInputElement> & { elementRef?: React.Ref<HTMLInputElement> }
 type Area = React.TextareaHTMLAttributes<HTMLTextAreaElement> & { elementRef?: React.Ref<HTMLTextAreaElement> }
 

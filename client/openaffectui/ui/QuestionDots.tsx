@@ -1,18 +1,11 @@
 import * as React from 'react';
 import type { JSX } from 'react';
 
-/**
- * A strip of short bars, one per question: the current one is long and dark, answered ones are filled,
- * the rest are faint. With `onPick` each bar is a button that jumps to its question.
- */
 export function QuestionDots({ count, current, done, onPick, label, className }: {
   count: number;
-  /** Zero-based index of the question on screen. */
   current: number;
-  /** Which questions have an answer (by index). */
   done: (index: number) => boolean;
   onPick?: (index: number) => void;
-  /** Accessible name of one bar, for example `سؤال ۳، جواب داده شده`. */
   label: (index: number) => string;
   className?: string;
 }): JSX.Element {

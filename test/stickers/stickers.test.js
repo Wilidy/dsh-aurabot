@@ -229,33 +229,33 @@ test('单张纠正结合原标注和原图，保留原文件，过期 AI 结果�
   let calls = 0
   let unblock
   const store = createStickerStore({
-    dsh: {}, log, getConfig: () => normalize({model:{vision:'on'},stickers:{caption:false}}),
+    dsh: {}, log, getConfig: () => normalize({ model: { vision: 'on' }, stickers: { caption: false } }),
     directory: mkdtempSync(join(tmpdir(), 'sticker-correct-')),
-    grid: async () => ({buffer:Buffer.from('preview'),mediaType:'image/jpeg',cols:3,rows:3}),
-    generate: async ({text, images}) => {
+    grid: async () => ({ buffer: Buffer.from('preview'), mediaType: 'image/jpeg', cols: 3, rows: 3 }),
+    generate: async ({ text, images }) => {
       calls++
-      assert.match(text,/米雪儿/)
-      assert.equal(images.length,1)
-      if (calls === 1) assert.match(text,/兔子/)
-      else await new Promise(resolve => {unblock=resolve})
-      return JSON.stringify({name:'米雪儿跑路',description:'米雪儿抱着礼盒飞快地跑开了',subject:'米雪儿',tags:['礼盒'],category:'开心'})
+      assert.match(text, /米雪儿/)
+      assert.equal(images.length, 1)
+      if (calls === 1) assert.match(text, /兔子/)
+      else await new Promise(resolve => { unblock = resolve })
+      return JSON.stringify({ name: '米雪儿跑路', description: '米雪儿抱着礼盒飞快地跑开了', subject: '米雪儿', tags: ['礼盒'], category: '开心' })
     }
   })
-  t.after(()=>store.dispose())
-  const {item} = await store.addFromBuffer(input,{name:'兔子',upload:false})
-  const r=await store.correct(item.md5,'图中是米雪儿',item.revision)
-  assert.equal(r.ok,true,r.message)
-  assert.equal(r.item.name,'米雪儿跑路')
-  assert.equal(r.item.description,'米雪儿抱着礼盒飞快地跑开了')
-  assert.equal((await store.recognize(input)).subject,'米雪儿')
-  assert.equal(calls,1)
-  const pending=store.correct(item.md5,'米雪儿抱着的是礼物')
-  await new Promise(resolve=>setImmediate(resolve))
-  assert.equal(store.edit(item.md5,{name:'手动纠正'},r.item.edited).ok,true)
+  t.after(() => store.dispose())
+  const { item } = await store.addFromBuffer(input, { name: '兔子', upload: false })
+  const r = await store.correct(item.md5, '图中是米雪儿', item.revision)
+  assert.equal(r.ok, true, r.message)
+  assert.equal(r.item.name, '米雪儿跑路')
+  assert.equal(r.item.description, '米雪儿抱着礼盒飞快地跑开了')
+  assert.equal((await store.recognize(input)).subject, '米雪儿')
+  assert.equal(calls, 1)
+  const pending = store.correct(item.md5, '米雪儿抱着的是礼物')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(store.edit(item.md5, { name: '手动纠正' }, r.item.edited).ok, true)
   unblock()
-  assert.equal((await pending).ok,false)
-  assert.equal(store.library().items[0].name,'手动纠正')
-  assert.equal(store.library().items.length,1)
+  assert.equal((await pending).ok, false)
+  assert.equal(store.library().items[0].name, '手动纠正')
+  assert.equal(store.library().items.length, 1)
 })
 
 test('动图批量起名连续抽帧失败时说明 FFmpeg 问题，保留原标注', async t => {
@@ -290,60 +290,60 @@ test('平台收藏可查看进度，只重做新图，手动修改和未勾选�
   const images = [gif(2), gif(3), gif(4)]
   let next = 0, calls = 0
   const source = {
-    selfId: 'bot', active: () => true, list: () => ['a','b','c'],
+    selfId: 'bot', active: () => true, list: () => ['a', 'b', 'c'],
     read: async () => {
       if (next === 1) await pause
       return images[next++]
     },
   }
   const store = createStickerStore({
-    dsh: {}, log, getConfig: () => normalize({model:{vision:'on'},stickers:{caption:true}}),
+    dsh: {}, log, getConfig: () => normalize({ model: { vision: 'on' }, stickers: { caption: true } }),
     directory: mkdtempSync(join(tmpdir(), 'sticker-batch-')),
     source: () => source,
-    grid: async () => ({buffer:Buffer.from('preview'),mediaType:'image/jpeg',cols:3,rows:3}),
+    grid: async () => ({ buffer: Buffer.from('preview'), mediaType: 'image/jpeg', cols: 3, rows: 3 }),
     generate: async () => {
       calls++
-      return JSON.stringify({name:'礼物',description:'米雪儿抱着礼盒飞快地跑开了',subject:'米雪儿',tags:['礼盒'],category:'开心'})
+      return JSON.stringify({ name: '礼物', description: '米雪儿抱着礼盒飞快地跑开了', subject: '米雪儿', tags: ['礼盒'], category: '开心' })
     },
   })
   t.after(() => store.dispose())
-  const first = await store.addFromBuffer(images[0], {name:'原图',upload:false,deferLabel:true})
-  const importing = store.importFavorites({deferLabel:true})
+  const first = await store.addFromBuffer(images[0], { name: '原图', upload: false, deferLabel: true })
+  const importing = store.importFavorites({ deferLabel: true })
   await new Promise(resolve => setImmediate(resolve))
   const progress = store.importStatus()
-  assert.equal(progress.total,3)
-  assert.equal(progress.done,1)
-  assert.equal(progress.running,true)
+  assert.equal(progress.total, 3)
+  assert.equal(progress.done, 1)
+  assert.equal(progress.running, true)
   release()
-  assert.equal((await importing).added,2)
-  assert.equal(store.importStatus().pending,2)
-  const [,second,third] = store.library().items
-  store.edit(second.md5,{name:'保留'})
-  assert.equal(calls,0)
-  assert.equal(store.importStatus().pending,1)
-  assert.equal((await store.captionLibrary({batch:'wrong'})).ok,false)
-  assert.equal((await store.captionLibrary({batch:progress.id})).total,1)
+  assert.equal((await importing).added, 2)
+  assert.equal(store.importStatus().pending, 2)
+  const [,second, third] = store.library().items
+  store.edit(second.md5, { name: '保留' })
+  assert.equal(calls, 0)
+  assert.equal(store.importStatus().pending, 1)
+  assert.equal((await store.captionLibrary({ batch: 'wrong' })).ok, false)
+  assert.equal((await store.captionLibrary({ batch: progress.id })).total, 1)
   assert.deepEqual(store.captionStatus().pendingMd5s, [third.md5])
   const wait = async () => {
-    for(let i=0; i<100 && store.captionStatus().running;i++) await new Promise(resolve=>setTimeout(resolve,30))
-    assert.equal(store.captionStatus().running,false)
+    for (let i = 0; i < 100 && store.captionStatus().running; i++) await new Promise(resolve => setTimeout(resolve, 30))
+    assert.equal(store.captionStatus().running, false)
   }
   await wait()
   assert.deepEqual(store.captionStatus().pendingMd5s, [])
   assert.deepEqual(store.captionStatus(0).changed.map(i => [i.md5, i.tags]), [[third.md5, ['礼盒']]])
   assert.deepEqual(store.captionStatus(1).changed, [])
-  assert.equal(store.importStatus().pending,0)
-  assert.deepEqual(store.library().items[2].tags,['礼盒'])
-  assert.deepEqual(store.library().items.map(i=>i.name).slice(0,2),['原图','保留'])
-  assert.equal((await store.captionLibrary({md5s:[]})).ok,false)
-  assert.equal((await store.captionLibrary({md5s:[first.item.md5,third.md5,third.md5]})).total,2)
+  assert.equal(store.importStatus().pending, 0)
+  assert.deepEqual(store.library().items[2].tags, ['礼盒'])
+  assert.deepEqual(store.library().items.map(i => i.name).slice(0, 2), ['原图', '保留'])
+  assert.equal((await store.captionLibrary({ md5s: [] })).ok, false)
+  assert.equal((await store.captionLibrary({ md5s: [first.item.md5, third.md5, third.md5] })).total, 2)
   assert.deepEqual(store.captionStatus().pendingMd5s, [first.item.md5, third.md5])
   await wait()
-  assert.equal(calls,3)
-  await store.captionLibrary({md5s:[third.md5]})
+  assert.equal(calls, 3)
+  await store.captionLibrary({ md5s: [third.md5] })
   store.captionCancel()
   await wait()
   assert.deepEqual(store.captionStatus().pendingMd5s, [])
-  assert.equal(calls,3)
-  assert.equal(store.library().items[1].name,'保留')
+  assert.equal(calls, 3)
+  assert.equal(store.library().items[1].name, '保留')
 })

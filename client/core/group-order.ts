@@ -1,13 +1,11 @@
 import type { GroupCatalog, GroupEntry } from './canvas.ts'
 import { rootSingleton, siblingOrder } from '../../src/core/config/canvas/placement.ts'
 
-// The global settings link is a shortcut, never a scope or a server-side UUID.
 export const GLOBAL_LINK = ':global-settings'
 export const globalOrderKey = (rootId: string) => 'global-position:' + rootId
 export type Edge = 'before' | 'after' | 'inside'
 export const rowParent = (row: GroupEntry) => 'parentId' in row ? row.parentId : row.groupId
 
-// Drag operations refer to saved UUIDs, never a filtered index in the navigation bar.
 export function groupOrder(tree: GroupCatalog, preceding?: readonly string[]) {
   const nodes = new Map<string, GroupEntry>()
   const children = new Map<string, GroupEntry[]>(tree.groups.map(g => [g.id, []]))
@@ -57,8 +55,30 @@ export function groupOrder(tree: GroupCatalog, preceding?: readonly string[]) {
 }
 export type GroupOrder = ReturnType<typeof groupOrder>
 
-// Split a visible move into a real change of plugin order and a local shortcut
-// position. Crossing the shortcut alone must never restart or move a plugin.
+export type NavMove = NonNullable<ReturnType<GroupOrder['move']>>
+export function previewMove(tree: GroupCatalog, move: NavMove): GroupCatalog {
+  const index = groupOrder(tree)
+  const source = index.nodes.get(move.id)
+  const target = index.children.get(move.groupId)
+  if (!source || !target || move.id === tree.rootId || move.id === move.groupId ||
+      index.ancestors(move.groupId).includes(move.id)) throw Error('移动目标已变化')
+  const siblings = target.filter(row => row.id !== move.id)
+  const slot = move.before ? siblings.findIndex(row => row.id === move.before) : siblings.length
+  if (slot < 0) throw Error('插入位置已变化')
+  siblings.splice(slot, 0, source)
+  const order = new Map(siblings.map((row, i) => [row.id, i]))
+  const update = <T extends GroupEntry>(row: T): T => {
+    if (!order.has(row.id)) return row
+    const next = { ...row, order: order.get(row.id)! }
+    if ('parentId' in next) {
+      next.parentId = move.groupId
+      if (move.groupId !== tree.rootId) delete next.sharedRoot
+    } else next.groupId = move.groupId
+    return next
+  }
+  return { ...tree, groups: tree.groups.map(update), instances: tree.instances.map(update) }
+}
+
 export function navigationMove(index: GroupOrder, move: ReturnType<GroupOrder['move']>) {
   if (!move) return
   const root = index.children.get(index.rootId)!
@@ -81,7 +101,6 @@ export function navigationMove(index: GroupOrder, move: ReturnType<GroupOrder['m
   return { change, preceding }
 }
 
-// 没有在目录中央停稳时，经过子项只允许对原层级的兄弟节点排序。
 export function dragPlacement(index: GroupOrder, source: string, over: string, ratio: number, armed: boolean) {
   const item = index.nodes.get(source)
   if (!item || !index.nodes.has(over)) return

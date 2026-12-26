@@ -21,7 +21,6 @@ export function createPlatformAccountBackend(ctx: PluginContext) {
     })
   }
   ctx.on('dispose', () => scans.dispose())
-  // Reuse existing browser profiles in place, without copying a live Chromium directory.
   const legacy = join(pluginDataDir('platform-accounts'), 'profiles')
   const profiles = ctx.dataDir('profiles')
   const profileRoot = existsSync(legacy) && !existsSync(profiles) ? legacy : profiles

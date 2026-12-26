@@ -7,10 +7,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { tempV2Dir } from '../helpers/v2-data.js'
 import { createFakeDsh } from '../helpers/fake-dsh.js'
 
-// 私聊短句可能从最后一条消息起等待 15 秒，另留出调度和平台收发时间。
 const privateTurnTimeout = 15_000 + 10_000
 
-// CI runner 上沙盒建连和调度比本机慢，默认 15s 偶发不够；放宽到 40s。
 const untilTimeout = process.env.GITHUB_ACTIONS ? 40_000 : 15_000
 
 async function until(stage, read, timeout = untilTimeout) {

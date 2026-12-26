@@ -1,6 +1,5 @@
 export type Notice = { id: number; text: string; kind: 'ok' | 'err' | 'warn' | 'info' }
 
-// 通知队列只属于当前控制台，更新反馈不触发整页表单渲染。
 export function createFeedback() {
   let serial = 0
   let list: Notice[] = []

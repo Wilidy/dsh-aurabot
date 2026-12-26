@@ -127,7 +127,7 @@ test('user.channelId 记录共同群组、去重、跨平台/跨机器人隔离�
   assert.deepEqual(directory.botUsers(scope).map(row => row.id), ['123'])
   await directory.markBots(scope, ['123'], false)
   assert.equal(await directory.inferBot(scope, '123'), false)
-  await directory.observe(scope, { type:'group',channelId:'g1',userId:'123',author:{isBot:true} })
+  await directory.observe(scope, { type: 'group', channelId: 'g1', userId: '123', author: { isBot: true } })
   assert.equal(await directory.inferBot({ ...scope, botId: 'bot-b' }, '123'), true)
   assert.equal(directory.isBot(scope, '123'), false)
   assert.deepEqual(

@@ -1,7 +1,7 @@
-:where(.ab-root) .cover-card {display:grid;gap:var(--oa-s2);text-decoration:none;min-width:0;color:var(--oa-text)}
-:where(.ab-root) .cover-card-art {display:block;position:relative;overflow:hidden;border-radius:var(--oa-radius-card)}
-:where(.ab-root) .cover-card-art img {width:100%;height:auto;display:block;object-fit:cover}
-:where(.ab-root) .cover-card-title {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
-:where(.ab-root) :is(.cover-card-host,.cover-card-meta) {color:var(--oa-muted);font-size:var(--oa-fs-sm)}
-:where(.ab-root) :is(.cover-card-badge,.cover-card-audio) {position:absolute;inset-block-start:var(--oa-s3);inset-inline-start:var(--oa-s3)}
-:where(.ab-root) .cover-card-audio {inset-inline:auto var(--oa-s3);background:var(--oa-panel);border-radius:50%;padding:6px;display:grid}
+:where(.ab-root) .cover-card {display: grid;gap: var(--oa-s2);text-decoration: none;min-width: 0;color: var(--oa-text)}
+:where(.ab-root) .cover-card-art {display: block;position: relative;overflow: hidden;border-radius: var(--oa-radius-card)}
+:where(.ab-root) .cover-card-art img {width: 100%;height: auto;display: block;object-fit: cover}
+:where(.ab-root) .cover-card-title {white-space: nowrap;overflow: hidden;text-overflow: ellipsis;font-weight: 600}
+:where(.ab-root) :is(.cover-card-host,.cover-card-meta) {color: var(--oa-muted);font-size: var(--oa-fs-sm)}
+:where(.ab-root) :is(.cover-card-badge,.cover-card-audio) {position: absolute;inset-block-start: var(--oa-s3);inset-inline-start: var(--oa-s3)}
+:where(.ab-root) .cover-card-audio {inset-inline: auto var(--oa-s3);background: var(--oa-panel);border-radius: 50%;padding: 6px;display: grid}

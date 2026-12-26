@@ -414,6 +414,7 @@ test('首页对话隐藏内部适配器、市场页去掉模块市场大标题�
     useRef: (value) => slots[slot(() => ({ current: value }))],
     useCallback: (fn) => fn,
     useMemo: (fn) => fn(),
+    useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
   }
   const boot = {
     ok: true,

@@ -1,17 +1,9 @@
 import * as React from 'react';
 import type { JSX, ReactNode } from 'react';
 
-/**
- * The printable certificate sheet: landscape (about 1.414:1) on the panel surface.
- * Top row: brand at the start, heading as a small tag at the end. Middle: an optional lead line,
- * the name very large with a highlighter stroke under it, then one line, with the cover large at the end side. Bottom row: the
- * course title, and the date and code each with a small caption. On screen a soft glow made from the
- * cover sits in one corner; on paper it is plain white and black.
- */
 export function Certificate({
   heading, name, line, date, code, brand, cover, lead, course, dateLabel, codeLabel, className,
 }: {
-  /** «گواهی پایان دوره» */
   heading: ReactNode;
   name: ReactNode;
   line: ReactNode;
@@ -19,11 +11,8 @@ export function Certificate({
   code: ReactNode;
   brand: ReactNode;
   cover?: { src: string; srcSet?: string; alt: string };
-  /** Small line above the name, for example «این گواهی به». */
   lead?: ReactNode;
-  /** Shown next to the cover: course title and a small detail line. */
   course?: { title: ReactNode; detail?: ReactNode };
-  /** Captions over the date and the code, for example «تاریخ صدور» and «کد گواهی». */
   dateLabel?: ReactNode;
   codeLabel?: ReactNode;
   className?: string;

@@ -14,11 +14,17 @@ export function themeKey(scheme: string, dark: boolean) {
 const cssName = (key: string) => key.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())
 export function paletteCss([id, theme]: [
   string,
-  { colors: string; mode: string; styles?: ThemeStyles },
+  { colors: string; mode: string; trim?: string; styles?: ThemeStyles },
 ]) {
   const values = theme.colors.split(' ')
   const vars = tokens.split(' ').map((key, i) => '--' + cssName(key) + ':' + values[i])
   const dark = theme.mode === 'dark'
+  if (theme.trim) {
+    const trim = theme.trim.split(' ')
+    for (const [i, key] of ['hair', 'hair2', 'brand-fill', 'brand-on', 'track'].entries()) {
+      vars.push('--' + key + ':' + trim[i])
+    }
+  }
   const rules =
     theme.styles && validStyles(theme.styles)
       ? Object.entries(theme.styles)

@@ -5,10 +5,6 @@ import type { Tone } from './StatusDot';
 import { RollingNumber } from './RollingNumber';
 import { EmptyState } from './States';
 
-/* Agent Inbox: background work in one calm board (or list). Cards unfold to the last steps with their actions
-   and glide to their new column when the host moves them. Written from scratch to match the look and motion of
-   the public demo of the affectui.com Agent Inbox; nothing of its source was used. */
-
 export type InboxGroup = string;
 export type InboxView = 'board' | 'list';
 
@@ -18,24 +14,15 @@ export type InboxAction = { id: string; label: string; primary?: boolean; onClic
 
 export type InboxItem = {
   id: string;
-  /** Which column / section the item sits in */
   group: InboxGroup;
   title: string;
-  /** Short description: two lines while folded, in full once open */
   summary?: string;
-  /** Status text, e.g. «منتظر شما». In the board, running/done items show only the clock to keep it short */
   meta?: string;
-  /** Clock or duration shown after the status, e.g. «۳:۴۲» */
   time?: string;
-  /** Colours the star, the status icon and the dot: warn = waits for you, busy = running, ok = done, bad = failed */
   tone?: Tone;
-  /** Small counters at the end of the status line (icon + number) */
   stats?: InboxStat[];
-  /** Model or agent name above the steps */
   model?: string;
-  /** Latest steps, oldest first; only the last `maxSteps` are shown */
   steps?: InboxStep[];
-  /** Buttons at the bottom of the open card */
   actions?: InboxAction[];
 };
 
@@ -67,11 +54,9 @@ export function AgentInbox({
   view?: InboxView;
   defaultView?: InboxView;
   onViewChange?: (v: InboxView) => void;
-  /** Open card (controlled). Leave out to let the inbox keep it. */
   selectedId?: string | null;
   defaultSelectedId?: string | null;
   onSelect?: (id: string | null) => void;
-  /** Breadcrumb above the board, last one is the current page. Pass nothing to hide the header row text. */
   crumbs?: string[];
   maxSteps?: number;
   viewLabels?: { board: string; list: string };
@@ -89,8 +74,6 @@ export function AgentInbox({
   const lastView = useRef(view);
   const mounted = useRef(false);
 
-  // Where every card is right now, taken before React changes the DOM, so the layout effect can glide
-  // each card that ended up somewhere else (new column, a neighbour left, ...) from there to its new place.
   if (typeof document !== 'undefined' && rootRef.current) {
     const m = new Map<string, DOMRect>();
     rootRef.current.querySelectorAll<HTMLElement>('[data-card]').forEach((el) => m.set(el.dataset.card!, el.getBoundingClientRect()));
@@ -204,7 +187,6 @@ function Card({ item, fallback, open, maxSteps, uid, onToggle, onKey }: {
   const steps = (item.steps ?? []).slice(-maxSteps);
   const hasMore = steps.length > 0 || !!item.actions?.length;
   const bodyId = `${uid}-b-${item.id}`;
-  // Running and finished items only show the clock in the board, the word comes back in the list.
   const soft = tone === 'busy' || tone === 'ok';
 
   return (
@@ -271,9 +253,6 @@ function Card({ item, fallback, open, maxSteps, uid, onToggle, onKey }: {
   );
 }
 
-/* ---------- icons ---------- */
-
-/** Four-point star with a small dot, tinted by tone (the column heads use a softer one). */
 function Spark({ tone, soft }: { tone: Tone; soft?: boolean }) {
   return (
     <span className={`ai-spark${soft ? ' ai-spark-soft' : ''}`} data-tone={tone} aria-hidden="true">

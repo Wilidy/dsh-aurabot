@@ -6,22 +6,22 @@
 }
 .ab-feed [role=alert] { color: var(--err); padding-bottom: 10px }
 .ab-feed .feed-add {
-  min-height:clamp(290px, calc(100dvh - 250px), 800px);
-  display:grid;place-content:center;justify-items:center;text-align:center;
-  gap:12px;padding:18px;
+  min-height: clamp(290px, calc(100dvh - 250px), 800px);
+  display: grid;place-content: center;justify-items: center;text-align: center;
+  gap: 12px;padding: 18px;
 }
-.ab-feed .feed-add > svg {width:98px;color:var(--acc);overflow:visible}
-.ab-feed .feed-add g, .ab-feed .feed-add circle {transform-origin:center;transform-box:fill-box}
-.ab-root .feed-add .feed-envelope {animation:ab-feed-arrive .62s var(--ab-settle) backwards}
-.ab-root .feed-add .feed-letter {animation:ab-feed-arrive .62s .08s var(--ab-settle) backwards}
-.ab-root .feed-add circle {animation:ab-feed-dot .52s .38s ease backwards}
-.ab-root .feed-add circle:nth-of-type(2) {animation-delay:.45s}
-.ab-root .feed-add circle:nth-of-type(3) {animation-delay:.52s}
-@keyframes ab-feed-arrive {from{opacity:0;transform:translateY(14px) rotate(8deg) scale(.78)}}
-@keyframes ab-feed-dot {0%{opacity:0;scale:0}65%{scale:1.16;translate:0 -2px}}
-.ab-feed .feed-add h3 {margin:4px 0 0;font-size:1.32em}
-.ab-feed .feed-add p {margin:0;max-width:26em;color:var(--sub);line-height:1.75;text-wrap:balance}
-.ab-root .ab-feed .feed-add .ab-btn {margin-top:12px;min-width:158px;min-height:46px;font-size:16px}
+.ab-feed .feed-add > svg {width: 98px;color: var(--acc);overflow: visible}
+.ab-feed .feed-add g, .ab-feed .feed-add circle {transform-origin: center;transform-box: fill-box}
+.ab-root .feed-add .feed-envelope {animation: ab-feed-arrive .62s var(--ab-settle) backwards}
+.ab-root .feed-add .feed-letter {animation: ab-feed-arrive .62s .08s var(--ab-settle) backwards}
+.ab-root .feed-add circle {animation: ab-feed-dot .52s .38s ease backwards}
+.ab-root .feed-add circle:nth-of-type(2) {animation-delay: .45s}
+.ab-root .feed-add circle:nth-of-type(3) {animation-delay: .52s}
+@keyframes ab-feed-arrive {from {opacity: 0;transform: translateY(14px) rotate(8deg) scale(.78)}}
+@keyframes ab-feed-dot {0% {opacity: 0;scale: 0}65% {scale: 1.16;translate: 0 -2px}}
+.ab-feed .feed-add h3 {margin: 4px 0 0;font-size: 1.32em}
+.ab-feed .feed-add p {margin: 0;max-width: 26em;color: var(--sub);line-height: 1.75;text-wrap: balance}
+.ab-root .ab-feed .feed-add .ab-btn {margin-top: 12px;min-width: 158px;min-height: 46px;font-size: 16px}
 .ab-feed .friend-view {
   display: grid;
   grid-template-columns: clamp(244px, 30%, 330px) minmax(0, 1fr);
@@ -36,8 +36,8 @@
 .ab-feed :is(header, footer) { display: flex; align-items: center; gap: 10px; padding-inline: 16px }
 .ab-feed header { min-height: 64px; font-size: 16px }
 .ab-feed .friend-list header { justify-content: space-between; min-height: 64px; flex-wrap: wrap; padding-block: 8px }
-.ab-feed .friend-list header > div {display:grid; gap:1px}
-.ab-feed .friend-list header .ab-btn {flex:none;white-space:nowrap}
+.ab-feed .friend-list header > div {display: grid; gap: 1px}
+.ab-feed .friend-list header .ab-btn {flex: none;white-space: nowrap}
 .ab-feed footer { min-height: 44px; border-top: 1px solid var(--t-line); justify-content: center }
 .ab-feed :is(small, time, footer, .feed-sender) { font-size: 12px; color: var(--sub); font-variant-numeric: tabular-nums }
 .ab-feed button:where(:not(.ab-btn)) { font: inherit; color: inherit; background: none; cursor: pointer; padding: 0; border: 0 }
@@ -107,6 +107,8 @@
 .ab-feed .feed-title { flex: 1; min-width: 0; display: grid; gap: 2px }
 .ab-feed .feed-title > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .ab-feed strong { font-weight: 600 }
+.ab-feed .feed-wait { display: grid; justify-items: center; text-align: center; gap: 14px; max-width: 30em; line-height: 1.65 }
+.ab-feed .feed-wait .ab-btn { height: auto; white-space: normal; padding: 9px 14px; color: var(--acc) }
 .ab-feed .feed-empty { display: grid; place-items: center; padding: 24px; color: var(--sub) }
 .ab-feed .chat-pan header { border-bottom: 1px solid var(--t-line) }
 .ab-feed .feed-toggle { padding: 6px 10px; font-size: 13px; border: 1px solid var(--t-line); border-radius: 8px }

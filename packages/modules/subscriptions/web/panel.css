@@ -6,8 +6,7 @@
   --sp-dim: color-mix(in srgb, var(--sp-ink) 67%, transparent);
   --sp-tint: color-mix(in srgb, var(--sp-accent) 10%, var(--sp-bg));
   --sp-sub: color-mix(in srgb, var(--sp-ink) 3%, var(--sp-bg));
-  font:
-    14px/1.5 system-ui,
+  font: 14px/1.5 system-ui,
     sans-serif;
   color: var(--sp-ink);
   border: 1px solid var(--sp-line);

@@ -2,7 +2,6 @@ import * as React from 'react';
 import type { ReactNode } from 'react';
 import { cx } from './yv';
 
-/** 44px round icon button on the surface with a soft shadow; `badge` shows the amber dot. Renders a link when `href` is given, else a button. `label` is the accessible name. */
 export function RoundIconButton({ icon, label, onClick, href, badge = false, className }: {
   icon: ReactNode;
   label: string;

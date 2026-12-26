@@ -56,7 +56,6 @@ function mediaType(type: string, voiceEnabled: boolean) {
 export class QQOfficialBot extends Bot {
   readonly platform = 'qq'
   readonly protocol = 'qq-official'
-  // Both of the supported destinations (v2/users and v2/groups) accept custom Markdown.
   readonly replyElements = markdownElement
   private readonly api: QQOpenApi
   private readonly voiceData?: QQOfficialBotInit['voiceData']

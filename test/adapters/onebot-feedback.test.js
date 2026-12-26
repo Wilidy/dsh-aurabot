@@ -57,7 +57,7 @@ test('旧配置空壳不替换新版账号，新旧令牌或收信范围冲突�
   assert.equal(migrateOneBot(cfg), false)
   for (const input of [
     { ext: { [old]: settings, [id]: { ...settings, wsToken: 'b' } } },
-    { ext: { [old]: settings }, adapterRanges: { [old]: {}, [old+'@b']: { private: false }, [id+'@b']: { private: true } } },
+    { ext: { [old]: settings }, adapterRanges: { [old]: {}, [old + '@b']: { private: false }, [id + '@b']: { private: true } } },
   ]) {
     const copy = structuredClone(input)
     assert.throws(() => migrateOneBot(input), /冲突/)

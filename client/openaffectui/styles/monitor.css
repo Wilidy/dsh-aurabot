@@ -1,7 +1,3 @@
-/* Agent Monitor – one agent at work, as a card. Written from scratch to follow the look of affectUI's public demo.
-   Colours come from the panel tokens; light/dark follow :root[data-theme='dark'] like the other kit css.
-   No borders: edges are hairline rings (box-shadow) and tints. Logical properties throughout (RTL first). */
-
 :where(.ab-root) .mon {
   --mon-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --mon-ring: color-mix(in srgb, var(--oa-text) 8%, transparent);
@@ -20,8 +16,7 @@
   padding: 16px 14px 12px;
   background: var(--oa-panel);
   border-radius: 16px;
-  box-shadow:
-    0 0 0 1px var(--mon-ring),
+  box-shadow: 0 0 0 1px var(--mon-ring),
     0 1px 2px rgb(0 0 0 / 0.04),
     0 8px 20px -8px rgb(0 0 0 / 0.1);
   color: var(--oa-text);
@@ -41,8 +36,6 @@
 :where(.ab-root) .mon.mon-morph { overflow: hidden; }
 :where(.ab-root) .mon :focus-visible { outline: 2px solid var(--oa-ring); outline-offset: 2px; }
 :where(.ab-root) .mon button { font-family: inherit; }
-
-/* ---------------------------------------------------------------- shimmer on text that is "busy" */
 :where(.ab-root) .mon-shm {
   --mon-c: var(--oa-text);
   color: transparent;
@@ -60,8 +53,6 @@
   animation: ab-oa-mon-shm 1.9s linear infinite;
 }
 @keyframes ab-oa-mon-shm { from { background-position: 100% 0; } to { background-position: 0% 0; } }
-
-/* ---------------------------------------------------------------- Swap: the old content leaves while the new one comes in */
 :where(.ab-root) .mon-sw { position: relative; display: inline-block; overflow: clip; vertical-align: middle; max-inline-size: 100%; }
 :where(.ab-root) .mon-sw-block { display: block; inline-size: 100%; }
 :where(.ab-root) .mon-sw-l { display: flex; align-items: center; white-space: nowrap; }
@@ -77,8 +68,6 @@
 @keyframes ab-oa-mon-roll-out { from { opacity: 1; transform: none; filter: none; } to { opacity: 0; transform: translateY(-55%); filter: blur(3px); } }
 @keyframes ab-oa-mon-fade-in { from { opacity: 0; transform: scale(0.9); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes ab-oa-mon-fade-out { from { opacity: 1; transform: none; filter: none; } to { opacity: 0; transform: scale(0.9); filter: blur(2px); } }
-
-/* ---------------------------------------------------------------- Collapse: a part that opens and closes, the room easing with it */
 :where(.ab-root) .mon-co {
   display: grid;
   grid-template-rows: 0fr;
@@ -89,8 +78,6 @@
 :where(.ab-root) .mon-co > div { min-block-size: 0; overflow: hidden; }
 :where(.ab-root) .mon-co[data-settled] > div { overflow: visible; }
 :where(.ab-root) .mon-co > div > * { margin-block-start: 12px; }
-
-/* ---------------------------------------------------------------- tile: a logo in a small white square */
 :where(.ab-root) .mon-tile {
   flex: none;
   display: inline-grid;
@@ -104,8 +91,6 @@
 }
 :where(.ab-root) .mon-tile > svg, :where(.ab-root) .mon-tile > img { inline-size: 58%; block-size: 58%; }
 :where(.ab-root) .mon-letter { font-size: 12px; font-weight: 600; color: var(--oa-text); line-height: 1; }
-
-/* ---------------------------------------------------------------- head */
 :where(.ab-root) .mon-head { display: flex; align-items: center; gap: 8px; min-block-size: 26px; }
 :where(.ab-root) .mon-who { flex: 1; display: flex; flex-direction: column; }
 :where(.ab-root) .mon-name { font-size: 14px; font-weight: 500; line-height: 1.3; white-space: nowrap; }
@@ -133,8 +118,6 @@
   transition: background-color 0.2s var(--mon-ease), color 0.2s var(--mon-ease);
 }
 :where(.ab-root) .mon-fold:hover { background: var(--oa-soft); color: var(--oa-muted); }
-
-/* ---------------------------------------------------------------- well: the current step */
 :where(.ab-root) .mon-well {
   position: relative;
   margin-block-start: 12px;
@@ -171,8 +154,6 @@
   font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 12.5px; line-height: 1.5; text-align: left;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-
-/* ---------------------------------------------------------------- time strip */
 :where(.ab-root) .mon-strip { display: flex; gap: 2px; block-size: 6px; }
 :where(.ab-root) .mon-seg {
   position: relative;
@@ -204,8 +185,6 @@
 @keyframes ab-oa-mon-sheen { from { background-position: 100% 0; } to { background-position: 0% 0; } }
 :where(.ab-root) .mon-strip[data-hot] .mon-seg { opacity: 0.35; }
 :where(.ab-root) .mon-strip[data-hot] .mon-seg[data-lit] { opacity: 1; background: color-mix(in srgb, var(--oa-text) 30%, transparent); }
-
-/* ---------------------------------------------------------------- finished rows */
 :where(.ab-root) .mon-list {
   position: relative;
   list-style: none; margin: 0; padding: 0;
@@ -235,8 +214,6 @@
 :where(.ab-root) .mon-list[data-hot] .mon-row { opacity: 0.3; }
 :where(.ab-root) .mon-list[data-hot] .mon-row[data-lit] { opacity: 1; background: var(--oa-soft); }
 :where(.ab-root) .mon-row[aria-expanded='true'] { background: var(--oa-soft); }
-
-/* ---------------------------------------------------------------- foot */
 :where(.ab-root) .mon-foot { display: flex; align-items: center; gap: 8px; margin-block-start: 12px; min-block-size: 26px; }
 :where(.ab-root) .mon-controls { padding: 4px; margin-block: -4px; margin-inline: -4px 0; }
 :where(.ab-root) .mon-controls-in { display: flex; align-items: center; gap: 4px; }
@@ -271,8 +248,6 @@
 }
 :where(.ab-root) .mon-count + .mon-log { margin-inline-start: 0; }
 :where(.ab-root) .mon-log:hover { background: var(--oa-soft); color: var(--oa-text); }
-
-/* ---------------------------------------------------------------- info card */
 :where(.ab-root) .mon-info {
   position: absolute; z-index: 20;
   inset-inline: 10px;
@@ -309,8 +284,6 @@
   font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 12.5px; line-height: 1.6;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-
-/* ---------------------------------------------------------------- folded: the small bar */
 :where(.ab-root) .mon[data-folded] { inline-size: fit-content; max-inline-size: 100%; padding: 0; border-radius: 999px; }
 :where(.ab-root) .mon-bar {
   display: flex; align-items: center; gap: 8px;
@@ -354,16 +327,11 @@
 :where(.ab-root) .mon-tag[data-tone='mute'] { color: var(--oa-muted); background: var(--oa-soft); }
 :where(.ab-root) .mon-clock { --mon-c: var(--oa-text); font-size: 14px; font-variant-numeric: tabular-nums; padding-inline: 4px; unicode-bidi: isolate; }
 :where(.ab-root) .mon-clock[data-still] { color: var(--oa-muted); }
-
-/* ---------------------------------------------------------------- narrow */
 @media (max-width: 400px) {
   :where(.ab-root) .mon { padding-inline: 12px; }
   :where(.ab-root) .mon-well-in { padding-inline-end: 9px; }
   :where(.ab-root) .mon-role { max-inline-size: 100%; }
 }
-
-
-/* ---------------------------------------------------------------- showcase layout (demo only) */
 :where(.ab-root) .mon-demo-stage { inline-size: min(100%, 344px); margin-inline: auto; min-block-size: 330px; display: flex; align-items: center; justify-content: center; }
 :where(.ab-root) .mon-demo-stage > .mon { margin-inline: 0; }
 :where(.ab-root) .mon-demo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 24px 16px; align-items: start; }

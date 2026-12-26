@@ -23,7 +23,6 @@ function fingerprint(inputs, bundle, catalog) {
 export async function buildClient({ force = false } = {}) {
   const output = join(ROOT, 'dist', 'client.js')
   const affect = join(ROOT, 'dist', AFFECT_FILE)
-  // 旧版更新器即使安装的是发行包，也会调用 buildClient({ force: true })。
   if (existsSync(join(ROOT, 'lib/packages/app/index.js')) || existsSync(join(ROOT, 'lib/revision.txt'))) {
     for (const file of [output, affect]) {
       const client = statSync(file, { throwIfNoEntry: false })

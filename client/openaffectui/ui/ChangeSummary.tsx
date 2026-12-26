@@ -1,28 +1,15 @@
 import * as React from 'react';
-/*
- * Ported from affectUI Change Summary (MIT License, https://www.affectui.com/r/change-summary.json).
- * Changes for the panel: Persian copy, panel tokens, no 1px borders, logical (RTL) layout.
- */
 import type { ReactNode } from "react";
-
-/*
- * Change Summary – what moved since last time, one metric per row, in a gray tray with a white card, in a single self-contained file.
- * Styles live in styles/change.css.
- */
 
 export type MetricChange = {
   label: string;
-  /** What happened, in words, e.g. "۶٫۱٪ بیشتر شد، رسید به ۱۸٫۲ هزار" */
   change: string;
-  /** good: green arrow · bad: red arrow · neutral: gray dash */
   tone?: "good" | "bad" | "neutral";
-  /** Direction of the arrow – defaults to up for good, down for bad */
   direction?: "up" | "down";
 };
 
 export type ChangeSummaryProps = {
   title?: string;
-  /** Small text at the end of the heading, e.g. "این هفته" */
   period?: string;
   icon?: ReactNode;
   changes: MetricChange[];
@@ -52,11 +39,9 @@ export function ChangeSummary({ title = "چه چیزی عوض شد", period, ico
         {changes.length > 0 && (
         <dl className="ui-cs__card">
           {changes.map((c, i) => {
-            // Anything but good or bad reads as neutral, so the mark always has its tint
             const tone = c.tone === "good" || c.tone === "bad" ? c.tone : "neutral";
             const direction = c.direction ?? (tone === "bad" ? "down" : "up");
             return (
-              // The stagger stops after twelve rows, so a long list is all there at once
               <div key={`${i}-${c.label}`} className="ui-cs__row" style={{ animationDelay: `${120 + Math.min(i, 12) * 70}ms` }}>
                 <dt className="ui-cs__label" dir="auto" title={c.label}>
                   {c.label}
@@ -78,8 +63,6 @@ export function ChangeSummary({ title = "چه چیزی عوض شد", period, ico
     </>
   );
 }
-
-/* ---------- Icons ---------- */
 
 const ChangesIcon = () => (
   <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">

@@ -164,73 +164,73 @@
 }
 .ab-root .canvas-about header nav {
   gap: 10px;
-  flex-wrap:wrap;
-  font-size:clamp(14px,1vw,17px);
+  flex-wrap: wrap;
+  font-size: clamp(14px,1vw,17px);
 }
 .ab-root .canvas-about header .window-button {
-  box-sizing:border-box;
-  justify-content:center;
-  text-decoration:none;
-  white-space:nowrap;
-  min-height:40px;
-  padding:.55em .85em;
-  background:color-mix(in srgb, var(--surface) 72%, var(--acc) 8%);
-  border:1px solid color-mix(in srgb, var(--ink) 24%, transparent);
-  gap:.5em;
+  box-sizing: border-box;
+  justify-content: center;
+  text-decoration: none;
+  white-space: nowrap;
+  min-height: 40px;
+  padding: .55em .85em;
+  background: color-mix(in srgb, var(--surface) 72%, var(--acc) 8%);
+  border: 1px solid color-mix(in srgb, var(--ink) 24%, transparent);
+  gap: .5em;
 }
 .ab-root .canvas-about header .window-button:hover {
-  background:var(--acc-soft);
-  border-color:color-mix(in srgb, var(--acc) 52%, var(--rim));
+  background: var(--acc-soft);
+  border-color: color-mix(in srgb, var(--acc) 52%, var(--rim));
 }
 .ab-root .canvas-about .runtime-stats {
-  display:grid;
+  display: grid;
   grid-template-columns: minmax(0,1.1fr) minmax(0,1.4fr) minmax(0,.8fr);
-  margin:1.35em 0 0;
+  margin: 1.35em 0 0;
 }
 .ab-root .canvas-about .runtime-stats div {
-  display:flex;
-  flex-direction:column;
-  gap:.75em;
-  padding-right:1em;
-  min-width:0;
+  display: flex;
+  flex-direction: column;
+  gap: .75em;
+  padding-right: 1em;
+  min-width: 0;
 }
-.ab-root .canvas-about .runtime-stats div+div {border-top:none;border-left:1px solid var(--rim);padding-left:clamp(20px,3vw,54px)}
-.ab-root .canvas-about .runtime-stats dt {color:var(--sub);font-size:.92em}
-.ab-root .canvas-about .runtime-stats dd {margin-block:auto}
-.ab-root .account-strip {display:flex;flex-wrap:wrap;gap:10px;--avatar-size:clamp(38px,3.2vw,52px)}
-.ab-root .run-clock {display:grid;line-height:1.2;gap:6px;}
-.ab-root .run-clock span {font-size:.88em;color:var(--acc)}
-.ab-root .run-clock b, .ab-root .plugin-count {font:500 clamp(26px,2.4vw,40px)/1.2 var(--ab-mono);font-variant-numeric:lining-nums tabular-nums}
+.ab-root .canvas-about .runtime-stats div+div {border-top: none;border-left: 1px solid var(--rim);padding-left: clamp(20px,3vw,54px)}
+.ab-root .canvas-about .runtime-stats dt {color: var(--sub);font-size: .92em}
+.ab-root .canvas-about .runtime-stats dd {margin-block: auto}
+.ab-root .account-strip {display: flex;flex-wrap: wrap;gap: 10px;--avatar-size:clamp(38px,3.2vw,52px)}
+.ab-root .run-clock {display: grid;line-height: 1.2;gap: 6px;}
+.ab-root .run-clock span {font-size: .88em;color: var(--acc)}
+.ab-root .run-clock b, .ab-root .plugin-count {font: 500 clamp(26px,2.4vw,40px)/1.2 var(--ab-mono);font-variant-numeric: lining-nums tabular-nums}
 @media (max-width: 1200px) {
-  .ab-root .canvas-about {width:100%;margin-top:0}
-  .ab-root .canvas-about header nav {gap:6px}
+  .ab-root .canvas-about {width: 100%;margin-top: 0}
+  .ab-root .canvas-about header nav {gap: 6px}
 }
 @container ab-content (max-width: 680px) {
-  .ab-root .canvas-about .runtime-stats {display:flex;flex-direction:column;gap:14px}
-  .ab-root .canvas-about .runtime-stats div {flex-direction:row;align-items:center;justify-content:space-between;padding:0;gap:8px}
-  .ab-root .canvas-about .runtime-stats div+div {padding:14px 0 0;border-left:none;border-top:1px solid var(--rim)}
-  .ab-root .runtime-stats dt {flex:none}
-  .ab-root .account-strip {justify-content:flex-end;--avatar-size:34px;gap:6px}
-  .ab-root .run-clock {text-align:right}
-  .ab-root .run-clock b,.ab-root .plugin-count {font-size:22px}
-  .ab-root .canvas-about header nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
-  .ab-root .canvas-about header .copy-wrap {grid-column:1/-1}
+  .ab-root .canvas-about .runtime-stats {display: flex;flex-direction: column;gap: 14px}
+  .ab-root .canvas-about .runtime-stats div {flex-direction: row;align-items: center;justify-content: space-between;padding: 0;gap: 8px}
+  .ab-root .canvas-about .runtime-stats div+div {padding: 14px 0 0;border-left: none;border-top: 1px solid var(--rim)}
+  .ab-root .runtime-stats dt {flex: none}
+  .ab-root .account-strip {justify-content: flex-end;--avatar-size:34px;gap: 6px}
+  .ab-root .run-clock {text-align: right}
+  .ab-root .run-clock b,.ab-root .plugin-count {font-size: 22px}
+  .ab-root .canvas-about header nav {display: grid;grid-template-columns: repeat(2,minmax(0,1fr));width: 100%}
+  .ab-root .canvas-about header .copy-wrap {grid-column: 1/-1}
   .ab-root .canvas-about header .copy-pop {
-    inset:0;
-    translate:none;
-    justify-content:center;
-    border-radius:11px;
-    transform-origin:center;
-    pointer-events:none;
-    box-shadow:none;
+    inset: 0;
+    translate: none;
+    justify-content: center;
+    border-radius: 11px;
+    transform-origin: center;
+    pointer-events: none;
+    box-shadow: none;
   }
-  .ab-root .canvas-about header .copy-pop::after {display:none}
-  .ab-root .canvas-about header .window-button {width:100%;font-size:14px;padding:.5em .35em;}
+  .ab-root .canvas-about header .copy-pop::after {display: none}
+  .ab-root .canvas-about header .window-button {width: 100%;font-size: 14px;padding: .5em .35em;}
   .ab-root .canvas-about header {
     padding-bottom: 1em;
   }
 }
 @container ab-content (min-width:490px) and (max-width:680px) {
-  .ab-root .canvas-about header nav {grid-template-columns:1fr 1fr 1.22fr}
-  .ab-root .canvas-about header .copy-wrap {grid-column:auto}
+  .ab-root .canvas-about header nav {grid-template-columns: 1fr 1fr 1.22fr}
+  .ab-root .canvas-about header .copy-wrap {grid-column: auto}
 }

@@ -14,7 +14,6 @@ import { deepMerge, isObj } from './state/shared.ts'
 import type { AurabotConfig, ImageFallback } from './shape/defaults.ts'
 import type { RawConfig } from './state/shared.ts'
 
-// 只投影副本自身的音色设置，不从主语音读取密钥、账号池或自定义请求。
 function voiceSettingsById(items: unknown) {
   const map = new Map<unknown, RawConfig>()
   if (Array.isArray(items)) for (const row of items)

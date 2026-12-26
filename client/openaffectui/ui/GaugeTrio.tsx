@@ -6,19 +6,11 @@ import { cx } from './yv';
 
 export type GaugeTrioItem = Omit<GaugeProps, 'size' | 'className' | 'label'> & {
   id: string;
-  /** Name under the gauge, e.g. «ضربان». */
   name: string;
-  /** One plain word under the name, e.g. «خوب», «دیر کرده». */
   word: string;
-  /** Opens that sensor's page. */
   onClick?: () => void;
 };
 
-/**
- * Home card: up to three small gauges side by side (each a button with its name and one word under it), and room for
- * `children` (MetricRows) below. Word colour follows the level: calm, grey, attn; a `late` gauge is attn.
- * Styles: src/styles/v3-gaugetrio.css.
- */
 export function GaugeTrio({ gauges, children, className }: {
   gauges: GaugeTrioItem[];
   children?: ReactNode;

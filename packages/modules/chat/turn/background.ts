@@ -256,8 +256,6 @@ export function createBackgroundTurns({
           throw error
         }
       } else if (current) systemTurns.delete(chat.chatId)
-      // Agent-scoped registrations (e.g. dsh-cua) survive restrict({allow: []}).
-      // Never create, resume or fall back to an Agent for a tool-free turn.
       if (noTools) {
         const controller = new AbortController()
         pureTurns.add(controller)

@@ -6,6 +6,7 @@ export interface PersonaFrontMatter {
   wakeWords: string[]
   interests: string[]
   referenceImages: string[]
+  appearance?: string
   minRecentMessages?: number
   activeWindowSec?: number
   body: string
@@ -20,6 +21,7 @@ export interface SerializePersonaInput {
   wakeWords?: readonly string[] | string
   interests?: readonly string[] | string
   referenceImages?: readonly string[] | string
+  appearance?: string
   minRecentMessages?: number | string
   activeWindowSec?: number | string
   body: string
@@ -35,6 +37,7 @@ export type ImportPersonaResult =
       wakeWords: string[]
       interests: string[]
       referenceImages: string[]
+      appearance?: string
       minRecentMessages?: number
       activeWindowSec?: number
       body: string
@@ -165,6 +168,7 @@ const listFields = new Set(['tags', 'wakeWords', 'interests', 'referenceImages']
 const managedFields = new Set([
   'name',
   'description',
+  'appearance',
   'minRecentMessages',
   'activeWindowSec',
   ...listFields,
@@ -223,6 +227,12 @@ export function parsePersonaFrontMatter(id: string, raw: string): PersonaFrontMa
         meta.name = stripQuotes(rawValue) || id
       } else if (key === 'description') {
         meta.description = stripQuotes(rawValue)
+      } else if (key === 'appearance') {
+        let value = stripQuotes(rawValue)
+        if (rawValue.startsWith('"')) {
+          try { value = JSON.parse(rawValue) } catch {  }
+        }
+        meta.appearance = value.trim().slice(0, 2000)
       } else if (
         key === 'tags' ||
         key === 'wakeWords' ||
@@ -265,6 +275,7 @@ export function serializePersonaFrontMatter({
   wakeWords,
   interests,
   referenceImages,
+  appearance,
   minRecentMessages,
   activeWindowSec,
   body,
@@ -290,6 +301,8 @@ export function serializePersonaFrontMatter({
   if (cleanMinRecentMessages !== undefined)
     lines.push(`minRecentMessages: ${cleanMinRecentMessages}`)
   if (cleanActiveWindowSec !== undefined) lines.push(`activeWindowSec: ${cleanActiveWindowSec}`)
+  const look = appearance ?? (sourceHeader ? parsePersonaFrontMatter(id, sourceHeader).appearance : undefined)
+  if (look !== undefined) lines.push('appearance: ' + JSON.stringify(look.trim().slice(0, 2000)))
   if (cleanReferenceImages.length) {
     lines.push(
       `referenceImages: [${cleanReferenceImages.map((url) => JSON.stringify(url)).join(', ')}]`,
@@ -387,6 +400,7 @@ export function parseImportedPersonaMarkdown(
     tags: hasFrontMatter ? parsed.tags : [],
     wakeWords: hasFrontMatter ? parsed.wakeWords : [],
     interests: hasFrontMatter ? parsed.interests : [],
+    ...(parsed.appearance !== undefined ? { appearance: parsed.appearance } : {}),
     referenceImages: hasFrontMatter ? parsed.referenceImages : [],
     ...(hasFrontMatter && parsed.minRecentMessages !== undefined
       ? { minRecentMessages: parsed.minRecentMessages }

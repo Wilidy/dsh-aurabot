@@ -1,5 +1,3 @@
-// Only bare layout gaps count. Capture the original target before a dialog
-// closes, and ignore keyboard clicks and the click that ends a selection.
 export function backgroundClick(event: MouseEvent) {
   const el = event.target
   if (!(el instanceof HTMLElement) || !event.detail || event.button !== 0 || event.defaultPrevented) return false
@@ -25,7 +23,6 @@ export function artworkClicks(random = Math.random) {
   }
 }
 
-// The ribbon has six identical lobes. The sun advances to the next unequal ray.
 export function artworkFrames(accent: string, angle: number) {
   const spin = accent === 'mono' || accent === 'coffee'
   const end = angle + (accent === 'mono' ? 60 : 30)

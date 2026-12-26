@@ -58,7 +58,6 @@ export function createChatHub({
   const hub = createHub({
     instance: binding?.instance,
     instanceUuid: binding?.uuid,
-    // 定时器可能继承另一个会话的异步上下文。重新取原发起人、当前账号和策略。
     taskContext: binding && ((room: string, userId: string) => {
       const account = bot()
       const target = targetForAccount(room, account)
@@ -89,7 +88,6 @@ export function createChatHub({
       const account = bot()
       const target = targetForAccount(room, account)
       if (!target || !account || binding.lifetime.aborted) return false
-      // 历史记录单独判断发言人，不能借用刚触发本轮的用户身份或权限。
       const userId = String(row.userId || '')
       if (!userId) return false
       const actor = { type: target.type, channelId: target.id, userId }
@@ -335,7 +333,6 @@ export function createChatEngines({ registry, create, log, ownerChat = () => '',
         ...binding,
         run: fn => current.run(binding, () => binding.run(fn)),
       })
-      // 在宿主会话事件和异步回调中恢复所属实例。不能让延迟回复借用刚刚重载的新实例。
       hub = binding ? new Proxy(raw, {
         get(target, property) {
           const value = Reflect.get(target, property)
@@ -378,7 +375,6 @@ export function createChatEngines({ registry, create, log, ownerChat = () => '',
     }
   }
   const all = () => [...hubs.values()]
-  // 记忆面板按账号清理。已冻结的聊天配置只读写映射，不加载实例或发起连接。
   function resetTargets(account) {
     if (!account || current.getStore()?.lifetime.aborted || !active()) return []
     const bot = registry.get(account.botId, account.platform)
@@ -410,7 +406,6 @@ export function createChatEngines({ registry, create, log, ownerChat = () => '',
     for (const hub of hubs.values()) {
       if (hub.bot()?.id && hub.chatOfSession(sessionId)) return hub
     }
-    // 未产生首条新消息时，仍允许从持久化的映射找回宿主会话。
     const bots = registry.list()
     for (const binding of instances?.() ?? [undefined]) {
       let cold = bots.filter(bot => !hubs.has(keyOf(bot.platform, bot.id, binding)))
@@ -431,7 +426,6 @@ export function createChatEngines({ registry, create, log, ownerChat = () => '',
     if (binding?.lifetime.aborted) return
     return all().find(hub => owners.get(hub)?.lifetime === binding?.lifetime) ?? hubFor(registry.list()[0], binding)
   }
-  // 后台不能复用最先打开的测试会话。指定账号离线或属于沙盒时也不能转给其他账号。
   function backgroundHub(target?) {
     if (target) {
       if (isSandboxBot(target)) return
@@ -680,7 +674,6 @@ export function createChatEngines({ registry, create, log, ownerChat = () => '',
               const key = bound?.key ?? modules().nearestChat(caller.key)
               const binding = instances().find(row => row.key === key)
               if (!binding || (bound && bound.lifetime !== binding.lifetime)) return []
-              // 日志快照覆盖所有账号。冷启动时只从目标聊天实例读取。
               const hub = all().find(item => owners.get(item)?.lifetime === binding.lifetime) ??
                 hubFor(registry.list().find(bot => !isSandboxBot(bot) && bot.status === 'online'), binding)
               const result = hub?.[name](...args) ?? []
@@ -759,7 +752,6 @@ export function createChatEngines({ registry, create, log, ownerChat = () => '',
     const d = new Date(Date.now() - offset * 86400_000)
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   }
-  // 插件日志沿用调用方的聊天实例。管理页面仍可单独查看全部流水。
   function journalFor(target: Target) {
     const caller = executingPlugin()
     const key = current.getStore()?.key ?? modules?.().nearestChat(caller?.key)
@@ -837,7 +829,6 @@ export function createChatEngines({ registry, create, log, ownerChat = () => '',
     }
     return Object.fromEntries(sessions)
   }
-  // 聊天回合内的续办只属于该代聊天实例，普通消息事件发起的 execute 仍走全部匹配实例。
   function canContinue(binding: ChatBinding) {
     const owner = current.getStore()
     return !owner || (!owner.lifetime.aborted && owner.lifetime === binding?.lifetime)

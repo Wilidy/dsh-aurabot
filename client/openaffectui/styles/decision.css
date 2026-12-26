@@ -1,4 +1,3 @@
-/* Decision Inbox – ported from affectui.com (MIT). Sizes, timings and curves are the original's. */
 :where(.ab-root) .ui-di {
   --ui-di-tray: var(--oa-soft);
   --ui-di-card: var(--oa-panel);
@@ -16,9 +15,7 @@
   box-sizing: border-box;
   width: 100%;
   max-width: 440px;
-  /* Like the Chat Composer: a gray tray with the heading, the white card sits on top of it */
   background: var(--ui-di-tray);
-  /* The gray tray frames the white card on every side */
   padding: 6px;
   border-radius: 22px;
   font-family: inherit;
@@ -50,8 +47,6 @@
   border-radius: 16px;
   box-shadow: var(--oa-shadow-sm), 0 0 0 1px color-mix(in srgb, var(--oa-text) 5%, transparent);
 }
-
-/* Rows fold away with a height transition once answered */
 :where(.ab-root) .ui-di__row {
   display: grid;
   grid-template-rows: 1fr;
@@ -79,7 +74,6 @@
   overflow-wrap: anywhere;
 }
 :where(.ab-root) .ui-di__title--folded {
-  /* Still one line however long the title – it opens in full on click */
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -94,7 +88,6 @@
   transition: grid-template-rows 420ms var(--ui-di-ease);
 }
 :where(.ab-root) .ui-di__body[data-open] { grid-template-rows: 1fr; }
-/* Room around the buttons so the clipping for the fold never cuts their ring and shadow */
 :where(.ab-root) .ui-di__body-inner {
   min-height: 0;
   overflow: hidden;
@@ -114,7 +107,6 @@
 :where(.ab-root) .ui-di__actions {
   display: flex;
   align-items: center;
-  /* Long or translated answers go on a second line instead of out of the card */
   flex-wrap: wrap;
   gap: 8px;
   min-height: 30px;
@@ -172,9 +164,6 @@
 @keyframes ab-oa-ui-di-in {
   from { opacity: 0; transform: translateY(3px); }
 }
-
-
-/* Dark mode: the card lifts above the tray, the primary button inverts like on the original */
 :where(.ab-root)[data-oa-dark] .ui-di {
   --ui-di-tray: color-mix(in srgb, var(--oa-panel) 78%, #000);
   --ui-di-card: var(--oa-soft);

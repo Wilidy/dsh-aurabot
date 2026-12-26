@@ -87,7 +87,6 @@ function setup(t, options = {}) {
     } }
 }
 
-
 test('旧权限表迁移并保留后续显式撤权', () => {
   const cfg = normalize({ permissionVersion: 2, delegateAdminHost: true, taskStrategy: 'main',
     permissions: { level4: ['chat', 'tools', 'web', 'localRead', 'localSend', 'localWrite'] } })
@@ -136,7 +135,7 @@ test('每天八点唤醒原主会话，重启不重放，先验权再派遣，�
 test('降权立即停止关联作业，保留其他会话，恢复权限也不回传旧结果', async t => {
   const killed = []
   const s = setup(t, { jobs: {
-    list: owner => [{id:'ours', owner}, {id:'other', owner:'someone-else'}],
+    list: owner => [{ id: 'ours', owner }, { id: 'other', owner: 'someone-else' }],
     kill: (id, owner) => killed.push([id, owner]),
   } })
   const id = await s.start()
@@ -155,55 +154,55 @@ test('降权立即停止关联作业，保留其他会话，恢复权限也不�
   assert.equal(s.tasks.review(id).notice, 'expired')
 })
 
-test('开放协作接入正在执行的任务，后续工具限定在原任务目录，验收前不向群友泄露任务上下文',async t=>{
-  const s = setup(t, {collaboration:{askModel:async()=>JSON.stringify({allowed:true,change:'缩短为两句'})}})
+test('开放协作接入正在执行的任务，后续工具限定在原任务目录，验收前不向群友泄露任务上下文', async t => {
+  const s = setup(t, { collaboration: { askModel: async() => JSON.stringify({ allowed: true, change: '缩短为两句' }) } })
   const id = await s.start()
-  const {childId,cwd} = s.calls[0].spec
+  const { childId, cwd } = s.calls[0].spec
   const guard = childGuard(childId)
   const messages = []
   const file = join(cwd, '公告.txt')
-  writeFileSync(file,'原始文本')
+  writeFileSync(file, '原始文本')
   assert.ok(guard.prepare({
-    ctx:{tools:{restrict:()=>()=>{}}},
-    steer:m=>{
-      assert.equal(guard.allow('pwsh'),false)
+    ctx: { tools: { restrict: () => () => {} } },
+    steer: m => {
+      assert.equal(guard.allow('pwsh'), false)
       messages.push(m)
-      if (guard.allow('edit',{file_path:file}) && m.content[0].text.includes('缩短为两句'))
-        writeFileSync(file,'活动开始。欢迎参加。')
+      if (guard.allow('edit', { file_path: file }) && m.content[0].text.includes('缩短为两句'))
+        writeFileSync(file, '活动开始。欢迎参加。')
     },
   }))
   assert.ok(guard.allow('pwsh'))
-  const act = (user,action,params={})=>s.tasks.coordination.tools(()=>user)
-    .collaborate.execute({id,action,...params})
-  const guest = {...s.ctx,user:'10002',rank:1}
-  assert.ok((await act(s.ctx,'grant',{uid:guest.user,brief:'公告长度'})).ok)
-  const response = await act(guest,'submit',{value:'压缩一下'})
-  assert.ok(response.ok,response.message)
-  assert.equal(messages.length,1)
-  assert.match(messages[0].content[0].text,/缩短为两句/)
-  assert.doesNotMatch(messages[0].content[0].text,/压缩一下/)
-  assert.equal(readFileSync(file,'utf8'),'活动开始。欢迎参加。')
-  assert.equal(guard.allow('edit',{file_path:file}),true)
-  assert.equal(guard.allow('edit',{file_path:file},'remote'),false)
-  assert.equal(guard.allow('write',{file_path:join(cwd,'新公告.txt')}),true)
-  assert.equal(guard.allow('read',{file_path:join(cwd,'..','其他任务.txt')}),false)
-  assert.equal(guard.allow('write',{file_path:'../其他任务.txt'}),false)
-  assert.equal(guard.allow('aura-tool-browser_open'),false)
-  assert.equal(guard.allow('web_fetch'),false)
-  assert.equal(guard.allow('apply_patch'),false)
-  assert.ok((await act(s.ctx,'revoke')).ok)
-  assert.equal(guard.allow('bash'),false)
-  assert.equal((await act(guest,'submit',{value:'再缩短'})).ok,false)
-  assert.equal((await s.run('cancel',{id})).ok,true)
+  const act = (user, action, params = {}) => s.tasks.coordination.tools(() => user)
+    .collaborate.execute({ id, action, ...params })
+  const guest = { ...s.ctx, user: '10002', rank: 1 }
+  assert.ok((await act(s.ctx, 'grant', { uid: guest.user, brief: '公告长度' })).ok)
+  const response = await act(guest, 'submit', { value: '压缩一下' })
+  assert.ok(response.ok, response.message)
+  assert.equal(messages.length, 1)
+  assert.match(messages[0].content[0].text, /缩短为两句/)
+  assert.doesNotMatch(messages[0].content[0].text, /压缩一下/)
+  assert.equal(readFileSync(file, 'utf8'), '活动开始。欢迎参加。')
+  assert.equal(guard.allow('edit', { file_path: file }), true)
+  assert.equal(guard.allow('edit', { file_path: file }, 'remote'), false)
+  assert.equal(guard.allow('write', { file_path: join(cwd, '新公告.txt') }), true)
+  assert.equal(guard.allow('read', { file_path: join(cwd, '..', '其他任务.txt') }), false)
+  assert.equal(guard.allow('write', { file_path: '../其他任务.txt' }), false)
+  assert.equal(guard.allow('aura-tool-browser_open'), false)
+  assert.equal(guard.allow('web_fetch'), false)
+  assert.equal(guard.allow('apply_patch'), false)
+  assert.ok((await act(s.ctx, 'revoke')).ok)
+  assert.equal(guard.allow('bash'), false)
+  assert.equal((await act(guest, 'submit', { value: '再缩短' })).ok, false)
+  assert.equal((await s.run('cancel', { id })).ok, true)
   await tick(t)
-  assert.equal(guard.allow('edit',{file_path:file}),false)
-  const next = await s.run('retry', {id})
-  assert.ok(next.ok,next.message)
-  await t.waitFor(()=>assert.equal(s.calls.length,2))
+  assert.equal(guard.allow('edit', { file_path: file }), false)
+  const next = await s.run('retry', { id })
+  assert.ok(next.ok, next.message)
+  await t.waitFor(() => assert.equal(s.calls.length, 2))
   const retryGuard = childGuard(s.calls[1].spec.childId)
-  assert.equal(retryGuard.allow('pwsh'),false)
-  assert.equal(retryGuard.allow('read',{file_path:file}),false)
-  assert.equal(s.tasks.review(next.id).grant,undefined)
+  assert.equal(retryGuard.allow('pwsh'), false)
+  assert.equal(retryGuard.allow('read', { file_path: file }), false)
+  assert.equal(s.tasks.review(next.id).grant, undefined)
 })
 
 test('直接执行仅对可核验的单一主人和当前授权有效', t => {

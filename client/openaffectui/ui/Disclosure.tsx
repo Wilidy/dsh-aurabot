@@ -1,13 +1,8 @@
 import * as React from 'react';
 import { useId, type ReactNode } from 'react';
 
-/**
- * One folded block you open with a tap, controlled by the page (so a form can open it to show an error).
- * Looks like one Accordion row (uses accordion.css). Closed content cannot be tabbed into.
- */
 export function Disclosure({ title, hint, open, onOpenChange, children, className, inline, panelRef }: {
   title: ReactNode;
-  /** One plain line under the title while closed. */
   hint?: ReactNode;
   open: boolean;
   onOpenChange: (v: boolean, button: HTMLButtonElement) => void;

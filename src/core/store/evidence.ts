@@ -96,7 +96,6 @@ export async function openEvidenceStore(
     const account = !journalOnly && scope.startsWith('account:') && legacyPersonas
     const identity = digest && account ? identityFor?.(scope) : undefined
     if (digest && account && !identity) return
-    // Older versions marked digest namespaces imported without checking the actual login.
     const marker = identity ? { room, scope: 'identity-v2:' + scope } : key
     if ((await db.get('chat_imported_room', marker)).length) return
     const checkIdentity = () => {
@@ -148,7 +147,6 @@ export async function openEvidenceStore(
         }
         let seq = await length(tx, key)
         for (const row of rows) {
-          // A room identifies the adapter instance, not the account currently logged in.
           if (row.scope.startsWith('account:') && (!identity || row.scope !== plain)) continue
           if (identity && (row.personaId || row.scope) !== identity.personaId) continue
           if (identity && row.scope !== plain && !confirmed.has(row.scope)) continue

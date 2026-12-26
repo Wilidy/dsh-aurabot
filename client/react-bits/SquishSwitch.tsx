@@ -2,8 +2,6 @@ import * as React from 'react'
 import { Switch } from '../openaffectui/ui/Switch'
 import { motionAllowed } from '../core/ui/interaction.ts'
 
-// Adapted for the Canvas settings form from React Bits / Micro / SquishSwitch.
-// The preview travels with the pointer. Only release can change a running service.
 const TAP_SLOP = { fine: 4, coarse: 8 }
 const STRETCH_SPEED = 600
 const MAX_STRETCH = .4

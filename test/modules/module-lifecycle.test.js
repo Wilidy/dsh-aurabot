@@ -223,7 +223,7 @@ test('热更新先验入口，失败后恢复旧命令、监听与路由，异�
   await Promise.all([f.modules.sync(), f.modules.sync()])
   assert.equal(g.state.setups, 4)
   assert.deepEqual(pipeline.list().map(item => item.name), ['probe'])
-  assert.deepEqual(await f.modules.handle('/aurabot/api/ext/hot-test/read'), {version: 'second'})
+  assert.deepEqual(await f.modules.handle('/aurabot/api/ext/hot-test/read'), { version: 'second' })
   f.modules.emit('check')
   assert.equal(g.state.events, 1)
   await f.modules.shutdown()
@@ -1386,7 +1386,7 @@ test('正常模式忽略开发目录，开发模式仍遵守已有插件开关�
 
 test('插件清单同时约束指令和工具，控制台保留注册记录', async t => {
   const pipeline = new Pipeline()
-  const f = fixture(t, {core: {pipeline}})
+  const f = fixture(t, { core: { pipeline } })
   f.write('qq-only', "export function apply(ctx){ctx.command('probe',()=>{});ctx.tool([{name:'onlyqq'}])}")
   const path = join(f.dir, 'modules', 'qq-only', 'package.json')
   const pkg = JSON.parse(readFileSync(path, 'utf8'))
@@ -1395,10 +1395,10 @@ test('插件清单同时约束指令和工具，控制台保留注册记录', as
   await f.modules.boot()
   assert.equal(pipeline.list().length, 1, f.warnings.join(' '))
   for (const platform of ['qq', 'onebot', 'telegram', 'discord', 'feishu']) {
-    const target = {platform, botId: 'test', type: 'group', id: 'room'}
+    const target = { platform, botId: 'test', type: 'group', id: 'room' }
     const expected = platform === 'onebot' || platform === 'qq' ? 1 : 0
-    assert.equal(pipeline.list({...target, target, bot: {platform, id: 'test'}}).length, expected, platform)
-    assert.equal(f.modules.buildTools({sessionId: 'real', target, chat: {kind: 'group'}}).length, expected, platform)
+    assert.equal(pipeline.list({ ...target, target, bot: { platform, id: 'test' } }).length, expected, platform)
+    assert.equal(f.modules.buildTools({ sessionId: 'real', target, chat: { kind: 'group' } }).length, expected, platform)
   }
 })
 

@@ -919,7 +919,6 @@ export function createSandboxServer(options: SandboxServerOptions = {}) {
           subscribers.add(wake)
           response.once?.('close', wake)
         })
-        // 收起会话或切页会主动中断长轮询，属于正常结束。
         if (closing || response.destroyed) return { ok: false, message: '会话连接已关闭' }
         if (after === watch.revision) return { ok: true, revision: watch.revision, thinking: thinking.has(channel) }
       }

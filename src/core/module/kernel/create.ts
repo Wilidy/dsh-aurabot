@@ -163,7 +163,6 @@ export function createModules({
   const hostContext = new RuntimeContext()
   const images = createImageProviders()
   services.provide('image-providers', images, '@core')
-  // Available before imagegen is enabled so a local provider needs no cloud API key.
   hostContext.dynamicSchemas.forPlugin(images, () => {}).set('imagegen.providers', images.options)
   let groups = groupState(readGroups?.())
   const isAdapter = (id: string) =>
@@ -245,8 +244,6 @@ export function createModules({
       else if (key === id) return false
       else rootCopy = true
     }
-    // 人格副本只登记选择。主实例不在根目录时，由框架提供唯一的工具和服务。
-    // 模型副本自己提供 llm，不能再登记一份同名服务。
     if (rootCopy) return id === 'persona' && getConfig().modules[id].enabled !== false &&
       instancesOf(id).some(copy => copy.enabled && groups.placement.get(instanceKey(id, copy.id))?.ancestors.length === 0)
     return scoped
@@ -573,7 +570,6 @@ export function createModules({
   }
 
   function exportsOf(id, caller?: string) {
-    // 旧插件可能直接从导出读取服务，不能通过这个后备入口访问兄弟或后代。
     const path = caller ? groups.placement.get(caller)?.ancestors ?? [] : []
     let selected: ModuleRecord | undefined
     let depth = -1
@@ -625,7 +621,6 @@ export function createModules({
       : def
   }
 
-  // 未完成的 apply 不能占住整个同步队列。新代次仍需通过 drain 等待已登记的释放操作。
   function awaitApply(rec: ModuleRecord, pending: Promise<any>) {
     const signal = rec.lifetime.signal
     return new Promise<any>((resolve, reject) => {
@@ -816,8 +811,6 @@ export function createModules({
       bumpNavigation()
       emit('module/start', id, key)
       probes.initialize(key)
-      // These two built-ins perform a local read, with no billable or remote
-      // request. A previous process's probe is not proof this database opened.
       if (source === 'builtin' && (id === 'database' || id === 'database-sqlite')) {
         testedOnEnable.add(rec)
         await probes.test(key)
@@ -838,7 +831,6 @@ export function createModules({
         adapter: def.kind === 'adapter',
         service: error instanceof ServiceError ? error : undefined,
       })
-      // 同批次的服务可能尚未开始注册。缺依赖留到调度队列排空后再判定。
       if (error instanceof ServiceError ? !!readGroups && !error.readyWhenPresent : moving.has(key))
         disableAfterFailure(key, id, instance)
       bumpNavigation()
@@ -1024,7 +1016,6 @@ export function createModules({
     const users = isUserOn() ? scanUser() : []
 
     return (async () => {
-      // 适配器可能在 apply 的第一行建连。先安装 Hook 和每个分组的网络策略。
       for (const id of ['hook', 'http']) {
         if (wanted(id, users) !== 'builtin') continue
         await start(builtinDefs.get(id), 'builtin')
@@ -1182,7 +1173,6 @@ export function createModules({
           existsSync(join(source.dir, 'package.json')) &&
           !readManifest(source.dir).manifest
         ) {
-          // 编辑清单时短暂的解析失败不能把运行来源切回安装包。
           next.set(id, source)
           continue
         }
@@ -1191,7 +1181,6 @@ export function createModules({
           candidate.dir !== source.dir &&
           (source.localDevelopment || candidate.localDevelopment)
         ) {
-          // 切换来源时冷启动，避免热重载失败后用新目录运行旧来源的定义。
           stopModule(id, { quiet: true, resetSource: true })
           definitions.delete(id)
           for (const key of errors.keys())
@@ -1283,7 +1272,6 @@ export function createModules({
         errors.delete(id)
         if (!hasModule(id)) userSeen.delete(id)
       }
-      // 主实例恢复时，其他分组中的同源实例可能一直在运行。
       const resumeBase = !rec && [...live.values()].some(item =>
         item.moduleId === id && item.source === want && item.instance)
       if (want === 'builtin') {
@@ -1367,7 +1355,6 @@ export function createModules({
 
     const parallel: string[] = []
     for (const id of ['hook', 'http']) if (ids.has(id)) await reconcile(id)
-    // 先撤销让位给显式配置的默认服务。反向切换须等已删除的副本释放同名服务。
     const restoreDefaults: string[] = []
     for (const [key, id] of rootPolicies) {
       if (!builtinDefs.has(key) || (!ids.has(key) && !ids.has(id))) continue
@@ -1583,10 +1570,9 @@ export function createModules({
     return applyGroups(groupState(readGroups?.()))
   }
 
-  // 预检和落盘各校验一次版本。插件的清理回调不能在配置文件锁内运行。
   async function changeGroup(change: Exclude<TreeEdit, { type: 'disable' }>, revision: number, dirty?: ReadonlySet<string>) {
     if (disposed || !readGroups || !writeGroups) throw Error('分组管理不可用')
-    if (!['add', 'move', 'update', 'remove'].includes(change.type)) throw Error('无效的分组操作')
+    if (!['add', 'move', 'moves', 'update', 'remove'].includes(change.type)) throw Error('无效的分组操作')
     const tree = readGroups()
     if (revision !== tree.revision) throw Error('分组已更新，请刷新后再操作')
     const current = groupState(tree)
@@ -1599,7 +1585,6 @@ export function createModules({
     try {
       saved = writeGroups(change, revision, dirty)
     } catch (error) {
-      // 事务未提交时，按实际持久化位置恢复，不覆盖其他写入者的变更。
       await applyGroups(groupState(readGroups()), prepared)
       throw error
     }
@@ -1607,7 +1592,6 @@ export function createModules({
     return readGroups()
   }
 
-  // 按配置 UUID 重载运行中的实例。不能调用 reload(moduleId)，它会重启同名的所有副本。
   async function reloadBranch(id: string, revision: number, dirty: ReadonlySet<string>) {
     if (disposed || !readGroups) throw Error('分组管理不可用')
     const tree = readGroups()
@@ -1654,7 +1638,6 @@ export function createModules({
 
   function cloneGroup(request: CloneRequest) {
     if (disposed || !readGroups || !copyGroup) throw Error('分组管理不可用')
-    // 多开声明、字段和密钥标记只取自本机已发现的插件，不能由调用方指定。
     const catalog = new Map<string, CloneDefinition>()
     for (const { moduleId: id } of readGroups().instances) {
       if (catalog.has(id)) continue
@@ -2045,7 +2028,6 @@ export function createModules({
     })
     return adapterChatPolicy(policy, patch, roomModels?.has(policy.modelInstance ?? ''))
   }
-  // 只在确实停用或移除聊天时启用基础问答。过滤、冻结和启动失败不得绕过。
   function basicPolicy(input: any) {
     const config = getConfig()
     if (paused() || !config.enabled || frozen.has('chat') || !access.allows('chat', input) ||
@@ -2070,7 +2052,6 @@ export function createModules({
     validateFilter: access.validate,
     nearestChat: (owner?: string) => {
       const key = nearestChat(groups, owner)
-      // 新档案的内置聊天没有配置节点。仅在它实际运行时回退，保留停用的局部边界。
       if (key || groups.placement.has('chat')) return key
       const chat = live.get('chat')
       return chat?.source === 'builtin' && chat.exports && !chat.stopped ? 'chat' : undefined
@@ -2202,7 +2183,6 @@ export function createModules({
     capabilitiesOf,
 
     healthUpdates,
-    // Only settle explicit panel activations after the dependency queue has drained.
     disableFailedStarts(attempts: { id: string; instance?: string }[]) {
       let changed = false
       for (const { id, instance } of attempts) {

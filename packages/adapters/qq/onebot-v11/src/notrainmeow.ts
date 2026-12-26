@@ -696,7 +696,6 @@ export function selectNotRainMeowRelease(releases: unknown): NotRainMeowRelease 
   return null
 }
 
-
 export async function fetchWithApifoxFallback<T>(
   url: string,
   accept: (response: Response, viaApifox: boolean) => Promise<T>,
@@ -837,28 +836,36 @@ export async function downloadNotRainMeowZip(
       if (headerLen > MAX_ZIP_BYTES || total > MAX_ZIP_BYTES) throw new Error('协议端压缩包过大')
       if (!response.body) throw new Error('协议端下载返回了空响应')
       const reader = response.body.getReader()
-      const chunks: Buffer[] = []
-      let downloaded = 0
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
+      const stopReading = () => { void reader.cancel().catch(() => {}) }
+      signal.addEventListener('abort', stopReading, { once: true })
+      try {
         signal.throwIfAborted()
-        const piece = Buffer.from(value)
-        if (chunks.length === 0 && piece.length >= 4 && piece.readUInt32LE(0) !== 0x04034b50) {
-          throw new Error('返回的不是有效的 zip 文件')
+        const chunks: Buffer[] = []
+        let downloaded = 0
+        while (true) {
+          const { done, value } = await reader.read()
+          signal.throwIfAborted()
+          if (done) break
+          const piece = Buffer.from(value)
+          if (chunks.length === 0 && piece.length >= 4 && piece.readUInt32LE(0) !== 0x04034b50) {
+            throw new Error('返回的不是有效的 zip 文件')
+          }
+          chunks.push(piece)
+          downloaded += piece.length
+          if (downloaded > limit) throw new Error('下载大小超过压缩包预期')
+          onChunk?.(downloaded)
+          reportProgress(downloaded, total)
         }
-        chunks.push(piece)
-        downloaded += piece.length
-        if (downloaded > limit) throw new Error('下载大小超过压缩包预期')
-        onChunk?.(downloaded)
-        reportProgress(downloaded, total)
+        if (expectedTotal && downloaded !== expectedTotal) throw new Error('下载的压缩包不完整')
+        const combined = Buffer.concat(chunks)
+        if (combined.length < 22 || combined.readUInt32LE(0) !== 0x04034b50) {
+          throw new Error('下载的压缩包不完整')
+        }
+        return combined
+      } finally {
+        signal.removeEventListener('abort', stopReading)
+        reader.releaseLock()
       }
-      if (expectedTotal && downloaded !== expectedTotal) throw new Error('下载的压缩包不完整')
-      const combined = Buffer.concat(chunks)
-      if (combined.length < 22 || combined.readUInt32LE(0) !== 0x04034b50) {
-        throw new Error('下载的压缩包不完整')
-      }
-      return combined
     } catch (error) {
       stop.abort()
       throw error
@@ -1039,6 +1046,7 @@ export function cleanupNotRainMeowStaging(baseDir?: string) {
   if (!existsSync(root)) return
   try {
     for (const name of readdirSync(root)) {
+      if (name.startsWith('.staging-') && existsSync(join(root, name, 'preserved-config'))) continue
       if (name.startsWith('.staging-') || name.endsWith('.tmp')) {
         rmSync(join(root, name), { recursive: true, force: true })
       }
@@ -1066,8 +1074,6 @@ export async function downloadAndInstallNotRainMeow(opts?: {
   const runtimeDir = notRainMeowRuntimeDir(opts?.baseDir)
   mkdirSync(root, { recursive: true })
   const stagingDir = join(root, '.staging-' + randomUUID().slice(0, 8))
-  mkdirSync(stagingDir, { recursive: true })
-
   try {
     opts?.onProgress?.({
       phase: 'downloading',
@@ -1129,6 +1135,8 @@ export async function downloadAndInstallNotRainMeow(opts?: {
       version: release.tag,
     })
 
+    opts?.signal?.throwIfAborted()
+    mkdirSync(stagingDir, { recursive: true })
     const extractDir = join(stagingDir, 'extracted')
     extractNotRainMeowZip(zipBuffer, extractDir)
     if (!existsSync(join(extractDir, 'index.mjs'))) {
@@ -1167,7 +1175,7 @@ export async function downloadAndInstallNotRainMeow(opts?: {
     })
     return { release, runtimeDir }
   } finally {
-    rmSync(stagingDir, { recursive: true, force: true })
+    if (!existsSync(join(stagingDir, 'preserved-config'))) rmSync(stagingDir, { recursive: true, force: true })
   }
 }
 
@@ -1879,6 +1887,7 @@ export function createNotRainMeowController(opts?: {
   log?: NotRainMeowLogger
   lookupNickname?: (uin: string) => string | undefined
 }) {
+  cleanupNotRainMeowStaging(opts?.baseDir)
   let abortController: AbortController | null = null
   let activeRun: Promise<void> | null = null
   let state: Omit<NotRainMeowStatusSnapshot, 'env'> = {
@@ -1938,6 +1947,7 @@ export function createNotRainMeowController(opts?: {
   }
 
   const start = async (): Promise<NotRainMeowStatusSnapshot> => {
+    if (activeRun && state.phase === 'cancelled') await activeRun
     if (activeRun) return snapshot()
     const env = checkNotRainMeowEnv({ baseDir: opts?.baseDir })
     if (!env.ok) {
@@ -1970,6 +1980,7 @@ export function createNotRainMeowController(opts?: {
             mirrors: opts?.getGithubOptions?.(),
             signal: controller.signal,
             onProgress: (info) => {
+              if (controller.signal.aborted) return
               state = {
                 ...state,
                 phase: info.phase,
@@ -2002,6 +2013,7 @@ export function createNotRainMeowController(opts?: {
           log: opts?.log,
           lookupNickname: opts?.lookupNickname,
         })
+        controller.signal.throwIfAborted()
         const liveWebui = currentNotRainMeowWebui()
         state = {
           ...state,
@@ -2018,7 +2030,7 @@ export function createNotRainMeowController(opts?: {
         }
       } catch (error) {
         if (controller.signal.aborted) {
-          cleanupNotRainMeowStaging(opts?.baseDir)
+          stopNotRainMeowDaemonIfIdle()
           state = {
             ...state,
             phase: 'cancelled',
@@ -2027,7 +2039,6 @@ export function createNotRainMeowController(opts?: {
             error: '',
           }
         } else {
-          cleanupNotRainMeowStaging(opts?.baseDir)
           const msg = error instanceof Error ? error.message : String(error)
           state = {
             ...state,
@@ -2050,7 +2061,6 @@ export function createNotRainMeowController(opts?: {
       abortController.abort()
       abortController = null
     }
-    cleanupNotRainMeowStaging(opts?.baseDir)
     stopNotRainMeowDaemonIfIdle()
     state = {
       ...state,
@@ -2110,7 +2120,7 @@ export function createNotRainMeowController(opts?: {
     resetWebuiToken,
     dispose() {
       if (abortController) abortController.abort()
-      cleanupNotRainMeowStaging(opts?.baseDir)
+      stopNotRainMeowDaemonIfIdle()
     },
   }
 }

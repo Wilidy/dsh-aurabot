@@ -1,5 +1,3 @@
-// affectUI (MIT) · components/segmented-control.tsx · 1bded5c55fdf6b3328ecb166d84659f5240ca257
-// https://github.com/flohoeller/affectui — styles extracted to components.css.
 import * as React from "react";
 
 import {
@@ -12,44 +10,26 @@ import {
   type ReactNode,
 } from "react";
 
-/*
- * Segmented Control – switch between two to six options, in a single self-contained file.
- * "tray": a gray track with a white raised pill; "underline": text tabs with a sliding line.
- * The indicator glides to the picked option – its leading edge runs ahead, so it stretches a little and settles.
- * Labels crossfade to semibold without the width jumping, and when a label or count changes the control morphs to its new size.
- * Arrow keys, Home and End move and select; press the pill and drag it across the options to pick as you go.
- * If it doesn't fit (phones), it scrolls sideways with soft edges and keeps the active option in view.
- */
-
 export type SegmentOption<T extends string = string> = {
   value: T;
   label?: ReactNode;
   icon?: ReactNode;
-  /** A small gray number after the label, e.g. unread items */
   count?: number | string;
-  /** A small tinted tag after the label, e.g. "Save 20%" */
   badge?: ReactNode;
   disabled?: boolean;
-  /** Accessible name – needed when the option only shows an icon */
   ariaLabel?: string;
-  /** With kind="tabs": the id of the panel this tab shows */
   controls?: string;
   id?: string;
 };
 
 export type SegmentedControlProps<T extends string = string> = {
   options: SegmentOption<T>[];
-  /** Controlled value */
   value?: T;
-  /** Starting value when uncontrolled – defaults to the first enabled option */
   defaultValue?: T;
   onChange?: (value: T) => void;
   size?: "sm" | "md" | "lg";
-  /** "tray" = gray track with a raised pill, "underline" = text tabs with a sliding line */
   variant?: "tray" | "underline";
-  /** Fill the container with equal segments */
   fullWidth?: boolean;
-  /** "radio" (a radiogroup, the default) or "tabs" (a tablist that switches panels) */
   kind?: "radio" | "tabs";
   disabled?: boolean;
   "aria-label"?: string;
@@ -71,7 +51,6 @@ export function SegmentedControl<T extends string = string>({
   "aria-labelledby": ariaLabelledby,
   className,
 }: SegmentedControlProps<T>) {
-  // Gaps and repeated values are dropped – one value, one option
   const options = useMemo(() => {
     const seen = new Set<string>();
     return (Array.isArray(rawOptions) ? rawOptions : []).filter((o): o is SegmentOption<T> => {
@@ -80,7 +59,6 @@ export function SegmentedControl<T extends string = string>({
       return true;
     });
   }, [rawOptions]);
-  // Unknown sizes and variants fall back to the defaults
   const size = sizeProp === "sm" || sizeProp === "lg" ? sizeProp : "md";
   const variant = variantProp === "underline" ? variantProp : "tray";
   const [inner, setInner] = useState<T | undefined>(() => defaultValue ?? options.find((o) => !o.disabled)?.value);
@@ -90,7 +68,6 @@ export function SegmentedControl<T extends string = string>({
   const scroller = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLSpanElement>(null);
-  // Latest value without waiting for a render – dragging picks several options in one frame
   const latest = useRef(current);
   latest.current = current;
   const gliding = useRef(false);
@@ -100,7 +77,6 @@ export function SegmentedControl<T extends string = string>({
 
   const buttons = () => Array.from(track.current?.querySelectorAll<HTMLElement>(":scope > .ui-seg__opt") ?? []);
   const activeIndex = options.findIndex((o) => o.value === current);
-  // Equal-width trays can move in compositor space without reading layout on each change.
   const slide = fullWidth && variant === "tray";
   const maskLabels = slide && options.length > 0 && options.every(o =>
     typeof o.label === "string" && !o.icon && o.count == null && o.badge == null && !o.disabled);
@@ -114,7 +90,6 @@ export function SegmentedControl<T extends string = string>({
     onChange?.(v);
   };
 
-  /** Buttons get the width of their content, so a changed label or count makes them – and the control – glide to the new size */
   const measure = () => {
     const els = buttons();
     if (!els.length || !track.current) return;
@@ -127,7 +102,6 @@ export function SegmentedControl<T extends string = string>({
     } else els.forEach((b, i) => (b.style.width = `${widths[i]}px`));
   };
 
-  /** Moves the pill (or line) under the active option. Without `animate` it follows at once – unless a glide is still running */
   const place = (animate: boolean) => {
     if (slide) return;
     const t = track.current;
@@ -140,7 +114,6 @@ export function SegmentedControl<T extends string = string>({
     }
     let x = btn.offsetLeft;
     let w = btn.offsetWidth;
-    // The line sits under the text only, not under the whole button
     if (variant === "underline") {
       const content = btn.firstElementChild as HTMLElement;
       x += content.offsetLeft;
@@ -148,7 +121,6 @@ export function SegmentedControl<T extends string = string>({
     }
     const instant = !p.dataset.ready || (!animate && !gliding.current);
     const prev = parseFloat(p.style.left) || 0;
-    // The edge facing the target leads, the other one trails – the stretch
     if (!instant && x !== prev) p.dataset.dir = x > prev ? "right" : "left";
     if (instant) p.style.transition = "none";
     p.style.opacity = "1";
@@ -161,7 +133,6 @@ export function SegmentedControl<T extends string = string>({
     }
   };
 
-  /** Soft edges only on the sides that can scroll */
   const fades = () => {
     const s = scroller.current;
     if (!s) return;
@@ -171,7 +142,6 @@ export function SegmentedControl<T extends string = string>({
     s.style.setProperty("--ui-seg-fade-r", s.scrollLeft < max - 1 ? "24px" : "0px");
   };
 
-  /** Keeps the active option in view when the control scrolls */
   const reveal = (smooth: boolean) => {
     const s = scroller.current;
     const t = track.current;
@@ -181,7 +151,6 @@ export function SegmentedControl<T extends string = string>({
     s.scrollTo({ left: Math.max(0, left), behavior: smooth ? "smooth" : "auto" });
   };
 
-  // Sizes: measured on mount and whenever a label, the container or the font changes
   React.useLayoutEffect(() => {
     const t = track.current;
     const s = scroller.current;
@@ -192,9 +161,7 @@ export function SegmentedControl<T extends string = string>({
       fades();
     };
     sync();
-    // Width transitions only after the first measure, so nothing grows in on load
     const ready = requestAnimationFrame(() => root.current?.setAttribute("data-ready", ""));
-    // One frame later, so setting widths inside the observer never loops
     let frame = 0;
     const ro = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
@@ -208,10 +175,8 @@ export function SegmentedControl<T extends string = string>({
       cancelAnimationFrame(frame);
       cancelAnimationFrame(ready);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options.length, fullWidth, variant, size]);
 
-  // A new value: the pill glides there, focus follows if it was inside, and a scrolling control brings it into view
   React.useLayoutEffect(() => {
     if (placed.current === current) return;
     const first = placed.current === undefined;
@@ -225,12 +190,9 @@ export function SegmentedControl<T extends string = string>({
     if (!slide || root.current?.hasAttribute("data-overflow")) reveal(!first);
     const t = track.current;
     if (!first && t && t.contains(document.activeElement)) buttons()[activeIndex]?.focus({ preventScroll: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current]);
 
   useEffect(() => () => clearTimeout(glideTimer.current), []);
-
-  /* ---------- Keyboard ---------- */
 
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const enabled = options.filter((o) => !o.disabled);
@@ -251,9 +213,6 @@ export function SegmentedControl<T extends string = string>({
     (button as HTMLElement)?.focus();
   };
 
-  /* ---------- Pointer: press feedback and dragging across options ---------- */
-
-  /** The option under (or nearest to) a horizontal pointer position */
   const optionAt = (clientX: number) => {
     let best = -1;
     let dist = Infinity;
@@ -278,7 +237,6 @@ export function SegmentedControl<T extends string = string>({
     const opt = optionAt(e.clientX);
     if (!opt || opt.disabled) return;
     const touch = e.pointerType === "touch";
-    // Touch: picks on lift (so swiping to scroll doesn't pick), but the pill itself can be dragged right away
     const drag = !touch || opt.value === latest.current;
     press.current = { id: e.pointerId, touch, drag, x: e.clientX, moved: false };
     if (drag) root.current?.setAttribute("data-pressed", "");
@@ -287,7 +245,6 @@ export function SegmentedControl<T extends string = string>({
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
-        /* capture is a nicety */
       }
     }
   };
@@ -348,7 +305,7 @@ export function SegmentedControl<T extends string = string>({
               opacity: activeIndex < 0 ? 0 : 1,
             } : undefined}
           >
-            {/* Counter-translate the mask contents so each label stays fixed as the pill passes it. */}
+            { }
             {maskLabels && (
               <span className="ui-seg__mask" style={{
                 width: options.length * 100 + "%",
@@ -360,7 +317,6 @@ export function SegmentedControl<T extends string = string>({
           </span>
           {options.map((o, i) => {
             const active = i === activeIndex;
-            // Without a label or icon the value names the option; NaN counts show nothing
             const label = o.label ?? (o.icon ? null : String(o.value));
             const count = countText(o.count);
             return (
@@ -377,7 +333,6 @@ export function SegmentedControl<T extends string = string>({
                 data-active={active || undefined}
                 disabled={o.disabled || disabled}
                 tabIndex={i === tabbable ? 0 : -1}
-                // Keyboard (Enter / Space) and screen readers – pointers are handled on the track
                 onKeyDown={event => onKeyDown(event, i)}
                 onClick={() => select(o.value)}
               >
@@ -388,7 +343,6 @@ export function SegmentedControl<T extends string = string>({
                     </span>
                   )}
                   {label != null && (
-                    // The semibold copy reserves the width; the two crossfade, so nothing shifts
                     <span className="ui-seg__label" dir="auto">
                       <span className="ui-seg__text">{label}</span>
                       <span className="ui-seg__text ui-seg__text-bold" aria-hidden="true" data-label={typeof label === "string" ? label : undefined}>
@@ -412,5 +366,4 @@ export function SegmentedControl<T extends string = string>({
   );
 }
 
-/** 1284 → "1,284"; NaN and Infinity show nothing */
 const countText = (c: number | string | undefined) => (typeof c === "number" ? (Number.isFinite(c) ? c.toLocaleString("en-US") : null) : c);

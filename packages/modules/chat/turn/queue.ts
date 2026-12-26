@@ -21,7 +21,6 @@ const RETYPE_MS = 2000
 const MAX_SUPPLEMENT_MS = 10_000
 const INTERJECTION_MS = 15_000
 
-// 每个队列只保留最近活跃的私聊间隔，不记录正文。长时间离开后重新采样。
 function privatePace() {
   const windowSize = 12
   const samples = new Map<string, { last: number; gaps: number[] }>()
@@ -39,9 +38,7 @@ function privatePace() {
     samples.set(key, { last: now, gaps })
     if (samples.size > 512) samples.delete(samples.keys().next().value!)
     if (gaps.length < 3) return 1
-    // 取近期间隔的上四分位，给下一句留半秒余量，避免一次停顿拉高平均值。
     const typical = [...gaps].sort((a, b) => a - b)[Math.floor((gaps.length - 1) * 0.75)]
-    // 从配置的基础停顿逐步过渡到实测间隔，避免刚连发几条就大幅缩短等待。
     const target = Math.max(1000, Math.min(15_000, typical + 500))
     return 1 + (target / baseMs - 1) * (gaps.length / windowSize)
   }
@@ -413,7 +410,6 @@ export function createTurnQueue({
     }
     const wait = chat.kind === 'private' ? getConfig().chat.inputWait ?? defaultInputWait : defaultInputWait
     if (wait.mode === 'off') {
-      // 先使旧分类结果失效，仍由同一队列处理串行、忙碌和撤回。
       p.utterances.clear()
       p.readyAt = received
       scheduleGroup(id, pending.get(id))
@@ -421,7 +417,6 @@ export function createTurnQueue({
     }
     const baseMs = wait.quietSec * 1000
     const previous = p.utterances.get(senderId)
-    // 仅学习同一人连续输入的间隔，排除等待机器人回复、阅读回复的时间。
     const scale = chat.kind === 'private' && wait.mode === 'adaptive' && latest
       ? pace(JSON.stringify([id, uid]), received, baseMs, Boolean(previous || (related && !dispatching)))
       : 1
@@ -814,8 +809,6 @@ export function createTurnQueue({
         queryText: query,
         speakers: p.speakers,
         messageId: [...p.messageIds].at(-1),
-        // An attachment can be the last bubble after a text instruction.
-        // Bind only to a verified text message in this very batch.
         taskSourceId: p.senders.size === 1 && !p.revoked.size
           ? [...p.messageIds].findLast(mid => p.sourceMessages.get(mid)?.userId === first) : undefined,
         inputIds: [...inputIds],

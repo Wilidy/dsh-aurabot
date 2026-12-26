@@ -239,7 +239,6 @@ export async function startMockOneBot({
         `Sec-WebSocket-Accept: ${wsAccept(req.headers['sec-websocket-key'])}\r\n\r\n`,
     )
     sockets.add(socket)
-    // HTTP upgrade 后，代理突然断开时不会再有 WebSocket close 帧。
     socket.once('end', () => socket.end())
     let pending = Buffer.alloc(0)
     socket.on('data', async (d) => {

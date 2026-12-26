@@ -1,60 +1,36 @@
 import * as React from 'react';
-/*
- * KPI Chart. Written from scratch to match the look and motion of the public affectUI "KPI Chart" demo
- * (https://www.affectui.com/components/kpi-chart). No vendor code was used: sizes, colours and timings
- * were read from the public demo like a user would (screenshots / frame captures) and the API follows its public docs.
- * Reads in the page direction: in RTL the first point sits on the right and the lines draw in from the right.
- */
 import {
   useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
   type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent,
 } from 'react';
 
-/** `null` in `values` = an unknown point: the line breaks there, no dot, the tooltip says `unknownText`. */
 export type KpiSeries = { label: string; color: string; values: (number | null)[] };
-/** A quiet marker on the axis at a point (for example a day something changed); `label` shows in the tooltip. */
 export type KpiMark = { index: number; label: string };
 
 export type KpiChartProps = {
-  /** Label above the number. */
   title?: string;
-  /** Headline value, already formatted. */
   value?: string;
-  /** Change against the previous period: green when positive, red when negative. */
   delta?: number;
-  /** One label per point; first, middle and last are shown on the axis. */
   labels: string[];
-  /** Longer labels for the tooltip header; falls back to `labels`. */
   tooltipLabels?: string[];
-  /** Lines: a label, a color and one value per label. */
   series: KpiSeries[];
-  /** Formats axis, tooltip and delta values (default: compact, Persian digits). */
   format?: (n: number) => string;
-  /** Line under the chart. */
   footer?: string;
-  /** Point that stays highlighted while nobody hovers. */
   defaultIndex?: number;
-  /** Quiet text in the plot when there are no values, or only zeros. */
   emptyText?: string;
-  /** Points from this index on are drawn dashed and faded (data not complete yet). */
   freshFrom?: number;
-  /** Tooltip line for a point at or after `freshFrom`. */
   freshText?: string;
-  /** Tooltip value for a `null` point. */
   unknownText?: string;
-  /** Small markers on the axis, with a label in the tooltip. */
   marks?: KpiMark[];
   className?: string;
 };
 
-/* ---------- geometry (css px, taken from the demo) ---------- */
-
-const PLOT_TOP = 8;      // room above the top grid line
-const PLOT_H = 124;      // top grid line to the zero line
+const PLOT_TOP = 8;
+const PLOT_H = 124;
 const SVG_H = PLOT_TOP + PLOT_H + 4;
 const AXIS_H = 20;
 const BLOCK_H = SVG_H + AXIS_H;
-const GAP = 14;          // guide to tooltip
+const GAP = 14;
 const FALLBACK = ['#2f6bff', '#ec4899', '#8b5cf6', '#14b8a6', '#a3a3a3'];
 
 const defaultFormat = (n: number): string =>
@@ -70,8 +46,6 @@ function niceMax(v: number): number {
 
 const safeId = (s: string) => s.replace(/[^a-zA-Z0-9_-]/g, '');
 
-/* ---------- component ---------- */
-
 export function KpiChart({
   title, value, delta, labels, tooltipLabels, series, format = defaultFormat,
   footer, defaultIndex, emptyText = 'هنوز داده‌ای نیست', freshFrom, freshText = 'هنوز کامل نیست', unknownText = 'نامعلوم', marks, className,
@@ -85,7 +59,7 @@ export function KpiChart({
   const [hover, setHover] = useState<number | null>(null);
   const [kb, setKb] = useState<number | null>(null);
   const [dismissed, setDismissed] = useState(false);
-  const [shown, setShown] = useState(0); // where the guide, dots and tooltip are parked (they glide from here)
+  const [shown, setShown] = useState(0);
   const touchRef = useRef(false);
 
   const n = labels.length;
@@ -98,7 +72,6 @@ export function KpiChart({
   const percent = /[%٪]/.test(format(0));
   const empty = n === 0 || lines.length === 0 || all.length === 0 || (!percent && all.every((v) => v === 0));
 
-  /* scale */
   const { min, max } = useMemo(() => {
     if (empty) return { min: 0, max: 1 };
     const hi = Math.max(0, ...all);
@@ -107,7 +80,6 @@ export function KpiChart({
   }, [all, empty]);
   const ticks = [max, (max + min) / 2, min];
 
-  /* size + direction */
   useLayoutEffect(() => {
     const el = plotRef.current;
     if (!el) return;
@@ -123,7 +95,6 @@ export function KpiChart({
   }, []);
 
   const tickTexts = ticks.map((t) => format(t));
-  // whole-number series (counts) with a small top: «۰٫۵» in the middle reads wrong, so the middle label is left out
   const halfTick = !Number.isInteger(ticks[1]) && all.every((v) => Number.isInteger(v));
   const gutter = empty ? 30 : Math.min(84, Math.max(30, Math.max(...tickTexts.map((t) => t.length)) * 6.6 + 12));
   const plotL = rtl ? 0 : gutter;
@@ -136,20 +107,17 @@ export function KpiChart({
   }, [n, plotL, plotR, plotW, rtl]);
   const yAt = (v: number) => PLOT_TOP + PLOT_H * (1 - (v - min) / (max - min || 1));
 
-  /* active point: pointer, else keyboard, else the default one (Esc hides all of them) */
   const dflt = defaultIndex != null && n > 0 ? Math.min(n - 1, Math.max(0, Math.round(defaultIndex))) : null;
   const active = hover ?? kb ?? (dismissed ? null : dflt);
   const act = active != null && active < n && !empty ? active : null;
   useEffect(() => { if (act != null) setShown(act); }, [act]);
   const at = Math.min(shown, Math.max(0, n - 1));
 
-  /* tooltip width (content changes with the point) */
   useLayoutEffect(() => {
     const w = tipRef.current?.offsetWidth;
     if (w && Math.abs(w - tipW) > 0.5) setTipW(w);
   });
 
-  /* touch: a tap outside lets the tooltip go */
   useEffect(() => {
     if (hover == null || !touchRef.current) return;
     const off = (e: PointerEvent) => {
@@ -175,7 +143,7 @@ export function KpiChart({
   };
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     onPointer(e);
-    if (e.pointerType === 'touch') { try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ } }
+    if (e.pointerType === 'touch') { try { e.currentTarget.setPointerCapture(e.pointerId); } catch {  } }
   };
   const onLeave = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== 'touch') setHover(null);
@@ -186,7 +154,7 @@ export function KpiChart({
     const cur = kb ?? (act ?? dflt ?? n - 1);
     let next: number | null = null;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      const phys = e.key === 'ArrowRight' ? 1 : -1; // visual direction
+      const phys = e.key === 'ArrowRight' ? 1 : -1;
       next = cur + (rtl ? -phys : phys);
     } else if (e.key === 'Home') next = 0;
     else if (e.key === 'End') next = n - 1;
@@ -202,13 +170,12 @@ export function KpiChart({
   const onFocus = (e: React.FocusEvent<HTMLDivElement>) => {
     if (empty || hover != null) return;
     let vis = true;
-    try { vis = e.currentTarget.matches(':focus-visible'); } catch { /* old engines */ }
+    try { vis = e.currentTarget.matches(':focus-visible'); } catch {  }
     if (vis) { setDismissed(false); setKb(dflt ?? n - 1); }
   };
 
-  /* tooltip position (physical px from the plot's left edge) */
   const gx = xAt(at);
-  const prefer: 'start' | 'end' = rtl ? 'start' : 'end'; // start = toward the left in rtl
+  const prefer: 'start' | 'end' = rtl ? 'start' : 'end';
   let tx = prefer === 'end' ? gx + GAP : gx - GAP - tipW;
   if (prefer === 'end' && tx + tipW > W + 8) tx = gx - GAP - tipW;
   else if (prefer === 'start' && tx < -8) tx = gx + GAP;
@@ -219,7 +186,6 @@ export function KpiChart({
     .map((s, i) => ({ s, i, v: s.values[at] ?? null }))
     .sort((a, b) => (b.v ?? -Infinity) - (a.v ?? -Infinity) || a.i - b.i);
 
-  /* axis labels: first, middle, last */
   const axis: { i: number; mode: 'first' | 'mid' | 'last' }[] = [];
   if (n >= 1) axis.push({ i: 0, mode: n === 1 ? 'mid' : 'first' });
   if (n >= 3) axis.push({ i: Math.floor((n - 1) / 2), mode: 'mid' });
@@ -227,14 +193,13 @@ export function KpiChart({
 
   const axisStyle = (i: number, mode: 'first' | 'mid' | 'last'): CSSProperties => {
     const x = xAt(i);
-    const atRight = (mode === 'first') === rtl; // does the label hang from its point toward the left?
+    const atRight = (mode === 'first') === rtl;
     if (mode === 'mid') return { left: x, transform: 'translateX(-50%)', maxInlineSize: plotW / 3 };
     return atRight
       ? { right: W - x, maxInlineSize: plotW / 2.4 }
       : { left: x, maxInlineSize: plotW / 2.4 };
   };
 
-  /* a null breaks the line; a point with no neighbours is drawn as a dot; the part from `freshFrom` on is a second, dashed path */
   const fAt = freshFrom != null && freshFrom >= 0 && freshFrom < n ? Math.floor(freshFrom) : null;
   const freshAt = (i: number) => fAt != null && i >= fAt;
   const paths = lines.map((s) => {
@@ -249,7 +214,6 @@ export function KpiChart({
       return d;
     };
     const solid = seg(0, fAt ?? n);
-    // the dashed part starts one point earlier so it joins the solid line
     const fresh = fAt == null ? '' : seg(Math.max(0, fAt - (s.values[fAt - 1] === null ? 0 : 1)), n);
     const lone: number[] = [];
     for (let i = 0; i < n; i++) {

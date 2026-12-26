@@ -1,10 +1,6 @@
 import * as React from 'react';
 import type { ReactNode } from 'react';
 
-/**
- * A vertical list of sections for a side column: a label, an optional icon and a count. The open one is on a tinted row.
- * Styles in src/styles/chat.css.
- */
 export function NavList<T extends string>({ label, value, items, onChange, className }: {
   label: string;
   value: T;

@@ -13,7 +13,6 @@ export function toolConfigPath(uuid: string) {
   return join(storageRoot(), 'config', 'instances', uuid, 'config.json')
 }
 
-// 保留工具前缀，长名称截断后仍由原名和完整实例标识共同区分。
 export function instanceToolName(name: string, rec: ModuleRecord, uuid?: string) {
   const digest = createHash('sha256').update(JSON.stringify([uuid ?? rec.key, name])).digest('hex')
   const id = uuid?.replaceAll('-', '').slice(0, 16) ?? digest.slice(8, 24)
@@ -30,7 +29,6 @@ function branches(nodes: AnySchema[]) {
   return [...result]
 }
 
-// 从原始 Schema 而非 UI 的扁平字段投影。任一候选分支将同一路径标为 secret 就隐藏。
 function project(value: unknown, schemas: AnySchema[], depth = 0): unknown {
   if (depth > 32 || !schemas.length) return
   const nodes = branches(schemas)
@@ -57,7 +55,6 @@ function project(value: unknown, schemas: AnySchema[], depth = 0): unknown {
 export function inspectSettings(rec: ModuleRecord, cfg, uuid: string) {
   const { def, moduleId, instance } = rec
   if (!UUID.test(uuid) || !isSchema(def.config) || moduleId === 'filter') return
-  // 只核验目录和文件归属，配置内容由当前内存快照提供。
   const dir = directory(directory(storageRoot(), 'config'), 'instances')
   regularFile(join(directory(dir, uuid), 'config.json'))
   const fields = def.settings ?? []

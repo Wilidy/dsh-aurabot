@@ -10,7 +10,6 @@ export function storageBase() {
 
 export function storageRoot() {
   const base = storageBase()
-  // 安装版与开发版共用 Canvas 档案。保留显式指定完整档案路径的用法。
   const leaf = basename(base)
   return leaf === 'v2' || leaf === 'canvas' ? base : join(base, 'canvas')
 }

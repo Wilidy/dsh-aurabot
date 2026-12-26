@@ -527,7 +527,6 @@ export function createPanelViews(deps: PanelViewDeps) {
       for (const key of fields)
         if (Object.hasOwn(patch, key)) chat[key] = String(patch[key] ?? '').trim()
     }
-    // 使编辑前已发出的整理请求失效，即使随后又重新开启。
     chat.editRevision = (chat.editRevision || 0) + 1
     s.chats[id] = { ...chat, updatedAt: Date.now() }
     s.rev = (s.rev || 0) + 1

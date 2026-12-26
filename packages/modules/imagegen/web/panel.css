@@ -4,10 +4,10 @@
   gap: 10px;
 }
 .ab-imagegen-panel .ab-shot {
-  border: 1px solid var(--ab-line);
+  border: 1px solid var(--rim);
   border-radius: 12px;
   padding: 6px;
-  background: var(--ab-card);
+  background: var(--surface);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -18,12 +18,12 @@
   aspect-ratio: 16/9;
   object-fit: cover;
   border-radius: 8px;
-  background: var(--ab-card-2);
+  background: var(--sunk);
   display: block;
 }
 .ab-imagegen-panel .ab-shot .cap {
   font-size: 11px;
-  color: var(--ab-dim);
+  color: var(--sub);
   line-height: 1.35;
   max-height: 2.7em;
   overflow: hidden;

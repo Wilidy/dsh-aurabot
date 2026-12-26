@@ -40,7 +40,6 @@ const event = (kind, userId, text) => ({
   ],
 })
 
-// dsh 的做法：每一步重新取一次运行时上下文，和上次不同就把整份快照追加进历史。
 function snapshotLog() {
   let last
   const sent = []
@@ -58,7 +57,6 @@ function setup(t, now, blocks = []) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now })
   const previous = process.env.AURABOT_DATA_DIR
   process.env.AURABOT_DATA_DIR = mkdtempSync(join(root, 'data-'))
-  // 跟 chat-engine 一样：模块的轮次提醒先登记，提交时整批带走；常驻上下文另算。
   const reminders = new Map()
   let candidate = 0
   const hooks = {
@@ -99,7 +97,6 @@ function setup(t, now, blocks = []) {
   const fake = createFakeDsh({
     brain: async ({ ctxText }) => {
       log.step(ctxText)
-      // 同一轮里再跑两步工具，中间时间跨过了分钟。
       for (let i = 0; i < 2; i++) {
         t.mock.timers.tick(61_000)
         log.step(contextNow())

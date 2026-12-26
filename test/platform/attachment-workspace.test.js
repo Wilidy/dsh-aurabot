@@ -100,10 +100,10 @@ test('群友仅能处理本人附件，41 秒语音剪成 40 秒返回原群并�
   assert.equal(sent[0].room, 'group:9')
   assert.equal(parseWav(sent[0].bytes).data.length, 40 * 16000 * 2)
   assert.deepEqual((await readdir(dir)).sort(), ['outputs', 'uploads'])
-  for (const bucket of ['outputs','uploads']) {
-    const folders = await readdir(join(dir,bucket))
-    assert.equal(folders.length,1)
-    assert.deepEqual(await readdir(join(dir,bucket,folders[0])), [])
+  for (const bucket of ['outputs', 'uploads']) {
+    const folders = await readdir(join(dir, bucket))
+    assert.equal(folders.length, 1)
+    assert.deepEqual(await readdir(join(dir, bucket, folders[0])), [])
   }
 })
 

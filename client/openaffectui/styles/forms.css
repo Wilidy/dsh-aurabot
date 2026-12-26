@@ -1,4 +1,3 @@
-/* Form controls (TextField, Select, Checkbox, TimeField). No borders: tinted surface + focus ring. */
 :where(.ab-root) .fld { display: flex; flex-direction: column; gap: var(--oa-s1); flex: 1 1 160px; min-inline-size: 0; }
 :where(.ab-root) .fld-label { font-size: var(--oa-fs-sm); color: var(--oa-muted); }
 :where(.ab-root) .fld-hint { font-size: var(--oa-fs-sm); color: var(--oa-muted); line-height: 1.7; }
@@ -18,8 +17,6 @@
 
 :where(.ab-root) .fld-select { position: relative; display: block; }
 :where(.ab-root) .fld-chev { position: absolute; inset-inline-end: 12px; inset-block-start: 50%; transform: translateY(-50%); color: var(--oa-muted); pointer-events: none; transition: transform 0.2s var(--oa-ease, ease); }
-
-/* Select: the button shows the value; the list is a popover (portal, fixed) so dialogs never clip it. */
 :where(.ab-root) .sel-btn { display: flex; align-items: center; padding-inline-end: 34px; text-align: start; cursor: pointer; line-height: 1.5; }
 :where(.ab-root) .sel-btn:disabled { cursor: default; }
 :where(.ab-root) .fld-select .sel-btn[data-open] { background: var(--oa-soft-2); }
@@ -61,6 +58,5 @@
 :where(.ab-root) .chk-input:active + .chk-box { transform: scale(0.92); }
 :where(.ab-root) .chk-input:focus-visible + .chk-box { outline: 2px solid var(--oa-ring); outline-offset: 2px; }
 :where(.ab-root) .chk-text { display: flex; flex-direction: column; }
-/* Inside a tinted Surface the default --soft field vanishes; lift it to the panel tone. */
 :where(.ab-root) .surface .fld-input { background: var(--oa-panel, var(--oa-bg)); }
 :where(.ab-root) .surface .fld-input:hover:not(:disabled) { background: color-mix(in srgb, var(--oa-panel, var(--oa-bg)) 70%, var(--oa-soft-2)); }

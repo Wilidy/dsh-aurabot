@@ -220,7 +220,6 @@ export function createOutbound(deps: OutboundDeps) {
     const deliveryScope =
       !sensitive ? hooks?.deliveryScope?.(chatId, pnow(), botOf()?.selfId) : null
     try {
-      // 网关已开始发送时，普通补充消息排到下一轮。回执仍然是成功的唯一依据。
       const reply = scope?.chatId === chatId && scope.incomingReply ? scope.replyToken : undefined
       if (reply) reply.sending = true
       const { result: r, elements, review } = await captureSentContent<any>(botOf(), tgt.id, () =>

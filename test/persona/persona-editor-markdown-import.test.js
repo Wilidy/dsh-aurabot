@@ -34,6 +34,22 @@ function withTempDataDir(t) {
   return dir
 }
 
+test('人格卡外貌描述可跨 Markdown 往返，清空后不会恢复，补全只在本地保存', (t) => {
+  withTempDataDir(t)
+  const appearance = '银色短发，戴着 "星星" 发夹。\n外套：蓝色。'
+  const body = '这里是人格正文。'
+  const card = savePersona('look-md', { appearance, body, supplement: '仅本机可见的约束' })
+  assert.match(card.raw, /^appearance: /m)
+  assert.doesNotMatch(card.raw, /仅本机可见|supplement:/)
+  assert.equal(card.supplement, '仅本机可见的约束')
+  const parsed = parseImportedPersonaMarkdown('copy.md', card.raw)
+  assert.equal(parsed.appearance, appearance)
+  assert.equal(parsed.body, body)
+  assert.equal(savePersona('look-md', { body }).appearance, appearance)
+  assert.equal(savePersona('look-md', { body, appearance: '' }).appearance, '')
+  assert.equal(readPersona('look-md').supplement, '仅本机可见的约束')
+})
+
 const flush = async () => {
   for (let i = 0; i < 12; i++) await Promise.resolve()
 }
@@ -87,7 +103,7 @@ function mountPersonaPanel(props, respond, confirm = () => true) {
     useCallback: (fn) => fn,
     memo: (fn) => fn,
   }
-  const source = injectExports(clientBundleText(), '{ panelTest: { Persona } }')
+  const source = injectExports(clientBundleText(), '{ panelTest: { Persona, PageEdits } }')
   new Script(source).runInNewContext({
     TextDecoder,
     TextEncoder,
@@ -117,7 +133,23 @@ function mountPersonaPanel(props, respond, confirm = () => true) {
     setTimeout,
     clearTimeout,
   })
-  const { Persona } = loader.factory(() => React).panelTest
+  const { Persona, PageEdits } = loader.factory(() => React).panelTest
+  const edits = new Set()
+  PageEdits.value = {
+    register(ref) {
+      edits.add(ref)
+      return () => edits.delete(ref)
+    },
+    confirmLeave: async () => {
+      for (const ref of edits) ref.current.discard()
+      return true
+    },
+  }
+  const save = async () => {
+    for (const ref of edits) if (!(await ref.current.save())) return false
+    return true
+  }
+
   function expand(node, path = 'root') {
     if (!node || typeof node !== 'object') return node
     if (Array.isArray(node)) return node.map((item, idx) => expand(item, `${path}[${idx}]`))
@@ -148,7 +180,7 @@ function mountPersonaPanel(props, respond, confirm = () => true) {
     jobs.forEach((fn) => fn())
     return tree
   }
-  return { render, calls, storage, toasts }
+  return { render, calls, storage, toasts, save, edits }
 }
 
 function findAll(node, pred, out = []) {
@@ -424,6 +456,7 @@ test('人格编辑器：唤醒词与草稿恢复、导入完整/无头/冲突/�
     'name: 导入版大肥鱼',
     'authority: example-creator',
     'description: 来自外部文件',
+    'appearance: 蓝色短发',
     'tags: [导入, 可爱]',
     'wakeWords: [海鱼, 小海鱼]',
     '---',
@@ -442,8 +475,8 @@ test('人格编辑器：唤醒词与草稿恢复、导入完整/无头/冲突/�
     (n) => n.type === 'input' && n.props.placeholder?.includes('大肥鱼'),
   )[0]
   assert.equal(wakeAfterImport.props.value, '海鱼，小海鱼')
-  const saveBtnConflict = findAll(tree, (n) => n.type === 'button' && text(n) === '保存人格')[0]
-  assert.equal(saveBtnConflict.props.disabled, true, 'ID 冲突时禁止保存')
+  assert.equal(ui.edits.size, 1)
+  assert.equal(await ui.save(), false, 'ID 冲突时禁止保存')
   assert.match(
     text(tree),
     /请先保存新人格，再上传人设图/,
@@ -451,16 +484,11 @@ test('人格编辑器：唤醒词与草稿恢复、导入完整/无头/冲突/�
   )
 
   assert.equal(personas.dafeiyu.name, '大肥鱼')
-  assert.equal(
-    JSON.parse(ui.storage.get('aurabot.persona.draft.dafeiyu')).wakeWords,
-    '大肥鱼，肥鱼，小鱼干',
-  )
+  assert.equal(ui.storage.has('aurabot.persona.draft.dafeiyu'), false, '主动撤销后须清理本地草稿')
 
   idInput.props.onChange({ target: { value: 'dafeiyu-import' } })
   tree = ui.render()
-  const saveBtnReady = findAll(tree, (n) => n.type === 'button' && text(n) === '保存人格')[0]
-  assert.equal(saveBtnReady.props.disabled, false)
-  await saveBtnReady.props.onClick()
+  assert.equal(await ui.save(), true)
   await flush()
   const saveCall = ui.calls.find((c) => c.path === '/persona/save')
   assert.equal(saveCall.body.id, 'dafeiyu-import')
@@ -469,6 +497,7 @@ test('人格编辑器：唤醒词与草稿恢复、导入完整/无头/冲突/�
   assert.doesNotMatch(saveCall.body.body, /example-creator/)
   assert.equal(saveCall.body.name, '导入版大肥鱼')
   assert.equal(saveCall.body.description, '来自外部文件')
+  assert.equal(saveCall.body.appearance, '蓝色短发')
   assert.deepEqual(saveCall.body.tags, ['导入', '可爱'])
   assert.deepEqual(saveCall.body.wakeWords, ['海鱼', '小海鱼'])
   assert.equal(personas.dafeiyu.name, '大肥鱼', '原有人格未被覆盖')
@@ -538,7 +567,7 @@ test('人格编辑器：唤醒词与草稿恢复、导入完整/无头/冲突/�
       return { ok: true }
     },
   )
-  ui2.storage.set('aurabot.persona.draft.dafeiyu', ui.storage.get('aurabot.persona.draft.dafeiyu'))
+  ui2.storage.set('aurabot.persona.draft.dafeiyu', JSON.stringify(draftSaved))
   ui2.render()
   await flush()
   let tree2 = ui2.render()

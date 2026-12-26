@@ -19,7 +19,6 @@ async function writeClient(outFile, { outputFiles }) {
   if (!files.has('index.js') || !files.has('catalog.js')) throw Error('前端构建产物不完整')
   const dir = dirname(outFile)
   await mkdir(dir, { recursive: true })
-  // Publish the optional module before the host sees the new client.
   for (const [file, source] of [
     [join(dir, AFFECT_FILE), wrapAffect(files.get('catalog.js'))],
     [outFile, wrap(files.get('index.js'))],

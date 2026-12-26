@@ -16,7 +16,7 @@ import type { CommandOverrideConfig } from '../../../src/types/plugin/pipeline.t
 import styles from './command-editor.css'
 
 const AUTHORITY_CHECKBOX_SCHEMA = Schema.array(
-  Schema.union(rankNames.map((name,rank)=>Schema.const(rank).description(rank+' 级 · '+name))),
+  Schema.union(rankNames.map((name, rank) => Schema.const(rank).description(rank + ' 级 · ' + name))),
 )
   .default([1, 2, 3, 4, 5])
   .role('checkbox')

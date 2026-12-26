@@ -83,14 +83,12 @@
   opacity: 0;
   transform: scale(0.9);
   transform-origin: center;
-  transition:
-    opacity 160ms var(--ll-ease-out),
+  transition: opacity 160ms var(--ll-ease-out),
     transform 160ms var(--ll-ease-out);
 }
 
 :where(.ab-root) .ab-lattice__mark .ab-lattice__cell {
-  transition:
-    opacity 200ms ease,
+  transition: opacity 200ms ease,
     background-color 200ms ease;
 }
 
@@ -110,8 +108,7 @@
 :where(.ab-root) .ab-lattice:not([data-status='working']) .ab-lattice__mark {
   opacity: 1;
   transform: none;
-  transition:
-    opacity 200ms ease,
+  transition: opacity 200ms ease,
     transform 200ms var(--ll-ease-out);
 }
 
@@ -127,8 +124,7 @@
   white-space: nowrap;
   opacity: 0;
   filter: blur(2px);
-  transition:
-    opacity 200ms ease,
+  transition: opacity 200ms ease,
     filter 200ms ease;
 }
 

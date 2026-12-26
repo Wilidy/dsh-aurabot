@@ -296,7 +296,6 @@ export function createApi(deps: ApiDeps) {
 
       const assets = join(rec.dir || join(BUILTIN_DIR, id), 'dist')
       const dist = join(root, 'dist')
-      // 数据目录跟随实例 UUID，静态资源跟随当前源码或安装包。
       if (source === 'user' && lstatSync(dist, { throwIfNoEntry: false })?.isSymbolicLink()) {
         const previous = resolve(root, readlinkSync(dist))
         if (basename(previous) === 'dist' && previous !== resolve(assets)) unlinkSync(dist)

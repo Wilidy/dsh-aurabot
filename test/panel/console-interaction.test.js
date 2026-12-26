@@ -83,7 +83,6 @@ test('开关拖动只改变预览，释放后只提交一次，取消与丢失�
     click(1)
   }
   assert.deepEqual(changes, [true])
-  // A regular tap and a keyboard click use native button activation.
   props.onPointerDown(down)
   props.onPointerUp(down)
   click(1)

@@ -16,7 +16,6 @@ const STAGE: Record<string, string> = {
   error: 'disconnected',
 }
 
-// 只识别启动当前进程的 Harness 包，避免误报其他安装目录下的版本。
 function harnessVersion() {
   try {
     if (!process.argv[1]) return
@@ -25,7 +24,6 @@ function harnessVersion() {
     const pkg = JSON.parse(readFileSync(join(dirname(entry), '..', 'package.json'), 'utf8'))
     if (pkg.name === '@deepseek-ai/dsh' && typeof pkg.version === 'string') return pkg.version
   } catch {
-    // 桌面端等嵌入式宿主可能没有可读的包信息。
   }
 }
 
@@ -127,13 +125,11 @@ export function registerBootstrap({
       stats: getMessageStats?.(),
     }
   })
-  // 仅返回当前进程公开的版本号。内置 Electron Node 可能与终端里的 Node 不同。
   const { node, electron, chrome, v8, modules, napi, uv, openssl, icu } = process.versions
   const host = {
     version: VERSION,
     harnessVersion: harnessVersion(),
     runtime: { node, electron, chrome, v8, modules, napi, uv, openssl, icu },
-    // 自定义 Linux 内核的后缀有时包含构建者或机器名。
     system: [type(), release().match(/^\d+(?:\.\d+)*/)?.[0]].filter(Boolean).join(' '),
     arch: process.arch,
   }

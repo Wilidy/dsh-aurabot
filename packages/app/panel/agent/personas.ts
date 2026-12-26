@@ -348,7 +348,6 @@ export function registerPersonaRoutes({
     const references = (value: unknown) => typeof value === 'string' && value.trim() === id
     if (Object.values(cfg.adapterChat ?? {}).some((row: { personaId?: string }) => references(row?.personaId)))
       return { ok: false, message: '这张卡仍被适配器使用，请先在对应机器人的对话设置中更换人格卡' }
-    // 冻结的分组和已关闭的实例也要能在重新启用时找到原来的人格卡。
     if (references(settings?.personaId) || (Array.isArray(settings?.instances) &&
         settings.instances.some(row => references(row?.config?.personaId))))
       return { ok: false, message: '这张卡仍被人格插件使用，请先在对应分组更换人格卡' }

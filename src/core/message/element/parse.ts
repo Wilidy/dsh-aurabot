@@ -169,7 +169,7 @@ function parseElements(
     const attrs: Record<string, unknown> = Object.create(null)
     let offset = 0
     attribute.lastIndex = 0
-    for (let field; (field = attribute.exec(sourceAttrs)); ) {
+    for (let field; (field = attribute.exec(sourceAttrs));) {
       if (field[2] === undefined && field[3] === undefined && field[4] === undefined) {
         if (field[1].startsWith('no-') && field[1].length > 3) attrs[field[1].slice(3)] = false
         else attrs[field[1]] = true

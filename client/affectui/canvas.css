@@ -3,24 +3,23 @@
   --aui-subtle: var(--t-tint); --aui-border: var(--rim); --aui-focus: var(--acc);
   --aui-ease: cubic-bezier(.22,1,.36,1);
 }
-.ab-root :is(.ui-button,.ui-icb,.ui-dlg,.ui-seg,.ui-est) {font-family:inherit}
-.ab-root .ui-seg {max-width:100%; min-width:0; --ui-seg-pill:var(--acc-wash); --ui-seg-text:var(--sub); --ui-seg-ink:var(--ink); --ui-seg-pill-shadow:inset 0 0 0 1px var(--rim),0 1px 3px #0001}
-.ab-root .ui-seg__opt {font-family:inherit; font-size:calc(14px * var(--ab-scale))}
+.ab-root :is(.ui-button,.ui-icb,.ui-dlg,.ui-seg,.ui-est) {font-family: inherit}
+.ab-root .ui-seg {max-width: 100%; min-width: 0; --ui-seg-pill:var(--acc-wash); --ui-seg-text:var(--sub); --ui-seg-ink:var(--ink); --ui-seg-pill-shadow:inset 0 0 0 1px var(--rim),0 1px 3px #0001}
+.ab-root .ui-seg__opt {font-family: inherit; font-size: calc(14px * var(--ab-scale))}
 .ab-root .ui-button {--ui-btn-surface-hover:var(--acc-wash); --ui-btn-muted:var(--sub); --ui-btn-hover:var(--ink); --ui-btn-fill:var(--t-tint); --ui-btn-line:var(--rim)}
 .ab-root .ui-button[data-variant=primary] {--ui-btn-on-ink:var(--on-acc, var(--surface));}
-.ab-root .ab-action-icon .ui-icb__icon {flex:none; color:inherit}
+.ab-root .ab-action-icon .ui-icb__icon {flex: none; color: inherit}
 .ab-root .ui-icb {--ui-icb-ink:var(--ink); --ui-icb-fill:var(--acc-wash); --ui-icb-surface-hover:var(--acc-wash)}
 .ab-root .ui-dlg {--ui-dlg-wash:var(--acc-wash); --ui-dlg-tray:var(--panel); --ui-dlg-scrim:rgba(4,9,22,.34); --ui-dlg-btn-hover:var(--acc-wash)}
-.ab-root .ui-est {--ui-est-bg:var(--t-tint); color:var(--ink)}
-.ab-root .ab-pending .ui-shm-text {color:var(--sub)}
-.ab-root .ab-view-title .ui-trv, .ab-root .ab-topbar .ui-trv {font:inherit; color:inherit; letter-spacing:inherit}
-.ab-root[data-scheme] .ab-picker-modal .ab-group-picker {width:100%;padding:0;box-shadow:none;border-radius:0; min-height:0;display:flex;flex-direction:column}
-.ab-root .ab-picker-modal:not([data-leaving]) .ui-dlg__panel {animation-name:var(--ab-modal-entry,ui-dlg-in)}
-/* dismissDialog owns the surface transform. The scrim still fades in CSS. */
-.ab-root .ab-picker-modal[data-leaving] .ui-dlg__panel {animation:none}
-.ab-root .ab-picker-modal .ui-dlg__body {display:flex;flex-direction:column}
-.ab-root .ab-picker-modal .ab-picker-list {overflow:auto;overscroll-behavior:contain;max-height:min(52dvh,490px);min-height:0}
-.ab-root .ab-picker-modal .ui-dlg__title {font-size:1.12rem;line-height:1.5}
-.ab-root .ab-picker-modal .ui-dlg__desc {font-size:.89rem;line-height:1.6}
-.ab-root .ab-picker-modal .ab-input {flex:none}
-@media (max-width:600px) { .ab-root .ab-picker-modal:not([data-leaving]) .ui-dlg__panel {animation-name:var(--ab-modal-entry,ui-dlg-sheet-in)} }
+.ab-root .ui-est {--ui-est-frame:var(--t-tint); color: var(--ink)}
+.ab-root .ab-pending .ui-shm-text {color: var(--sub)}
+.ab-root .ab-view-title .ui-trv, .ab-root .ab-topbar .ui-trv {font: inherit; color: inherit; letter-spacing: inherit}
+.ab-root[data-scheme] .ab-picker-modal .ab-group-picker {width: 100%;padding: 0;box-shadow: none;border-radius: 0; min-height: 0;display: flex;flex-direction: column}
+.ab-root .ab-picker-modal:not([data-leaving]) .ui-dlg__panel {animation-name: var(--ab-modal-entry,ui-dlg-in)}
+.ab-root .ab-picker-modal[data-leaving] .ui-dlg__panel {animation: none}
+.ab-root .ab-picker-modal .ui-dlg__body {display: flex;flex-direction: column}
+.ab-root .ab-picker-modal .ab-picker-list {overflow: auto;overscroll-behavior: contain;max-height: min(52dvh,490px);min-height: 0}
+.ab-root .ab-picker-modal .ui-dlg__title {font-size: 1.12rem;line-height: 1.5}
+.ab-root .ab-picker-modal .ui-dlg__desc {font-size: .89rem;line-height: 1.6}
+.ab-root .ab-picker-modal .ab-input {flex: none}
+@media (max-width:600px) { .ab-root .ab-picker-modal:not([data-leaving]) .ui-dlg__panel {animation-name: var(--ab-modal-entry,ui-dlg-sheet-in)} }

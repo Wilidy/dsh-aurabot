@@ -55,3 +55,12 @@ test('概览三份用量共用左图右表，更多按需挂载，展开与收�
   assert.equal(button(byRuns[0], '全部').props['aria-selected'], true)
   assert.equal(plots(page.render('UsageBreakdown', { ...data, chatParts: { output: 0 } }).tree).length, 2)
 })
+
+test('数字滚动的静态降级保留单位、精度、补零以及版本号的构建信息', () => {
+  const page = loadPanel(['FlowNumber', 'VersionText'])
+  for (const value of ['16.8K', '<0.1%', '0.00 MB', '—'])
+    assert.equal(text(page.render('FlowNumber', { value }).tree), value)
+  assert.equal(text(page.render('FlowNumber', { value: 8, minDigits: 2, group: false }).tree), '08')
+  const value = 'v2.0.0-canvas.10+1a9ef5'
+  assert.equal(text(page.render('VersionText', { value }).tree), value)
+})

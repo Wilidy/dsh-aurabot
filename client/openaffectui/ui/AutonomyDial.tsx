@@ -3,24 +3,14 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEv
 import { Lock, LockOpen, OctagonAlert, TriangleAlert } from '../icons';
 import { faNum } from './digits';
 
-/*
- * Autonomy Dial: how much an agent may do on its own. A three-stop dial (any number of stops works)
- * and the agent's real actions below it, gliding between "runs on its own" and "asks you first".
- * A lock pins an action to "asks first", whatever the dial says.
- * Written from scratch after watching the public affectUI demo; styles live in src/styles/dial.css.
- */
-
-export type DialLevel = { label: string; /** Longer description, read out by screen readers */ hint?: string };
+export type DialLevel = { label: string;  hint?: string };
 export type DialRisk = 'risky' | 'destructive';
 export type DialAction = {
   id: string;
   label: string;
   icon?: ReactNode;
-  /** Shows a badge. Without a risk the action is safe and runs from the second stop on */
   risk?: DialRisk;
-  /** Lowest dial stop at which this action runs on its own (default: 1 when safe, last stop when risky) */
   autoAt?: number;
-  /** Starts locked: always asks, whatever the dial says */
   locked?: boolean;
 };
 
@@ -72,7 +62,6 @@ function Sparkle() {
   );
 }
 
-/** Small badge number: the old digit leaves upward, the new one rolls in from below. */
 function Count({ n }: { n: number }) {
   const [prev, setPrev] = useState<number | null>(null);
   const last = useRef(n);
@@ -100,20 +89,16 @@ export function AutonomyDial({
   title: string;
   subtitle?: string;
   icon?: ReactNode;
-  /** Index of the selected stop */
   value: number;
   onChange: (n: number) => void;
   levels?: DialLevel[];
   actions: DialAction[];
-  /** Ids pinned to "asks first". Leave out to let the dial keep it itself (starts from each action's `locked`) */
   locked?: string[];
   defaultLocked?: string[];
   onLockedChange?: (ids: string[]) => void;
   labels?: Partial<DialLabels>;
   disabled?: boolean;
-  /** False when the app cannot pin single actions: rows show only a fixed lock for the locked ones (default true) */
   lockable?: boolean;
-  /** Accessible name of the stops (defaults to the title) */
   label?: string;
 }) {
   const L = { ...DEFAULT_LABELS, ...labels };
@@ -128,7 +113,6 @@ export function AutonomyDial({
   };
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  // first paint must not glide
   const [ready, setReady] = useState(false);
   useEffect(() => { const r = requestAnimationFrame(() => setReady(true)); return () => cancelAnimationFrame(r); }, []);
 
@@ -136,7 +120,6 @@ export function AutonomyDial({
   const auto = actions.filter(isAuto);
   const ask = actions.filter((a) => !isAuto(a));
 
-  // positions: [heading A, rows A | empty], gap, [heading B, rows B | empty]
   const pos: Record<string, number> = {};
   let y = HEAD_H;
   if (auto.length) auto.forEach((a) => { pos[a.id] = y; y += ROW_PITCH; });
@@ -148,7 +131,6 @@ export function AutonomyDial({
   const total = Math.round(y);
   const at = (v: number) => `translateY(${Math.round(v)}px)`;
 
-  // heading B and the empty notes re-appear after every move
   const sig = ask.map((a) => a.id).join('|');
   const moved = useRef(false);
   const prevSig = useRef(sig);
@@ -160,7 +142,6 @@ export function AutonomyDial({
     onChange(i);
     refs.current[i]?.focus();
   };
-  // RTL: the first stop sits on the right, so ArrowLeft goes to the next one
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (disabled) return;
     const rtl = getComputedStyle(e.currentTarget).direction === 'rtl';

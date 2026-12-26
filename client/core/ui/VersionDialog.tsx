@@ -3,6 +3,7 @@ import { DialogSurface } from '../../openaffectui/ui/Modal.tsx'
 import { get, post } from '../api/api.ts'
 import { FrameworkUpdate, ManualInstall, useFrameworkInstall } from './FrameworkUpdate.tsx'
 import { Btn } from './ui.ts'
+import { VersionText } from './CountText.tsx'
 import { PluginRequirements } from './PluginRequirements.tsx'
 import { compareVersions } from '../../../src/core/runtime/update.ts'
 export function VersionDialog({
@@ -88,7 +89,7 @@ export function VersionDialog({
         <div>
           当前版本
           <div className="ab-version-value" title={current}>
-            {current || '未安装'}
+            {current ? <VersionText value={current} /> : '未安装'}
           </div>
         </div>
         <label>

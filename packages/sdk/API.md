@@ -994,6 +994,10 @@ return function Panel() {
 
 在 `apply(ctx)` 中调用 `ctx.theme(id, { name, mode, colors, dots })` 注册一个方案。可选的 `styles` 按部件设置背景、边框、阴影和装饰。样式只在选中本方案时生效，支持纯 CSS 渐变。ID 使用 `ext-` 前缀，mode 为 `light` 或 `dark`。colors 按以下顺序传 20 个空格分隔的六位十六进制颜色，dots 为三个预览色。
 
+建议每个主题同时提供深浅配色。将另一种模式的完整配置放在同一方案的 `alternate` 字段中（不含 `name`），两者的 `mode` 必须不同。双模式方案自动提供浅色、深色和跟随系统。单模式方案继续使用注册时的模式。
+
+每个模式可选填 `trim`（细边、控件边框、品牌底色、品牌前景、滑轨，五个空格分隔的十六进制色值）和 `scene`（通过 `ctx.server.get` 提供的本地路径 `/ext/<插件 ID>/theme/<文件名>.svg` 或 WebP，实例需附加 `/i/<实例 ID>`）。背景图按 1478 × 1064 画布等比缩放、右下对齐，只请求当前模式的文件。
+
 ```
 canvas panel surface sunk ink sub dim acc accFill accInk accWash eye ok okBg warn warnBg err errBg off offBg
 ```
@@ -1010,7 +1014,7 @@ canvas panel surface sunk ink sub dim acc accFill accInk accWash eye ok okBg war
 
 请求尚未完成时可渲染 `<ui.Pending label="正在读取记录" />`。行内提示可传入 `inline`。请求结束后请切换到内容、空状态或 `<ui.RetryNotice message={error} retry={load} />`。重试由用户发起，组件不会自动重放请求。
 
-多步骤表单可以使用 `<ui.StepProgress label="初始化" step={1} total={3} />`，步骤从 1 开始。动态指标使用 `<ui.ValueSwap value={count} />`，组件在数据变化时立即显示实际值，并播放短暂的数字切换动画。
+多步骤表单可以使用 `<ui.StepProgress label="初始化" step={1} total={3} />`，步骤从 1 开始。动态指标使用 `<ui.ValueSwap value={count} />`。行内数值可用 `<ui.FlowNumber value={count} />`，支持缩写和百分比（如 16.8K、99.8%）。版本号使用 `<ui.VersionText value={version} />`。更新时保留组件及其 key，由 Number Flow 对变化的数位执行滚动。
 
 框架在插件停止时注销方案，重新启用会恢复用户先前选定的配色。参见社区插件「新年配色方案」。
 

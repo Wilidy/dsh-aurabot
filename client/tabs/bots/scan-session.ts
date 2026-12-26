@@ -11,8 +11,6 @@ export interface ScanState {
 type Reply = Partial<ScanState> & { ok: boolean }
 type Request = (body: { action: 'start' | 'status' | 'cancel'; ticket?: string }) => Promise<Reply>
 
-// One lifetime per QR attempt. A late start response only knows its own ticket,
-// so switching back to manual setup cannot detach the next scan's cleanup.
 export function watchScan(request: Request, update: (state: ScanState) => void) {
   let closed = false
   let ticket = ''

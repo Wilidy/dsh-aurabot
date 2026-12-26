@@ -3,7 +3,6 @@ import React, { useRef, useState } from './react.ts'
 import { Disclosure as AffectDisclosure } from '../../openaffectui/ui/Disclosure'
 import { afterTransition, motionAllowed } from './interaction.ts'
 
-// Keep closed lists out of the DOM. A collapse can be interrupted without timers.
 export function Disclosure({ label, less, children, className = '', onToggle }: {
   label: ReactNode
   less?: ReactNode

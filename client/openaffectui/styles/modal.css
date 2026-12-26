@@ -19,7 +19,5 @@
 :where(.ab-root) .modal-foot { display: flex; flex-wrap: wrap; gap: var(--oa-s2); justify-content: flex-start; }
 @keyframes ab-oa-modal-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ab-oa-modal-pop { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
-
-/* long content scrolls inside the body; head and footer buttons stay in view */
 :where(.ab-root) .modal { overflow: hidden; }
 :where(.ab-root) .modal-body { flex: 1 1 auto; min-block-size: 0; overflow: auto; margin-inline: calc(var(--oa-s5) * -1); padding-inline: var(--oa-s5); padding-block: 2px; }

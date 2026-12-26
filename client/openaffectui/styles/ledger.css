@@ -1,4 +1,3 @@
-/* Agent ledger. Look and motion matched by eye from the public affectUI Agent Ledger demo (no code copied). */
 :where(.ab-root) .alc {
   --alc-blue: var(--oa-info, #0058cf);
   --alc-amber: #cc4e00;
@@ -17,8 +16,6 @@
   --alc-amber: #ffb357;
   --alc-ink-2: color-mix(in srgb, var(--oa-text) 68%, transparent);
 }
-
-/* ---- header ---- */
 :where(.ab-root) .alc-head { display: flex; align-items: center; gap: 8px; min-block-size: 20px; margin-block-end: 16px; padding-inline: 2px; }
 :where(.ab-root) .alc-head-ic { flex: none; color: #3b84e8; }
 :where(.ab-root)[data-oa-dark] .alc-head-ic { color: #5b9bf0; }
@@ -27,8 +24,6 @@
 :where(.ab-root) .alc-counts { margin-inline-start: auto; display: inline-flex; gap: 14px; color: var(--alc-ink-3); font-size: 13px; line-height: 20px; white-space: nowrap; }
 :where(.ab-root) .alc-counts b { color: var(--oa-text); font-weight: 600; }
 :where(.ab-root) .alc-undone-count { animation: ab-oa-alc-fade 0.2s ease both; }
-
-/* ---- card ---- */
 :where(.ab-root) .alc-card {
   padding: 4px;
   border-radius: 12px;
@@ -37,8 +32,6 @@
 }
 :where(.ab-root)[data-oa-dark] .alc-card { box-shadow: 0 0 0 1px color-mix(in srgb, var(--oa-text) 10%, transparent); }
 :where(.ab-root) .alc-list { list-style: none; margin: 0; padding: 0; }
-
-/* a new row opens its space first (the card grows), then fades in */
 :where(.ab-root) .alc-item { display: grid; grid-template-rows: 1fr; }
 :where(.ab-root) .alc-clip { min-block-size: 0; }
 :where(.ab-root) .alc-item[data-new] { animation: ab-oa-alc-grow 0.28s var(--alc-ease) both; }
@@ -46,8 +39,6 @@
 :where(.ab-root) .alc-item[data-new] .alc-row { animation: ab-oa-alc-fade 0.26s ease 0.1s both; }
 @keyframes ab-oa-alc-grow { from { grid-template-rows: 0fr; } to { grid-template-rows: 1fr; } }
 @keyframes ab-oa-alc-fade { from { opacity: 0; } to { opacity: 1; } }
-
-/* ---- row ---- */
 :where(.ab-root) .alc-row {
   position: relative;
   display: grid;
@@ -64,8 +55,6 @@
 :where(.ab-root) .alc-row[data-pt='root'] { background: color-mix(in srgb, var(--alc-blue) 7%, transparent); }
 :where(.ab-root) .alc-row[data-pt='also'] { background: color-mix(in srgb, var(--alc-blue) 5%, transparent); }
 :where(.ab-root) .alc-row[data-pt='cant'] { background: color-mix(in srgb, var(--alc-amber) 8%, transparent); }
-
-/* divider sits on top of every row but the first; it hides next to a lit row */
 :where(.ab-root) .alc-item + .alc-item .alc-row::before {
   content: '';
   position: absolute;
@@ -77,8 +66,6 @@
 }
 :where(.ab-root) .alc-item:has(.alc-row[data-pt]) + .alc-item .alc-row::before,
 :where(.ab-root) .alc-item + .alc-item .alc-row[data-pt]::before { opacity: 0; }
-
-/* logo tile */
 :where(.ab-root) .alc-tile {
   inline-size: 28px; block-size: 28px; border-radius: 8px;
   display: grid; place-items: center;
@@ -91,8 +78,6 @@
 :where(.ab-root) .alc-tile-in > svg { inline-size: 16px; block-size: 16px; }
 :where(.ab-root) .alc-ic-bad { color: var(--oa-bad); }
 :where(.ab-root) .alc-row[data-s='undone'] .alc-tile-in { opacity: 0.45; filter: grayscale(1); transition-delay: var(--alc-d, 0ms); }
-
-/* two lines, never wrap: rows keep one height */
 :where(.ab-root) .alc-txt { min-inline-size: 0; }
 :where(.ab-root) .alc-txt p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; line-height: 18px; }
 :where(.ab-root) .alc-l1 { color: var(--oa-text); }
@@ -102,8 +87,6 @@
 :where(.ab-root) .alc-before { text-decoration: line-through; text-decoration-thickness: 1px; }
 :where(.ab-root) .alc-arrow { display: inline-block; margin-inline: 8px; color: var(--alc-ink-4); font-size: 11px; }
 :where(.ab-root) :dir(rtl) .alc-arrow { transform: scaleX(-1); }
-
-/* the line that is drawn across a row when it is undone */
 :where(.ab-root) .alc-strike {
   background: linear-gradient(currentColor, currentColor) no-repeat 0 58% / 0% 1px;
   transition: background-size 0.28s var(--alc-ease) var(--alc-d, 0ms);
@@ -112,8 +95,6 @@
 :where(.ab-root) .alc-row[data-s='undone'] .alc-strike { background-size: 100% 1px; }
 :where(.ab-root) .alc-row[data-s='undone'] .alc-txt { opacity: 0.55; transition: opacity 0.3s ease var(--alc-d, 0ms); }
 :where(.ab-root) .alc-row:not([data-s='undone']) .alc-txt { transition: opacity 0.2s ease; }
-
-/* ---- the right slot: time, Undo, Redo and the flags share one place ---- */
 :where(.ab-root) .alc-slot { display: grid; justify-items: end; align-items: center; min-block-size: 24px; }
 :where(.ab-root) .alc-l {
   grid-area: 1 / 1;
@@ -126,43 +107,31 @@
 }
 :where(.ab-root) .alc-l-label { color: var(--alc-ink-4); }
 :where(.ab-root) .alc-l-busy { color: var(--alc-ink-3); }
-
-/* what shows at rest */
 :where(.ab-root) .alc-row[data-s='done'] .alc-l-time,
 :where(.ab-root) .alc-row[data-s='undone'] .alc-l-label,
 :where(.ab-root) .alc-row[data-s='pending'] .alc-l-busy,
 :where(.ab-root) .alc-row[data-s='failed'] .alc-l-failed,
 :where(.ab-root) .alc-row[data-err] .alc-l-err { opacity: 1; }
 :where(.ab-root) .alc-row[data-err] .alc-l-time { opacity: 0; }
-
-/* pointing at an Undo: lit rows say what happens to them */
 :where(.ab-root) .alc-row[data-pt='also'] .alc-l-time,
 :where(.ab-root) .alc-row[data-pt='cant'] .alc-l-time { opacity: 0; }
 :where(.ab-root) .alc-row[data-pt='also'] .alc-l-also,
 :where(.ab-root) .alc-row[data-pt='cant'] .alc-l-cant { opacity: 1; }
-
-/* hover / focus / the pointed root: the time makes room for Undo (or Redo) */
 :where(.ab-root) .alc-row[data-s='done']:is(:hover, :focus-within, [data-pt='root']):not([data-pt='also'], [data-pt='cant']) :is(.alc-l-time, .alc-l-err) { opacity: 0; }
 :where(.ab-root) .alc-row[data-s='done']:is(:hover, :focus-within, [data-pt='root']):not([data-pt='also'], [data-pt='cant']) .alc-l-undo { opacity: 1; pointer-events: auto; }
 :where(.ab-root) .alc-row.alc-has-redo[data-s='undone']:is(:hover, :focus-within) .alc-l-label { opacity: 0; }
 :where(.ab-root) .alc-row.alc-has-redo[data-s='undone']:is(:hover, :focus-within) .alc-l-redo { opacity: 1; pointer-events: auto; }
-
-/* touch screens have no hover: Undo / Redo are always there, in place of the time */
 @media (hover: none) {
   :where(.ab-root) .alc-row[data-s='done']:not([data-pt='also'], [data-pt='cant']) :is(.alc-l-time, .alc-l-err) { opacity: 0; }
   :where(.ab-root) .alc-row[data-s='done']:not([data-pt='also'], [data-pt='cant']) .alc-l-undo { opacity: 1; pointer-events: auto; }
   :where(.ab-root) .alc-row.alc-has-redo[data-s='undone'] .alc-l-label { opacity: 0; }
   :where(.ab-root) .alc-row.alc-has-redo[data-s='undone'] .alc-l-redo { opacity: 1; pointer-events: auto; }
 }
-
-/* flags */
 :where(.ab-root) .alc-l-pill { block-size: 20px; padding-inline: 8px; border-radius: 6px; font-weight: 500; font-size: 12.5px; transition: opacity 0.16s ease, background-color 0.2s ease; }
 :where(.ab-root) .alc-pill-blue { color: var(--alc-blue); background: color-mix(in srgb, var(--alc-blue) 12%, transparent); }
 :where(.ab-root) .alc-pill-amber { color: var(--alc-amber); background: color-mix(in srgb, var(--alc-amber) 22%, transparent); }
 :where(.ab-root):not([data-oa-dark]) .alc-pill-amber { background: color-mix(in srgb, var(--alc-amber) 18%, transparent); }
 :where(.ab-root) .alc-pill-bad { color: var(--oa-bad); background: color-mix(in srgb, var(--oa-bad) 12%, transparent); }
-
-/* Undo / Redo */
 :where(.ab-root) .alc-btn {
   appearance: none; border: 0; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
@@ -175,14 +144,10 @@
 :where(.ab-root) .alc-btn:focus-visible { outline: 2px solid var(--oa-ring); outline-offset: 1px; }
 :where(.ab-root) .alc-row[data-pt='root'] .alc-btn { background: color-mix(in srgb, var(--alc-blue) 15%, transparent); color: var(--alc-blue); }
 :where(.ab-root) .alc-btn-redo:hover { background: color-mix(in srgb, var(--oa-text) 7%, transparent); }
-
-/* spinner (the undo is running) */
 :where(.ab-root) .alc-spin { animation: ab-oa-alc-spin 0.8s linear infinite; }
 @keyframes ab-oa-alc-spin { to { transform: rotate(360deg); } }
 
 :where(.ab-root) .alc-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-/* narrow container: the system name drops off the time, Undo / Redo shrink to round icon buttons */
 @container alc (max-width: 479px) {
   :where(.ab-root) .alc-sys { display: none; }
   :where(.ab-root) .alc-row { column-gap: 10px; padding-inline: 8px 10px; }
@@ -190,7 +155,4 @@
   :where(.ab-root) .alc-btn { inline-size: 28px; block-size: 28px; padding: 0; margin-inline-end: -4px; border-radius: 50%; }
   :where(.ab-root) .alc-btn-t { display: none; }
 }
-
-
-/* an empty ledger sits in the card without a second tinted box */
 :where(.ab-root) .alc-card .empty { background: transparent; box-shadow: none; }

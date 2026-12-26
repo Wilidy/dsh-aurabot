@@ -6,34 +6,20 @@ import { faNum } from './digits';
 
 export type LedgerEntry = {
   id: string;
-  /** Ready-made time text such as «۲ دقیقه پیش» or «امروز ۱۴:۳۰». */
   when: string;
-  /** What the agent did, e.g. «قیمت تغییر کرد». */
   title: string;
-  /** What it touched, shown next to the title, e.g. «پلن حرفه‌ای». */
   target?: string;
-  /** One line under the title. Ignored when `change` is given. */
   detail?: string;
-  /** [before, after]: before is struck, then an arrow, then after. */
   change?: [string, string];
-  /** The system it happened in («استریپ», «گیت‌هاب»); shown after the time. */
   system?: string;
-  /** Logo or glyph for the tile; defaults to a state icon. */
   icon?: ReactNode;
-  /** `pending` = an undo is running right now. `failed` = the agent's own action failed. */
   state: 'done' | 'failed' | 'undone' | 'pending';
-  /** True for things that cannot be taken back (an email that went out): no Undo. */
   irreversible?: boolean;
-  /** Ids of the changes this one builds on: undoing one of those undoes this one too. */
   dependsOn?: string[];
 };
 
 type Point = 'root' | 'also' | 'cant';
 
-/**
- * What the agent did, newest first as given. Pointing at (or focusing) a row's Undo lights up
- * the row and everything built on it; Undo strikes the rows through, one after another.
- */
 export function AgentLedger({
   entries,
   onUndo,
@@ -46,17 +32,12 @@ export function AgentLedger({
   className,
 }: {
   entries: LedgerEntry[];
-  /** `id` is the row clicked; `ids` is that row plus every reversible change that builds on it. */
   onUndo?: (id: string, ids: string[]) => void | Promise<void>;
-  /** When given, undone rows offer a «دوباره» button. */
   onRedo?: (id: string, ids: string[]) => void | Promise<void>;
   title?: string;
-  /** Who made the changes, next to the title. */
   agent?: string;
-  /** Lights up a change and what builds on it, as if its Undo were pointed at. `null` = none. */
   pointAt?: string | null;
   empty?: string;
-  /** The word after the count in the header (default «تغییر») */
   countLabel?: string;
   className?: string;
 }) {
@@ -66,7 +47,6 @@ export function AgentLedger({
   const timers = useRef<number[]>([]);
   useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
 
-  // rows that appear after the first render get the open + fade-in animation
   const known = useRef<Set<string> | null>(null);
   const fresh = useRef<Set<string>>(new Set());
   if (known.current === null) known.current = new Set(entries.map((e) => e.id));
@@ -79,7 +59,6 @@ export function AgentLedger({
 
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
 
-  /** Everything that builds on `id` (transitively) and is still in place, in list order. */
   const dependentsOf = (id: string): LedgerEntry[] => {
     const hit = new Set<string>([id]);
     let grew = true;
@@ -103,7 +82,6 @@ export function AgentLedger({
     for (const d of dependentsOf(root.id)) point.set(d.id, d.irreversible ? 'cant' : 'also');
   }
 
-  // stagger: a row struck because of another one waits a beat after it
   const depth = useMemo(() => {
     const memo = new Map<string, number>();
     const go = (id: string, seen: Set<string>): number => {

@@ -31,7 +31,6 @@ export function createModuleEvents(note: Note, allows?: (owner: string, input: u
     }
     const target = eventTarget(caller, args)
     const eligible = (item: Subscription) => item.owner === '@core' || allows(item.owner, target)
-    // 固定本次事件的接收范围。串行回调等待期间可能撤权，不能把旧事件补给新放行的实例。
     const initial = list.filter(eligible)
     if (!serial || initial.length < 2) {
       yield* initial

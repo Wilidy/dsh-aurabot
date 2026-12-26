@@ -33,8 +33,6 @@ test('宿主将 debug 包装为默认导出时，浏览器服务能独立启动�
     setInterval: () => () => {},
   })
   t.after(() => dispose())
-  // CI 容器禁用了 unprivileged user namespace，Chromium 会因缺 sandbox 而启动失败。
-  // 这里只把该环境限制当作跳过真实截图，驱动/单例/配置断言前面已经验证过。
   try {
     await api.testService()
   } catch (error) {

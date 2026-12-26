@@ -87,6 +87,8 @@ function mountMarket(respond, overrides = {}, confirm = () => true, component = 
     AbortController,
     setTimeout: () => 1,
     clearTimeout,
+    requestAnimationFrame: (fn) => setImmediate(fn),
+    cancelAnimationFrame: clearImmediate,
     setInterval: () => 1,
     clearInterval() {},
   })
@@ -583,7 +585,7 @@ test('插件告警展示具体原因、支持日志跳转，关闭后相同错�
   findAll(ui.render(), n => n.props?.['aria-label'] === '关闭插件错误提示')[0].props.onClick()
   assert.equal(ui.render(), null)
   const { moduleFailures } = await import('../../client/shell/module-failures.ts')
-  assert.equal(moduleFailures([{...mod, enabled: false}]).size, 0)
+  assert.equal(moduleFailures([{ ...mod, enabled: false }]).size, 0)
   assert.match(moduleFailures([{ id: 'tts', instances: [{ id: 'second', error: '重复注册' }] }]).get('tts@second'), /second.*重复注册/)
 })
 

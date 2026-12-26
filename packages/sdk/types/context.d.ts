@@ -25,6 +25,39 @@ import type { AdapterSpec } from './adapter.js'
 import type { ChatFacade, ProactiveFacade } from './chat.js'
 import type { SchemaField } from './schema.js'
 
+export interface ThemeVariant {
+  mode: 'light' | 'dark'
+  colors: string
+  dots: string
+  artwork?: { d: string; fill: string }[]
+  styles?: Partial<
+    Record<
+      | 'sidebar'
+      | 'sidebarHeader'
+      | 'breadcrumb'
+      | 'card'
+      | 'dialog'
+      | 'button'
+      | 'segments'
+      | 'distribution'
+      | 'deck'
+      | 'disclosure'
+      | 'feedback'
+      | 'pending'
+      | 'retry'
+      | 'steps'
+      | 'value'
+      | 'pointerLight'
+      | 'activeEntry'
+      | 'headerDecoration'
+      | 'breadcrumbDecoration',
+      Record<string, string>
+    >
+  >
+  trim?: string
+  scene?: string
+}
+
 export type Context = Ctx
 
 export declare function defineTool<T>(spec: {
@@ -142,7 +175,6 @@ export interface Scheduler {
 }
 export interface ImageProvider {
   label: string
-  /** Defaults to text only. Maximum 8 reference images. */
   referenceLimit?: number
   probe(signal: AbortSignal): Promise<boolean>
   generate(input: {
@@ -170,9 +202,7 @@ interface AuraContext {
 
   readonly signal: AbortSignal
   readonly instanceId: string
-  /** 当前插件实例是否直接放在全局设置所在的根分组。 */
   readonly inRootGroup: boolean
-  /** 配置实例的持久身份。未挂载到 Canvas 的临时上下文可能没有映射。 */
   readonly instanceUuid?: string
   readonly id: string
   readonly version: string
@@ -180,37 +210,7 @@ interface AuraContext {
 
   theme(
     id: string,
-    theme: {
-      name: string
-      mode: 'light' | 'dark'
-      colors: string
-      dots: string
-      artwork?: { d: string; fill: string }[]
-      styles?: Partial<
-        Record<
-          | 'sidebar'
-          | 'sidebarHeader'
-          | 'breadcrumb'
-          | 'card'
-          | 'dialog'
-          | 'button'
-          | 'segments'
-          | 'distribution'
-          | 'deck'
-          | 'disclosure'
-          | 'feedback'
-          | 'pending'
-          | 'retry'
-          | 'steps'
-          | 'value'
-          | 'pointerLight'
-          | 'activeEntry'
-          | 'headerDecoration'
-          | 'breadcrumbDecoration',
-          Record<string, string>
-        >
-      >
-    },
+    theme: ThemeVariant & { name: string; order?: number; alternate?: ThemeVariant },
   ): () => void
   readonly baseDir: string
   readonly pluginDir: string
@@ -291,7 +291,6 @@ interface AuraContext {
     append(chatId: string, text: string): () => void
   }
 
-  /** 注册一段静态系统规则。传入 Markdown 文本，开头的 YAML 元信息会在注册时移除。 */
   rule(markdown: string): () => void
   rule(
     fn: (kind: string, config: Record<string, any>) => string | string[] | null | undefined,
@@ -443,14 +442,13 @@ interface AuraContext {
     handoffs(room: string, userId: string, taskId?: string): Array<{ id: string, description: string, receipt: string }>
   }
   readonly assets: {
-    list(room: string, mid?: string, uid?: string, before?: number, id?: string): Array<{id:string,mid:string,uid:string,kind:string,slot:number,name:string,at:number,size:number}>
+    list(room: string, mid?: string, uid?: string, before?: number, id?: string): Array<{ id: string, mid: string, uid: string, kind: string, slot: number, name: string, at: number, size: number }>
     read(room: string, id: string): Promise<Buffer | undefined>
   }
 
   readonly proactive: ProactiveFacade
 
   readonly harness: Record<string, any>
-  /** 仅供账号服务提供方初始化底层协议。消费方使用 ctx.bilibili。 */
   createPlatformAccountBackend?(): {
     profileRoot: string
     provider: import('./bilibili.js').BilibiliService

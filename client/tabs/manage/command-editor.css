@@ -63,5 +63,5 @@
   gap: 10px 14px;
 }
 
-.ab-cmd-section { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:18px 0 10px; }
-.ab-cmd-controls { margin-top:16px; border-top:1px solid var(--ab-line); }
+.ab-cmd-section { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 18px 0 10px; }
+.ab-cmd-controls { margin-top: 16px; border-top: 1px solid var(--ab-line); }

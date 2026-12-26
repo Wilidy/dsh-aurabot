@@ -92,10 +92,9 @@ async function answer({ preset, text, images, callTool, toolNames }) {
     .filter((line) => !line.startsWith('【当前本机时间】') && !line.startsWith('（你现在'))
     .join('\n')
 
-  // 审批提示与平台事件都可能跟在历史气泡后面，先读取本轮提示再筛消息。
   if (reference && text.includes('【后台任务结束通知】')) {
     reference.reviewTools = toolNames
-    await callTool('aura-tool-task', {action:'accept', id:reference.task.id})
+    await callTool('aura-tool-task', { action: 'accept', id: reference.task.id })
     return '已验收'
   }
   const approval = text.match(/^（这是一条提示信息，通知你的主人：[^]*?有个会话卡在 ([^\n]+?) 上，等他点批准/m)
@@ -142,7 +141,7 @@ async function answer({ preset, text, images, callTool, toolNames }) {
   }
   if (reference && text.includes('导入并发送参考图验收')) {
     reference.mainTools = toolNames
-    reference.task = await callTool('aura-tool-task', {action:'start', goal:'导入本机参考图到工作区'})
+    reference.task = await callTool('aura-tool-task', { action: 'start', goal: '导入本机参考图到工作区' })
     return '已委派'
   }
   if (text.includes('热重载探针')) {
@@ -1890,9 +1889,8 @@ test('面板保存设置后，已挂载会话的工具清单立即刷新（不�
     .reverse()
     .find((t) => (t.toolCalls || []).some((c) => c.name === 'aura-tool-draw_image'))
   const agent = fake.agents.get(turn.sessionId)
-  // Hold an authorized DSH turn open while changing settings.
   fake.emit('session/event', agent.session, {
-    type: 'user/message', data: { source: { kind: 'user' }, content: [{type:'text', text:'测试工具刷新'}] },
+    type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '测试工具刷新' }] },
   })
   try {
     assert.ok(agent.tools.has('aura-tool-draw_image'))
@@ -1904,7 +1902,7 @@ test('面板保存设置后，已挂载会话的工具清单立即刷新（不�
     assert.match(agent.tools.get('aura-tool-load_tools').description, /imagegen：/)
   } finally {
     fake.emit('session/event', agent.session, {
-      type:'turn/end', data:{turn:999990, reason:{kind:'completed'}},
+      type: 'turn/end', data: { turn: 999990, reason: { kind: 'completed' } },
     })
     await fake.call('/save', { imageGen: { enabled: true } })
   }
@@ -2624,12 +2622,12 @@ test('主人委派子会话导入外部参考图，独立验收后将工作区�
     getProvider: () => ({ continuable: true }),
     async startActivation({ childId }) {
       const guard = childGuard(childId)
-      if (!guard?.allow('read', {file_path:source}) || !guard.allow('write'))
+      if (!guard?.allow('read', { file_path: source }) || !guard.allow('write'))
         throw Error('子任务没有读写权限')
       reference.path = await importWorkspaceFile(api.getConfig(), source)
-      return {childId, result:Promise.resolve({
-        stopReason:'completed', output:[{type:'text', text:'已导入参考图'}],
-      }), dispose(){}}
+      return { childId, result: Promise.resolve({
+        stopReason: 'completed', output: [{ type: 'text', text: '已导入参考图' }],
+      }), dispose() {} }
     },
   }
   t.after(async () => {
@@ -2637,7 +2635,7 @@ test('主人委派子会话导入外部参考图，独立验收后将工作区�
     fake.ctx.services.subagents = host
     await fake.call('/save', { files: previous.files, ownerLevel: previous.ownerLevel })
   })
-  await fake.call('/save', { ownerLevel:'full', files: { ...previous.files, dirs: [downloads] } })
+  await fake.call('/save', { ownerLevel: 'full', files: { ...previous.files, dirs: [downloads] } })
   const before = sentTo('private', OWNER).length
   const first = fake.turns.length
   mock.push(priv(OWNER, text('导入并发送参考图验收。')))

@@ -11,6 +11,7 @@ import {
   serializePersonaFrontMatter,
 } from '../../src/persona/frontmatter.ts'
 import {
+  deletePersona,
   listPersonas,
   personaWakeWords,
   personaNow,
@@ -24,6 +25,8 @@ import { registerPersonaRoutes } from '../../packages/app/panel/agent/personas.t
 import { createIncomingMessages } from '../../packages/modules/chat/events/message.ts'
 import { targetOfBot } from '../../src/core/bot/index.ts'
 import { dataDir } from '../../src/core/store/index.ts'
+import { lookImages, readLook } from '../../src/persona/persona-look.ts'
+import { ROOT } from '../../src/core/support/util/root.ts'
 
 function withTempDataDir(t) {
   const dir = mkdtempSync(join(tmpdir(), 'aurabot-persona-wakewords-'))
@@ -245,6 +248,39 @@ test('savePersona/readPersona/listPersonas 与面板接口保存并读取 wakeWo
   const listRes = await routes.get('/personas')({})
   assert.equal(listRes.ok, true)
   assert.deepEqual(listRes.list.find((item) => item.id === 'star').wakeWords, ['星绘', '阿星'])
+})
+
+test('小鲸鱼四张内置卡使用独立封面和正文，共用外貌、人设图和触发条件', (t) => {
+  withTempDataDir(t)
+  const ids = ['dafeiyu', 'dafeiyu-qq', 'dafeiyu-blue', 'dafeiyu-proplus']
+  assert.deepEqual(listPersonas().map(card => card.id).filter(id => ids.includes(id)), ids)
+  const cards = ids.map(readPersona)
+  const [original] = cards
+  assert.equal(new Set(cards.map(card => card.name)).size, 4)
+  assert.equal(new Set(cards.map(card => card.body)).size, 4)
+  assert.equal(new Set(cards.map(card => card.referenceImages[0])).size, 4)
+  assert.ok(original.appearance.includes('鲸尾'))
+  for (const card of cards) {
+    assert.deepEqual(card.wakeWords, original.wakeWords)
+    assert.deepEqual(card.interests, original.interests)
+    assert.equal(readLook(card.id).appearance, original.appearance)
+    assert.equal(card.referenceImages.length, 3)
+    assert.deepEqual(card.referenceImages.slice(1), original.referenceImages.slice(1))
+    assert.doesNotMatch(card.body, /send_message|send_sticker|memory_append|replyToMessageId|===== FILE:/)
+    const images = lookImages(card.id)
+    assert.equal(images.length, 3)
+    card.referenceImages.forEach((url, index) => {
+      const prefix = 'https://github.com/aureth-labs/dsh-aurabot/blob/v2/'
+      assert.ok(url.startsWith(prefix))
+      assert.ok(images[index].equals(readFileSync(join(ROOT, url.slice(prefix.length)))))
+    })
+  }
+  savePersona('dafeiyu-qq', { name: '自定义群友', body: '保留编辑' })
+  deletePersona('dafeiyu-blue')
+  seedPersonas(true)
+  assert.equal(readPersona('dafeiyu-qq').body, '保留编辑')
+  assert.equal(readPersona('dafeiyu-blue'), null)
+  assert.equal(readPersona('dafeiyu').body, original.body)
 })
 
 test('内置人格卡带有默认唤醒词，刷新已修改的卡时保留自定义内容', (t) => {

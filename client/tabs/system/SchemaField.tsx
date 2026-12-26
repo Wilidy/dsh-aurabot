@@ -262,7 +262,6 @@ function SchemaTable({ field, accounts, rows, onChange }: Omit<Props, 'value'> &
   const rowScope = scope && { ...scope, trail: [...scope.trail, null] }
   const replace = (index: number, next: unknown) =>
     onChange(rows.map((row, i) => (i === index ? next : row)))
-  // 换序时让选择器、路径等控件的本地状态跟随原行。
   const [order, setOrder] = React.useState([] as number[])
   const offset = order.reduce((max, key) => Math.max(max, key + 1), 0)
   const keys = rows.map((_, index) => order[index] ?? offset + index)

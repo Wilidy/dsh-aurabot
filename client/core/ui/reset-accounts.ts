@@ -11,7 +11,6 @@ export function resetTargets(rows: Account[]) {
   return [...accounts.values()]
 }
 
-// 两个入口使用相同的登录身份校验和用量重置规则。
 export function resetAccount({ id, platform, selfId }: Account, post) {
   return post('/sessions/reset', { platform, botId: id, selfId: selfId || '', resetUsage: true })
 }

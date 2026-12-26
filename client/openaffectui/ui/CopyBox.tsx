@@ -6,7 +6,7 @@ type State = 'idle' | 'copied' | 'failed';
 async function writeClipboard(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true; }
-  } catch { /* fall through to the old way */ }
+  } catch {  }
   try {
     const ta = document.createElement('textarea');
     ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
@@ -17,10 +17,8 @@ async function writeClipboard(text: string): Promise<boolean> {
   } catch { return false; }
 }
 
-/** A value to copy (key, link, code): the text, always left-to-right and selectable, plus a copy button. Styles in src/styles/copybox.css. */
 export function CopyBox({ value, label, copyLabel = 'کپی', copiedLabel = 'کپی شد', failedLabel = 'کپی نشد؛ متن را انتخاب و کپی کنید', onCopy, className }: {
   value: string;
-  /** Small caption above the text. */
   label?: string;
   copyLabel?: string;
   copiedLabel?: string;

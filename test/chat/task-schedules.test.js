@@ -7,17 +7,12 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createTaskSchedules } from '../../packages/modules/chat/subagent/schedules.ts'
 
-// Direct-instantiation coverage for the task scheduler added in beta.61.
-// The module's deps (file/botOf/getConfig/eligible/wake/log/running) are all
-// injectable, so its admission rules can be asserted without the full app.
 const ROOM = 'group:g1#qq/bot1'
 const CFG = { enabled: true, files: { enabled: true } }
 
 function env(t, over = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'aura-schedules-'))
   const file = join(dir, 'plans.json')
-  // The scheduler loads and arms the file synchronously at construction, so any
-  // pre-seeded plan must exist on disk before createTaskSchedules() runs.
   if (over.seed) writeFileSync(file, JSON.stringify(over.seed))
   const wakes = []
   const warns = []
@@ -102,8 +97,6 @@ test('manage rejects ambiguous, missing, past or timezone-less times', (t) => {
   const at = new Date(Date.now() + 60000).toISOString()
   assert.throws(() => schedules.manage(ctx, { action: 'schedule', goal: 'g', at, cron: '0 9 * * *' }), /一种执行时间/)
   assert.throws(() => schedules.manage(ctx, { action: 'schedule', goal: 'g' }), /一种执行时间/)
-  // Relative +1d with the zone suffix stripped: still future under any local-vs-UTC
-  // reading, and recomputed each run so the TZ check can never rot into the past branch.
   const noTz = new Date(Date.now() + 86400000).toISOString().replace(/Z$/, '')
   assert.throws(() => schedules.manage(ctx, { action: 'schedule', goal: 'g', at: noTz }), /含时区的未来时间/)
   assert.throws(() => schedules.manage(ctx, { action: 'schedule', goal: 'g', at: new Date(Date.now() - 60000).toISOString() }), /含时区的未来时间/)

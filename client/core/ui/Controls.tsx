@@ -737,7 +737,6 @@ function Range({
   )
 }
 
-// Measure the selected button again when a collapsed details panel opens or fonts resize.
 export function useSegmentTrack(value: unknown, enabled = true, optionsKey?: number | string) {
   const track = useRef(null)
   React.useLayoutEffect(() => {
@@ -796,7 +795,6 @@ function Seg<T>({
   const usePill = sliding && !cards && options.length > 1 && options.length <= 6
   const track = useSegmentTrack(value, !usePill && sliding, options.map(o => o.value).join('\n'))
   if (usePill) {
-    // Index keys keep booleans, numbers and strings distinct in the schema API.
     return <SegmentedControl kind={tabs ? 'tabs' : 'radio'} disabled={disabled} aria-label={tabs?.label}
       value={String(options.findIndex(o => o.value === value))}
       options={options.map((o, index) => ({

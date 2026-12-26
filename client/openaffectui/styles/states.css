@@ -1,15 +1,9 @@
-/* skeleton stack: layout only, the shimmer itself is in shimmer.css */
 :where(.ab-root) .skel-stack { display: flex; flex-direction: column; gap: var(--oa-s2); }
-
-/* empty + notice */
 :where(.ab-root) .empty { display: flex; flex-direction: column; align-items: center; gap: var(--oa-s2); text-align: center; padding: var(--oa-s6) var(--oa-s4); background: var(--oa-soft); border-radius: var(--oa-radius-panel); }
 :where(.ab-root) .empty-ic { display: grid; place-items: center; inline-size: 44px; block-size: 44px; border-radius: 50%; background: var(--oa-soft-2); color: var(--oa-muted); margin-block-end: var(--oa-s1); }
 :where(.ab-root) .empty-ic.bad { color: var(--oa-bad); }
 :where(.ab-root) .empty-title { font-weight: 500; }
 :where(.ab-root) .empty .btn:not(.btn-primary):not(.btn-ghost) { background: var(--oa-soft-2); }
-
-
-/* callout: a quiet tinted box with a sentence and an optional action (no border) */
 :where(.ab-root) .callout { display: flex; flex-direction: column; gap: var(--oa-s3); padding: var(--oa-s4); border-radius: var(--oa-radius-card); background: var(--oa-soft); line-height: 1.9; }
 :where(.ab-root) .callout[data-tone='bad'] { background: color-mix(in srgb, var(--oa-bad) 13%, var(--oa-soft)); }
 :where(.ab-root) .callout[data-tone='bad'] .callout-t { color: var(--oa-bad); }

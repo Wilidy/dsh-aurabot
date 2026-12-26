@@ -1,10 +1,4 @@
 import * as React from 'react';
-/*
- * Date Range Picker (Jalali). Written from scratch to match the look and motion of the public affectUI "Date Range Picker" demo
- * (https://www.affectui.com/components/date-range-picker). No vendor code was used: sizes, colours and timings
- * were read from the public demo like a user would (screenshots / frames) and the API follows its public docs.
- * The calendar maths (Jalali conversion, month names, Saturday-first weeks) is our own code in ./jalali.
- */
 import {
   useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore,
   type KeyboardEvent,
@@ -20,33 +14,22 @@ export type CompareMode = 'off' | 'previous' | 'year';
 export type DateRangePreset = { id: string; label: string; range: (today: Date) => DateRange };
 
 export type DateRangePickerProps = {
-  /** Controlled range (local midnight dates). */
   value?: DateRange;
-  /** Starting range when uncontrolled; default = last 30 days. */
   defaultValue?: DateRange;
-  /** Called on Apply with the range, the comparison range (or null) and the compare mode. */
   onChange?: (range: DateRange, compare: DateRange | null, mode: CompareMode) => void;
-  /** The list at the start side (chips on phones). Default: today .. year to date. */
   presets?: DateRangePreset[];
-  /** Show "مقایسه: خاموش / دوره‌ی قبل / سال قبل". Default true. */
   compare?: boolean;
-  /** Comparison selected at the start. Default "previous". */
   defaultCompare?: CompareMode;
-  /** 6 = Saturday (Persian default), 0 = Sunday, 1 = Monday. */
   weekStartsOn?: 0 | 1 | 6;
-  /** Days outside can't be picked. `max` defaults to today. */
   min?: Date;
   max?: Date;
   defaultOpen?: boolean;
-  /** Reference day for the presets (tests, screenshots). */
   today?: Date;
   className?: string;
-  /** Accessible name of the trigger. */
   label?: string;
 };
 
 const DAY_MS = 86_400_000;
-/** Whole-day index of a local calendar day (DST-proof). */
 const dn = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY_MS;
 const sod = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -56,12 +39,10 @@ const idxOf = (d: Date) => { const j = toJalali(d); return monthIdx(j.jy, j.jm);
 const monthStart = (jy: number, jm: number) => toGregorian(jy, jm, 1);
 const monthEnd = (jy: number, jm: number) => toGregorian(jy, jm, jalaliMonthLength(jy, jm));
 
-/** «۱۳ مهر» / «۱۳ مهر ۱۴۰۵» */
 const fmtDay = (d: Date, year = true) => {
   const j = toJalali(d);
   return `${faPlain(j.jd)} ${JALALI_MONTHS[j.jm - 1]}${year ? ` ${faPlain(j.jy)}` : ''}`;
 };
-/** «۱۳ مهر تا ۱۲ آبان ۱۴۰۵» (the start's year is dropped when it is the same). */
 export function formatRangeFa(r: { start: Date; end: Date }) {
   if (dn(r.start) === dn(r.end)) return fmtDay(r.end);
   const sameYear = toJalali(r.start).jy === toJalali(r.end).jy;
@@ -70,7 +51,6 @@ export function formatRangeFa(r: { start: Date; end: Date }) {
 
 const spanDays = (r: { start: Date; end: Date }) => dn(r.end) - dn(r.start) + 1;
 
-/** The comparison period: the same length right before, or the same Jalali dates one year earlier. */
 export function compareRangeOf(r: DateRange, mode: CompareMode): DateRange | null {
   if (mode === 'off') return null;
   if (mode === 'previous') {
@@ -105,7 +85,6 @@ const COMPARE_OPTIONS: { id: CompareMode; label: string }[] = [
   { id: 'year', label: 'سال قبل' },
 ];
 
-/** Short weekday letters, indexed by Date#getDay() (0 = Sunday). */
 const WD_SHORT_BY_GETDAY = ['ی', 'د', 'س', 'چ', 'پ', 'ج', 'ش'];
 const WD_LONG_BY_GETDAY = [WEEKDAYS_LONG[1], WEEKDAYS_LONG[2], WEEKDAYS_LONG[3], WEEKDAYS_LONG[4], WEEKDAYS_LONG[5], WEEKDAYS_LONG[6], WEEKDAYS_LONG[0]];
 
@@ -125,7 +104,7 @@ export function DateRangePicker({
   value, defaultValue, onChange, presets = DEFAULT_PRESETS, compare = true, defaultCompare = 'previous',
   weekStartsOn = 6, min, max, defaultOpen = false, today: todayProp, className, label = 'بازه‌ی تاریخ',
 }: DateRangePickerProps) {
-  const today = useMemo(() => sod(todayProp ?? new Date()), [todayProp ? dn(todayProp) : 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  const today = useMemo(() => sod(todayProp ?? new Date()), [todayProp ? dn(todayProp) : 0]);
   const maxD = useMemo(() => sod(max ?? today), [max, today]);
   const minD = useMemo(() => (min ? sod(min) : null), [min]);
   const minN = minD ? dn(minD) : -Infinity;
@@ -166,7 +145,6 @@ export function DateRangePicker({
   const maxIdx = idxOf(maxD);
   const minIdx = minD ? idxOf(minD) : -Infinity;
 
-  /* ---------- open / close ---------- */
   const openPanel = () => {
     window.clearTimeout(closeTimer.current);
     setDraft({ start: range.start, end: range.end });
@@ -193,21 +171,18 @@ export function DateRangePicker({
     return () => document.removeEventListener('pointerdown', onDown);
   }, [phase, close]);
 
-  // Scroll the active chip into view on phones.
   useEffect(() => {
     if (phase !== 'open') return;
     const el = presetsRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
     el?.scrollIntoView({ inline: 'center', block: 'nearest' });
   }, [phase, compact]);
 
-  // Move DOM focus to the roving day after keyboard-driven moves.
   useEffect(() => {
     if (phase !== 'open' || !wantFocus.current) return;
     wantFocus.current = false;
     rootRef.current?.querySelector<HTMLButtonElement>('.drp-day[tabindex="0"]')?.focus();
   });
 
-  /* ---------- navigation ---------- */
   const goView = (next: number, d?: 'next' | 'prev') => {
     if (next === view) return;
     setDir(d ?? (next > view ? 'next' : 'prev'));
@@ -256,7 +231,6 @@ export function DateRangePicker({
     if (phase === 'open' && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
   };
 
-  /* ---------- picking ---------- */
   const pick = (d: Date) => {
     if (!enabled(d)) return;
     setFocusDay(d);
@@ -300,7 +274,6 @@ export function DateRangePicker({
     close(true);
   };
 
-  /* ---------- what is painted ---------- */
   const paint = (() => {
     if (anchor) {
       const other = hover ?? (gridFocus ? focusDay : anchor);
@@ -313,7 +286,6 @@ export function DateRangePicker({
   const cmpS = cmp ? dn(cmp.start) : null;
   const cmpE = cmp ? dn(cmp.end) : null;
 
-  /* ---------- month panes ---------- */
   const weekdayHeads = Array.from({ length: 7 }, (_, i) => (weekStartsOn + i) % 7);
   const shownMonths = compact ? [view] : [view - 1, view];
 

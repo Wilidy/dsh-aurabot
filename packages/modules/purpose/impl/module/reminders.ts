@@ -66,7 +66,6 @@ function parseTime(raw: unknown) {
   return Number.isFinite(at) && formatTime(at) === text ? at : 0
 }
 
-// 跨过离线期间已过期的轮次，不补发积压消息。
 function advance(row: Appointment, now: number) {
   if (row.repeat !== 'daily' && row.repeat !== 'weekly') return false
   const date = new Date(row.at)

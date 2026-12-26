@@ -1,4 +1,3 @@
-// Only the small gradient moves. Do not set inherited properties on the entire app.
 export function trackPointerLight(light: HTMLElement) {
   const layer = light.parentElement
   const root = layer?.parentElement
@@ -37,11 +36,9 @@ export function trackPointerLight(light: HTMLElement) {
     if (!frame) frame = view.requestAnimationFrame(paint)
   }
   function press(event: PointerEvent) {
-    // A click can happen between pointermove and the queued paint.
     if (event.pointerType !== 'mouse' || event.button !== 0) hide()
   }
   function scroll(event: Event) {
-    // Internal scroll areas do not move the layer.
     if (event.target === view || !root.contains(event.target as Node)) hide()
   }
   root.addEventListener('pointermove', move, { passive: true })

@@ -215,7 +215,7 @@ export function createModuleCatalog({
             ]),
           ),
 
-          ...(panelRevision(id) && {panelRevision: panelRevision(id)}),
+          ...(panelRevision(id) && { panelRevision: panelRevision(id) }),
           panel: Boolean(panelFile(id, rec || instanceRecs[0], u)),
 
           routesAtRoot: routesAtRoot(id),

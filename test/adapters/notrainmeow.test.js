@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { voiceSource } from '../../packages/adapters/qq/onebot-v11/src/voice.ts'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { crc32 } from 'node:zlib'
@@ -264,6 +264,37 @@ test('fetchWithApifoxFallback rejects apifox HTTP 200 with api-e header and fall
       }),
     /版本接口返回空响应/,
   )
+})
+
+test('内置协议下载一半时取消：释放挂起的流，不写临时配置或影响已有文件', { timeout: 5000 }, async t => {
+  const baseDir = mkdtempSync(join(tmpdir(), 'nrm-abort-'))
+  t.after(() => rmSync(baseDir, { recursive: true, force: true }))
+  const stopped = new AbortController()
+  const received = Promise.withResolvers()
+  let closed = false
+  writeFileSync(join(baseDir, 'existing'), 'keep')
+  const task = downloadAndInstallNotRainMeow({
+    baseDir, signal: stopped.signal, mirrors: { proxyEnabled: false, proxies: [] },
+    fetcher: async url => String(url).includes('/releases')
+      ? Response.json([{ tag_name: 'v0.16.0', assets: [{
+        name: 'NotRainMeow-v0.16.0-lite.zip', browser_download_url: 'https://example.test/lite.zip', size: 128,
+      }] }])
+      : new Response(new ReadableStream({
+        start(stream) { stream.enqueue(Uint8Array.of(80, 75, 3, 4, ...new Uint8Array(60))) },
+        cancel() { closed = true },
+      })),
+    onProgress(progress) {
+      if (progress.downloadedBytes === 64) received.resolve()
+    },
+  })
+  const failed = assert.rejects(task, { name: 'AbortError' })
+  await received.promise
+  assert.deepEqual(readdirSync(baseDir), ['existing'])
+  stopped.abort()
+  await failed
+  assert.equal(closed, true)
+  assert.deepEqual(readdirSync(baseDir), ['existing'])
+  assert.equal(readFileSync(join(baseDir, 'existing'), 'utf8'), 'keep')
 })
 
 test('extractNotRainMeowZip strips single root folder and downloads cleanly with staging cleanup', async () => {

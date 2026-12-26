@@ -1,4 +1,4 @@
-.ab-root .ab-workspace-body[hidden] {display:none}
+.ab-root .ab-workspace-body[hidden] {display: none}
 .ab-workspace-avatar {
   width: 56px;
   height: 56px;
@@ -8,6 +8,6 @@
   border: 2px solid var(--ab-line);
 }
 
-.ab-path-edit,.ab-folder-controls {display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end;width:100%}
-.ab-path-edit .ab-input {flex:1 1 16em;min-width:0}
-.ab-path-edit .ab-btn,.ab-folder-controls .ab-btn {white-space:nowrap}
+.ab-path-edit,.ab-folder-controls {display: flex;align-items: center;gap: 12px;flex-wrap: wrap;justify-content: flex-end;width: 100%}
+.ab-path-edit .ab-input {flex: 1 1 16em;min-width: 0}
+.ab-path-edit .ab-btn,.ab-folder-controls .ab-btn {white-space: nowrap}

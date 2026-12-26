@@ -3,7 +3,6 @@ export const effortId = (value) => typeof value === 'string' && /^[^\s\p{C}]{1,8
 export const chatKey = /^(private|group|channel):[^#]+#[^/]+\/.+$/
 export const modelKey = ({ provider, model }) => JSON.stringify([provider, model])
 
-// 只在宿主内部传递归属，不能将账号或实例标识作为模型参数发给供应商。
 const effortScope = Symbol('effortScope')
 export function bindEffortScope<T extends object>(selection: T, chatUuid: string, selfId: string, service: string) {
   if (chatUuid && selfId) Object.defineProperty(selection, effortScope, { value: [chatUuid, selfId, service] })

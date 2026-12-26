@@ -6,42 +6,24 @@ import { cx, toFaDigits } from './yv';
 
 export type SensorPageSection = {
   id?: string;
-  /** Small grey title above the card, e.g. «امروز». */
   title: string;
-  /** Quiet text at the far end of the title line, e.g. «کمترین ۵۶ · بیشترین ۸۰». */
   aside?: string;
-  /** Goes inside the white card (BandChart, WeekBars, MetricRows ...). */
   children: ReactNode;
 };
 
-/**
- * Full page of one sensor, in the order of the approved heart page: header (back button, title, «؟» button), a big Gauge,
- * one line with the state word and the time («خوب · ۷ دقیقه پیش»), one plain sentence, an optional primary button (or any
- * `actionSlot`, e.g. a LivePill), then sections of title + card. Centred, at most 560px wide, fine at 360px.
- * Latin digits in texts become Persian. Styles: src/styles/v3-sensorpage.css.
- */
 export function SensorPage({ title, onBack, onHelp, backLabel = 'بازگشت', helpLabel = 'راهنما', gauge, stateText, time, sentence, action, actionSlot, sections = [], children, className }: {
   title: string;
-  /** Shows the back button (arrow towards the start edge). */
   onBack?: () => void;
-  /** Shows the «؟» button. */
   onHelp?: () => void;
   backLabel?: string;
   helpLabel?: string;
-  /** The big gauge (always large). */
   gauge: Omit<GaugeProps, 'size'>;
-  /** The state word, coloured like the gauge dot, e.g. «خوب». */
   stateText?: string;
-  /** Muted time after the state word, e.g. «۷ دقیقه پیش». */
   time?: string;
-  /** One sentence under the gauge. */
   sentence?: string;
-  /** Primary dark button, e.g. «اندازه بگیر». */
   action?: { label: string; onClick?: () => void; disabled?: boolean };
-  /** Replaces `action`. */
   actionSlot?: ReactNode;
   sections?: SensorPageSection[];
-  /** Extra content after the sections. */
   children?: ReactNode;
   className?: string;
 }) {

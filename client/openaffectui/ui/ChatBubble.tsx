@@ -1,11 +1,6 @@
 import * as React from 'react';
 import type { ReactNode } from 'react';
 
-/**
- * One message bubble in a talk between two people. `mine` sits on the reading-start side in a strong tint,
- * the other person's on the opposite side in a soft one. `label` is a small line above the text (e.g. «پیام درخواست»),
- * `time` a quiet line below. Styles in src/styles/chat.css.
- */
 export function ChatBubble({ mine = false, label, time, children, className, as: Tag = 'div', ...props }: {
   as?: 'div' | 'article';
   mine?: boolean;
@@ -25,7 +20,6 @@ export function ChatBubble({ mine = false, label, time, children, className, as:
   );
 }
 
-/** A centered quiet line inside a talk («کارفرما فرد دیگه‌ای رو انتخاب کرد»). */
 export function ChatSystemLine({ children }: { children: ReactNode }) {
   return <p className="chb-sys">{children}</p>;
 }

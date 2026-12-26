@@ -6,17 +6,6 @@ import {
 import { Bot, Check, Minus, Pause, Play, Plus, RotateCw, Rows3, Sparkles, UserRound, Wrench, X } from '../icons';
 import { faNum } from "./digits";
 
-/*
- * Agent Queue – the work waiting for your agents and how fast it moves.
- * Jobs drop into a live queue, glide into free worker slots as growing bars and land in
- * Done / Failed; a depth chart shows the backlog build while a rate limit pauses the workers
- * and drain when they resume.
- *
- * Written from scratch after watching the public demo of affectUI's Agent Queue (a Pro
- * component – none of its code was used). Persian copy, RTL, panel tokens, light + dark.
- * Styles live in src/styles/queue.css (imported by ui.css).
- */
-
 export type QueueKind = "llm" | "tool" | "agent" | "human";
 export type QueueStatus = "queued" | "running" | "done" | "failed";
 export type QueuePriority = "high" | "normal" | "low";
@@ -26,15 +15,12 @@ export type QueueJob = {
   name: string;
   kind: QueueKind;
   status: QueueStatus;
-  /** Same clock as `now` (epoch ms by default) */
   enqueuedAt: number;
   priority?: QueuePriority;
   startedAt?: number;
   endedAt?: number;
   worker?: string;
-  /** 0–1 while it runs */
   progress?: number;
-  /** Expected run time in ms – used to estimate progress when `progress` is missing */
   estimate?: number;
   attempt?: number;
   maxAttempts?: number;
@@ -45,7 +31,6 @@ export type QueueJob = {
 
 export type QueueWorker = { id: string; name: string; detail?: string; icon?: ReactNode };
 export type QueueRateLimit = { from: number; until: number; label?: string };
-/** Legacy name (the old list-with-buttons API is gone) */
 export type QueueItem = QueueJob;
 
 export type AgentQueueProps = {
@@ -58,9 +43,7 @@ export type AgentQueueProps = {
   onConcurrencyChange?: (workers: number) => void;
   minConcurrency?: number;
   maxConcurrency?: number;
-  /** A depth that means trouble – dashed line on the chart; above it «در انتظار» turns amber */
   backpressure?: number;
-  /** How far back the depth chart looks, in ms */
   window?: number;
   totals?: { done?: number; failed?: number };
   openId?: string | null;
@@ -72,8 +55,6 @@ export type AgentQueueProps = {
   name?: string;
   className?: string;
 };
-
-/* ───────────────────────── copy ───────────────────────── */
 
 const KIND: Record<QueueKind, { label: string; Icon: typeof Sparkles }> = {
   llm: { label: "فراخوانی LLM", Icon: Sparkles },
@@ -94,8 +75,6 @@ function fmtDur(ms: number): string {
   return `${faNum(Math.floor(m / 60))} س${m % 60 ? ` و ${faNum(m % 60)} د` : ""}`;
 }
 
-/* ───────────────────────── time maths ───────────────────────── */
-
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 function pausedMs(from: number, to: number, limits: QueueRateLimit[]): number {
@@ -103,7 +82,6 @@ function pausedMs(from: number, to: number, limits: QueueRateLimit[]): number {
   for (const l of limits) sum += Math.max(0, Math.min(to, l.until) - Math.max(from, l.from));
   return sum;
 }
-/** Run time without the rate-limited stretches */
 function runMs(j: QueueJob, now: number, limits: QueueRateLimit[]): number {
   if (j.startedAt == null) return 0;
   const end = j.endedAt ?? now;
@@ -118,9 +96,6 @@ function progressOf(j: QueueJob, now: number, limits: QueueRateLimit[]): number 
 }
 const prioRank = (p?: QueuePriority) => (p === "high" ? 0 : p === "low" ? 2 : 1);
 
-/* ───────────────────────── small hooks ───────────────────────── */
-
-
 function useVisible(ref: RefObject<HTMLElement | null>): boolean {
   const [v, setV] = useState(true);
   useEffect(() => {
@@ -133,7 +108,6 @@ function useVisible(ref: RefObject<HTMLElement | null>): boolean {
   return v;
 }
 
-/** One frame loop: ticks Date.now() while there is work and the queue is on screen, sleeps otherwise */
 function useClock(nowProp: number | undefined, active: boolean, ref: RefObject<HTMLElement | null>): number {
   const [t, setT] = useState(() => nowProp ?? Date.now());
   const visible = useVisible(ref);
@@ -150,7 +124,6 @@ function useClock(nowProp: number | undefined, active: boolean, ref: RefObject<H
   return nowProp ?? t;
 }
 
-/** Eases a number to its new value */
 function useEased(target: number, ms = 480): number {
   const [v, setV] = useState(target);
   const cur = useRef(target);
@@ -172,10 +145,7 @@ function useEased(target: number, ms = 480): number {
   return v;
 }
 
-/* ───────────────────────── layout / FLIP ───────────────────────── */
-
 type Rect = { l: number; t: number; w: number; h: number };
-/** Position inside `root` from layout only (ignores running transforms) */
 function layoutRect(el: HTMLElement, root: HTMLElement): Rect {
   let l = 0, t = 0;
   let cur: HTMLElement | null = el;
@@ -189,7 +159,6 @@ function layoutRect(el: HTMLElement, root: HTMLElement): Rect {
 
 type FlipRec = { a: number; t: number; w: number; type: string; at: number };
 
-/** Every job element carries data-flip=id and data-flip-t=type; when its place changes it glides there */
 function useFlip(rootRef: RefObject<HTMLDivElement | null>, rtl: boolean) {
   const prev = useRef(new Map<string, FlipRec>());
   const first = useRef(true);
@@ -204,7 +173,6 @@ function useFlip(rootRef: RefObject<HTMLDivElement | null>, rtl: boolean) {
       const r = layoutRect(el, root);
       const p = prev.current.get(id);
       const running = el.getAnimations().length > 0;
-      // the start edge (left, or right in RTL) is stable even while the width is being animated
       const a = rtl ? r.l + r.w : r.l;
       const w = running && p ? p.w : r.w;
       if (!first.current) {
@@ -241,8 +209,6 @@ function useFlip(rootRef: RefObject<HTMLDivElement | null>, rtl: boolean) {
     first.current = false;
   });
 }
-
-/* ───────────────────────── chart ───────────────────────── */
 
 const NICE = [4, 8, 12, 16, 20, 24, 30, 40, 50, 60, 80, 100, 150, 200, 300, 500, 1000];
 const niceMax = (v: number) => NICE.find((n) => n >= v * 1.05) ?? Math.ceil(v * 1.05);
@@ -328,8 +294,6 @@ function DepthChart({ jobs, now, win, backpressure, limits }: {
   );
 }
 
-/* ───────────────────────── component ───────────────────────── */
-
 type Ghost = { id: string; job: QueueJob; outcome: "done" | "failed" | "retry"; worker?: string };
 const HOLD = { done: 640, failed: 620, retry: 560 };
 
@@ -349,7 +313,6 @@ export function AgentQueue({
   });
   const rtl = dir === "rtl";
 
-  /* ghosts: a job that just finished stays in its slot for a beat, then flies away */
   const [prevJobs, setPrevJobs] = useState(jobs);
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
   const [flights, setFlights] = useState({ done: 0, failed: 0 });
@@ -375,7 +338,6 @@ export function AgentQueue({
   const rl = limits.find((l) => l.from <= now && now < l.until);
   const limited = !!rl;
 
-  /* ghost timers */
   const timers = useRef(new Map<string, number>());
   useEffect(() => {
     for (const g of ghosts) {
@@ -387,7 +349,6 @@ export function AgentQueue({
       }, HOLD[g.outcome]);
       timers.current.set(g.id, tid);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ghosts]);
   useEffect(() => () => { timers.current.forEach((t) => clearTimeout(t)); }, []);
 
@@ -424,17 +385,14 @@ export function AgentQueue({
     };
   };
 
-  /* derived lists */
   const seenAt = useRef(new Map<string, number>());
   const retryIds = new Set(ghosts.filter((g) => g.outcome === "retry").map((g) => g.id));
   const queued = useMemo(() => {
     const t = performance.now();
     const list = jobs.filter((j) => j.status === "queued" && !retryIds.has(j.id));
     for (const j of list) if (!seenAt.current.has(j.id)) seenAt.current.set(j.id, t);
-    // a high-priority job lands at the back first and only then glides past the others
     const eff = (j: QueueJob) => (t - (seenAt.current.get(j.id) ?? 0) > 520 ? prioRank(j.priority) : 1);
     return list.sort((a, b) => eff(a) - eff(b) || a.enqueuedAt - b.enqueuedAt);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobs, ghosts, now]);
 
   const slots = useMemo(() => {
@@ -483,7 +441,6 @@ export function AgentQueue({
   const eDone = useEased(doneShown, 300);
   const eFail = useEased(failShown, 300);
 
-  /* open card */
   const [openLocal, setOpenLocal] = useState<string | null>(defaultOpenId);
   const pinned = openId !== undefined ? openId : openLocal;
   const [hoverId, setHoverId] = useState<string | null>(null);
@@ -524,7 +481,6 @@ export function AgentQueue({
     pop.style.top = `${top}px`;
   });
 
-  /* roving focus */
   const navIds = useMemo(() => {
     const ids: string[] = [];
     for (const w of workers) { const s = slots.get(w.id); if (s) ids.push(s.job.id); }
@@ -558,7 +514,6 @@ export function AgentQueue({
     if (to >= 0) { e.preventDefault(); focusJob(navIds[to]); }
   };
 
-  /* live announcements */
   const [say, setSay] = useState("");
   const was = useRef({ rl: false, fail: new Set<string>(), attempt: new Map<string, number>(), hot: false });
   useEffect(() => {
@@ -575,12 +530,10 @@ export function AgentQueue({
     if (hot && !w.hot) msgs.push(`صف از خط فشار گذشت: ${faNum(waitingN)} کار در انتظار`);
     w.rl = limited; w.hot = hot; w.fail = new Set(failedJobs.map((j) => j.id));
     if (msgs.length) setSay(msgs.join("؛ "));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [limited, hot, jobs]);
 
   useFlip(rootRef, rtl);
 
-  /* ───────── render helpers ───────── */
   const kindIcon = (j: QueueJob) => j.icon ?? (() => { const I = KINDS_ICON[j.kind]; return <I size={12} strokeWidth={1.9} aria-hidden="true" />; })();
   const waitLabel = (j: QueueJob) => fmtDur(now - j.enqueuedAt);
   const labelFor = (j: QueueJob, place?: string) => {
