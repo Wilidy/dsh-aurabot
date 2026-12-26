@@ -6,7 +6,8 @@ import { isSessionBackoff } from '../../../../src/chat/session-backoff.ts'
 import { groupBudgetReason, groupBurstReached, policyFor } from '../../../../src/chat/policy/rules/group.ts'
 import { isOwner } from '../../../../src/chat/policy/rules/access.ts'
 
-const INTERJECTION_MS = 15_000
+const INTERJECTION_QUEUE_MS = 15_000
+const INTERJECTION_REPLY_MS = 90_000
 function renderWindow(texts: Array<string | PrivateMessage>) {
   const seenSenders = new Set<string>()
   return texts
@@ -148,6 +149,8 @@ export function createFlush({
     if (p.count > 1) log.info(`${chatId}：合并了 ${p.count} 条消息一起交给她`)
     let content
     const inputIds = new Set(p.messageIds)
+    const interject = p.mode === 'interject'
+    let reported = false
     const turnToken = append
       ? parent
       : {
@@ -170,7 +173,12 @@ export function createFlush({
           superseded: false,
           chain: p.chain || { started: Date.now() },
           version: 0,
-          expires: p.mode === 'interject' ? p.firstAt + INTERJECTION_MS : 0,
+          expires: interject ? Date.now() + INTERJECTION_REPLY_MS : 0,
+          onDiscard: interject ? (reason: string) => {
+            if (reported) return
+            reported = true
+            log.info(chatId + '：主动插话取消，' + reason)
+          } : undefined,
           revoked: p.revoked,
           toolsBlocked: p.revoked.size > 0 && !p.sourceMessages.size,
           recallBy: p.recallBy,
@@ -192,8 +200,13 @@ export function createFlush({
       busy.set(chatId, Date.now())
     }
     try {
-      if (turnToken.expires && Date.now() >= turnToken.expires) {
-        log.debug?.(chatId + '：主动插话已过期')
+      if (!append && interject && Date.now() >= p.firstAt + INTERJECTION_QUEUE_MS) {
+        turnToken.onDiscard('排队超时')
+        release(chatId, turnToken)
+        return
+      }
+      if (append && !turnToken.sent && turnToken.expires && Date.now() >= turnToken.expires) {
+        turnToken.onDiscard?.('处理超时')
         release(chatId, turnToken)
         return
       }

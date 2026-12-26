@@ -16,13 +16,17 @@ export function replySnapshot(token, state) {
     ...token,
     answeredIds: (state.answeredIds ??= new Set<string>()),
     get superseded() {
-      return (
-        token.superseded ||
-        token.blocked ||
-        token.backgroundValid?.() === false ||
-        token.version !== version ||
-        Boolean(!token.sent && token.expires && Date.now() >= token.expires)
-      )
+      const invalid = token.superseded || token.blocked ||
+        token.backgroundValid?.() === false || token.version !== version
+      if (invalid) {
+        if (!token.sent) token.onDiscard?.('轮次已失效或被替代')
+        return true
+      }
+      if (!token.sent && token.expires && Date.now() >= token.expires) {
+        token.onDiscard?.('处理超时')
+        return true
+      }
+      return false
     },
     set sending(value) {
       token.sending = value

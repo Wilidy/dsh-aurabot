@@ -61,6 +61,7 @@ export function createEnqueue({
     const preempt =
       active?.policy === signature && !dispatching && active?.sceneMode === 'interject' && mode === 'must' && !extra.recall
     if (preempt) {
+      active.onDiscard?.('被直接呼叫抢占')
       active.blocked = active.toolsBlocked = true
       active.delivery?.abort()
     }

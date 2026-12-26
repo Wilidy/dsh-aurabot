@@ -1,3 +1,4 @@
+import { replySnapshot } from '../../packages/modules/chat/turn/reply-snapshot.ts'
 import { chatPolicy } from '../../src/core/module/context/chat-policy.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -14,6 +15,7 @@ function harness(t, { read, submit, history = [], mustMaxPerHour = 1 } = {}) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 100_000 })
   const rows = [],
     calls = [],
+    messages = [],
     errors = []
   const pending = new Map(),
     busy = new Map(),
@@ -61,7 +63,7 @@ function harness(t, { read, submit, history = [], mustMaxPerHour = 1 } = {}) {
     groupPrompt: prompt.groupPrompt,
     lastSpeaker: new Map(),
     stats: { bump() {} },
-    log: { info() {}, error: (...args) => errors.push(args.join(' ')) },
+    log: { info: (...args) => messages.push(args.join(' ')), error: (...args) => errors.push(args.join(' ')) },
     pushToSession: async (_chat, content, _first, options) => {
       const turn = options.turnToken
       calls.push({ content, turn, query: options.queryText })
@@ -90,7 +92,7 @@ function harness(t, { read, submit, history = [], mustMaxPerHour = 1 } = {}) {
     })
     return row
   }
-  return { say, tick, pending, calls, groups, rows, prompt: prompt.groupPrompt, errors }
+  return { say, tick, messages, pending, calls, groups, rows, prompt: prompt.groupPrompt, errors }
 }
 
 test('同批多人各自等到说完，同人补充可缩短自己的等待，整批有上限', async (t) => {
@@ -296,7 +298,7 @@ test('无引用的单独呼叫可以看紧邻的本群裸图；已寻址、超�
 
 test('群聊同话题的普通补充不取消思考，另一位群友直接唤醒时放弃尚未发出的主动插话', async (t) => {
   const hold = Promise.withResolvers()
-  const { say, tick, calls } = harness(t, {
+  const { say, tick, calls, messages } = harness(t, {
     submit: async (_turn, n) => { if (n === 1) await hold.promise },
   })
   say('1', '甲', '群里聊个话题', { mode: 'interject', wake: false })
@@ -306,6 +308,7 @@ test('群聊同话题的普通补充不取消思考，另一位群友直接唤�
   assert.equal(calls[0].turn.delivery.signal.aborted, false)
   say('3', '丙', '@机器人 单独问你', { sceneId: 'second' })
   assert.equal(calls[0].turn.delivery.signal.aborted, true)
+  assert.ok(messages.some((line) => line.includes('被直接呼叫抢占')))
   hold.resolve()
   await tick(1000)
 })
@@ -325,4 +328,39 @@ test('同群同话题在排序切换后拆成两轮，提交沿用各自入队�
   assert.deepEqual(errors, [])
   assert.deepEqual(commits, [['game', 'game'], ['friend', 'friend']])
   assert.deepEqual(calls[1].turn.sourceIds, ['2'])
+})
+
+test('主动插话等候 5 秒、生成 22 秒仍可发送，首条送达后其余消息不会跨期中断', async (t) => {
+  const { say, tick, calls } = harness(t)
+  say('1', '甲', '群里聊个话题', { mode: 'interject', wake: false, waitMs: 5000 })
+  await tick(5000)
+  const reply = replySnapshot(calls[0].turn, {})
+  await tick(22000)
+  assert.equal(reply.superseded, false)
+  reply.sent = true
+  await tick(70000)
+  assert.equal(reply.superseded, false)
+  calls[0].turn.superseded = true
+  assert.equal(reply.superseded, true)
+})
+
+test('主动插话在准入 90 秒后取消未发回复，多次检查仅记录一次超时', async (t) => {
+  const { say, tick, calls, messages } = harness(t)
+  say('1', '甲', '群里聊个话题', { mode: 'interject', wake: false, waitMs: 5000 })
+  await tick(5000)
+  const reply = replySnapshot(calls[0].turn, {})
+  await tick(89999)
+  assert.equal(reply.superseded, false)
+  await tick(1)
+  assert.equal(reply.superseded, true)
+  assert.equal(reply.superseded, true)
+  assert.equal(messages.filter((line) => line.includes('处理超时')).length, 1)
+})
+
+test('排队超过 15 秒不再发起主动插话', async (t) => {
+  const { say, tick, calls, messages } = harness(t)
+  say('1', '甲', '群里聊个话题', { mode: 'interject', wake: false })
+  await tick(16000)
+  assert.equal(calls.length, 0)
+  assert.ok(messages.some((line) => line.includes('排队超时')))
 })
