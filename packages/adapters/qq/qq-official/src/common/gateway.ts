@@ -54,6 +54,7 @@ export class QQGateway {
   private seq: number | null = null
   private sessionId = ''
   private cancelHeartbeat?: () => void
+  private missedAcks = 0
   private retries = 0
   private closed = false
   private handshakeTimer?: ReturnType<typeof setTimeout>
@@ -66,6 +67,7 @@ export class QQGateway {
   }
 
   connect(): Promise<void> {
+    if (this.closed) return Promise.reject(new Error('QQ 网关已关闭'))
     return new Promise<void>((resolve, reject) => {
       this.readyResolve = resolve
       this.readyReject = reject
@@ -79,14 +81,12 @@ export class QQGateway {
   }
 
   close(): void {
-    this.closed = true
-    clearTimeout(this.reconnectTimer)
-    this.stopHeartbeat()
-    try {
-      this.socket?.close()
-    } catch {}
-    this.socket = null
     this.rejectReady(new Error('QQ 网关已关闭'))
+  }
+
+  private connectionFailure(reason: string, error: unknown) {
+    if (this.readyReject) this.rejectReady(asError(error))
+    else this.scheduleReconnect(reason)
   }
 
   private open(): void {
@@ -96,10 +96,16 @@ export class QQGateway {
     try {
       socket = factory(this.options.url)
     } catch (error) {
-      this.rejectReady(asError(error))
+      this.connectionFailure('创建连接失败', error)
       return
     }
     this.socket = socket
+    if (!this.readyReject) {
+      this.handshakeTimer = setTimeout(() => {
+        if (socket === this.socket) this.scheduleReconnect('重连握手超时')
+      }, this.options.readyTimeoutMs ?? 20_000)
+      this.handshakeTimer.unref?.()
+    }
 
     socket.addEventListener('message', (event) => {
       if (this.socket === socket && !this.closed) this.onMessage(event)
@@ -129,9 +135,10 @@ export class QQGateway {
         void this.identify()
         return
       case QQ_OP.HEARTBEAT_ACK:
+        this.missedAcks = 0
         return
       case QQ_OP.HEARTBEAT:
-        this.sendHeartbeat()
+        this.sendHeartbeat(false)
         return
       case QQ_OP.RECONNECT:
         this.scheduleReconnect('服务端要求重连')
@@ -172,30 +179,31 @@ export class QQGateway {
     try {
       token = await this.options.token()
     } catch (error) {
-      this.rejectReady(asError(error))
+      if (socket !== this.socket || this.closed) return
+      this.connectionFailure('获取 token 失败', error)
       return
     }
     if (socket !== this.socket || this.closed) return
-    if (this.sessionId && this.seq !== null) {
-      socket.send(
-        JSON.stringify({
-          op: QQ_OP.RESUME,
-          d: { token: `QQBot ${token}`, session_id: this.sessionId, seq: this.seq },
-        }),
-      )
-      return
+    const payload =
+      this.sessionId && this.seq !== null
+        ? {
+            op: QQ_OP.RESUME,
+            d: { token: `QQBot ${token}`, session_id: this.sessionId, seq: this.seq },
+          }
+        : {
+            op: QQ_OP.IDENTIFY,
+            d: {
+              token: `QQBot ${token}`,
+              intents: this.options.intents,
+              shard: [0, 1],
+              properties: { $os: process.platform, $browser: 'aurabot', $device: 'aurabot' },
+            },
+          }
+    try {
+      socket.send(JSON.stringify(payload))
+    } catch (error) {
+      this.connectionFailure('鉴权发送失败', error)
     }
-    socket.send(
-      JSON.stringify({
-        op: QQ_OP.IDENTIFY,
-        d: {
-          token: `QQBot ${token}`,
-          intents: this.options.intents,
-          shard: [0, 1],
-          properties: { $os: process.platform, $browser: 'aurabot', $device: 'aurabot' },
-        },
-      }),
-    )
   }
 
   private startHeartbeat(intervalMs: number): void {
@@ -203,36 +211,44 @@ export class QQGateway {
     const interval = Number.isSafeInteger(intervalMs) ? Math.max(5_000, intervalMs) : 30_000
 
     const ctx = this.options.timers ?? standaloneTimers
-    this.cancelHeartbeat = ctx.setInterval(() => this.sendHeartbeat(), interval, 'QQ 官方网关心跳')
+    this.cancelHeartbeat = ctx.setInterval(() => this.sendHeartbeat(true), interval, 'QQ 官方网关心跳')
   }
 
   private stopHeartbeat(): void {
     this.cancelHeartbeat?.()
     this.cancelHeartbeat = undefined
+    this.missedAcks = 0
   }
 
-  private sendHeartbeat(): void {
+  private sendHeartbeat(checkAck = true): void {
+    if (checkAck) {
+      if (this.missedAcks >= 2) {
+        this.scheduleReconnect('心跳超时')
+        return
+      }
+      this.missedAcks += 1
+    }
     try {
       this.socket?.send(JSON.stringify({ op: QQ_OP.HEARTBEAT, d: this.seq }))
-    } catch {}
+    } catch {
+      this.scheduleReconnect('心跳发送失败')
+    }
   }
 
   private scheduleReconnect(reason: string): void {
     if (this.closed) return
+    clearTimeout(this.reconnectTimer)
+    if (!this.readyReject) clearTimeout(this.handshakeTimer)
+    this.dropSocket()
     this.options.onDown?.(reason)
+    if (this.closed) return
     const max = this.options.maxRetries ?? 3
-    const socket = this.socket
-    this.socket = null
-    this.stopHeartbeat()
-    try {
-      socket?.close()
-    } catch {}
-    if (this.retries >= max) {
+    if (this.readyReject && this.retries >= max) {
       this.rejectReady(new Error(`QQ 网关重连 ${max} 次仍失败：${reason}`))
       return
     }
     this.retries += 1
-    const delay = Math.min(30_000, 1_000 * 2 ** (this.retries - 1))
+    const delay = Math.min(120_000, 1_000 * 2 ** Math.min(this.retries - 1, 7))
     this.options.log?.(`QQ 网关${reason}，${delay}ms 后第 ${this.retries} 次重连`)
     this.reconnectTimer = setTimeout(() => {
       if (!this.closed) this.open()
@@ -240,8 +256,20 @@ export class QQGateway {
     this.reconnectTimer.unref?.()
   }
 
+  private dropSocket() {
+    const socket = this.socket
+    this.socket = null
+    this.stopHeartbeat()
+    try {
+      socket?.close()
+    } catch {}
+  }
+
   private rejectReady(error: Error): void {
+    this.closed = true
+    clearTimeout(this.reconnectTimer)
     clearTimeout(this.handshakeTimer)
+    this.dropSocket()
     this.readyReject?.(error)
     this.readyReject = null
     this.readyResolve = null
