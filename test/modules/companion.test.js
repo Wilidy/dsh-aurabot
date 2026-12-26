@@ -9,7 +9,7 @@ import { createFakeDsh } from '../helpers/fake-dsh.js'
 test('首页私聊走沙盒，空档案可收发，同群共享记录，私聊按角色隔离', async t => {
   const previous = process.env.AURABOT_DATA_DIR
   process.env.AURABOT_DATA_DIR = tempV2Dir(join(tmpdir(), 'companion-'))
-  const fake = createFakeDsh({ brain: async () => { await delay(130); return '<message>收到了</message>' } })
+  const fake = createFakeDsh({ brain: async () => { await delay(130); return '<message>收到了</message><message>这是第二条回复</message>' } })
   t.after(async () => {
     await fake.dispose()
     if (previous == null) delete process.env.AURABOT_DATA_DIR
@@ -74,6 +74,11 @@ test('首页私聊走沙盒，空档案可收发，同群共享记录，私聊�
   assert.ok(thinking, '真实模型轮次应发出思考状态')
   assert.equal(page.thinking, false)
   assert.ok(page.messages?.some(m => m.direction === 'out' && m.content.includes('收到了')), JSON.stringify(page))
+  assert.equal(page.delivering, true)
+  assert.equal((await call(history + '?role=guest')).delivering, false)
+  for (let n = 0; n < 5 && page.delivering; n++) page = await call(history + '?after=' + page.revision)
+  assert.equal(page.delivering, false)
+  assert.equal(page.messages.at(-1).content.includes('这是第二条回复'), true)
   const sandbox = await (await fetch(state.url + '/_sandbox/history?kind=private')).json()
   assert.deepEqual(sandbox.messages, page.messages)
   await fetch(state.url + '/_sandbox/send', { method: 'POST', body: JSON.stringify({ text: '仅在群里', kind: 'group' }) })
@@ -90,4 +95,17 @@ test('首页私聊走沙盒，空档案可收发，同群共享记录，私聊�
   assert.equal(privateMessage.message.userId, 'user')
   assert.equal((await call(history + '?role=user')).messages[0].id, privateMessage.message.id)
   assert.ok(!(await call(history)).messages.some(m => m.id === privateMessage.message.id))
+  assert.equal((await call('/companion/clear', {})).ok, false)
+  assert.equal((await call('/companion/clear', { kind: 'private', role: 'invalid' })).ok, false)
+  const live = await call(history)
+  const waiting = call(history + '?after=' + live.revision)
+  assert.equal((await call('/companion/clear', { kind: 'private', role: 'admin' })).ok, true)
+  const empty = await waiting
+  assert.notEqual(empty.revision, live.revision)
+  assert.ok(empty.epoch)
+  assert.deepEqual(empty.messages, [])
+  assert.equal((await call(history + '?role=user')).messages[0].id, privateMessage.message.id)
+  assert.ok((await call(history + '?kind=group')).messages.some(m => m.id === group.message.id))
+  assert.ok((await call('/companion/clear', { kind: 'group', role: 'guest' })).ok)
+  assert.deepEqual((await call(history + '?kind=group&role=other')).messages, [])
 })

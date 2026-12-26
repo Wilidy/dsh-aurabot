@@ -113,6 +113,7 @@ export function loadPanel(names) {
       node.props.ref.current = Object.assign(new EventTarget(), {
         style: { setProperty() {} },
         toggleAttribute() {},
+        hasAttribute: name => node.props[name] != null,
         contains: () => false,
         querySelector: () => null,
         querySelectorAll: () => [],

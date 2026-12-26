@@ -149,6 +149,17 @@ export function apply(
       return { ok: false, message: cause.message || '消息发送失败' }
     }
   })
+  ctx.server.post?.('/companion/clear', async req => {
+    if (req.headers?.['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return invalid
+    const body = await ctx.server.body(req)
+    if (!body?.kind || !body.role) return invalid
+    const room = roomOf(body)
+    if (!room) return invalid
+    await ready
+    if (disposed || !server.running) return offline
+    await server.clearCompanion(room)
+    return { ok: true }
+  })
   ctx.server.get('/companion/history', async (req, res) => {
     await ready
     if (disposed || !server.running) return offline

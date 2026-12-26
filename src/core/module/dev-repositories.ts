@@ -123,7 +123,7 @@ export function buildDevelopmentPanel(
     alias: { react: react || './host-react.js' },
     format: 'iife',
     globalName: 'AuraPanel',
-    footer: { js: 'return AuraPanel.default;' },
+    footer: { js: 'return AuraPanel.Setup ? AuraPanel : AuraPanel.default;' },
     loader: { '.css': 'text' },
     platform: 'browser',
     target: 'es2022',

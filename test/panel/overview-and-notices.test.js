@@ -1,7 +1,65 @@
 import { test } from 'node:test'
+import { find, loadPanel, text } from '../helpers/panel-render.js'
 import assert from 'node:assert/strict'
 import { serviceNotice } from '../../client/core/ui/service-notice.ts'
-import { activityScale } from '../../client/tabs/overview/activity-scale.ts'
+import { activityScale, activityWindow } from '../../client/tabs/overview/activity-scale.ts'
+
+test('概览无消息时提供接入入口，单小时数据绘图位置有效', () => {
+  let added = 0
+  const show = hours => loadPanel(['Activity']).render('Activity', { stats: { activity: { hours } }, addBot() { added++ } }).tree
+  const empty = show([{ at: 0, sent: 0, received: 0, dau: 0 }])
+  assert.equal(find(empty, node => node.type === 'figure'), null)
+  find(empty, node => node.type === 'button' && text(node) === '点击接入机器人').props.onClick()
+  assert.equal(added, 1)
+  const chart = show([{ at: 0, sent: 0, received: 2, dau: 1 }])
+  assert.equal(find(chart, node => node.props.role === 'slider').props['aria-valuemax'], 1)
+  assert.equal(find(chart, node => node.type === 'i' && node.props.style?.left).props.style.left, '50%')
+})
+
+test('权限矩阵只在双击、长按或键盘激活时修改，滚动与只读状态不误触', () => {
+  const ui = loadPanel(['PermissionMatrix'])
+  const win = ui.env.window
+  let fire, scroll, saved
+  win.addEventListener = (name, fn) => { if (name === 'scroll') scroll = fn }
+  win.setTimeout = fn => { fire = fn; return 1 }
+  win.clearTimeout = () => { fire = undefined }
+  const cell = editable => find(ui.render('PermissionMatrix', { editable, value: saved, onChange: value => { saved = value } }).tree,
+    n => n.type === 'button' && n.props['aria-label'] === '0 级 · 模型聊天').props
+  assert.equal(cell(false).disabled, true)
+  const off = cell(true)
+  assert.equal(off.disabled, false)
+  off.onClick({ detail: 1 })
+  assert.equal(saved, undefined)
+  off.onDoubleClick()
+  assert.deepEqual([...saved.level0], ['chat'])
+  const on = cell(true)
+  const down = () => on.onPointerDown({ isPrimary: true, button: 0, clientX: 0, clientY: 0 })
+  down()
+  scroll()
+  assert.equal(fire, undefined)
+  down()
+  on.onPointerMove({ clientX: 0, clientY: 20 })
+  assert.equal(fire, undefined)
+  down()
+  fire()
+  assert.deepEqual([...saved.level0], [])
+  cell(true).onClick({ detail: 0 })
+  assert.deepEqual([...saved.level0], ['chat'])
+})
+
+test('概览仅略去开头的空时段，单小时居中并保留中间空档', () => {
+  const empty = { received: 0, sent: 0, dau: null }
+  const event = { received: 2, sent: 0, dau: 1 }
+  assert.deepEqual(activityWindow(Array(24).fill(empty)).samples, [])
+  const one = activityWindow([empty, event])
+  assert.deepEqual(one.labels, [0])
+  assert.equal(one.x(0), 300)
+  const several = activityWindow([empty, event, empty, event, empty])
+  assert.deepEqual(several.samples, [event, empty, event, empty])
+  assert.deepEqual(several.labels, [0, 1, 2, 3])
+  assert.equal(several.x(3), 600)
+  assert.deepEqual(activityWindow(Array(24).fill(event)).labels, [0, 6, 12, 17, 23])
+})
 
 test('服务调用成功不驻留提示，待检测与失败状态保留，启动错误不重复', () => {
   const notice = serviceState => serviceNotice({ serviceState, running: true })

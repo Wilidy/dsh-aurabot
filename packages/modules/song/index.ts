@@ -163,7 +163,7 @@ export function apply(ctx) {
     .action(async ({ session, rawArgs: args }) => {
       const input = parseSingRequest(args)
       if (input.error || !input.song) return session.send(input.error || '请输入歌名')
-      if (session.authority === 1) return session.send(creationNotice('翻唱'))
+      if (session.authority === 1 && !permits(ctx.root.config, 1, 'media')) return session.send(creationNotice('翻唱'))
       const permitted = () =>
         permits(ctx.root.config, session.authority, 'media') && canSing(session.target, session.userId)
       if (!permitted()) return session.send('当前等级或插件设置未允许翻唱，请联系主人检查权限。')

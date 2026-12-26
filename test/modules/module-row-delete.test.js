@@ -1,24 +1,29 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-
-const readRow = () => {
-  const source = readFileSync(
-    new URL('../../client/tabs/system/ModulePanels.tsx', import.meta.url),
-    'utf8',
-  )
-  const start = source.indexOf('function ModuleRow(')
-  const end = source.indexOf('\nfunction ', start + 1)
-  assert.ok(start > 0 && end > start, 'client 源码里找不到 ModuleRow')
-  return source.slice(start, end)
-}
+import { loadPanel, find, text } from '../helpers/panel-render.js'
 
 test('ModuleRow 删除按钮覆盖社区模块与本地模块', () => {
-  const row = readRow()
-  assert.ok(row.includes("'/modules/community/remove'"), '社区模块走现有卸载接口')
-  assert.ok(row.includes("'/modules/remove'"), '本地模块走新增删除接口')
-  assert.ok(row.includes('&& m.community ?'), '社区模块按钮条件')
-  assert.match(row, /&&\s*!m\.community\s*&&\s*!m\.localDevelopment\s*\?/, '本地删除按钮排除社区模块和开发目录源码')
-  assert.ok(row.includes("m.builtin ? '删除副本' : '删除'"), '内置副本与自写模块的按钮文案')
-  assert.ok(row.includes('const purge = await confirmRemoval('), '删除前确认是否清数据和设置')
+  const p = loadPanel(['ModuleRow', 'DependencyActions', 'canUninstallPlugin'])
+  const { canUninstallPlugin } = p.panelTest
+  for (const community of [true, false]) assert.equal(canUninstallPlugin({ hasUser: true, community }), true)
+  for (const flags of [{ locked: true }, { localDevelopment: true }, { builtin: true, kind: 'adapter' }])
+    assert.equal(canUninstallPlugin({ hasUser: true, ...flags }), false)
+  const paths = []
+  const m = { id: 'vendor/widget', name: '插件', instance: 'demo', hasUser: true }
+  const canvas = {
+    tree: { instances: [{ moduleId: m.id, instance: m.instance }] },
+    labelOf: () => '插件 · 第二份',
+    pluginActions: () => ({ on: false, row: {}, running: null }),
+  }
+  const props = { m, canvas, go: path => paths.push(path) }
+  const { tree } = p.render('ModuleRow', props)
+  const name = find(tree, el => el.props?.className === 'ab-dependency-link')
+  assert.equal(text(name), '插件 · 第二份')
+  name.props.onClick()
+  assert.deepEqual(paths, ['ext:vendor/widget@demo'])
+  assert.doesNotMatch(text(tree), /去设置|卸载插件|删除配置/)
+  find(tree, el => el.type === 'button' && text(el) === '操作').props.onClick()
+  const menu = find(p.render('ModuleRow', props).raw, el => el.type === p.panelTest.DependencyActions)
+  assert.equal(menu.props.mod.instance, 'demo')
+  assert.match(text(menu.type(menu.props)), /已停用打开文件夹重载插件重命名插件删除配置卸载插件/)
 })

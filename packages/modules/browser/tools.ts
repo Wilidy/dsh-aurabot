@@ -10,6 +10,8 @@ import {
 } from '../../../src/tools/index.ts'
 import { imageToolBlock } from '../../../src/core/message/media/img.ts'
 import type { PluginContext } from '../../../src/types/plugin/ctx.ts'
+import { validateHttpUrl, captureSnapshot, formatSnapshot, resolveLocator } from './snapshot.ts'
+import { createSearch } from './search.ts'
 
 const DEFAULT_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
@@ -40,170 +42,6 @@ interface SessionEntry {
   visible: boolean
   browser: Browser
   page: Page
-}
-
-interface PageSnapshot {
-  url: string
-  title: string
-  scrollY: number
-  scrollHeight: number
-  text: string
-  elements: Array<{
-    ref: number
-    tag: string
-    role: string
-    text: string
-    href?: string
-    type?: string
-  }>
-}
-
-function validateHttpUrl(raw: string): string {
-  const input = String(raw || '').trim()
-  if (!input) throw Error('请提供要打开的网址')
-  const candidate = /^https?:\/\//i.test(input) ? input : 'https://' + input
-  const parsed = new URL(candidate)
-  if (!['http:', 'https:'].includes(parsed.protocol)) throw Error('仅支持 http/https 网址')
-  return parsed.href
-}
-
-async function withNavRetry<T>(task: () => Promise<T>, retries = 2): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await task()
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error)
-      const transient =
-        /Execution context was destroyed|Cannot find context|Frame was detached/i.test(msg)
-      if (!transient || attempt >= retries) throw error
-      await new Promise((resolve) => setTimeout(resolve, 600))
-    }
-  }
-}
-
-async function captureSnapshot(
-  page: Page,
-  maxText = 3200,
-  maxElements = 36,
-): Promise<PageSnapshot> {
-  return withNavRetry(() =>
-    page.evaluate(
-      (textLimit: number, elemLimit: number) => {
-        const doc = (globalThis as any).document
-        const win = (globalThis as any).window
-        const loc = (globalThis as any).location
-        const prev = doc.querySelectorAll('[data-ab-ref]')
-        for (const el of prev) el.removeAttribute('data-ab-ref')
-
-        const visible = (el: any): boolean => {
-          const rect = el.getBoundingClientRect()
-          if (rect.width < 2 || rect.height < 2) return false
-          const style = win.getComputedStyle(el)
-          return (
-            style.visibility !== 'hidden' &&
-            style.display !== 'none' &&
-            Number(style.opacity || '1') > 0.05
-          )
-        }
-
-        const selectors =
-          'a[href], button, input, textarea, select, [role="button"], [role="link"], [role="textbox"]'
-        const nodes = Array.from(doc.querySelectorAll(selectors) as any[])
-        const elements: Array<{
-          ref: number
-          tag: string
-          role: string
-          text: string
-          href?: string
-          type?: string
-        }> = []
-        let ref = 1
-        for (const el of nodes) {
-          if (elements.length >= elemLimit) break
-          if (!visible(el)) continue
-          const tag = String(el.tagName || '').toLowerCase()
-          const label = (
-            el.getAttribute('aria-label') ||
-            el.placeholder ||
-            (el.textContent || '').replace(/\s+/g, ' ') ||
-            (el.type === 'password' ? '' : el.value) ||
-            el.getAttribute('title') ||
-            ''
-          )
-            .trim()
-            .slice(0, 80)
-          if (!label && !['input', 'textarea', 'select'].includes(tag)) continue
-          el.setAttribute('data-ab-ref', String(ref))
-          elements.push({
-            ref,
-            tag,
-            role: el.getAttribute('role') || tag,
-            text: label || `[${tag}]`,
-            ...(tag === 'a' && el.href ? { href: String(el.href).slice(0, 180) } : {}),
-            ...(tag === 'input' && el.type ? { type: String(el.type) } : {}),
-          })
-          ref++
-        }
-
-        const rawText = (doc.body?.innerText || '')
-          .replace(/\r/g, '')
-          .replace(/\n{3,}/g, '\n\n')
-          .replace(/[ \t]{2,}/g, ' ')
-          .trim()
-        return {
-          url: loc.href,
-          title: doc.title || '',
-          scrollY: Math.round(win.scrollY || 0),
-          scrollHeight: Math.round(
-            doc.documentElement?.scrollHeight || doc.body?.scrollHeight || 0,
-          ),
-          text: rawText.slice(0, textLimit),
-          elements,
-        }
-      },
-      maxText,
-      maxElements,
-    ),
-  )
-}
-
-function formatSnapshot(
-  snap: PageSnapshot,
-  extraResults?: Array<{ title: string; url: string; snippet: string }>,
-): string {
-  const lines: string[] = [
-    `页面标题：${snap.title || '（无标题）'}`,
-    `当前地址：${snap.url}`,
-    `滚动位置：${snap.scrollY} / ${snap.scrollHeight}px`,
-  ]
-  if (extraResults?.length) {
-    lines.push('', '【搜索结果】')
-    for (let i = 0; i < extraResults.length; i++) {
-      const r = extraResults[i]
-      lines.push(
-        `${i + 1}. ${r.title}${r.url ? `\n   链接：${r.url}` : ''}${r.snippet ? `\n   摘要：${r.snippet}` : ''}`,
-      )
-    }
-  }
-  if (snap.elements.length) {
-    lines.push('', '【可交互元素（可用 ref 编号点击或输入）】')
-    for (const el of snap.elements.slice(0, 28)) {
-      const extra = el.href ? ` (${el.href})` : el.type ? ` [${el.type}]` : ''
-      lines.push(`[${el.ref}] <${el.tag}> ${el.text}${extra}`)
-    }
-  }
-  if (snap.text) {
-    lines.push('', '【页面可见正文摘要】', snap.text)
-  }
-  return lines.join('\n')
-}
-
-function resolveLocator(args: Record<string, unknown>): string {
-  const ref = Number(args.ref)
-  if (Number.isSafeInteger(ref) && ref > 0) return `[data-ab-ref="${ref}"]`
-  const selector = String(args.selector || '').trim()
-  if (selector) return selector
-  throw Error('请提供目标元素的 ref 编号或 CSS selector')
 }
 
 const viewport = { width: 1280, height: 800, deviceScaleFactor: 1 }
@@ -268,109 +106,7 @@ export function createBrowserTools(ctx: PluginContext, service: BrowserLauncher)
     return { page, snapshot: await captureSnapshot(page) }
   }
 
-  async function runSearch(key: string, engine: 'bing' | 'google' | 'moegirl', query: string) {
-    const q = String(query || '').trim()
-    if (!q) return { ok: false, message: '请输入搜索关键词' }
-    const urls = {
-      bing: `https://cn.bing.com/search?q=${encodeURIComponent(q)}&ensearch=0`,
-      google: `https://www.google.com/search?q=${encodeURIComponent(q)}&hl=zh-CN`,
-      moegirl: `https://zh.moegirl.org.cn/index.php?search=${encodeURIComponent(q)}`,
-    }
-    const waitSelectors = {
-      bing: '#b_results li.b_algo, #b_results',
-      google: '#search .g, #search a h3, #rso',
-      moegirl: '.mw-search-results, #mw-content-text p',
-    }
-    const page = await ensurePage(key)
-    await page.goto(urls[engine], { waitUntil: 'domcontentloaded', timeout: 25_000 })
-    await page.waitForSelector(waitSelectors[engine], { timeout: 7_000 }).catch(() => {})
-    service.touch?.(page)
-    const results = await withNavRetry(() =>
-      page.evaluate((eng: string) => {
-        const doc = (globalThis as any).document
-        const loc = (globalThis as any).location
-        const list: Array<{ title: string; url: string; snippet: string }> = []
-        if (eng === 'bing') {
-          for (const item of Array.from(
-            doc.querySelectorAll('#b_results li.b_algo') as any[],
-          ).slice(0, 8)) {
-            const a = item.querySelector('h2 a')
-            const snippet = (item.querySelector('.b_caption p, p')?.textContent || '')
-              .replace(/\s+/g, ' ')
-              .trim()
-            if (a?.textContent)
-              list.push({
-                title: a.textContent.trim(),
-                url: a.href || '',
-                snippet: snippet.slice(0, 220),
-              })
-          }
-        } else if (eng === 'google') {
-          for (const h3 of Array.from(
-            doc.querySelectorAll('#search a h3, #rso a h3') as any[],
-          ).slice(0, 8)) {
-            const a = h3.closest('a')
-            const container = h3.closest('.g, [data-snhf], div[data-hveid]')
-            const snippet = (container?.textContent || '')
-              .replace(h3.textContent || '', '')
-              .replace(/\s+/g, ' ')
-              .trim()
-            if (a?.href)
-              list.push({
-                title: (h3.textContent || '').trim(),
-                url: a.href,
-                snippet: snippet.slice(0, 220),
-              })
-          }
-        } else if (eng === 'moegirl') {
-          const items = doc.querySelectorAll('.mw-search-result')
-          if (items.length) {
-            for (const item of Array.from(items as any[]).slice(0, 8)) {
-              const a = item.querySelector('.mw-search-result-heading a')
-              const snippet = (item.querySelector('.searchresult')?.textContent || '')
-                .replace(/\s+/g, ' ')
-                .trim()
-              if (a?.textContent)
-                list.push({
-                  title: a.textContent.trim(),
-                  url: a.href || '',
-                  snippet: snippet.slice(0, 240),
-                })
-            }
-          } else {
-            const heading = doc.querySelector('#firstHeading')?.textContent?.trim() || doc.title
-            const paras = Array.from(
-              doc.querySelectorAll('#mw-content-text .mw-parser-output > p') as any[],
-            )
-              .map((p: any) =>
-                (p.textContent || '')
-                  .replace(/\[\d+\]/g, '')
-                  .replace(/\s+/g, ' ')
-                  .trim(),
-              )
-              .filter((t) => t.length > 12)
-            if (heading)
-              list.push({
-                title: heading,
-                url: loc.href,
-                snippet: paras.slice(0, 2).join(' ').slice(0, 320),
-              })
-          }
-        }
-        return list
-      }, engine),
-    )
-    const snapshot = await captureSnapshot(page, 2600, 30)
-    return {
-      ok: true,
-      engine,
-      query: q,
-      url: snapshot.url,
-      title: snapshot.title,
-      results,
-      message: formatSnapshot(snapshot, results),
-    }
-  }
+  const runSearch = createSearch(ensurePage, service)
 
   function buildForSession(sessionKey: string, profile = ''): ToolDefinition[] {
     const key = profile ? 'profile:' + profile : 'session:' + (sessionKey || 'default')
@@ -384,7 +120,7 @@ export function createBrowserTools(ctx: PluginContext, service: BrowserLauncher)
           ...(profile
             ? {
                 visible: bool(
-                  '需要主人自行登录或人机验证时开启可见窗口，等待主人完成后再调用 browser_wait 查看页面。不要索取密码或验证码。',
+                  '需要主人自行登录或人机验证时开启可见窗口，等待主人完成后再用 actions=wait 查看页面。不要索取密码或验证码。',
                 ),
               }
             : {}),
@@ -439,7 +175,7 @@ export function createBrowserTools(ctx: PluginContext, service: BrowserLauncher)
           if (!entry || entry.page.isClosed())
             return {
               ok: false,
-              message: '当前没有打开的浏览器页面，请先调用 aura-tool-browser_open。',
+              message: '当前没有打开的浏览器页面，请先用 actions=open 打开网页。',
             }
           service.touch?.(entry.page)
           const buf = Buffer.from(
@@ -638,7 +374,6 @@ export function createBrowserTools(ctx: PluginContext, service: BrowserLauncher)
         defineTool({
           name: 'browser_search_bing',
           summary: '用必应搜索网页',
-          always: true,
           description: '用必应（cn.bing.com）搜索并返回结果与页面快照。',
           properties: { query: str('搜索关键词') },
           required: ['query'],
@@ -648,7 +383,6 @@ export function createBrowserTools(ctx: PluginContext, service: BrowserLauncher)
         defineTool({
           name: 'browser_search_google',
           summary: '用谷歌搜索网页',
-          always: true,
           description: '用谷歌（google.com）搜索并返回结果与页面快照。',
           properties: { query: str('搜索关键词') },
           required: ['query'],
@@ -658,7 +392,6 @@ export function createBrowserTools(ctx: PluginContext, service: BrowserLauncher)
         defineTool({
           name: 'browser_search_moegirl',
           summary: '搜索萌娘百科',
-          always: true,
           description: '在萌娘百科（zh.moegirl.org.cn）搜索或阅读词条。',
           properties: { query: str('二次元/ACG/热梗关键词') },
           required: ['query'],

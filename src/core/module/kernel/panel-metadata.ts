@@ -47,8 +47,15 @@ function declarations(source: string) {
   const reexports = new Map<string, { file: string; key: string }>()
   const values = new Map<string, Expression>()
   const exposed = new Map<string, string>()
+  const imports = new Map<string, { file: string; key: string }>()
   const schemaNames = new Set<string>()
   for (const statement of parse(source, { ecmaVersion: 'latest', sourceType: 'module' }).body) {
+    if (statement.type === 'ImportDeclaration' && String(statement.source.value).startsWith('./')) {
+      for (const spec of statement.specifiers) {
+        if (spec.type === 'ImportSpecifier' && spec.imported.type === 'Identifier')
+          imports.set(spec.local.name, { file: String(statement.source.value), key: spec.imported.name })
+      }
+    }
     if (
       statement.type === 'ImportDeclaration' &&
       ['aurabot', '@aurabot/plugin-api'].includes(String(statement.source.value))
@@ -78,6 +85,11 @@ function declarations(source: string) {
     }
   }
 
+  for (const [name, local] of exposed) {
+    const node = values.get(local)
+    const ref = imports.get(node?.type === 'Identifier' ? node.name : local)
+    if (ref) reexports.set(name, ref)
+  }
   let budget = 4096
   function read(node: Expression, depth = 0): any {
     if (--budget < 0 || depth > 48) throw Error('声明过大')
@@ -151,6 +163,25 @@ function declarations(source: string) {
   }
 }
 
+function staticSchema(root: string, file: string, data: ReturnType<typeof declarations>, key: string, depth = 0) {
+  const schema = data.get(key)
+  if (isSchema(schema) || depth >= 4) return schema
+  const ref = data.reexports.get(key)
+  if (!ref || !/^\.\/(?:[\w-]+\/)*[\w-]+(?:\.(?:m?js|ts))?$/.test(ref.file)) return
+  const entry = resolve(dirname(file), ref.file)
+  const candidates = /\.(?:m?js|ts)$/.test(entry)
+    ? file.endsWith('.ts') ? [entry.replace(/\.js$/, '.ts'), entry] : [entry]
+    : [entry + '.ts', entry + '.js', entry + '.mjs']
+  const path = candidates.find(candidate => statSync(candidate, { throwIfNoEntry: false })?.isFile())
+  if (!path) return
+  const actual = realpathSync(path)
+  const rel = relative(root, actual)
+  if (isAbsolute(rel) || rel.startsWith('..' + sep) || statSync(actual).size > 2 * 1024 * 1024) return
+  const text = readFileSync(actual, 'utf8')
+  const next = declarations(actual.endsWith('.ts') ? stripTypeScriptTypes(text) : text)
+  return staticSchema(root, actual, next, ref.key, depth + 1)
+}
+
 export function panelMetadata(source: UserModule): ModuleDef {
   const def: ModuleDef = { ...source.manifest, id: source.id }
   try {
@@ -189,20 +220,7 @@ export function panelMetadata(source: UserModule): ModuleDef {
     }
     if (!def.settings?.length && (data.has('config') || data.has('Config'))) {
       const key = data.has('config') ? 'config' : 'Config'
-      let schema = data.get(key)
-      const ref = data.reexports.get(key)
-      if (ref && /^\.\/[\w/-]+\.(?:m?js|ts)$/.test(ref.file)) {
-        const entry = resolve(dirname(file), ref.file)
-        const ts = entry.replace(/\.js$/, '.ts')
-        const src = file.endsWith('.ts') && statSync(ts, { throwIfNoEntry: false })?.isFile() ? ts : entry
-        const actual = realpathSync(src)
-        const rel = relative(realpathSync(source.dir), actual)
-        const info = statSync(actual)
-        if (!isAbsolute(rel) && !rel.startsWith('..' + sep) && info.isFile() && info.size <= 2 * 1024 * 1024) {
-          const text = readFileSync(actual, 'utf8')
-          schema = declarations(actual.endsWith('.ts') ? stripTypeScriptTypes(text) : text).get(ref.key)
-        }
-      }
+      const schema = staticSchema(realpathSync(source.dir), file, data, key)
       if (isSchema(schema)) {
         def.config = schema
         def.settings = schemaToSettings(schema)

@@ -1,0 +1,20 @@
+.ab-root .ab-mod .ab-dependency-link {
+  color: var(--ab-acc);
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.ab-root .ab-mod .ab-dependency-link:hover { text-decoration: underline; text-underline-offset: .22em }
+.ab-root .ab-dialog.ab-dependency-actions[open] {
+  display: grid;
+  gap: 10px;
+  width: min(340px, calc(100vw - 32px));
+}
+.ab-dependency-actions > .ab-flex { justify-content: space-between; gap: 10px }
+.ab-dependency-actions h3 { margin: 0; flex: 1; overflow-wrap: anywhere }
+.ab-dependency-actions > div { padding: 8px 12px }
+.ab-dependency-actions > .ab-btn { width: 100%; justify-content: flex-start }

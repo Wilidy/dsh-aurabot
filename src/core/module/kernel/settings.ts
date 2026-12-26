@@ -15,7 +15,6 @@ function fieldVisibleForValues(
   values: RawConfig,
 ): boolean {
   return (
-    !field.hidden &&
     Object.entries(field.when || {}).every(([k, v]) => values[k] === v) &&
     (!field.visibleWhen || values[field.visibleWhen] === true)
   )

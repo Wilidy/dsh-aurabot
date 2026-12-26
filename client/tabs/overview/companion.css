@@ -96,6 +96,12 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
+.ab-root .companion-viewport {
+  display: grid;
+  min-height: 100%;
+  grid-template-columns: minmax(0,1fr);
+  overflow: clip;
+}
 .ab-root .companion-timeline {
   position: relative;
   display: flex;
@@ -128,6 +134,7 @@
 .ab-root .companion-settings h3 { margin: 0 }
 .ab-root .companion-setting { display: grid; gap: 8px; min-width: 0 }
 .ab-root .companion-setting > span { color: var(--sub); font-size: .92em }
+.ab-root .companion-setting-actions { display: flex; justify-content: space-between; gap: 12px }
 .ab-root .companion-settings .ab-btn { justify-self: end; min-width: 80px }
 .ab-root .companion-feed article[data-side=in] {
   align-self: flex-end;
@@ -264,6 +271,8 @@
 .ab-root .ab-home-status button:hover {background: var(--acc-wash);transform: translateY(-1px)}
 .ab-root .ab-home-status button[data-off] {opacity: .48}
 .ab-root .ab-home-status svg {width: 21px;height: 21px;fill: none;stroke: currentColor;stroke-width: 1.7;stroke-linejoin: round;stroke-linecap: round}
+.ab-activity-empty {display: grid;justify-items: center;text-align: center;gap: 16px;padding: 28px 12px}
+.ab-activity-empty p {margin: 0;color: var(--sub);font-size: 14px;line-height: 1.7}
 .ab-root .companion-welcome .ab-stage-lead:has(.ab-activity) {min-height: 0;overflow: visible;gap: 0}
 .ab-root:has(.companion-welcome .ab-activity) .ab-canvas-motif > svg {opacity: .35}
 .ab-activity {display: grid;flex: 1;min-height: 0;grid-template-columns: minmax(0,1fr);grid-template-rows: 1fr minmax(0,auto) 1fr;margin: 0;gap: 10px;font-variant-numeric: tabular-nums}

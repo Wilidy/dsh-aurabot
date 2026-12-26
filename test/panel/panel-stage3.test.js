@@ -12,6 +12,7 @@ const load = () =>
     'pluginTab',
     'pagePlugin',
     'MemoryPage',
+    'MemoryTuning',
     'MemoryTab',
     'ExtPage',
     'usePanelSubview',
@@ -206,8 +207,11 @@ test('记忆高级调优保留向量错误详情、重排和遗忘参数，条�
   assert.match(text(tree), /聊天流水留多久/)
   assert.ok(text(tree).includes('测试向量服务离线'))
   assert.ok(text(tree).includes(new Date(failedAt).toLocaleString()))
-  const card = find(raw, (n) => String(n.props?.title).startsWith('高级调优'))
+  const tuning = find(raw, (n) => n.type === p.panelTest.MemoryTuning)
+  assert.ok(tuning)
+  const card = tuning.type(tuning.props)
   assert.ok(card)
+  assert.match(card.props.title, /^高级调优/)
   assert.equal(card.props.collapsible, true)
   assert.notEqual(card.props.defaultOpen, false)
   const labels = findAll(card, (n) => n.props?.title)

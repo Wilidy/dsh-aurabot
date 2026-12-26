@@ -66,6 +66,7 @@ before(async () => {
   const hang = { started: 0, resolve: null }
   fake = createFakeDsh({
     brain: async ({ text }) => {
+      if (String(text).includes('H06-API')) return { failure: { code: 'PI_AI_ERROR', message: 'upstream_unavailable' } }
       if (String(text).includes('H06-HANG')) {
         hang.started++
         await new Promise((r) => {
@@ -183,6 +184,30 @@ test('H06-b：主人私聊与白名单私聊会话互不串，跨聊天活跃不
   await sleep(400)
 })
 
+test('H06：API 出错后在主人私聊窗口继续，重新核验本机工具且不继承到下一轮', async () => {
+  mock.push(priv(OWNER, 'H06-API'))
+  const room = `private:${OWNER}#qq/adapter-onebot`
+  await until(() => fake.turns.some(r => r.sessionId === sidOf(room) && r.reply?.failure), 21000)
+  const sid = sidOf(room)
+  const agent = fake.agents.get(sid)
+  const denied = () => api.hub.checkChatTool(sid, 'bash')
+  const emit = source => fake.emit('session/event', agent.session, {
+    type: 'user/message', data: { role: 'user', source, content: [{ type: 'text', text: '继续' }] },
+  })
+  assert.ok(denied())
+  emit({ kind: 'user', principal: { kind: 'guest' } })
+  assert.ok(denied())
+  emit({ kind: 'user' })
+  assert.equal(denied(), undefined)
+  assert.equal(api.hub.checkChatTool(sid, 'pwsh'), undefined)
+  assert.ok(api.hub.checkChatTool(sid, 'subagent'))
+  emit({ kind: 'timer' })
+  assert.ok(denied())
+  emit({ kind: 'user' })
+  fake.emit('session/event', agent.session, { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } })
+  assert.ok(denied())
+})
+
 test('H06-c：directOwner（面板直接打字）当轮有效，轮次结束必须清零', async () => {
   const sentBeforeC = mock.sent('send_private_msg').length
   mock.push(priv(GUEST, 'H06 第一轮'))
@@ -196,6 +221,7 @@ test('H06-c：directOwner（面板直接打字）当轮有效，轮次结束必�
     data: { source: { kind: 'user' } },
   })
   assert.equal(api.hub.turnSendersAllOwner(sid), true, '面板直接打字当轮按主人算（#58 设计语义）')
+  assert.ok(api.hub.checkChatTool(sid, 'bash'), '不能给访客私聊会话开放本机工具')
 
   const turnsBefore = fake.turns.filter((t) => t.sessionId === sid).length
   const sentBeforeC2 = mock.sent('send_private_msg').length

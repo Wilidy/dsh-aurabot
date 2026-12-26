@@ -9,13 +9,38 @@ import { issueEnvironment, memoryUsage, type Machine } from './environment.ts'
 
 export function RuntimeStatus({ rows, toast }) {
   const panel = useRef(null)
+  const about = useRef(null as HTMLButtonElement | null)
   const pop = useRef(null)
   const dialog = useRef(null)
   const pending = useRef(null)
   const copying = useRef(false)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(false as false | 'header' | 'about')
   const [machine, setMachine] = useState(null as Machine | null)
   const [manual, setManual] = useState('')
+
+  useEffect(() => {
+    const button = panel.current?.closest?.('.v2-nav')?.querySelector('[data-tab="about"]')
+    if (!button) return
+    about.current = button
+    const preview = (event: PointerEvent) => {
+      if (event.pointerType === 'mouse') setOpen('about')
+    }
+    const close = () => setOpen((current) => current === 'about' ? false : current)
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close()
+    }
+    button.addEventListener('pointerenter', preview)
+    button.addEventListener('pointerleave', close)
+    button.addEventListener('click', close)
+    document.addEventListener('keydown', escape)
+    return () => {
+      about.current = null
+      button.removeEventListener('pointerenter', preview)
+      button.removeEventListener('pointerleave', close)
+      button.removeEventListener('click', close)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [])
 
   function readMachine(): Promise<Machine | null> {
     if (!pending.current) {
@@ -104,7 +129,7 @@ export function RuntimeStatus({ rows, toast }) {
     const bubble = pop.current
     bubble.showPopover()
     const position = () => {
-      const anchor = panel.current.getBoundingClientRect()
+      const anchor = (open === 'about' ? about.current : panel.current).getBoundingClientRect()
       const box = bubble.getBoundingClientRect()
       bubble.style.left = Math.max(6, Math.min(anchor.right, innerWidth - box.width - 6)) + 'px'
       bubble.style.top =
@@ -126,7 +151,7 @@ export function RuntimeStatus({ rows, toast }) {
       className="ab-runtime"
       ref={panel}
       onPointerEnter={(e) => {
-        if (e.pointerType === 'mouse') setOpen(true)
+        if (e.pointerType === 'mouse') setOpen('header')
       }}
       onPointerLeave={(e) => {
         if (e.pointerType === 'mouse') setOpen(false)
@@ -142,13 +167,13 @@ export function RuntimeStatus({ rows, toast }) {
         type="button"
         title="点击复制运行环境，用于反馈问题"
         aria-label={online + ' 个机器人在线，点击复制运行环境'}
-        aria-expanded={open}
+        aria-expanded={open === 'header'}
         onClick={(event) => {
           void copyEnvironment()
           setOpen((previous) =>
             event.detail && (event.nativeEvent as PointerEvent).pointerType === 'mouse'
-              ? true
-              : !previous,
+              ? 'header'
+              : previous ? false : 'header',
           )
         }}
       >

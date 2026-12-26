@@ -90,15 +90,17 @@ test('旧任务策略失效，沙盒主人委派权限可独立撤销', async t 
   assert.equal(app.getConfig().taskStrategy, undefined)
   assert.equal((await fake.call('/save', { permissions: { level5: [] } })).json().ok, false)
   fake.ctx.provide('connection', { admit: () => ({ peer: { principal: { kind: 'owner' } } }) })
-  for (const [mode, delegation, direct] of [
-    ['delegate', true, true], ['auto', true, true], ['main', false, true], ['delegate', true, true],
+  for (const [mode, delegation, direct, separateTasks = false] of [
+    ['delegate', true, true], ['auto', true, true], ['main', false, true],
+    ['auto', true, false, true], ['main', false, false, true], ['delegate', true, true],
   ]) {
     const permissions = structuredClone(app.getConfig().permissions)
     permissions.level5 = permissions.level5.filter(k => k !== 'delegation')
     if (delegation) permissions.level5.push('delegation')
-    const saved = (await fake.call('/save', { permissions, taskStrategy: mode, timeZone: 'Asia/Shanghai' })).json()
+    const saved = (await fake.call('/save', { permissions, separateTasks, taskStrategy: mode, timeZone: 'Asia/Shanghai' })).json()
     assert.ok(saved.ok, saved.message)
     const config = app.getConfig()
+    assert.equal(config.separateTasks, separateTasks)
     assert.equal(config.timeZone, 'Asia/Shanghai')
     assert.equal(config.taskStrategy, undefined)
     const n = checks.length
@@ -108,7 +110,7 @@ test('旧任务策略失效，沙盒主人委派权限可独立撤销', async t 
     assert.equal(response.status, 200)
     await wait(async () => (await (await fetch(url + '/_sandbox/state')).json()).messages
       .filter(m => m.direction === 'out').length > n)
-    assert.deepEqual(checks[n].slice(0, 3), [delegation, direct, direct], mode + JSON.stringify(checks))
+    assert.deepEqual(checks[n].slice(0, 3), [delegation, direct, true], mode + JSON.stringify(checks))
     if (delegation) assert.equal(checks[n][3], true)
   }
 })

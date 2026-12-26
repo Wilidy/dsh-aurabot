@@ -34,7 +34,7 @@ test('概览工具目录可搜索并进入指定实例，读取目录不执行�
   let dest
   p.setReply({
     ok: true,
-    tools: [tool, { ...tool, name: 'another', plugin: 'other', description: 'test' }],
+    tools: [{ ...tool, aliases: ['aura-tool-forecast_today'] }, { ...tool, name: 'another', plugin: 'other', description: 'test' }],
   })
   const render = () =>
     p.render('ManageTools', { st: {}, mods: [], origin: 'overview', go: (value) => (dest = value) })
@@ -42,7 +42,10 @@ test('概览工具目录可搜索并进入指定实例，读取目录不执行�
   render()
   await tick()
   field(render(), '搜索 AI 工具').props.onChange({ target: { value: '天气' } })
+  assert.doesNotMatch(text(render()), /another/)
+  field(render(), '搜索 AI 工具').props.onChange({ target: { value: 'forecast_today' } })
   const tree = render()
+  assert.match(text(tree), /aura-tool-forecast/)
   assert.doesNotMatch(text(tree), /another/)
   await button(tree, '调试').props.onClick()
   assert.equal(dest, 'tool-debug:overview:weather@copy:aura-tool-forecast')

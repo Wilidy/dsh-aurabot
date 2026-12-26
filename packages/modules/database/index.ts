@@ -10,7 +10,7 @@ import type { PluginContext } from '../../../src/types/plugin/ctx.ts'
 import type { DatabaseBackend } from './engine.ts'
 import { openIdentityGroups } from './store.ts'
 import { roomOf } from '../../../src/core/bot/room.ts'
-import { isOwnerRoom } from '../../../src/core/config/owners.ts'
+import { accountLinkTool } from './link-tool.ts'
 
 export const name = '数据库'
 export const usage = '选择数据表并使用筛选条件查找记录。编辑前可先确认平台、账号及记录所属的插件。'
@@ -160,7 +160,7 @@ export async function apply(ctx: PluginContext) {
     panel,
   )
   ctx.tool(
-    ({ chat, actors }) => {
+    ({ chat, actors, session }) => {
       const room = roomOf(chat.chatId)
       if (!room) return []
       function sender() {
@@ -188,28 +188,8 @@ export async function apply(ctx: PluginContext) {
           },
         }),
       ] : []
-      if (isOwnerRoom(ctx.root.config, chat.chatId))
-        tools.push(
-          ctx.defineTool({
-            name: 'resolve_linked_account',
-            description:
-              '在主人私聊中查找主人自己已关联的其他平台账号。返回多个账号时先确认要使用哪个。',
-            properties: { platform: { type: 'string' } },
-            required: ['platform'],
-            execute: async ({ platform }) => {
-              const accounts = isOwnerRoom(ctx.root.config, chat.chatId)
-                ? await database.linked(room.platform, room.id, platform)
-                : []
-              return {
-                ok: true,
-                accounts,
-                message:
-                  accounts.map((a) => a.platform + ' · ' + a.id).join('、') ||
-                  '尚未关联此平台的账号',
-              }
-            },
-          }),
-        )
+      const link = accountLinkTool(ctx, directory, database, room, { actors, session })
+      if (link) tools.push(link)
       return tools
     },
     ['set_my_nickname', 'resolve_linked_account'],

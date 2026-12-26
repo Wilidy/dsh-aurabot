@@ -1,9 +1,8 @@
 import * as React from 'react'
-import { useState } from '../../../../client/core/ui/react.ts'
-import { post } from '../../../../client/core/api/api.ts'
+import { ModelLatency } from './ModelLatency.tsx'
 import { useModels } from '../../../../client/core/ui/ModelAvailability.tsx'
 import { setPath } from '../../../../client/core/ui/format.ts'
-import { BoundField, Btn, Card, FieldSaved, Row, Select } from '../../../../client/core/ui/ui.ts'
+import { BoundField, Card, FieldSaved, Row, Select } from '../../../../client/core/ui/ui.ts'
 
 function ChatModels({ draft, setDraft, list }) {
   const cm = draft.chatModels || {}
@@ -17,7 +16,6 @@ function ChatModels({ draft, setDraft, list }) {
       ? { provider: p, model: m.join('::'), reasoningEffort: '' }
       : { provider: '', model: '', reasoningEffort: '' }
   }
-  const visionModels = (list || []).filter((m) => m.vision !== false)
   const base = [{ value: '', label: '跟随全局模型', desc: '使用全局设置中的模型' }].concat(
     (list || []).map((m) => ({
       value: key(m),
@@ -40,29 +38,8 @@ function ChatModels({ draft, setDraft, list }) {
   return (
     <Card
       title="默认模型"
-      desc="可以在分组中添加模型服务，为不同会话设置模型。会话单独选择的模型优先，保存后从下一条消息生效。"
+      desc="可以在分组中添加模型服务，为不同会话设置模型。会话单独选择的模型优先，保存后从下一条消息生效。普通图片直接交给聊天模型，请选择支持看图的模型。已识别的表情包默认只发送描述。"
     >
-      <Row
-        label="识图模型"
-        hint="普通照片和截图可交给独立模型识别，聊天模型只接收描述。每张图会额外调用一次。表情包仍按表情库设置处理。"
-        dirty={val(cm.vision) !== val(savedCm.vision)}
-      >
-        <Select
-          ariaLabel="识图模型"
-          value={val(cm.vision)}
-          options={[
-            { value: '', label: '跟随聊天模型', desc: '直接发送原图' },
-            ...visionModels.map((m) => ({
-              value: key(m), label: m.name, group: m.provider,
-              desc: m.vision === true ? m.provider : m.provider + ' · 视觉能力待确认',
-            })),
-          ]}
-          onChange={(v) => setCm({ vision: toSel(v) })}
-        />
-        {val(cm.vision) && list && !visionModels.some((m) => key(m) === val(cm.vision)) ? (
-          <span className="ab-muted ab-small">所选模型不可用或不支持图片，请重新选择。</span>
-        ) : null}
-      </Row>
       <Row label="私聊默认模型" dirty={val(cm.privateDefault) !== val(savedCm.privateDefault)}>
         <Select
           ariaLabel="私聊默认模型"
@@ -89,24 +66,12 @@ export function GlobalModel({ draft, setDraft, toast }) {
   const savedCur =
     savedModel.provider && savedModel.model ? savedModel.provider + '::' + savedModel.model : ''
   const { list, notice } = useModels()
-  const [ping, setPing] = useState({})
   const key = (m) => m.provider + '::' + m.model
   const cur =
     draft.model.provider && draft.model.model ? draft.model.provider + '::' + draft.model.model : ''
   const curModel = cur && list ? list.find((m) => key(m) === cur) : null
 
   const noReasoning = Boolean(curModel && curModel.reasoning === null)
-  const test = async (m) => {
-    setPing({ ...ping, [key(m)]: '测速中…' })
-    const r = await post('/model/ping', {
-      provider: m.provider,
-      model: m.model,
-    })
-    setPing((p) => ({
-      ...p,
-      [key(m)]: r.ok ? (r.ms / 1000).toFixed(1) + ' 秒' : '失败：' + (r.message || ''),
-    }))
-  }
   return (
     <div className="ab-grid">
       <Card
@@ -131,7 +96,7 @@ export function GlobalModel({ draft, setDraft, toast }) {
             />
           </BoundField>
         </Row>
-        <Row label="模型" dirty={cur !== savedCur}>
+        <ModelLatency model={draft.model} disabled={!list?.length || (!!cur && !curModel)} dirty={cur !== savedCur}>
           <Select
             value={cur}
             disabled={!list?.length}
@@ -160,21 +125,8 @@ export function GlobalModel({ draft, setDraft, toast }) {
               )
             }}
           />
-          {curModel ? (
-            <Btn
-              small
-              onClick={() =>
-                test({
-                  provider: draft.model.provider,
-                  model: draft.model.model,
-                })
-              }
-            >
-              测速
-            </Btn>
-          ) : null}
-          {cur && ping[cur] ? <span className="ab-muted ab-small">{ping[cur]}</span> : null}
-        </Row>
+        </ModelLatency>
+        {cur && list?.length > 0 && !curModel && <p className="ab-note warn">当前模型不在 DSH 可用列表中，请重新选择。</p>}
       </Card>
       <ChatModels draft={draft} setDraft={setDraft} list={list || []} />
     </div>

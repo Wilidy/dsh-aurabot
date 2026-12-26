@@ -100,7 +100,14 @@ test('沙盒适配器产物可独立加载页面、收发消息并回放附件',
       for (const [path, pattern] of [
         ['/', /聊天沙盒/],
         ['/chat.css', /--acc-soft:/],
-        ['/chat.js', /microphoneButton/],
+        ...(label === '源码'
+          ? [
+              ['/chat.js', /chat-input\.ts/],
+              ['/chat-input.ts', /microphoneButton/],
+              ['/chat-message.ts', /chat-view\.ts/],
+              ['/chat-view.ts', /revealLatest/],
+            ]
+          : [['/chat.js', /microphoneButton/]]),
         ['/markdown-it.js', /markdown-it/],
         ['/microphone-worklet.mjs', /registerProcessor/],
       ]) {

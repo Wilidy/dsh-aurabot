@@ -42,7 +42,10 @@ export function restorePolicy(builtins: ModuleDef[]): ReusablePolicy {
 const initialPlugins = new Set([
   'hook', 'logger', 'database-sqlite', 'database', 'subscriptions', 'http', 'browser', 'ffmpeg',
   'voice', 'imagegen', 'asr', 'outbound-filter', sandboxAdapterId,
+  'autotelic', 'gif-to-grid', 'meme-wiki', 'video', 'song',
 ])
+
+const initiallyOff = new Set(['imagegen', 'video', 'song', 'meme-wiki'])
 
 export function frameworkDefault(id: string, builtin?: ModuleDef) {
   return !!builtin && frameworkDefaults.has(id)
@@ -50,9 +53,9 @@ export function frameworkDefault(id: string, builtin?: ModuleDef) {
 
 export function defaultSwitch(id: string, builtin?: ModuleDef) {
   return !!builtin && (builtin.kind !== 'adapter' || id === sandboxAdapterId) &&
-    !['filter', 'server-satori', 'imagegen', 'video', 'song'].includes(id)
+    !['filter', 'server-satori'].includes(id) && !initiallyOff.has(id)
 }
 
 export function initialSwitches(definitions: ModuleDef[]) {
-  return new Map(definitions.filter(def => initialPlugins.has(def.id)).map(def => [def.id, def.id !== 'imagegen']))
+  return new Map(definitions.filter(def => initialPlugins.has(def.id)).map(def => [def.id, !initiallyOff.has(def.id)]))
 }

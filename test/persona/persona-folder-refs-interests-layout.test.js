@@ -245,8 +245,10 @@ test('#93: 人格兴趣进入回复提示，群聊长期规则通过普通人格
 })
 
 test('#94: 插件详情页在说明和配置项之前展示开关、能力、状态，不再插入适配器覆盖和逐插件过滤器', () => {
-  const src = readFileSync(new URL('../../client/shell/Panel.tsx', import.meta.url), 'utf8')
-  assert.doesNotMatch(src, /PluginFilterCard|pluginFilters|AdapterScopeStrip/)
+  const panel = readFileSync(new URL('../../client/shell/Panel.tsx', import.meta.url), 'utf8')
+  const src = readFileSync(new URL('../../client/shell/PanelContent.tsx', import.meta.url), 'utf8')
+  assert.match(panel, /<PanelContent\b/)
+  assert.doesNotMatch(panel + '\n' + src, /PluginFilterCard|pluginFilters|AdapterScopeStrip/)
   const sections = [
     ['标题', /className="ab-view-heading"/],
     ['开关', /<PluginControls\b/],
@@ -269,7 +271,7 @@ test('#94: 插件详情页在说明和配置项之前展示开关、能力、状
 test('数据库和插件表单的说明紧贴配置，状态和启动入口先展示', () => {
   const db = readFileSync(new URL('../../packages/modules/database/web/Panel.tsx', import.meta.url), 'utf8')
   assert.match(db, /插件已启用，服务已经就绪。[^]*?<\/p>\s*\{usage\}\s*<Seg/)
-  const ext = readFileSync(new URL('../../client/tabs/system/ModulePanels.tsx', import.meta.url), 'utf8')
+  const ext = readFileSync(new URL('../../client/tabs/system/ExtensionPage.tsx', import.meta.url), 'utf8')
   assert.match(ext, /<ConflictNotice[^>]*\/>\s*\{usage\}\s*<Card title="实例配置"/)
-  assert.match(ext, /ab-page-launch[^]*?最近的报错[^]*?<PluginUsage usage=\{m.usage\} \/> : usage\}\s*\{visible.length/)
+  assert.match(ext, /ab-page-launch[^]*?最近的报错[^]*?<PluginUsage usage=\{m\.usage\} go=\{go\} \/> : usage\}\s*\{visible\.length/)
 })

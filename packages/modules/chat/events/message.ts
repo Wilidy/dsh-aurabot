@@ -1,33 +1,22 @@
+export { directDrawingRequest } from './queue-message.ts'
+import { queueIncomingMessage } from './queue-message.ts'
 import { chatPolicy } from '../../../../src/core/module/context/chat-policy.ts'
 import { captureTarget } from '../../../../src/core/bot/target-scope.ts'
 import { isSandboxBot } from '../../../../src/core/config/owners.ts'
-import { toolSourceFields } from '../../../../src/core/llm/tool-source.ts'
-import { creationNotice, permits } from '../../../../src/core/config/permissions.ts'
+import { permits } from '../../../../src/core/config/permissions.ts'
 import { consumeTurnRequest } from '../../../../src/core/pipeline/turn-request.ts'
 import { canCollectSticker } from '../../../../src/chat/policy/rules/sticker.ts'
 import { chatSettingsScope } from '../context/settings.ts'
 import { chatSettingsKey } from '../../../../src/chat/policy/room-settings.ts'
 import { mediaLimits } from '../../../../src/core/message/media/limits.ts'
 import { boundPersona } from '../../../../src/persona/bindings.ts'
-import {
-  personaScope,
-  personaGroupPolicy,
-  personaWakeWords,
-} from '../../../../src/persona/personas.ts'
+import { personaScope, personaGroupPolicy, personaWakeWords } from '../../../../src/persona/personas.ts'
 import { parseInbound } from './parse.ts'
-import {
-  checkAllowed,
-  groupResponseMode,
-} from '../../../../src/chat/policy/rules/access.ts'
+import { checkAllowed, groupResponseMode } from '../../../../src/chat/policy/rules/access.ts'
 import { chatMessageOrigin } from '../../../../src/chat/receipts.ts'
 import { policyFor, decideGroupReply } from '../../../../src/chat/policy/rules/group.ts'
 import { createGroupScenes } from '../../../../src/chat/policy/rules/group-scene.ts'
-import { sleep, type ContentBlock } from '../context/context.ts'
-import { promptQuote, textElements } from '../format/prompt-message.ts'
-import { wantsVoice } from '../../../../src/chat/reply/index.ts'
-
-export const directDrawingRequest =
-  /^(?:请|麻烦)?(?:帮我|给我|替我)?(?:画一?[张只个幅]|生成一张.{0,40}(?:图|照片)|(?:画图|绘图|生图|改图|生成图片|生成图像)(?:$|[吧呀啊，,：:！!\s]))/
+import { sleep } from '../context/context.ts'
 
 export function createIncomingMessages({
   getConfig,
@@ -488,142 +477,12 @@ export function createIncomingMessages({
     )
       conversation.outbox?.discardReplies?.(msg.chatId, msg.userId)
 
-    if (msg.kind === 'private') void maybeReact(msg)
-    let text = msg.text
-    const voiceText =
-      cfg.voice.asr && msg.records.length
-        ? groupEntry?.voicePromise
-          ? await groupEntry.voicePromise
-          : await transcribe(msg)
-        : msg.records.length
-          ? '[发来一条语音]'
-          : ''
-    if (isDisposed() || wasCleared()) return
-    if (voiceText) text = (text ? text + ' ' : '') + voiceText
-    if (voiceText && msg.kind === 'group') {
-      if (groupEntry) groupEntry.text = text
-    }
-
-    if (
-      senderAuthority === 1 &&
-      interaction.length &&
-      !msg.atOthers &&
-      msg.forwardCaption == null &&
-      !cfg.imageGen?.ownerOnly &&
-      directDrawingRequest.test(msg.wakeText.trim())
-    ) {
-      if (groupEntry) groupEntry.fed = true
-      await logIncoming(text)
-      if (!isDisposed() && !wasCleared())
-        await conversation.sendText(msg.chatId, creationNotice('画图'))
-      return
-    }
-
-    const quoted =
-      msg.kind === 'private' && msg.replyId && !quoteDeleted
-        ? await quotedInfo(msg.replyId, msg)
-        : null
-    if (isDisposed() || wasCleared()) return
-
-    const meta =
-      msg.kind === 'private' && typeof personMeta === 'function' ? personMeta(msg.userId) : null
-    const affinityAttr =
-      meta && typeof meta.affinity === 'number'
-        ? `${meta.affinity}${meta.affinityLabel ? '/' + meta.affinityLabel : ''}`
-        : ''
-    const privateMessage =
-      msg.kind === 'private'
-        ? {
-            row: {
-              mid: msg.messageId,
-              uid: msg.userId,
-              nick: msg.nickname,
-              alias: meta?.alias || '',
-              role: senderRole,
-              authority: senderAuthority,
-              affinity: affinityAttr,
-              t: session.timestamp || now,
-            },
-            body: [...msg.body, ...textElements(voiceText || '')],
-            quote: msg.replyId && !quoteDeleted ? promptQuote(msg.replyId, quoted) : undefined,
-          }
-        : undefined
-    const content: ContentBlock[] = []
-
-    const imgs = msg.kind === 'private' ? await imagesOf(msg) : []
-    if (isDisposed() || wasCleared()) return
-    const turnNotes: string[] = poke
-      ? ['【平台事件】' + JSON.stringify({
-          type: 'poke', userId: msg.userId, targetId: session.pokeTarget || self,
-          channelId: msg.channelId, timestamp: session.timestamp || now,
-        })]
-      : []
-    if (imgs.length) {
-      for (let i = 0; i < imgs.length; i++) {
-        content.push({
-          type: 'image',
-          data: imgs[i].data,
-          mediaType: imgs[i].mediaType,
-          name: imgs[i].name || `qq-${msg.userId}-${msg.messageId}-${i + 1}`,
-        })
-      }
-      const note = animatedNote(imgs)
-      if (note) turnNotes.push(note)
-    }
-
-    if (
-      quoted?.ok &&
-      (quoted.images.length || quoted.stickers.length) &&
-      imgs.length < limits.maxImages
-    ) {
-      const qImgs = await quoteImages(quoted, Math.min(2, limits.maxImages - imgs.length))
-      for (const c of qImgs) content.push(c)
-    }
-    if (isDisposed() || wasCleared()) return
-    await logIncoming(text)
-    activity.lastChatAt = now
-    if (msg.kind === 'private' && admin) activity.lastOwnerChatAt = now
-    if (msg.kind === 'private') activity.lastPrivateAt.set(msg.userId, now)
-    onActivity?.({
-      kind: 'in',
-      chatId: msg.chatId,
-      userId: msg.userId,
-      nickname: msg.nickname,
-      text,
-      direct: msg.kind === 'private' || msg.mentioned || mode === 'must',
-      owner: admin,
+    return queueIncomingMessage({
+      msg, maybeReact, cfg, groupEntry, transcribe, isDisposed, wasCleared, senderAuthority,
+      interaction, logIncoming, conversation, quoteDeleted, quotedInfo, personMeta, senderRole,
+      session, now, imagesOf, poke, self, animatedNote, limits, quoteImages, activity, admin,
+      onActivity, mode, enqueue,
     })
-
-    enqueue(
-      {
-        chatId: msg.chatId,
-        kind: msg.kind,
-        userId: msg.userId,
-        groupId: msg.groupId,
-        ...(session.guildId && { guildId: session.guildId }),
-        nickname: msg.nickname,
-        ...(session.replyTo && { replyTo: session.replyTo }),
-      },
-      content,
-      msg.userId,
-      wantsVoice(msg.text),
-      mode,
-      {
-        messageId: msg.messageId,
-        userText: text,
-        source: {
-          userId: msg.userId,
-          authority: senderAuthority,
-          ...toolSourceFields(session.elements || [], session.bot?.selfId),
-          ...(msg.replyId && !quoteDeleted && { replyId: msg.replyId }),
-          ...(groupEntry?.verifiedBotQuote && { verifiedBotQuote: groupEntry.verifiedBotQuote }),
-        },
-        forwardCaption: msg.forwardCaption,
-        groupEntry,
-        privateMessage,
-        turnNotes,
-      },
-    )
   }
 
   return { onMessage }

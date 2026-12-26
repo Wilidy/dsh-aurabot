@@ -286,15 +286,15 @@
 }
 .ab-schema-form .ab-ctl>.ab-setting-actions>:is(.ab-input,.ab-textarea) {width: 100%;max-width: none;box-sizing: border-box}
 .ab-schema-form .ab-ctl>.ab-setting-actions>input[type=number] {width: min(100%,9rem);margin-inline-start: auto}
-.ab-root .ab-row:has(>.ab-ctl>.ab-setting-actions>:is(.ab-schema-list,.ab-schema-table,.ab-schema-object)) {
+.ab-root .ab-row:has(>.ab-ctl>.ab-setting-actions>:is(.ab-schema-list,.ab-schema-table,.ab-schema-object,textarea.ab-textarea)) {
   display: grid;grid-template-columns: minmax(0,1fr);gap: 10px;align-items: start;position: relative
 }
-.ab-root .ab-row:has(>.ab-ctl>.ab-setting-actions>:is(.ab-schema-list,.ab-schema-table,.ab-schema-object))>.ab-label {
+.ab-root .ab-row:has(>.ab-ctl>.ab-setting-actions>:is(.ab-schema-list,.ab-schema-table,.ab-schema-object,textarea.ab-textarea))>.ab-label {
   width: auto;padding: 0 40px 0 0
 }
-.ab-root .ab-row:has(>.ab-ctl>.ab-setting-actions>:is(.ab-schema-list,.ab-schema-table,.ab-schema-object))>.ab-label small {max-width: none}
-.ab-root .ab-ctl>.ab-setting-actions:has(>:is(.ab-schema-list,.ab-schema-table,.ab-schema-object)) {display: block;width: 100%;max-width: none}
-.ab-ctl>.ab-setting-actions:has(>:is(.ab-schema-list,.ab-schema-table,.ab-schema-object))>.ab-field-reset {position: absolute;inset: 8px 0 auto auto}
+.ab-root .ab-row:has(>.ab-ctl>.ab-setting-actions>:is(.ab-schema-list,.ab-schema-table,.ab-schema-object,textarea.ab-textarea))>.ab-label small {max-width: none}
+.ab-root .ab-ctl>.ab-setting-actions:has(>:is(.ab-schema-list,.ab-schema-table,.ab-schema-object,textarea.ab-textarea)) {display: block;width: 100%;max-width: none}
+.ab-ctl>.ab-setting-actions:has(>:is(.ab-schema-list,.ab-schema-table,.ab-schema-object,textarea.ab-textarea))>.ab-field-reset {position: absolute;inset: 8px 0 auto auto}
 .ab-schema-fold {min-inline-size: 0;inline-size: 100%;box-sizing: border-box}
 .ab-root .ab-schema-fold>.ab-setting-actions {display: grid;grid-template-columns: minmax(0,1fr) auto;align-items: start;width: 100%;gap: 4px}
 .ab-root .ab-schema-fold .ab-ctl,.ab-schema-fold .ab-setting-actions {min-inline-size: 0}

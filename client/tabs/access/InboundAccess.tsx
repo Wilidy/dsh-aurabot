@@ -14,6 +14,8 @@ import { accountName, isAccountEnabled, platformLabel } from '../../core/ui/bot-
 import { get } from '../../core/api/api.ts'
 import { useState, useEffect } from '../../core/ui/react.ts'
 import { Btn, Card, Select, Switch } from '../../core/ui/ui.ts'
+import { BindOwner } from '../bots/BotPairing.tsx'
+import { useAdapters } from '../bots/use-adapters.ts'
 
 type ListKey = 'groups' | 'privateUsers' | 'blockedUsers' | 'blockedGroups'
 interface Account {
@@ -154,7 +156,24 @@ function RuleList({ rules, setRules, accounts, platform, target, names, users, b
   )
 }
 
-export function InboundAccessPage({ st, draft, setDraft, blacklist }) {
+function OwnerVerification({ account, toast, reloadAccounts }) {
+  const { data, error, load } = useAdapters()
+  const row = data?.connections.find(bot => bot.id === account.id &&
+    bot.platform === account.platform && bot.instance === (account.instanceId || account.instance))
+  const changed = account.selfId && row?.selfId && account.selfId !== row.selfId
+  const bound = row && data.owners.some(o => o.platform === row.platform &&
+    (o.botId === row.id || (!row.instanceScoped && !o.botId)) && (o.role ?? 5) === 5)
+  useEffect(() => {
+    if (bound) void reloadAccounts().catch(() => toast('绑定已完成，请刷新页面同步名单。', 'err'))
+  }, [bound])
+  if (error || !data || !row || changed || row.status !== 'online' || !row.selfId)
+    return <p role="status">{error || (!data ? '正在核对机器人账号…' : changed
+      ? '登录账号已变化，请刷新后重新确认。' : '请先让此机器人上线，再绑定主人。')}</p>
+  return <BindOwner key={row.selfId} row={row} owners={data.owners} toast={toast} reload={load} inline />
+}
+
+export function InboundAccessPage({ st, draft, setDraft, blacklist, toast, reloadAccounts, dirty }) {
+  const [pairing, setPairing] = useState('')
   const settings: InboundAccess = draft.inboundAccess || defaultInboundAccess
   const accounts: Account[] = (st.connections || []).filter(
     (row) =>
@@ -249,7 +268,7 @@ export function InboundAccessPage({ st, draft, setDraft, blacklist }) {
             ? '所有平台已启用此限制。'
             : blacklist
               ? '黑名单优先。主人通过聊天设置的封禁即时生效。群或频道被封禁时，5 级主人仍可使用内置「主人命令」。用户封禁仍然生效。'
-              : '沙盒的所有会话均在白名单内。其他机器人需先私聊验证码绑定主人，再按名单接收消息。'
+              : '沙盒的所有会话均在白名单内。其他机器人点击「待绑定主人」完成验证后，按名单接收消息。'
         }
         right={
           blacklist && (
@@ -262,6 +281,11 @@ export function InboundAccessPage({ st, draft, setDraft, blacklist }) {
           )
         }
       >
+        {!blacklist && (
+          <div className="ab-note warn">
+            <strong>注意：一般情况下，你无需手动编辑这些频道和 ID，而是应该通过私聊的方式告知机器人哪些群和 ID 允许被加入，或使用指令的方式在对应要添加的群里触发主人命令。</strong>
+          </div>
+        )}
         {!blacklist && (
           <p className="ab-desc">
             不知道群号或 OpenID 时，5 级主人可在目标群里 @机器人
@@ -291,24 +315,36 @@ export function InboundAccessPage({ st, draft, setDraft, blacklist }) {
           {displayedBots.length ? (
             displayedBots.map(({ platform: p, botId, name, selfId }) => {
               const matches = (row) => row.platform === p && row.botId === botId
-              const bound = accountOwners(draft, p, botId).some((o) => (o.role ?? 5) === 5)
+              const bound = accountOwners(st.config ?? draft, p, botId).some((o) => (o.role ?? 5) === 5)
+              const key = JSON.stringify([p, botId])
+              const account = accounts.find(row => row.platform === p && row.id === botId)
               return (
-                <div key={JSON.stringify([p, botId])} className="ab-list-row">
-                  <div className="ab-list-main">
-                    <b>{name}</b>
-                    <small>{[platformLabel(p), selfId, !bound && '待绑定主人'].filter(Boolean).join(' · ')}</small>
+                <div key={key}>
+                  <div className="ab-list-row">
+                    <div className="ab-list-main">
+                      <b>{name}</b>
+                      <small>{[platformLabel(p), selfId].filter(Boolean).join(' · ')}</small>
+                    </div>
+                    {!bound && <Btn small onClick={() => setPairing(pairing === key ? '' : key)}>
+                      {pairing === key ? '收起验证' : '待绑定主人'}
+                    </Btn>}
+                    <Switch
+                      title={'允许 ' + name + ' 的所有会话'}
+                      on={allBots.some(matches)}
+                      onChange={(on) =>
+                        change({
+                          allBots: on
+                            ? [...allBots.filter((row) => !matches(row)), { platform: p, botId }]
+                            : allBots.filter((row) => !matches(row)),
+                        })
+                      }
+                    />
                   </div>
-                  <Switch
-                    title={'允许 ' + name + ' 的所有会话'}
-                    on={allBots.some(matches)}
-                    onChange={(on) =>
-                      change({
-                        allBots: on
-                          ? [...allBots.filter((row) => !matches(row)), { platform: p, botId }]
-                          : allBots.filter((row) => !matches(row)),
-                      })
-                    }
-                  />
+                  {!bound && pairing === key && (
+                    dirty ? <p role="status">请先保存或放弃当前修改，避免覆盖新绑定的主人名单。</p>
+                      : account ? <OwnerVerification account={account} toast={toast} reloadAccounts={reloadAccounts} />
+                      : <p role="status">请先接入并启用此机器人。</p>
+                  )}
                 </div>
               )
             })

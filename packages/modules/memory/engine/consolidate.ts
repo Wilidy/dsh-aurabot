@@ -1,58 +1,38 @@
-import { isSandboxRoom } from '../../../../src/core/config/owners.ts'
-import { isPrivateRoom, isSharedRoom } from '../../../../src/core/bot/room.ts'
+import { isPrivateRoom } from '../../../../src/core/bot/room.ts'
 import { createHash } from 'node:crypto'
 import { selfName } from '../../../../src/persona/personas.ts'
-import { isFactTier, isPermanentTier } from './query/rules.ts'
 import type { ConsolidateOptions } from './types.ts'
 import { isCurrent, shouldForget, RETENTION_BASE } from './query/query.ts'
-import { isMemoryConflict } from './store/store.ts'
+import { createExtraction } from './extract.ts'
+import { createCompression } from './compress.ts'
+import { createProfileMaintenance } from './consolidate-profiles.ts'
+import { createMemoryReview } from './memory-review.ts'
+import { type ConsolidationState, createConsolidationWrites } from './consolidation-writes.ts'
 
 export const EXTRACT_LIMIT = 12
 
-export interface ConsolidationState {
-  forgetVersion(): number
-  closed(): boolean
-  begin(): void
-  commit(): void
-  end(): void
-  checkpoint?(): Promise<void>
-  refresh?(): void
-}
-
-export const CONFLICT_RETRIES = 4
-
-import { createExtraction } from './extract.ts'
-import { createCompression } from './compress.ts'
 export function createConsolidation(deps: Record<string, any>, shared: ConsolidationState) {
   const {
     isSelf,
     hintCache,
-    vector,
     storage,
     load,
     save,
-    index,
     remembers,
     rememberedItem,
     rememberedRow,
     canProfile,
-    profileKey,
     add,
     update,
     invalidateProfile,
     revise,
     invalidate,
-    buildAssoc,
-    styleOf,
-    setStyle,
     personTags,
     putRelation,
-    chats,
     gists,
     viaOf,
     buildProfile,
     reflect,
-    list,
     generate,
     getConfig,
     hub,
@@ -61,34 +41,7 @@ export function createConsolidation(deps: Record<string, any>, shared: Consolida
   } = deps
   const { shortTermFresh } = deps
 
-  async function flush() {
-    if (!shared.checkpoint) return true
-    try {
-      await shared.checkpoint()
-      return true
-    } catch (error) {
-      if (!isMemoryConflict(error)) throw error
-      shared.refresh?.()
-      log.debug?.('后台整理有一部分改动和别的操作冲突，已丢弃，按最新记忆继续')
-      return false
-    }
-  }
-
-  async function persist<T>(apply: () => T): Promise<T> {
-    if (!shared.checkpoint) return apply()
-    await flush()
-    for (let attempt = 0; ; attempt++) {
-      const value = apply()
-      try {
-        await shared.checkpoint()
-        return value
-      } catch (error) {
-        shared.refresh?.()
-        if (!isMemoryConflict(error) || attempt >= CONFLICT_RETRIES) throw error
-      }
-    }
-  }
-
+  const { persist, flush } = createConsolidationWrites(shared, log)
   const { extractLines, eligibleLine } = createExtraction({
     persist,
     flush,
@@ -257,10 +210,14 @@ export function createConsolidation(deps: Record<string, any>, shared: Consolida
       chatSignature,
       currentChat,
     })
-  let busy = false
+  const { mergeGroups, learnSelfStyle } = createProfileMaintenance(deps, shared)
+  const running = { busy: false }
+  const { organizeMemory, tick, catchUp } = createMemoryReview(deps, shared, {
+    dayKey, EXTRACT_LINES, isIdleDone, eligibleLine, running, reserveBatch, markIdle, extractLines, deleteLogAndProgress,
+  })
   async function consolidate(o: ConsolidateOptions = {}) {
-    if (busy) return { ok: false, message: '正在整理中' }
-    busy = true
+    if (running.busy) return { ok: false, message: '正在整理中' }
+    running.busy = true
     const today = dayKey()
     const startedAt = Date.now()
     let added = 0
@@ -505,337 +462,11 @@ export function createConsolidation(deps: Record<string, any>, shared: Consolida
       return { ok: false, message: error.message }
     } finally {
       hintCache.tail = null
-      busy = false
+      running.busy = false
     }
-  }
-
-  async function mergeGroups() {
-    const version = shared.forgetVersion()
-    const cfg = getConfig()
-    if (!cfg.memory?.mergeGroups) return { groups: 0, calls: 0, merged: 0 }
-    const list = load().items.filter(
-      (m) => rememberedItem(m) && isCurrent(m) && m.kind !== 'seen' && m.source !== 'abstract',
-    )
-    const by = new Map()
-    for (const m of list) {
-      const k =
-        m.scope === 'group'
-          ? `group:${m.chatId}:${m.status || 'fact'}`
-          : `${m.chatId || '(无来源)'}:${m.about || '(通用)'}:${m.status || 'fact'}`
-      if (!by.has(k)) by.set(k, [])
-      by.get(k).push(m)
-    }
-    let groups = 0,
-      calls = 0,
-      merged = 0
-    for (const [who, items] of by) {
-      const soft = items.filter(
-        (m) =>
-          !isFactTier(m.tier) && !isPermanentTier(m.tier) && (Number(m.importance) || 0) < 0.85,
-      )
-      if (soft.length < 4) continue
-      groups++
-      try {
-        const out = await generate({
-          module: 'memory',
-          usageTask: '合并相似记忆',
-          cfg,
-          system: `你是「${selfName(getConfig())}」。下面是同一个人名下的一些记忆条目，看有没有说的是同一件事、可以并成一条的。只并「确实是同一件事」的，拿不准就不要并；合并后的说法要保留原意，别添加没写过的东西。只输出 JSON：{"merges":[{"ids":[编号...],"text":"合并后的一句话"}]}，没有可并的就输出 {"merges":[]}。`,
-          text: soft.map((m) => `#${m.id} ${m.text}`).join('\n'),
-          maxTokens: 1200,
-          temperature: 0.2,
-        })
-        calls++
-        if (version !== shared.forgetVersion()) return { groups, calls, merged }
-        const hit = String(out || '').match(/\{[\s\S]*\}/)
-        let plan = { merges: [] }
-        try {
-          plan = hit ? JSON.parse(hit[0]) : { merges: [] }
-        } catch (error) {
-          log.debug?.(`合并 ${who}：模型输出不是合法 JSON，跳过`)
-          continue
-        }
-        const arr = Array.isArray(plan.merges) ? plan.merges : []
-        if (!arr.length) continue
-        const s = load()
-        for (const g of arr) {
-          const ids = (g.ids || []).map(String)
-          const text = String(g.text || '').trim()
-          if (ids.length < 2 || !text) continue
-
-          const allowed = new Set(soft.map((x) => String(x.id)))
-          const members = s.items.filter(
-            (m) => ids.includes(String(m.id)) && allowed.has(String(m.id)) && isCurrent(m),
-          )
-          if (members.length < 2) continue
-          const keep = members.reduce((a, b) =>
-            (Number(a.importance) || 0) >= (Number(b.importance) || 0) ? a : b,
-          )
-          keep.text = text
-          keep.mergedAt = Date.now()
-          keep.mergedFrom = (keep.mergedFrom || 0) + members.length
-          for (const m of members) {
-            if (m !== keep) {
-              m.invalidAt = Date.now()
-              m.validUntil = m.invalidAt
-              merged++
-            }
-          }
-        }
-        save(s)
-      } catch (error) {
-        log.warn(`合并 ${who} 的记忆失败：`, error.message)
-      }
-    }
-    if (groups) log.info(`记忆合并：看了 ${groups} 组、调了 ${calls} 次模型，并掉 ${merged} 条`)
-    return { groups, calls, merged }
-  }
-
-  async function learnSelfStyle() {
-    const version = shared.forgetVersion()
-    const s = load()
-    const pool = Object.entries(s.styles || {})
-      .filter(([k]) => k !== 'self' && profileKey(k))
-      .flatMap(([, v]) => v)
-    if (pool.length < 3) return
-    try {
-      const out = await generate({
-        module: 'memory',
-        usageTask: '整理说话习惯',
-        cfg: getConfig(),
-        system: `你是「${selfName(getConfig())}」。下面是你和不同的人聊天时注意到的说话习惯，以及你自己已经养成的说法。挑出你和大家聊久了、自然会被带上的说话方式（口头禅、语气词、发消息的节奏），保持你原本的性格，不超过 6 条，每条不超过 20 字。只输出 JSON 数组。`,
-        text: `已经养成的：\n${
-          styleOf('self')
-            .map((x) => '- ' + x)
-            .join('\n') || '（还没有）'
-        }\n\n大家的说话习惯：\n${pool.map((x) => '- ' + x).join('\n')}`,
-        maxTokens: 800,
-        temperature: 0.3,
-      })
-      if (version !== shared.forgetVersion()) return
-      const m = out.match(/\[[\s\S]*\]/)
-      const arr = m
-        ? JSON.parse(m[0]).map((t) => String(typeof t === 'string' ? t : t?.text || ''))
-        : []
-      if (arr.length) setStyle('self', arr)
-    } catch (error) {
-      log.warn('沉淀说话方式失败：', error.message)
-    }
-  }
-
-  function enabledForReview() {
-    const cfg = getConfig()
-    return (
-      !shared.closed() &&
-      cfg.enabled !== false &&
-      !cfg.debug &&
-      cfg.memory.enabled &&
-      cfg.memory.dailyConsolidate !== false
-    )
-  }
-
-  function recentBatch(chatId: string) {
-    const state = load()
-    const now = Date.now()
-    const cfg = getConfig().memory
-    const hours = isPrivateRoom(chatId) && cfg.shortTerm !== false ? (cfg.shortTermHours ?? 2) : 24
-    const since = now - hours * 3600_000
-    const first = dayKey(new Date(since))
-    const today = dayKey(new Date(now))
-    const batch: { day: string; index: number; line: Record<string, any> }[] = []
-    for (const day of hub
-      .chatLogDays()
-      .filter((d) => d >= first && d <= today)
-      .sort()
-      .reverse()) {
-      const rows = hub.chatLogOf(day)
-      const progress = state.processed?.[day]
-      let start = progress?.offset || 0
-      let skip = progress?.chats?.[chatId] || 0
-      while (skip && start < progress.end && start < rows.length) {
-        if (rows[start].chatId === chatId) skip--
-        start++
-      }
-      start = Math.max(start, progress?.attempted?.[chatId] || 0)
-      for (let index = rows.length - 1; index >= start && batch.length < EXTRACT_LINES; index--) {
-        const line = rows[index]
-        if (
-          line.chatId !== chatId ||
-          line.t < since ||
-          line.t > now ||
-          line.who === 'bot' ||
-          isSelf(line.uid) ||
-          isIdleDone(progress, index) ||
-          !eligibleLine(chatId, line, state)
-        )
-          continue
-        batch.push({ day, index, line: { ...line } })
-      }
-      if (batch.length === EXTRACT_LINES || progress?.attempted?.[chatId]) break
-    }
-    return batch.reverse()
-  }
-
-  let scanned = ''
-  function pendingReview() {
-    const cfg = getConfig().memory
-    const state = load()
-    const now = Date.now()
-    const today = dayKey()
-    if (!cfg.reviewFallback || !cfg.extractDailyBatches ||
-        (state.extractBatches?.day === today && state.extractBatches.count >= cfg.extractDailyBatches) ||
-        now - Math.max(state.lastConsolidate?.at || 0, state.reviewAttemptAt || 0) < 6 * 3600_000)
-      return
-    const revision = hub.chatLogRevision?.()
-    const stamp = JSON.stringify([revision, shared.forgetVersion(), today])
-    if (revision != null && scanned === stamp) return
-    const since = now - 24 * 3600_000
-    const first = dayKey(new Date(since))
-    const groups = new Map<string, ReturnType<typeof recentBatch>>()
-    for (const day of hub.chatLogDays().filter(d => d >= first && d <= today).sort()) {
-      const rows = hub.chatLogOf(day)
-      const progress = state.processed?.[day]
-      const skip = new Map<string, number>()
-      for (let index = progress?.offset || 0; index < rows.length; index++) {
-        const line = rows[index]
-        const id = line.chatId
-        if (index < progress?.end && progress.chats?.[id]) {
-          const n = skip.get(id) ?? progress.chats[id]
-          if (n > 0) {
-            skip.set(id, n - 1)
-            continue
-          }
-        }
-        if (line.t < since || !(line.t <= now) || line.who === 'bot' || isSelf(line.uid) ||
-            index < (progress?.attempted?.[id] || 0) || isIdleDone(progress, index) ||
-            (!isPrivateRoom(id) && !isSharedRoom(id)) || isSandboxRoom(id) || !eligibleLine(id, line, state)) continue
-        const batch = groups.get(id) ?? []
-        if (!batch.length) groups.set(id, batch)
-        if (batch.length < EXTRACT_LINES) batch.push({ day, index, line: { ...line } })
-      }
-    }
-    const selected = [...groups.values()].filter(batch => batch.length >= 50)
-      .sort((a, b) => a[0].line.t - b[0].line.t)[0]
-    if (!selected) scanned = stamp
-    return selected
-  }
-
-  async function organizeMemory(chatId: string) {
-    return review(chatId, false)
-  }
-
-  async function review(chatId: string, fallback: boolean) {
-    if (isSandboxRoom(chatId) || !enabledForReview() || (!fallback && !(isPrivateRoom(chatId) || isSharedRoom(chatId))))
-      return { ok: false, message: '当前会话未开启自主整理' }
-    if (busy) return { ok: false, message: '已有整理任务，本轮无需重试' }
-    busy = true
-    try {
-      await hub.ensureChatLog?.()
-      shared.refresh?.()
-      const version = shared.forgetVersion()
-      const batch = fallback ? pendingReview() : recentBatch(chatId)
-      if (!batch?.length) return { ok: true, message: '没有需要整理的新发言' }
-      if (fallback) chatId = batch[0].line.chatId
-      if (deps.modelReady && !(await deps.modelReady()))
-        return { ok: false, message: '整理模型暂不可用，本轮无需重试' }
-      const byDay = Map.groupBy(batch, (row) => row.day)
-      const valid = () => enabledForReview() && (!fallback || getConfig().memory.reviewFallback) && version === shared.forgetVersion()
-      if (!valid()) return { ok: false, message: '记忆设置或聊天内容已变化' }
-      shared.refresh?.()
-      const reserved = await reserveBatch('extract', (state) => {
-        if (fallback && Date.now() - Math.max(state.reviewAttemptAt || 0, state.lastConsolidate?.at || 0) < 6 * 3600_000)
-          throw Error('已有其他任务整理了记忆')
-        state.reviewAttemptAt = Date.now()
-        state.processed ??= {}
-        for (const [day, entries] of byDay) {
-          const saved = state.processed[day]
-          const progress =
-            saved && typeof saved === 'object' ? saved : { offset: 0, end: 0, chats: {} }
-          if (progress.attempted?.[chatId] > entries[0].index || progress.offset > entries[0].index)
-            throw Error('本批已有处理记录')
-          progress.attempted = { ...progress.attempted, [chatId]: entries.at(-1).index + 1 }
-          state.processed[day] = progress
-        }
-      })
-      if (!reserved) return { ok: false, message: '今天的整理批次已用完' }
-      if (!valid()) return { ok: false, message: '记忆设置或聊天内容已变化' }
-      const checkpoint = (added = 0) => {
-        const state = load()
-        state.lastConsolidate = {
-          day: dayKey(),
-          at: Date.now(),
-          added,
-          days: byDay.size,
-          autonomous: true,
-          fallback,
-        }
-        for (const [day, entries] of byDay) {
-          const current = hub.chatLogOf(day)
-          const stale = entries.some(({ index, line }) => {
-            const row = current[index]
-            return (
-              !row ||
-              row.forgottenAt ||
-              row.chatId !== chatId ||
-              row.uid !== line.uid ||
-              row.text !== line.text
-            )
-          })
-          if (!valid() || stale) throw Error('聊天内容已变化，已放弃本次整理')
-          const progress = state.processed[day]
-          progress.idle = markIdle(
-            progress,
-            entries.map((row) => row.index),
-          )
-        }
-        save(state)
-      }
-      const result = await extractLines(
-        chatId,
-        batch.map((row) => row.line),
-        checkpoint,
-        true,
-      )
-      if (!result.ok) return { ok: false, message: '本次整理失败，保留原记录，本轮无需重试' }
-      return { ok: true, added: result.added, message: '已整理当前会话的新发言' }
-    } finally {
-      busy = false
-      hintCache.tail = null
-    }
-  }
-
-  let tickBusy = false
-  async function tick() {
-    const { debug, memory: cfg } = getConfig()
-    if (debug || !cfg.enabled || tickBusy || busy || shared.closed()) return
-    tickBusy = true
-    try {
-      if (cfg.vector?.enabled) {
-        const indexed = () => index().docs.map((d) => d.it)
-        try {
-          await vector.sync(indexed(), indexed)
-          if (busy || shared.closed()) return
-          shared.refresh?.()
-          await buildAssoc()
-        } catch {
-          log.debug?.('向量索引同步失败，稍后再试')
-        }
-      }
-      const days = Number(cfg.keepChatlogDays)
-      if (cfg.gistEnabled !== false || !(days > 0) || busy) return
-      const cutoff = dayKey(new Date(Date.now() - days * 86400_000))
-      for (const day of hub.chatLogDays() || []) {
-        if (day < cutoff && !busy) await deleteLogAndProgress(day)
-      }
-    } finally {
-      tickBusy = false
-    }
-  }
-
-  async function catchUp() {
-    if (!enabledForReview() || !getConfig().memory.reviewFallback || busy || tickBusy) return
-    return review('', true)
   }
 
   return { dayKey, isIdleDone, safeGistText, compressDetails, consolidate, organizeMemory, catchUp, tick }
 }
+
+export { type ConsolidationState, CONFLICT_RETRIES } from './consolidation-writes.ts'

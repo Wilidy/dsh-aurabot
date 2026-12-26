@@ -20,12 +20,18 @@ export const hostProgram = (name: string) =>
 
 export function mainTool(name: string, session?: {
   platformTurn: boolean
+  separateTasks?: boolean
+  desktopShell?: boolean
   privateOwner?: boolean
   userId?: string
   participantRanks: number[]
 }, direct = false, review = false) {
   name = originalToolName(name)
   if (review) return name === 'aura-tool-task'
+  if ((name === 'pwsh' || name === 'bash') && session?.desktopShell) return true
+  if (session?.separateTasks && (hostProgram(name) || workerTool(name) ||
+      ['aura-tool-device_control', 'aura-tool-autotelic_run_python', 'aura-tool-autotelic_write_module',
+        'aura-tool-edit_local_text', 'aura-tool-import_workspace_file', 'aura-tool-workspace_output'].includes(name))) return false
   if (hostProgram(name)) return direct
   if (name === 'day_read' || name === 'recall')
     return direct && session?.privateOwner === true && session.participantRanks[0] === 5

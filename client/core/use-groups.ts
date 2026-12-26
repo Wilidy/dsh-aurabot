@@ -167,7 +167,7 @@ export function useGroups(ready: boolean, revision: unknown, navigation: unknown
       return true
     }
     async function add(parentId: string) {
-      const input = await askText('新分组名称', '', '请输入分组名称')
+      const input = await askText('新分组名称', '新分组1', '请输入分组名称')
       if (input === null) return
       const result = await apply({ type: 'add', parentId, label: input.trim() })
       const added = result?.groups.find(row => row.parentId === parentId && !tree.groups.some(old => old.id === row.id))

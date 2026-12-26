@@ -1,7 +1,6 @@
 import { readFileSync, realpathSync } from 'node:fs'
-import { resolve, sep } from 'node:path'
+import { sep } from 'node:path'
 import { mimeOf } from '../../../src/core/message/media/inspect.ts'
-import { fileURLToPath } from 'node:url'
 import { listPersonas, readPersona, personaNow, safeId } from '../../../src/persona/personas.ts'
 import { dataDir } from '../../../src/core/store/index.ts'
 import { elementBytes, fetchImage } from '../../../src/core/net/index.ts'
@@ -11,6 +10,7 @@ import type { PluginContext } from '../../../src/types/plugin/ctx.ts'
 import { permits } from '../../../src/core/config/permissions.ts'
 import { folderLimit, folderTools, registerFolderRoutes } from './folder.ts'
 import { createGalleryStore } from './store.ts'
+import { normalizeLocalPath, isLocalImageSource, matchesRecentLocalPath } from './local-images.ts'
 
 export function personaGalleryDir(personaId: string): string {
   const sid = safeId(personaId) || 'default'
@@ -33,45 +33,6 @@ export const config = Schema.object({
 })
 
 const MIN_MANAGE_AUTHORITY = 5
-
-function normalizeLocalPath(raw: string): string {
-  const text = String(raw || '').trim()
-  if (!text) return ''
-  if (/^file:\/\//i.test(text)) {
-    try {
-      return resolve(fileURLToPath(text))
-    } catch {
-      const stripped = text.replace(/^file:\/+/i, '')
-      return resolve(stripped)
-    }
-  }
-  if (/^[a-zA-Z]:[\\/]/.test(text) || text.startsWith('/')) {
-    return resolve(text)
-  }
-  return ''
-}
-
-function isLocalImageSource(raw: string): boolean {
-  const text = String(raw || '').trim()
-  return /^file:\/\//i.test(text) || /^[a-zA-Z]:[\\/]/.test(text) || text.startsWith('/')
-}
-
-function matchesRecentLocalPath(
-  recentItems: Array<{ element?: { attrs?: Record<string, unknown> } }>,
-  wantedPath: string,
-): boolean {
-  const target = normalizeLocalPath(wantedPath).toLowerCase()
-  if (!target) return false
-  for (const item of recentItems) {
-    const attrs = item?.element?.attrs || {}
-    for (const candidate of [attrs.url, attrs.src, attrs.file, attrs.path]) {
-      if (typeof candidate !== 'string' || !candidate.trim()) continue
-      const norm = normalizeLocalPath(candidate).toLowerCase()
-      if (norm && norm === target) return true
-    }
-  }
-  return false
-}
 
 export function apply(ctx: PluginContext) {
   ctx.prompt.section('gallery',

@@ -204,8 +204,10 @@ test('真实入站管线用同一份名单处理绑定、跨会话授权、黑�
   senders = ['boss']
   assert.equal((await block('private', 'boss')).ok, false)
   assert.equal((await block('private', 'guest')).ok, true)
+  cfg.permissions.level0 = ['chat']
   assert.equal(await pm('guest'), false)
   assert.equal(await group('guest'), false)
+  cfg.permissions.level0 = []
   assert.equal((await block('private', 'guest', 'remove')).ok, true)
   assert.equal(await pm('guest'), true)
   await pm('boss')
@@ -216,6 +218,16 @@ test('真实入站管线用同一份名单处理绑定、跨会话授权、黑�
     0,
   )
   assert.equal(await pm('guest'), false)
+  cfg.permissions.level0 = ['commands']
+  assert.equal(await pm('guest'), false)
+  cfg.permissions.level0 = ['chat']
+  assert.equal(await pm('guest'), true)
+  assert.equal(tool('grant_user_authority'), undefined)
+  assert.equal(tool('chat_whitelist'), undefined)
+  assert.equal(await send('group', 'unlisted', 'guest'), false)
+  cfg.permissions.level0 = []
+  assert.equal(await pm('guest'), false)
+  await pm('boss')
   assert.equal((await block('private', 'guest', 'remove')).ok, true)
   assert.equal(await pm('guest'), true)
   await pm('boss')

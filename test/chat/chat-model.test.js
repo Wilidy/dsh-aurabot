@@ -35,7 +35,7 @@ test('根配置只保留默认模型，旧账号和数字 ID 映射不能影响�
     rooms: { 'private:777#qq/bot': sel('old') },
     bots: { '["qq","bot","self"]': sel('old') }, pendingBots: { bot: sel('old') },
   })
-  assert.deepEqual(Object.keys(c.chatModels).sort(), ['groupDefault', 'privateDefault', 'vision'])
+  assert.deepEqual(Object.keys(c.chatModels).sort(), ['groupDefault', 'privateDefault'])
   assert.deepEqual(resolveChatModel(c, grp(777)), { ...sel('gdef'), source: 'groupDefault' })
   assert.equal(resolveChatModel(c, { kind: 'channel' }).model, 'gdef')
   assert.equal(resolveChatModel(c, { ...priv(777), platform: 'qq', botId: 'bot', selfId: 'self',
@@ -83,11 +83,11 @@ test('指定模型已移除时退回下一级，未读取时保留偏好，空�
 test('面板读写保留默认模型，丢弃旧会话映射', () => {
   const d = normalize({})
   const empty = { provider: '', model: '', reasoningEffort: '' }
-  assert.deepEqual(d.chatModels, { vision: empty, privateDefault: empty, groupDefault: empty })
+  assert.deepEqual(d.chatModels, { privateDefault: empty, groupDefault: empty })
   const a = mergeFromPanel(d, { chatModels: { privateDefault: sel('pdef'), vision: sel('vision') } })
   const b = mergeFromPanel(a, { chatModels: { privates: { 2: sel('b') }, groups: {} } })
   assert.deepEqual(b.chatModels, a.chatModels)
-  assert.deepEqual(b.chatModels.vision, sel('vision'))
+  assert.ok(!Object.hasOwn(b.chatModels, 'vision'))
   assert.equal(b.chatModels.privateDefault.model, 'pdef', '没动的默认保留')
   assert.deepEqual(
     normalize(JSON.parse(JSON.stringify(b))).chatModels,

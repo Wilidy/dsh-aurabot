@@ -39,12 +39,12 @@ export const defaultInboundAccess: InboundAccess = {
 type Actor = { platform: string; id: string }
 type Incoming = { type: string; channelId: string; userId: string }
 
-export function createInboundFilter(read: () => InboundAccess | undefined) {
+export function createInboundFilter(read: () => InboundAccess | undefined, allowLevelZero = () => false) {
   const membership = (bot: Actor, message: Incoming) =>
     listMembership(read() ?? defaultInboundAccess, bot, message)
   const accepts = (bot: Actor, message: Incoming) => membership(bot, message) === 'whitelisted'
   const filter = (session: Incoming & { bot?: Actor; platform?: string; botId?: string; authority?: number }) => {
-    if (!session || session.authority === 0) return false
+    if (!session || (session.authority === 0 && !allowLevelZero())) return false
     const bot = session.bot ?? { platform: session.platform || '', id: session.botId || '' }
     return !!bot.platform && !!bot.id && accepts(bot, session)
   }

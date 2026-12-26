@@ -1,4 +1,7 @@
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
+import { isHostOwner } from '../../../../src/core/runtime/host-owner.ts'
+import { pendingFile, restoreInProgress } from '../../backup/backup-files.ts'
+import { gitHistory, stageGitRevision } from '../../backup/git-history.ts'
 import {
   listBackups,
   pendingRestore,
@@ -9,10 +12,11 @@ import {
   cancelRestore,
 } from '../../backup/backup.ts'
 import { dataDir } from '../../../../src/core/store/index.ts'
-import { workspaceDirOf } from '../../../../src/core/config/workspace.ts'
+import { workspaceRootOf } from '../../../../src/core/config/workspace.ts'
 import { mergeFromPanel } from '../../../../src/core/config/index.ts'
 import {
   pushBackup,
+  redact,
   hasLocalGit,
   recordLocalBackup,
   listWebdavBackups,
@@ -26,6 +30,8 @@ import {
 } from '../../backup/reset.ts'
 
 export function registerBackups({
+  ctx = undefined,
+  dataLocked = () => false,
   database,
   http,
   VERSION,
@@ -36,6 +42,8 @@ export function registerBackups({
   setConfig,
 }) {
   const { route, readRaw, readBody } = http
+  let gitBusy = false
+  let receiving = false
   let gitProbe: Promise<boolean> | undefined
   const localGit = () => (gitProbe ??= hasLocalGit())
   let backupJob = null,
@@ -50,8 +58,53 @@ export function registerBackups({
   const backupAction = (run) => async (req) => {
     if (req.method !== 'POST' || req.headers?.['x-aurabot-backup'] !== '1')
       return { ok: false, message: '请从面板发起操作' }
+    if (gitBusy) return { ok: false, message: '正在读取 Git 备份，请稍后再试。' }
     return run(req)
   }
+  const restoreAction = run => backupAction(async req => {
+    if (receiving || restoreInProgress || dataLocked() || existsSync(pendingFile()))
+      return { ok: false, message: '请先完成或取消正在进行的数据操作。' }
+    receiving = true
+    try {
+      return await run(req)
+    } finally {
+      receiving = false
+    }
+  })
+  const gitAction = (rollback: boolean) => backupAction(async req => {
+    if (!isHostOwner(ctx, req)) return { ok: false, message: '仅主机主人可以操作 Git 备份。' }
+    const { source, confirmed, revision } = (await readBody(req)) || {}
+    if (source !== 'local' && source !== 'gitee') return { ok: false, message: '请选择 Git 备份来源。' }
+    if (rollback && confirmed !== true) return { ok: false, message: '请确认要回滚的记录。' }
+    if (gitBusy || receiving || restoreInProgress) return { ok: false, message: '备份任务正在进行。' }
+    const remote = source === 'gitee' ? { ...getConfig().backup?.remote } : undefined
+    const check = () => {
+      if (!isHostOwner(ctx, req) || isUnloaded?.()) throw Error('连接已失效，请刷新页面。')
+      if (dataLocked() || backupJob?.running || zipJob?.running || pushJob?.running)
+        throw Error('请先完成正在进行的备份、迁移或数据操作。')
+      if (rollback && existsSync(pendingFile())) throw Error('已有待恢复的备份，请先完成或取消。')
+      if (remote) {
+        const current = getConfig().backup?.remote
+        if (!current || (current.provider ?? 'gitee') !== 'gitee' ||
+          ['owner', 'repo', 'branch', 'token'].some(k => current[k] !== remote[k]))
+          throw Error('请先保存 Gitee 备份设置并刷新列表。')
+      }
+    }
+    gitBusy = true
+    try {
+      check()
+      if (rollback) return await stageGitRevision(source, revision, remote, check)
+      const list = await gitHistory(source, remote)
+      check()
+      return { ok: true, list }
+    } catch (error) {
+      return { ok: false, message: redact(error.message || '读取 Git 备份失败。', remote?.token) }
+    } finally {
+      gitBusy = false
+    }
+  })
+  route('/backup/git/history', gitAction(false))
+  route('/backup/git/rollback', gitAction(true))
   route('/backup/state', async () => {
     let snapshotsDir = dataDir('backups')
     try {
@@ -104,7 +157,7 @@ export function registerBackups({
     createBackup({
       database: database?.(),
       version: VERSION,
-      workspaceDir: workspaceDirOf(getConfig()),
+      workspaceDir: workspaceRootOf(getConfig()),
       onProgress: (p) => {
         zipJob = { ...zipJob, ...p }
       },
@@ -154,7 +207,7 @@ export function registerBackups({
   )
   route(
     '/backup/upload',
-    backupAction(async (req) => {
+    restoreAction(async (req) => {
       const buf = await readRaw(req, 2 * 1024 * 1024 * 1024 - 1)
       if (!buf.length) return { ok: false, message: '文件是空的' }
       try {
@@ -166,7 +219,7 @@ export function registerBackups({
   )
   route(
     '/backup/restore-path',
-    backupAction(async (req) => {
+    restoreAction(async (req) => {
       const path = String((await readBody(req)).path || '')
         .trim()
         .replace(/^"|"$/g, '')
@@ -264,7 +317,7 @@ export function registerBackups({
         const result = await createBackup({
           database: database?.(),
           version: VERSION,
-          workspaceDir: workspaceDirOf(getConfig()),
+          workspaceDir: workspaceRootOf(getConfig()),
           configOnly,
         })
         sourceName = result.name
@@ -304,7 +357,7 @@ export function registerBackups({
   )
   route(
     '/backup/remote/restore',
-    backupAction(async (req) => {
+    restoreAction(async (req) => {
       const r: any = getConfig().backup?.remote || {}
       if (r.provider !== 'webdav') return { ok: false, message: '先把云备份方式切到 WebDAV' }
       const name = String((await readBody(req)).name || '')
@@ -327,16 +380,23 @@ export function registerBackups({
     }
     const next = nextRemoteAt()
     if (!next) return
-    pushTimer = setTimeout(() => {
+    const runScheduled = () => {
       pushTimer = undefined
       const config = getConfig().backup?.remote
       if (!config?.enabled || !alive()) return
+      if (gitBusy) {
+        pushTimer = setTimeout(runScheduled, 30_000)
+        pushTimer.unref?.()
+        return
+      }
       scheduleRemoteBackup()
       if (config.provider === 'local') {
         if (!backupJob?.running && !zipJob?.running && !pushJob?.running) startZip()
       } else void doPush(true)
-    }, Math.max(1, Date.parse(next) - Date.now()))
+    }
+    pushTimer = setTimeout(runScheduled, Math.max(1, Date.parse(next) - Date.now()))
     pushTimer.unref?.()
   }
-  return { scheduleRemoteBackup, dispose }
+  const restoreBusy = () => gitBusy || receiving || restoreInProgress || existsSync(pendingFile())
+  return { scheduleRemoteBackup, dispose, restoreBusy }
 }

@@ -91,17 +91,19 @@ export async function openHistory(db: Database, scope: string, file?: string) {
       await tx.remove('sandbox_asset', { scope, id: asset })
     }
   }
+  async function removeMessages(tx: Database, ids: string[]) {
+    const links = await tx.get('sandbox_attachment', { scope, message: ids })
+    await tx.remove('sandbox_attachment', { scope, message: ids })
+    await tx.remove('sandbox_message', { scope, id: ids })
+    await releaseUnused(tx, links)
+  }
   async function trim(tx: Database) {
     for (;;) {
       const overflow = await tx.get('sandbox_message', { scope }, {
         sort: { seq: 'desc' }, offset: HISTORY_LIMIT, limit: PAGE_SIZE, fields: ['id', 'channel'],
       })
       if (!overflow.length) return
-      const ids = overflow.map(row => row.id)
-      const links = await tx.get('sandbox_attachment', { scope, message: ids })
-      await tx.remove('sandbox_attachment', { scope, message: ids })
-      await tx.remove('sandbox_message', { scope, id: ids })
-      await releaseUnused(tx, links)
+      await removeMessages(tx, overflow.map(row => row.id))
       if (overflow.length < PAGE_SIZE) return overflow[0].channel
     }
   }
@@ -161,6 +163,17 @@ export async function openHistory(db: Database, scope: string, file?: string) {
       return (await db.get('sandbox_message', { scope, channel, id }))[0]?.body
     },
     remove: (id: string) => write(id),
+    async clearChannel(channel: string) {
+      if (!channel) throw Error('未指定聊天频道')
+      await db.withTransaction(async tx => {
+        for (;;) {
+          const batch = await tx.get('sandbox_message', { scope, channel }, { fields: ['id'], limit: PAGE_SIZE })
+          if (!batch.length) return
+          await removeMessages(tx, batch.map(row => row.id))
+          if (batch.length < PAGE_SIZE) return
+        }
+      })
+    },
     async page(limit: number, before = '', channel = '') {
       const { messages, more } = await slice(limit, before, channel, false)
       return { messages, hasEarlier: more }

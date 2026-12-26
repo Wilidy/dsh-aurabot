@@ -23,11 +23,10 @@ import {
 import { promptMessage, textElements } from '../../packages/modules/chat/format/prompt-message.ts'
 import {
   WORKSPACE_TITLE,
-  TOOL_WORKSPACE_TITLE,
   workspaceDirOf,
   toolWorkspaceDirOf,
 } from '../../src/core/config/workspace.ts'
-import { archiveMappedSessions } from '../../packages/modules/chat/session/ownership.ts'
+import { archiveMappedSessions, recordHarnessSession } from '../../packages/modules/chat/session/ownership.ts'
 import { createMemoryStore } from '../helpers/memory-engine.js'
 import { normalize } from '../../src/core/config/index.ts'
 import { DEFAULT_GROUP_POLICY } from '../../src/chat/policy/rules/group.ts'
@@ -174,9 +173,8 @@ test('#94: 人物卡 Markdown 同步、好感度事件持久化、删除清理�
   assert.equal(removePersonCard(cardsDir, 'u1'), true)
 })
 
-test('#91 & #95: aurabot / aurabot-tool 工作区拆分，以及重置前归档所有映射工作区会话', async () => {
+test('#91 & #95: 重置仅归档已登记的会话，不影响同名或同目录的其他会话', async () => {
   assert.equal(WORKSPACE_TITLE, 'aurabot')
-  assert.equal(TOOL_WORKSPACE_TITLE, 'aurabot-tool')
 
   const cfgA = { workspaceDir: join(tmpdir(), 'ws-a') }
   const cfgB = { workspaceDir: join(tmpdir(), 'ws-b') }
@@ -188,7 +186,7 @@ test('#91 & #95: aurabot / aurabot-tool 工作区拆分，以及重置前归档�
     archivedSessionIds: ['s2'],
     list() {
       return [
-        { id: 'w1', title: 'aurabot', path: workspaceDirOf(cfgA), sessionIds: ['s1', 's2'] },
+        { id: 'w1', title: 'aurabot', path: workspaceDirOf(cfgA), sessionIds: ['s1', 's2', 'user-session'] },
         { id: 'w2', title: 'aurabot-tool', path: toolWorkspaceDirOf(cfgA), sessionIds: ['s3'] },
         { id: 'w3', title: 'Aurabot', path: join(tmpdir(), 'legacy'), sessionIds: ['s4'] },
         {
@@ -209,16 +207,14 @@ test('#91 & #95: aurabot / aurabot-tool 工作区拆分，以及重置前归档�
   const prevDataDir = process.env.AURABOT_DATA_DIR
   process.env.AURABOT_DATA_DIR = tempRoot
   try {
-    await archiveMappedSessions(registry, undefined, {
-      workspaceDirs: [workspaceDirOf(cfgA), toolWorkspaceDirOf(cfgA)],
-      workspaceTitles: [WORKSPACE_TITLE, TOOL_WORKSPACE_TITLE, 'Aurabot'],
-    })
+    for (const id of ['s1', 's2', 's3']) recordHarnessSession(id)
+    await archiveMappedSessions(registry)
   } finally {
     if (prevDataDir === undefined) delete process.env.AURABOT_DATA_DIR
     else process.env.AURABOT_DATA_DIR = prevDataDir
     cleanupDir(tempRoot)
   }
-  assert.deepEqual(archived.sort(), ['s1', 's3', 's4'])
+  assert.deepEqual(archived.sort(), ['s1', 's3'])
 })
 
 test('#96: 群聊默认策略参数已适度调高活跃度', () => {

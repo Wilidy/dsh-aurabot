@@ -3,101 +3,26 @@ import type { ChannelNickname } from '../../types/plugin/database.ts'
 import { importLegacyTables } from './migrations/sqlite.ts'
 import type { ConnectedBot } from '../../types/adapter/protocol.ts'
 import type { TargetType } from '../../types/core/target.ts'
-import { listMembership, type InboundAccess } from '../../chat/inbound/filter/global-access.ts'
-import { accountOwners, isOwnerOf, type Owner } from '../config/owners.ts'
+import { accountOwners, type Owner } from '../config/owners.ts'
 import { permits } from '../config/permissions.ts'
+import {
+  type SubjectKey,
+  type IdentityRow,
+  type Scope,
+  type Incoming,
+  type OwnerConfig,
+  identityModel,
+  identityKeys,
+  keyOf,
+  normalizeChannelIds,
+  channelLabel,
+  normalizeNicknames,
+  type Patch,
+  type Change,
+} from './identity-model.ts'
+import { createIdentityAuthority } from './identity-authority.ts'
 
-export type SubjectKind = 'user' | TargetType
-export interface SubjectKey {
-  platform: string
-  botId: string
-  kind: SubjectKind
-  id: string
-}
-interface IdentityRow extends SubjectKey {
-  name: string
-  alias: string
-  nickname: string
-  level: number | null
-  seen: number
-  channelId: string[]
-  botReviewed: boolean
-  is_bot: boolean
-  channelNicknames: ChannelNickname[]
-}
-type Scope = Pick<SubjectKey, 'platform' | 'botId'>
-type Incoming = {
-  type: TargetType
-  channelId: string
-  userId: string
-  userName?: string
-  memberName?: string
-  author?: { isBot?: boolean; name?: string; nick?: string }
-  channelName?: string
-}
-type OwnerConfig = { owners?: Owner[]; inboundAccess?: InboundAccess }
-
-declare module 'minato' {
-  interface Tables {
-    identity_subject: IdentityRow
-  }
-}
-
-export const identityModel = {
-  platform: 'string',
-  botId: 'string',
-  kind: 'string',
-  id: 'string',
-  name: 'string',
-  alias: 'string',
-  nickname: 'string',
-  level: { type: 'integer', nullable: true, initial: null },
-  seen: 'double',
-  channelId: { type: 'json', initial: [] },
-  botReviewed: { type: 'boolean', initial: false },
-  is_bot: { type: 'boolean', initial: false },
-  channelNicknames: { type: 'json', initial: [] },
-} as const
-export const identityKeys = ['platform', 'botId', 'kind', 'id'] as const
-const keyOf = (key: SubjectKey) => JSON.stringify(identityKeys.map((k) => key[k]))
-function normalizeChannelIds(raw: unknown): string[] {
-  let source = raw
-  if (typeof source === 'string') {
-    const trimmed = source.trim()
-    if (!trimmed) return []
-    try {
-      source = JSON.parse(trimmed)
-    } catch {
-      return []
-    }
-  }
-  if (!Array.isArray(source)) return []
-  const out: string[] = []
-  const seen = new Set<string>()
-  for (const item of source) {
-    const id = String(item ?? '').trim()
-    if (!id || seen.has(id)) continue
-    seen.add(id)
-    out.push(id)
-  }
-  return out
-}
-function channelLabel(name: unknown, id: string) {
-  const text = typeof name === 'string' ? name.trim() : ''
-  return text === id ? '' : text
-}
-
-function normalizeNicknames(raw: unknown): ChannelNickname[] {
-  if (!Array.isArray(raw)) return []
-  return raw.filter((item) =>
-    (item?.type === 'group' || item?.type === 'channel') &&
-    typeof item.channelId === 'string' && item.channelId &&
-    typeof item.nickname === 'string' && item.nickname.trim(),
-  )
-}
-
-type Patch = Partial<Omit<IdentityRow, keyof SubjectKey>>
-type Change = { key: SubjectKey; patch: Patch | null }
+export { type SubjectKind, type SubjectKey, identityModel, identityKeys } from './identity-model.ts'
 
 export function createIdentityDirectory(
   location: () => string,
@@ -262,110 +187,16 @@ export function createIdentityDirectory(
     }
     for (const { key, patch } of pending.values()) change(key, patch)
   }
-  function levels(key: SubjectKey) {
-    return [
-      rows.get(keyOf(key)),
-      ...(key.botId ? [rows.get(keyOf({ ...key, botId: '' }))] : []),
-    ].filter((r): r is IdentityRow => r?.level != null)
-  }
-  function owner(key: SubjectKey) {
-    return key.kind === 'user' && (isOwnerOf(config(), key.id, key.platform, key.botId) ||
-      accountOwners(config(), key.platform, key.botId).some(row => row.userId === key.id))
-  }
-  function level(key: SubjectKey): number {
-    if (!db || closed || key.kind !== 'user') return 0
-    const membership = listMembership(
-      config().inboundAccess,
-      { platform: key.platform, id: key.botId },
-      {
-        type: 'private',
-        userId: key.id,
-        channelId: key.id,
-      },
-    )
-    if (membership === 'blacklisted') return 0
-    if (owner(key)) {
-      const binding = accountOwners(config(), key.platform, key.botId).find(
-        (row) => row.userId === key.id,
-      )
-      return binding?.role ?? 5
-    }
-    const rows = levels(key)
-    if (rows.some((row) => row.level === 0)) return 0
-    const grant = Number(rows.find((row) => row.botId === key.botId)?.level ?? rows[0]?.level ?? 1)
-    return grant === 5 ? 4 : grant
-  }
-  function authority(scope: Scope, message: Incoming) {
-    if (
-      listMembership(
-        config().inboundAccess,
-        { platform: scope.platform, id: scope.botId },
-        message,
-      ) === 'blacklisted'
-    )
-      return 0
-    return level({ ...scope, kind: 'user', id: message.userId })
-  }
-  function checkRange(value: number | null) {
-    if (value !== null && (!Number.isInteger(value) || value < 0 || value > 5))
-      throw new Error('权限等级范围是 0 至 5')
-  }
-  function protectGrant(key: SubjectKey) {
-    if (key.kind === 'user' && levels(key).some((row) => Number(row.level) >= 4)) {
-      throw Error('已有管理员权限，请通过授权工具或部署者控制台管理')
-    }
-  }
-  function checkLevel(key: SubjectKey, value: number | null) {
-    if (key.kind !== 'user') throw Error('只有用户可以设置权限等级')
-    checkRange(value)
-    protectGrant(key)
-    if (owner(key) && value !== null && value !== level(key))
-      throw new Error('主人权限由接入配置管理')
-  }
-  function writeGrant(
-    key: SubjectKey,
-    value: number,
-    change: (key: SubjectKey, patch: Patch) => void,
-  ) {
-    checkRange(value)
-    if (value === 5) throw Error('五级仅限通过机器人私聊验证绑定的唯一主人')
-    const owners = config().owners || []
-    const binding = accountOwners(config(), key.platform, key.botId).find(
-      (row) => row.userId === key.id,
-    )
-    if (owner(key)) {
-      if ((binding?.role ?? 5) === value) return
-      if (
-        !binding?.botId ||
-        !updateOwners ||
-        owners.some((row) => row.platform === key.platform && row.userId === key.id && !row.botId)
-      )
-        throw Error('此账号使用跨实例或内置绑定，请先在机器人设置中管理绑定')
-      change(key, { level: value < 4 ? value : null })
-      return () =>
-        updateOwners(
-          value < 4
-            ? owners.filter((row) => row !== binding)
-            : owners.map((row) => (row === binding ? { ...row, role: 4 as const } : row)),
-        )
-    } else {
-      change(key, { level: value })
-    }
-  }
-  function validateLevel(key: SubjectKey, value: number) {
-    checkLevel(key, value)
-    if (
-      !Number.isInteger(value) ||
-      (key.kind === 'user' && !owner(key) && ((!key.botId && value !== 0) || value >= 4))
-    ) {
-      throw Error('高权限账号需要私聊验证；跨实例规则仅用于封禁')
-    }
-  }
+  const { levels, owner, level, authority, protectGrant, checkLevel, writeGrant, validateLevel } =
+    createIdentityAuthority(rows, config, () => !!db && !closed, updateOwners)
   return {
     attach,
     validateLevel,
     publish,
     authority,
+    isLevelZero(scope: Scope, userId: string) {
+      return !!db && !closed && levels({ ...scope, kind: 'user', id: userId }).some(row => row.level === 0)
+    },
     level,
     isBot(scope: Scope, id: string) {
       return rows.get(keyOf({ ...scope, kind: 'user', id }))?.is_bot === true

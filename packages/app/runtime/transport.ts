@@ -6,16 +6,12 @@ import { renderComponents } from '../../../src/core/module/context/application.t
 import { currentSendSession } from '../../../src/core/bot/send-events.ts'
 import { sandboxAdapterId } from '../../../src/core/bot/sandbox.ts'
 import { accountOwners } from '../../../src/core/config/owners.ts'
-import { permits } from '../../../src/core/config/permissions.ts'
+import { admitsLevelZero, permits } from '../../../src/core/config/permissions.ts'
 import { canDelegate, commandKey } from '../../../src/chat/policy/rules/delegation.ts'
 import { oneBotAccountId, oneBotModule } from '../../../src/core/config/state/onebot.ts'
 import type { IdentityDirectory } from '../../../src/core/store/identity.ts'
 import { ownerCode, type OwnerPairing } from '../../../src/core/bot/owner-pairing.ts'
-import {
-  createInboundFilter,
-  defaultInboundAccess,
-  listMembership,
-} from '../../../src/chat/inbound/filter/global-access.ts'
+import { createInboundFilter, defaultInboundAccess, listMembership } from '../../../src/chat/inbound/filter/global-access.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { h, isElement, normalize, toText } from '../../../src/core/message/element/element.ts'
 import type { createSendEvents } from '../../../src/core/bot/send-events.ts'
@@ -37,31 +33,8 @@ import type { LlmHandler } from '../../../src/types/plugin/pipeline.ts'
 import type { AurabotConfig } from '../../../src/core/config/shape/defaults.ts'
 import type { AreaLogger } from '../../../src/core/support/log/logger.ts'
 import { redact } from '../../../src/core/support/log/redact.ts'
-
-function addressedToBot(bot: BotLike, message: InboundMessage, wakeWords: string[]) {
-  if (message.type === 'private') return true
-  const elements = message.elements ?? []
-  if (
-    bot.selfId &&
-    elements.some(
-      (el) =>
-        (el.type === 'at' && el.attrs.type !== 'all' && String(el.attrs.id) === bot.selfId) ||
-        (el.type === 'quote' &&
-          el.children?.some(
-            (child) => child.type === 'author' && String(child.attrs.id) === bot.selfId,
-          )),
-    )
-  )
-    return true
-  if (elements.some((el) => el.type === 'at')) return false
-  const text = elements.length
-    ? elements
-        .filter((el) => el.type === 'text')
-        .map((el) => el.attrs.content)
-        .join('')
-    : message.content || ''
-  return wakeWords.some((word) => word && text.includes(word))
-}
+import { addressedToBot } from './addressed-to-bot.ts'
+import { containsLinkCode, redeemLinkCode } from '../../../src/core/store/link-codes.ts'
 
 interface TransportOptions {
   filter?: ReturnType<typeof createInboundFilter>
@@ -86,7 +59,7 @@ interface TransportOptions {
 
 export function createTransport({
   getConfig,
-  filter = createInboundFilter(() => getConfig().inboundAccess),
+  filter = createInboundFilter(() => getConfig().inboundAccess, () => admitsLevelZero(getConfig())),
   log,
   speak,
   emit,
@@ -135,6 +108,7 @@ export function createTransport({
     const slot = slots.get(session)
     if (slot) await slot.previous
     try {
+      if (!permits(getConfig(), session.authority, 'chat')) return
       return await respond(session)
     } finally {
       slot?.finish()
@@ -214,6 +188,19 @@ export function createTransport({
         return privateNotice(bot, message, '该实例未开启私聊，请检查接入范围')
       if (fromAdapter && replayedQQ(bot, message)) return
       const body = message.content?.trim() || toText(message.elements ?? []).trim()
+      if (containsLinkCode(body) || (message.elements && containsLinkCode(toText(message.elements)))) {
+        const scope = { platform: bot.platform, botId: bot.id }
+        if (!fromAdapter || message.type !== 'private' || !hasOwner(bot) || !bot.selfId ||
+          bot.platform === 'sandbox' || adapterRegistry.instanceOf(bot.platform, bot.id) === sandboxAdapterId ||
+          message.author?.isBot || message.userId === bot.selfId || botRegistry.get(bot.id, bot.platform) !== bot ||
+          filter.membership(bot, message) === 'blacklisted' || directory.authority(scope, message) <= 0 ||
+          directory.isBot(scope, message.userId) || !acceptsGroup({ ...message, ...scope, bot })) return
+        const linked = await redeemLinkCode(directory, body, { platform: bot.platform, id: message.userId })
+          .catch(() => false)
+        if (linked) await directory.observe(scope, message)
+        await bot.sendPrivateMessage(message.userId, linked ? '已关联两个平台的身份，账号权限保持不变。' : '关联失败，请核对平台、验证码和已有身份分组。')
+        return
+      }
       const code = ownerCode(body) || (message.content && message.elements && ownerCode(toText(message.elements)))
       if (code) {
         if (
@@ -281,8 +268,10 @@ export function createTransport({
         void directory.resolveChannelName?.(bot, message.type, message.channelId)
       const nickname = directory.nickname?.({ ...scope, id: message.userId, kind: 'user' })
       if (nickname) message = { ...message, userName: nickname }
-      if (!authority) return privateNotice(bot, message, '用户权限为 0，请检查身份目录')
-      const admitted = () => acceptsGroup({ ...message, platform: bot.platform, botId: bot.id, bot, authority })
+      const admittedLevel = () => authority > 0 || (authority === 0 && admitsLevelZero(getConfig()) &&
+        directory.isLevelZero(scope, message.userId) && filter.accepts(bot, message))
+      if (!admittedLevel()) return privateNotice(bot, message, '用户权限为 0，请检查身份目录')
+      const admitted = () => admittedLevel() && acceptsGroup({ ...message, platform: bot.platform, botId: bot.id, bot, authority })
       if (!admitted() || beforeMessage(bot, message)) return
       if (fromAdapter && allowed(bot) && accepts(bot, message.type, message.channelId))
         onReceive?.(bot, message)

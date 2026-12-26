@@ -6,6 +6,11 @@ import test from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { ROOT } from '../../scripts/client-options.mjs'
 
+test('Harness 从 GitHub 源码构建控制台时可安装数字动效运行依赖', () => {
+  const { dependencies } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+  assert.ok(dependencies['@number-flow/react'])
+})
+
 test('源码版按实际前端依赖复用缓存，失败时保留可用产物', async (t) => {
   mkdirSync(join(ROOT, '.build'), { recursive: true })
   const dir = mkdtempSync(join(ROOT, '.build', 'source-runtime-'))

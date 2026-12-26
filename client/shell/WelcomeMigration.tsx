@@ -90,7 +90,8 @@ export function WelcomeMigration({ visible, next, refresh, manual = false }) {
       }
       return get('/panel/v1/preview')
     }
-    detect().then((data) => {
+    const pause = attempt ? new Promise(resolve => setTimeout(resolve, 600)) : null
+    Promise.all([detect(), pause]).then(([data]) => {
       if (!alive) return
       if (!manual && !data.detected) return setPreview({ detected: false })
       if (!data.ok) return setError(data.message || '旧数据检测失败')
@@ -251,7 +252,7 @@ export function WelcomeMigration({ visible, next, refresh, manual = false }) {
             )}
           </>
         ) : !preview ? (
-          !error && '正在检查本机数据目录…'
+          !error && <div className="ab-v1-line" role="status"><i className="ab-spin" aria-hidden />正在检查本机数据目录…</div>
         ) : !mode ? (
           <>
             <div className="ab-v1-warning">

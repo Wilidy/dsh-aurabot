@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
+import { workspaceWriteDir } from '../../../src/core/runtime/workspace-scope.ts'
 import { workspaceDirOf } from '../../../src/core/config/workspace.ts'
 import { permits } from '../../../src/core/config/permissions.ts'
 import { defineTool, str } from '../../../src/tools/index.ts'
@@ -8,7 +9,7 @@ import { defineTool, str } from '../../../src/tools/index.ts'
 type Bucket = 'uploads' | 'imports' | 'outputs'
 
 export async function taskBucket(cfg, bucket: Bucket, scope?: { target: any; user: string }) {
-  const root = workspaceDirOf(cfg)
+  const root = workspaceWriteDir(cfg)
   await mkdir(root, { recursive: true })
   const base = await realpath(root)
   const parts: string[] = [bucket]

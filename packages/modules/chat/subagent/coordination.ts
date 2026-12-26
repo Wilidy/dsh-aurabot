@@ -107,7 +107,7 @@ export function createCoordination(deps) {
   function tools(resolve) {
     function actor() {
       const c = resolve()
-      if (!c || c.review || !available() || c.rank < 1 || !permits(getConfig(), c.rank, 'tools')) deny()
+      if (!c || c.review || !available() || !permits(getConfig(), c.rank, 'tools')) deny()
       return c
     }
     async function submit(t: Task, value: string) {

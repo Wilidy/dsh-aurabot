@@ -1,110 +1,127 @@
 import React from './react.ts'
-import { artworkClicks, artworkFrames, backgroundClick } from './artwork-motion.ts'
+import { artworkClicks, artworkFrames, artworkIdle, backgroundClick } from './artwork-motion.ts'
 
 type Motif = { dark: boolean; id: string }
+
+function traceEdges(root: HTMLElement, box: HTMLElement, accent: string, angle: () => number) {
+  const paths = Array.from(box.querySelectorAll<SVGPathElement>('.ab-edge-light'))
+  const span = .24
+  let current: SVGPathElement | undefined
+  let trace: Animation | undefined
+  let timer: ReturnType<typeof setTimeout>
+  let frame = 0, x = 0, y = 0, index = 0
+  let reverse = Math.random() < .5
+  const dodge = (event: PointerEvent) => {
+    if (event.pointerType !== 'mouse' || !current || current.hasAttribute('data-dodging')) return
+    x = event.clientX
+    y = event.clientY
+    if (frame) return
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      const progress = trace?.effect?.getComputedTiming().progress
+      if (!current || progress == null) return
+      const matrix = current.getScreenCTM()
+      if (!matrix) return
+      const length = current.getTotalLength()
+      const head = progress * (1 + span)
+      for (let i = 0; i <= 10; i++) {
+        const t = head - span * i / 10
+        if (t < 0 || t > 1) continue
+        const p = current.getPointAtLength(t * length).matrixTransform(matrix)
+        if (Math.hypot(x - p.x, y - p.y) <= 76) {
+          current.setAttribute('data-dodging', '')
+          break
+        }
+      }
+    })
+  }
+  const stop = () => {
+    clearTimeout(timer)
+    trace?.cancel()
+    trace = undefined
+    current = undefined
+  }
+  const launch = () => {
+    if (document.hidden || !paths.length) return
+    const cycle = accent === 'coffee' ? 2 : 1
+    const offset = accent === 'coffee' ? angle() / 30 : 0
+    current = paths[(index % cycle + paths.length - offset) % paths.length]
+    current.removeAttribute('data-dodging')
+    const duration = accent === 'mono' ? 10000 : 15000
+    trace = current.animate([
+      { strokeDashoffset: String(span), opacity: 0 },
+      { opacity: .48, offset: .14 },
+      { opacity: .48, offset: .86 },
+      { strokeDashoffset: '-1', opacity: 0 },
+    ], { duration, direction: reverse ? 'reverse' : 'normal' })
+    if (++index % cycle === 0) reverse = !reverse
+    trace.onfinish = () => {
+      current = undefined
+      timer = setTimeout(launch, 22000 + Math.random() * 18000)
+    }
+  }
+  const reset = () => {
+    stop()
+    if (!document.hidden) timer = setTimeout(launch, 4000)
+  }
+  root.addEventListener('pointermove', dodge, { passive: true, capture: true })
+  document.addEventListener('visibilitychange', reset)
+  reset()
+  return {
+    pause(duration: number) {
+      stop()
+      timer = setTimeout(launch, duration + 12000)
+    },
+    dispose() {
+      stop()
+      root.removeEventListener('pointermove', dodge, true)
+      document.removeEventListener('visibilitychange', reset)
+      if (frame) cancelAnimationFrame(frame)
+    },
+  }
+}
 
 function useArtworkMotion(accent: string, dark: boolean) {
   const ref = React.useRef(null)
   React.useEffect(() => {
     const box: HTMLElement = ref.current
-    if (!box?.querySelector || typeof ResizeObserver === 'undefined') return
-    const glow = box.querySelector<HTMLElement>('.ab-edge-glow')
-    const root = box.closest<HTMLElement>('.ab-root')
-    if (!glow?.animate || !root || !box.animate) return
-    const paths = Array.from(box.querySelectorAll<SVGPathElement>('[data-flight]'))
-    const samples = new Map<SVGPathElement, Keyframe[]>()
-    let flight: Animation | undefined
+    const root = box?.closest?.<HTMLElement>('.ab-root')
+    if (!root || !box.animate) return
     let motion: Animation | undefined
-    let timer: ReturnType<typeof setTimeout>
-    let index = 0
-    let reverse = Math.random() < .5
-    let frame = 0, x = 0, y = 0
-    const dodge = (event: PointerEvent) => {
-      if (event.pointerType !== 'mouse' || glow.hasAttribute('data-dodging') || flight?.playState !== 'running') return
-      x = event.clientX
-      y = event.clientY
-      if (frame) return
-      frame = requestAnimationFrame(() => {
-        frame = 0
-        if (flight?.playState !== 'running') return
-        const rect = glow.getBoundingClientRect()
-        if (Math.hypot(x - rect.left - rect.width / 2, y - rect.top - rect.height / 2) <= 76)
-          glow.setAttribute('data-dodging', '')
-      })
-    }
-    function launch() {
-      const cycle = accent === 'coffee' ? 2 : 1
-      const offset = accent === 'coffee' ? angle / 30 : accent === 'mono' ? angle / 60 : 0
-      const path = paths[(index % cycle + paths.length - offset) % paths.length]
-      if (!path || !box.clientWidth || !glow || document.hidden) return
-      let frames = samples.get(path)
-      if (!frames) {
-        const matrix = path.getCTM()
-        if (!matrix) return
-        const length = path.getTotalLength()
-        frames = Array.from({ length: 101 }, (_, i) => {
-          const t = i / 100
-          const point = path.getPointAtLength(length * t).matrixTransform(matrix)
-          return {
-            transform: 'translate3d(' + point.x + 'px,' + point.y + 'px,0)',
-            opacity: Math.min(.32, t * 2.4, (1 - t) * 2.4),
-          }
-        })
-        samples.set(path, frames)
-      }
-      glow.removeAttribute('data-dodging')
-      glow.style.color = path.getAttribute('color')!
-      const duration = Number(path.dataset.flight) * 1000
-      flight = glow.animate(frames, { duration, direction: reverse ? 'reverse' : 'normal' })
-      if (++index % cycle === 0) reverse = !reverse
-      timer = setTimeout(launch, duration + 22000 + Math.random() * 18000)
-    }
-    const finishDodge = () => {
-      if (glow.hasAttribute('data-dodging')) flight?.cancel()
-    }
-    glow.addEventListener('transitionend', finishDodge)
     const tapped = artworkClicks()
     const rotor = box.querySelector<SVGGElement>('.ab-knot-turn') ?? box
     let angle = 0
-    const react = (event: MouseEvent) => {
-      if (document.hidden || !tapped(performance.now(), backgroundClick(event))) return
+    const edges = traceEdges(root, box, accent, () => angle)
+    let lastMotion = -Infinity
+    const play = () => {
+      const now = performance.now()
+      if (now - lastMotion < 18000) return
+      lastMotion = now
       const next = artworkFrames(accent, angle)
       angle = next.angle
+      if (accent === 'mono' || accent === 'coffee') edges.pause(next.duration)
       motion?.cancel()
       motion = rotor.animate(next.transforms.map(transform => ({
         transform, easing: 'cubic-bezier(.4,0,.25,1)',
       })), { duration: next.duration, fill: 'forwards' })
-      if (accent === 'mono' || accent === 'coffee') {
-        flight?.cancel()
-        clearTimeout(timer)
-        timer = setTimeout(launch, next.duration + 12000)
-      }
       motion.onfinish = () => {
         if (accent === 'mono') angle = 0
         rotor.style.transform = angle ? 'rotate(' + angle + 'deg)' : ''
         motion?.cancel()
       }
     }
-    const reset = () => {
-      flight?.cancel()
-      clearTimeout(timer)
-      if (!document.hidden) timer = setTimeout(launch, 4000)
+    const idle = artworkIdle(box.ownerDocument, play)
+    const react = (event: MouseEvent) => {
+      if (document.hidden || !tapped(performance.now(), backgroundClick(event))) return
+      play()
+      idle.schedule()
     }
-    const observer = new ResizeObserver(() => { samples.clear(); reset() })
-    observer.observe(box)
-    root.addEventListener('pointermove', dodge, { passive: true, capture: true })
     root.addEventListener('click', react, true)
-    document.addEventListener('visibilitychange', reset)
     return () => {
-      observer.disconnect()
-      glow.removeEventListener('transitionend', finishDodge)
-      document.removeEventListener('visibilitychange', reset)
+      idle.dispose()
+      edges.dispose()
       root.removeEventListener('click', react, true)
-      root.removeEventListener('pointermove', dodge, true)
-      if (frame) cancelAnimationFrame(frame)
       rotor.style.transform = ''
-      clearTimeout(timer)
-      flight?.cancel()
       motion?.cancel()
     }
   }, [accent, dark])
@@ -129,7 +146,7 @@ function Whale({ dark, id }: Motif) {
         </linearGradient>
       </defs>
       <path className="ab-fin" d={fin} fill={'url(#' + id + ')'} stroke={'url(#' + id + 'edge)'} strokeWidth={dark ? 1.6 : 3} />
-      <path d={fin} data-flight="15" visibility="hidden" color={dark ? "#88caff" : "#497fde"} />
+      <path d={fin} className="ab-edge-light" pathLength="1" color={dark ? "#88caff" : "#497fde"} />
       {dark && <path d="M1052 1080 Q1081 1021 1090 988" stroke="#5674a0" opacity=".7" strokeWidth="1.5" fill="none" />}
       {dark && <path d="M1184 888 C1280 789 1332 872 1404 782 Q1424 758 1436 767"
         stroke="#779ed4" opacity=".82" strokeWidth="1.4" fill="none" />}
@@ -164,7 +181,7 @@ function Ribbons({ dark, id }: Motif) {
         </g>
       </svg>
       <g transform="translate(1450 1045) scale(3.12)">
-        {[0, 60, 120, 180, 240, 300].map(angle => <path key={angle} transform={'rotate(' + angle + ')'} visibility="hidden" data-flight="9" color={dark ? '#efefff' : '#737389'}
+        {[0, 60, 120, 180, 240, 300].map(angle => <path key={angle} transform={'rotate(' + angle + ')'} className="ab-edge-light" pathLength="1" color={dark ? '#efefff' : '#737389'}
           d="M-94.3 23.35 A52.57 52.57 0 0 1 -67.37 -69.99 A52.57 52.57 0 0 1 26.93 -93.34" />)}
       </g>
     </>
@@ -196,8 +213,8 @@ function Gemini({ dark, id }: Motif) {
         <path fill={'url(#' + id + 'warm)'} d={star} />
         <path fill={'url(#' + id + 'green)'} d={star} />
       </g>
-      <path visibility="hidden" d="M-120.53 291.88 C-242.26 122.24 -440.36 0 -640 0 C-440.36 0 -242.26 -122.24 -120.53 -291.88"
-        data-flight="12" color={dark ? '#99caff' : '#4a78d6'} />
+      <path className="ab-edge-light" pathLength="1" d="M-120.53 291.88 C-242.26 122.24 -440.36 0 -640 0 C-440.36 0 -242.26 -122.24 -120.53 -291.88"
+        color={dark ? '#99caff' : '#4a78d6'} />
     </g>
   )
 }
@@ -219,11 +236,11 @@ function Rays({ dark, id }: Motif) {
       <g transform="translate(1676 1169)">
         {arms.map(([length, width], i) => {
           const line = 'M0 0 H-' + length
-          const edge = 'M-145 0 H-' + length
+          const edge = 'M-145 ' + (-width / 2) + ' H-' + length
           return <g key={i} transform={'rotate(' + (22.5 + i * 30) + ')'} strokeLinecap="round" strokeWidth={width}>
             <path d={line} stroke={i % 2 ? (dark ? '#613a2d' : '#e59a7f') : (dark ? '#884f3b' : '#f6b58b')} />
             <path d={line} stroke={grain} />
-            <path visibility="hidden" d={edge} data-flight={i % 2 ? '7' : '12'} color={dark ? '#ffc597' : '#bd5e3c'} />
+            <path className="ab-edge-light" pathLength="1" d={edge} color={dark ? '#ffc597' : '#bd5e3c'} />
           </g>
         })}
       </g>
@@ -241,7 +258,6 @@ export function CanvasArtwork({ accent, dark }: { accent: string; dark: boolean 
       <svg viewBox="578 664 900 400" preserveAspectRatio="xMaxYMax meet" focusable="false">
         <Shape dark={dark} id={id} />
       </svg>
-      <i className="ab-edge-glow" />
     </div>
   )
 }

@@ -1,4 +1,5 @@
-import { activityScale } from './activity-scale.ts'
+import { Btn } from '../../core/ui/ui.ts'
+import { activityScale, activityWindow } from './activity-scale.ts'
 import React, { useEffect, useState } from '../../core/ui/react.ts'
 import { watchTokenTotal } from './token-total.ts'
 import { FlowNumber } from '../../core/ui/CountText.tsx'
@@ -42,12 +43,11 @@ const series = [
   ['dau', 'DAU', 'var(--plot-third,var(--warn,#d19350))'],
 ] as const
 
-function ActivityLine({ samples }) {
+function ActivityLine({ samples, labels: marks, x }) {
   const [focus, setFocus] = useState(null as number | null)
   const labels = samples.map(row => new Date(row.at).toTimeString().slice(0, 5))
   const { min, max, ticks, step } = React.useMemo(() =>
     activityScale(series.flatMap(([id]) => samples.map(row => row[id]))), [samples])
-  const x = i => i * 600 / (samples.length - 1)
   const y = value => 110 - (value - min) / (max - min) * 100
   const curves = React.useMemo(() => series.map(([id]) => {
     let path = ''
@@ -66,7 +66,7 @@ function ActivityLine({ samples }) {
   const hover = e => {
     const box = e.currentTarget.getBoundingClientRect()
     const ratio = Math.max(0, Math.min(1, (e.clientX - box.left) / Math.max(box.width, 1)))
-    e.currentTarget.style.setProperty('--cursor-x', ratio * 100 + '%')
+    e.currentTarget.style.setProperty('--cursor-x', samples.length === 1 ? '50%' : ratio * 100 + '%')
     setFocus(Math.round(ratio * (samples.length - 1)))
   }
   const reset = event => {
@@ -101,7 +101,7 @@ function ActivityLine({ samples }) {
         const i = focus ?? samples.length - 1
         return samples[i][id] != null && <i key={id} style={{ background: color, left: x(i) / 6 + '%', top: y(samples[i][id]) / 1.2 + '%' }}/>
       })}
-      <div className="ab-activity-axis">{[0, 6, 12, 18, 23].map(i => <span key={i} style={{ left: x(i) / 6 + '%' }}>{labels[i]}</span>)}</div>
+      <div className="ab-activity-axis">{marks.map(i => <span key={i} style={{ left: x(i) / 6 + '%' }}>{labels[i]}</span>)}</div>
     </div>
     <div className="ab-activity-legend">{series.map(([id, label, color]) =>
       <small key={id} title={id === 'dau' ? '截至该小时，当天累计的去重活跃用户数' : undefined}>
@@ -112,7 +112,12 @@ function ActivityLine({ samples }) {
   </figure>
 }
 
-export function Activity({ stats }) {
+export function Activity({ stats, addBot }) {
   const hours = stats?.activity?.hours
-  return Array.isArray(hours) && hours.length === 24 ? <ActivityLine samples={hours} /> : null
+  const timeline = React.useMemo(() => activityWindow(Array.isArray(hours) ? hours : []), [hours])
+  if (!timeline.samples.length) return <div className="ab-activity-empty">
+    <p>最近 24 小时还没有消息。接入机器人后，收发消息的变化会显示在这里。</p>
+    <Btn kind="primary" onClick={addBot}>点击接入机器人</Btn>
+  </div>
+  return <ActivityLine key={timeline.samples.length} {...timeline} />
 }

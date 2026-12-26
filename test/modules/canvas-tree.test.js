@@ -1,5 +1,6 @@
 import { acquireInstance } from '../../src/core/runtime/instance.ts'
-import { restorePolicy } from '../../src/core/module/kernel/sources.ts'
+import { loadConfig } from '../../src/core/config/state/persist.ts'
+import { initialSwitches, restorePolicy } from '../../src/core/module/kernel/sources.ts'
 import { userDir } from '../../src/core/module/loader.ts'
 import { execFile, spawnSync } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -28,6 +29,27 @@ function profile(t) {
   prepareStorage()
   return join(root, 'config')
 }
+
+test('旧档案仅补齐一次新预设，保留手动停用、启用和删除的选择', t => {
+  profile(t)
+  const defaults = initialSwitches(['autotelic', 'gif-to-grid', 'meme-wiki', 'video', 'song', 'browser'].map(id => ({ id })))
+  writeSettings({
+    canvasInitialized: true,
+    modules: { autotelic: { enabled: false }, video: { enabled: true }, song: { removed: true, enabled: false } },
+  }, {})
+  const { modules } = loadConfig(undefined, defaults)
+  assert.equal(modules.autotelic.enabled, false)
+  assert.equal(modules.video.enabled, true)
+  assert.equal(modules.song.removed, true)
+  assert.equal(modules['gif-to-grid'].enabled, true)
+  assert.equal(modules['meme-wiki'].enabled, false)
+  assert.equal(modules.browser, undefined)
+  const previous = readSettings()
+  const next = structuredClone(previous)
+  delete next.modules['meme-wiki']
+  writeSettings(next, previous)
+  assert.equal(loadConfig(undefined, defaults).modules['meme-wiki'], undefined)
+})
 
 test('入口与包清单的两项声明独立，错误的类型、不同的声明都不能放宽多开限制', async t => {
   const dir = profile(t)
@@ -347,6 +369,8 @@ test('离线表单可以读取插件内相对重导出的配置，全程不执�
     "export const config = Schema.object({ token: Schema.string().required().role('secret') })",
   ].join('\n'))
   const field = panelMetadata(source).settings[0]
+  writeFileSync(file, "import { config as form } from './settings'; export const Config = form")
+  assert.deepEqual(panelMetadata(source).settings[0], field)
   assert.equal(field.key, 'token')
   assert.equal(field.type, 'password')
   writeFileSync(file, "export { config } from '../settings.js'")

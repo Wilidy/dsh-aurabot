@@ -12,6 +12,7 @@ import {
   rmdirSync,
 } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
+import { CANVAS_DATA_FOLDER, V2_DATA_FOLDER } from './version-root.ts'
 
 const owned = ['config', 'data', 'logs', 'mappings']
 const transient = new Set([
@@ -29,7 +30,7 @@ export function importPreviousV2(root: string) {
   const existing = lstatSync(root, { throwIfNoEntry: false })
   if (existing && (!existing.isDirectory() || relative(root, realpathSync.native(root))))
     throw Error('v2 数据目录不能是链接：' + root)
-  if (basename(root) === 'canvas' || existsSync(join(root, 'config/.layout-v2'))) return
+  if ([CANVAS_DATA_FOLDER, V2_DATA_FOLDER].includes(basename(root).toLowerCase()) || existsSync(join(root, 'config/.layout-v2'))) return
   const marker = join(parent, 'config', '.layout-v2')
   if (
     !existsSync(marker) ||

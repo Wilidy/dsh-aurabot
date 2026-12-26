@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { toolGroups } from '../../packages/modules/browser/index.ts'
 import assert from 'node:assert/strict'
 import { createContributions } from '../../src/core/module/kernel/contributions.ts'
 
@@ -83,7 +84,7 @@ test('动态函数型 declaredNames 能在配置切换后即时反映工具目�
   const record = {
     key: 'browser',
     moduleId: 'browser',
-    def: { name: '浏览器' },
+    def: { name: '浏览器', toolGroups },
     tools: [builder],
     source: 'builtin',
   }
@@ -94,13 +95,8 @@ test('动态函数型 declaredNames 能在配置切换后即时反映工具目�
     assert.fail,
   )
   registry.validateTools(record)
-  assert.deepEqual(
-    registry
-      .toolCatalog()
-      .map((item) => item.name)
-      .sort(),
-    ['aura-tool-browser_open', 'aura-tool-browser_search_bing'],
-  )
+  assert.deepEqual(registry.toolCatalog().map(item => item.name), ['aura-tool-browser_actions'])
+  assert.deepEqual(registry.toolCatalog()[0].input.properties.actions.enum, ['open', 'search_bing'])
   includeSearch = false
-  assert.deepEqual(builder.declaredNames(), ['aura-tool-browser_open'])
+  assert.deepEqual(registry.toolCatalog()[0].input.properties.actions.enum, ['open'])
 })

@@ -17,6 +17,26 @@ import { readAudio } from '../../src/core/message/media/audio-input.ts'
 import { elementBytes } from '../../src/core/net/index.ts'
 import { parseReply } from '../../src/chat/reply/format/parse.ts'
 import { findBrowser } from '../../src/core/runtime/browser.ts'
+test('清空聊天分批删除当前频道，保留跨频道引用的附件和其他实例', async t => {
+  const db = await testDatabase(t)
+  const history = await openHistory(db, 'clear')
+  const shared = await history.putAsset(Buffer.from('shared'), 'text/plain', 'shared.txt')
+  const own = await history.putAsset(Buffer.from('private'), 'text/plain', 'private.txt')
+  const message = { id: '1', channelId: 'dm', direction: 'out', content: '<file src="' + shared + '"/><file src="' + own + '"/>' }
+  await history.save(message)
+  await history.save({ ...message, id: '2', channelId: 'group', content: '<file src="' + shared + '"/>' })
+  await db.upsert('sandbox_message', Array.from({ length: 105 }, (_, i) => ({
+    scope: 'clear', channel: 'dm', id: String(i + 3), seq: i + 3, body: { id: String(i + 3) },
+  })))
+  await db.create('sandbox_message', { scope: 'other', channel: 'dm', id: '1', seq: 1, body: message })
+  await history.clearChannel('dm')
+  assert.deepEqual((await history.page(10, '', 'dm')).messages, [])
+  assert.ok(await history.get('group', '2'))
+  assert.ok(await history.asset(shared))
+  assert.ok(!await history.asset(own))
+  assert.equal((await db.get('sandbox_message', { scope: 'other' })).length, 1)
+})
+
 test('沙盒跨会话只保留最新 500 条，清除失效附件并保留共享引用', async t => {
   const db = await testDatabase(t)
   const history = await openHistory(db, 'limited')

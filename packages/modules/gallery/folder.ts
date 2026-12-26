@@ -3,7 +3,7 @@ import { constants } from 'node:fs'
 import { lstat, open, realpath, rm, writeFile } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { permits, type Feature } from '../../../src/core/config/permissions.ts'
-import { workspaceDirOf } from '../../../src/core/config/workspace.ts'
+import { chatFileRoots, workspaceDirOf } from '../../../src/core/config/workspace.ts'
 import { fileLimitBytes } from '../../../src/core/message/media/limits.ts'
 import { defineTool, str } from '../../../src/tools/index.ts'
 import type { PluginContext } from '../../../src/types/plugin/ctx.ts'
@@ -62,11 +62,18 @@ export async function readOriginal(store: Store, id: string, limit: number) {
 export async function workspaceFile(cfg, path: string, limit: number) {
   if (!path || isAbsolute(path) || /[:\0]/.test(path) || path.split(/[\\/]/).includes('..'))
     throw Error('请使用工作区内的相对路径')
-  const base = await realpath(workspaceDirOf(cfg))
-  const file = resolve(base, path)
-  if (!inside(base, file) || relative(file, await realpath(file)))
-    throw Error('文件必须位于当前工作区，不能使用链接')
-  return readChecked(file, limit)
+  for (const root of chatFileRoots(cfg)) {
+    try {
+      const base = await realpath(root)
+      const file = resolve(base, path)
+      if (!inside(base, file) || relative(file, await realpath(file)))
+        throw Error('文件必须位于当前工作区，不能使用链接')
+      return await readChecked(file, limit)
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+    }
+  }
+  throw Error('当前工作区没有这个文件')
 }
 
 export async function checkout(cfg, store: Store, id: string, limit: number, scope?: { target: any; user: string }) {

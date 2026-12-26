@@ -110,7 +110,9 @@ export function ManageTools({ mods, st, go, visible = true, origin = 'manage' })
   const query = search.trim().toLowerCase()
   const catalog = data?.tools || []
   const tools = catalog.filter((t) =>
-    [t.name, t.plugin, t.instance, t.description].some((v) => v?.toLowerCase().includes(query)),
+    [t.name, t.plugin, t.instance, t.description, ...(t.aliases ?? [])].some((v) =>
+      v?.toLowerCase().includes(query),
+    ),
   )
   const preview = origin === 'overview' && catalog.length > overviewToolLimit
   useEffect(() => {

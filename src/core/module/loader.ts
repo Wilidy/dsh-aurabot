@@ -15,6 +15,7 @@ export interface ModuleDef {
   id: string
   name?: string
   description?: string
+  toolGroups?: Record<string, { summary: string; actions: Record<string, string> }>
   usage?: string
   configSections?: Array<{ title: string; fields: string[] }>
   version?: string
@@ -289,6 +290,7 @@ export function namedModuleDef(mod) {
     usage: typeof mod.usage === 'string' ? mod.usage : undefined,
     toolSummary: typeof mod.toolSummary === 'function' || typeof mod.toolSummary === 'string'
       ? mod.toolSummary : undefined,
+    toolGroups: mod.toolGroups,
     toolNames: Array.isArray(mod.toolNames)
       ? mod.toolNames.filter((n) => typeof n === 'string' && n.trim()) : undefined,
     version: mod.version,

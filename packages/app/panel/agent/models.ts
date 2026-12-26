@@ -1,3 +1,4 @@
+import { createModelPing } from './model-ping.ts'
 import { clearReasoningCache, clearVisionCache, defaultModel } from '../../../../src/core/llm/index.ts'
 import { modelIssue, resetModelAvailability } from '../../../../src/core/llm/availability.ts'
 
@@ -41,20 +42,5 @@ export function registerModelRoutes({ http, listModels, generate, getConfig, ctx
     }
     return { ok: true, source }
   })
-  route('/model/ping', async (req) => {
-    const b = await readBody(req)
-    const t = Date.now()
-    try {
-      const text = await generate({
-        cfg: { model: { provider: b.provider, model: b.model } },
-        module: 'model-ping',
-        system: '只回复两个字：在呢',
-        text: '在吗',
-        maxTokens: 800,
-      })
-      return { ok: true, ms: Date.now() - t, text: text.slice(0, 40) }
-    } catch (error) {
-      return { ok: false, ms: Date.now() - t, message: error.message }
-    }
-  })
+  route('/model/ping', createModelPing({ ctx, generate, readBody }))
 }

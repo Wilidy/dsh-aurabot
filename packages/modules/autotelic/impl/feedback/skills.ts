@@ -1,140 +1,23 @@
-import {
-  mkdirSync,
-  writeFileSync,
-  readFileSync,
-  existsSync,
-  readdirSync,
-  copyFileSync,
-  unlinkSync,
-} from 'node:fs'
-import { join, dirname, basename } from 'node:path'
-import { readJson, writeJson } from '../../../../../src/core/store/index.ts'
+import { writeFileSync, readFileSync, existsSync, unlinkSync } from 'node:fs'
 import { formatLocalTimestamp } from '../../../../../src/core/support/time/local-clock.ts'
+import {
+  LAYERS,
+  LAYER_PRIORITY,
+  stampOf,
+  slug,
+  validId,
+  sectionOf,
+  composeDoc,
+  createSkillFiles,
+} from './skill-files.ts'
+
+export { createSkills, writeUserModule } from './user-modules.ts'
 
 type CreateSkillStoreOptions = Partial<Record<'now' | 'distill' | 'personaFile' | 'log', any>>
-type MoveDocOptions = Record<string, any>
+
 type CheckPromotionOptions = Partial<Record<'fromOutcome' | 'failed', any>>
 type ReviseOptions = Partial<Record<'content' | 'title', any>>
 type ResolveMethodOptions = Partial<Record<'kind' | 'keywords' | 'text' | 'want', any>>
-
-const ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/
-const LAYERS = ['memory', 'skills', 'instinct', 'archive']
-const LAYER_PRIORITY = ['instinct', 'skills', 'archive', 'memory']
-
-function stampOf(d = new Date()) {
-  return d.toISOString().replace(/[:.]/g, '-')
-}
-
-function slug(text, fallback = 'note') {
-  const s = String(text || '')
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .replace(/[\u4e00-\u9fa5]/g, '')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40)
-  return ID_RE.test(s) ? s : fallback
-}
-
-const validId = (v) =>
-  v !== undefined && v !== null && String(v).trim() && ID_RE.test(String(v)) ? String(v) : null
-
-interface SkillDoc {
-  meta: Record<string, any>
-  id: string
-  layer: string
-  body: string
-  file: string
-}
-
-function parseDoc(raw) {
-  const meta: Record<string, any> = {}
-  let body = String(raw || '').replace(/^﻿/, '')
-  const m = body.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/)
-  if (m) {
-    for (const line of m[1].split(/\r?\n/)) {
-      const kv = line.match(/^(\w+):\s*(.*)$/)
-      if (!kv) continue
-      const [, k, v] = kv
-      if (k === 'tags')
-        meta.tags = v
-          .replace(/^\[|\]$/g, '')
-          .split(/[,，]/)
-          .map((s) => s.trim())
-          .filter(Boolean)
-      else if (['score', 'uses'].includes(k)) meta[k] = v.trim() === '' ? undefined : Number(v)
-      else if (k === 'stale') meta.stale = v.trim() === 'true'
-      else meta[k] = v.trim()
-    }
-    body = body.slice(m[0].length)
-  }
-  return { meta, body: body.trim() }
-}
-
-function sectionOf(body, name) {
-  const m = body.match(new RegExp(`##\\s*${name}[\\s\\S]*?\\n([\\s\\S]*?)(?=\\n##\\s|$)`))
-  return m ? m[1].trim() : ''
-}
-
-function serialize(doc) {
-  const meta = doc.meta
-  const order = [
-    'id',
-    'title',
-    'kind',
-    'tags',
-    'layer',
-    'score',
-    'uses',
-    'stale',
-    'createdAt',
-    'promotedAt',
-    'sourceSkill',
-    'source',
-  ]
-  const rest = Object.keys(meta).filter(
-    (k) => !order.includes(k) && meta[k] !== undefined && meta[k] !== '' && meta[k] !== false,
-  )
-  const lines = ['---']
-  for (const k of [...order, ...rest]) {
-    if (meta[k] === undefined || meta[k] === '' || meta[k] === false) continue
-    if (Array.isArray(meta[k])) lines.push(`${k}: [${meta[k].join(', ')}]`)
-    else lines.push(`${k}: ${meta[k]}`)
-  }
-  lines.push('---', '')
-  lines.push(doc.body || '')
-  return lines.join('\n') + '\n'
-}
-
-function composeDoc({
-  meta,
-  content,
-  origin,
-  kin,
-}: {
-  meta: Record<string, any>
-  content?: string
-  origin?: string
-  kin?: string
-}) {
-  const body = [
-    `# ${meta.title || meta.id}`,
-    '',
-    '## 内容',
-    String(content || '（待补）').trim(),
-    '',
-    '## 来历',
-    String(origin || '（复盘片段提炼）').trim(),
-    '',
-    '## 熟练度',
-    `score=${Number(meta.score ?? 0.5)}，uses=${Number(meta.uses ?? 0)}${meta.stale ? '，已标 stale（建议修订或归档）' : ''}。熟练度只认行动单真实复用终态，模型自评无权改分。`,
-    '',
-    '## 亲缘',
-    String(kin || '（暂无亲缘记录）').trim(),
-  ].join('\n')
-  return { meta, body }
-}
 
 export function createSkillStore(root, opts: CreateSkillStoreOptions = {}) {
   const now = opts.now || (() => Date.now())
@@ -142,104 +25,8 @@ export function createSkillStore(root, opts: CreateSkillStoreOptions = {}) {
   const personaFile = opts.personaFile || null
   const log = opts.log || (() => {})
 
-  const dirOf = (layer) => join(root, layer)
-  const fileOf = (layer, id) => join(root, layer, `${id}.md`)
-  const historyRoot = () => join(root, 'history', stampOf(new Date(now())))
-  const indexFile = join(root, 'index.json')
-
-  function ensure() {
-    for (const l of [...LAYERS]) mkdirSync(dirOf(l), { recursive: true })
-    mkdirSync(join(root, 'history'), { recursive: true })
-  }
-
-  function snapshot(paths) {
-    const list = (Array.isArray(paths) ? paths : [paths]).filter(Boolean)
-    if (!list.length) return null
-    try {
-      const stamp = historyRoot()
-      let n = 0
-      for (const p of list) {
-        if (!existsSync(p)) continue
-        const rel = p.startsWith(root) ? p.slice(root.length).replace(/^[/\\]/, '') : basename(p)
-        const target = join(stamp, rel)
-        mkdirSync(dirname(target), { recursive: true })
-        copyFileSync(p, target)
-        n++
-      }
-      return n ? stamp : null
-    } catch (error) {
-      log(`快照失败（继续主流程）：${error?.message || error}`)
-      return null
-    }
-  }
-
-  function readDoc(layer, id): SkillDoc | null {
-    const f = fileOf(layer, id)
-    if (!existsSync(f)) return null
-    const { meta, body } = parseDoc(readFileSync(f, 'utf8'))
-    return { meta: { ...meta, id: meta.id || id }, id: meta.id || id, layer, body, file: f }
-  }
-
-  function writeDoc(layer, doc) {
-    mkdirSync(dirOf(layer), { recursive: true })
-    writeFileSync(fileOf(layer, doc.meta.id), serialize(doc), 'utf8')
-    touchIndex()
-  }
-
-  function listDocs(layer) {
-    try {
-      return readdirSync(dirOf(layer))
-        .filter((f) => f.endsWith('.md'))
-        .map((f) => readDoc(layer, f.replace(/\.md$/, '')))
-        .filter(Boolean)
-    } catch {
-      return []
-    }
-  }
-
-  function touchIndex() {
-    try {
-      const items = []
-      for (const layer of LAYERS)
-        for (const d of listDocs(layer)) {
-          items.push({
-            id: d.meta.id,
-            layer,
-            title: d.meta.title,
-            kind: d.meta.kind,
-            tags: d.meta.tags,
-            score: d.meta.score,
-            uses: d.meta.uses,
-            stale: Boolean(d.meta.stale),
-            updatedAt: d.meta.updatedAt,
-          })
-        }
-      writeJson(indexFile, { updatedAt: now(), items })
-    } catch (error) {
-      log(`index.json 写不了：${error?.message || error}`)
-    }
-  }
-
-  function readIndex() {
-    return readJson(indexFile, { updatedAt: 0, items: [] })
-  }
-
-  function moveDoc(fromLayer, toLayer, metaPatch: MoveDocOptions = {}) {
-    const doc = readDoc(fromLayer, metaPatch.id)
-    if (!doc) return null
-    const merged = { ...doc, meta: { ...doc.meta, ...metaPatch, layer: toLayer } }
-    const { content, origin, kin } = {
-      content: sectionOf(doc.body, '内容'),
-      origin: sectionOf(doc.body, '来历'),
-      kin: sectionOf(doc.body, '亲缘'),
-    }
-    writeDoc(toLayer, { meta: merged.meta, body: doc.body })
-    try {
-      unlinkSync(fileOf(fromLayer, metaPatch.id))
-    } catch {}
-    touchIndex()
-    return { ...merged, content, origin, kin }
-  }
+  const { ensure, snapshot, readDoc, writeDoc, listDocs, touchIndex, readIndex, moveDoc, listSnapshots, rollback } =
+    createSkillFiles(root, now, log)
 
   async function ingestReflection(artifact) {
     if (!artifact || typeof artifact !== 'object') return { ok: false, why: '复盘产物不是对象' }
@@ -618,34 +405,6 @@ export function createSkillStore(root, opts: CreateSkillStoreOptions = {}) {
     return { ok: false, why: '没有这个条目' }
   }
 
-  function listSnapshots() {
-    try {
-      return readdirSync(join(root, 'history')).sort().reverse()
-    } catch {
-      return []
-    }
-  }
-
-  function rollback(stamp) {
-    const base = join(root, 'history', String(stamp))
-    if (!existsSync(base)) return { ok: false, why: '没有这个快照' }
-    let n = 0
-    const walk = (dir, rel) => {
-      for (const e of readdirSync(dir, { withFileTypes: true })) {
-        if (e.isDirectory()) walk(join(dir, e.name), join(rel, e.name))
-        else {
-          const target = join(root, rel, e.name)
-          mkdirSync(dirname(target), { recursive: true })
-          copyFileSync(join(dir, e.name), target)
-          n++
-        }
-      }
-    }
-    walk(base, '')
-    touchIndex()
-    return { ok: true, restored: n }
-  }
-
   function resolveMethod(tag, want: ResolveMethodOptions = {}) {
     const pool = [...listDocs('instinct'), ...listDocs('skills')].filter(
       (d) => d.layer !== 'archive',
@@ -710,127 +469,5 @@ export function createSkillStore(root, opts: CreateSkillStoreOptions = {}) {
     index: readIndex,
     addonText,
     stripInstinctAddons,
-  }
-}
-
-const MAX_CODE = 256 * 1024
-
-export function createSkills(dir) {
-  const fileOf = (id) => join(dir, 'skills', id, 'manifest.json')
-
-  function save({ id, title = '', script }) {
-    const key = String(id || '').trim()
-    if (!ID_RE.test(key))
-      return { ok: false, why: `技能 id「${key}」不对：小写字母开头，小写字母/数字/-，2~40 字` }
-    if (typeof script !== 'string' || !script.trim()) return { ok: false, why: '脚本是空的' }
-    if (script.length > MAX_CODE) return { ok: false, why: '脚本太大（>256KB）' }
-    const prev = readJson(fileOf(key), null)
-    const manifest = {
-      id: key,
-      title: String(title || prev?.title || key).slice(0, 80),
-      script,
-      status: 'candidate',
-      streak: { ok: 0, fail: 0 },
-      runs: (prev?.runs || []).slice(-40),
-      createdAt: prev?.createdAt || Date.now(),
-      updatedAt: Date.now(),
-    }
-    try {
-      mkdirSync(join(dir, 'skills', key), { recursive: true })
-      writeJson(fileOf(key), manifest)
-    } catch (error) {
-      return { ok: false, why: `写不了：${error?.message || error}` }
-    }
-    return { ok: true, manifest }
-  }
-
-  function get(id) {
-    return readJson(fileOf(String(id || '').trim()), null)
-  }
-
-  function recordRun(id, ok) {
-    const key = String(id || '').trim()
-    const m = get(key)
-    if (!m) return { status: 'missing', changed: false, why: '没有这个技能' }
-    m.runs = [...(m.runs || []), { at: Date.now(), ok: Boolean(ok) }].slice(-40)
-    m.streak = m.streak || { ok: 0, fail: 0 }
-    if (ok) {
-      m.streak.ok += 1
-      m.streak.fail = 0
-      if (m.status === 'retired') m.status = 'candidate'
-      if (m.streak.ok >= 2 && m.status === 'candidate') {
-        m.status = 'learned'
-        m.why = `连续复现 ${m.streak.ok} 次成功，算学会了`
-      }
-    } else {
-      m.streak.fail += 1
-      m.streak.ok = 0
-      if (m.status === 'learned' && m.streak.fail >= 3) {
-        m.status = 'candidate'
-        m.why = '连续失败 3 次，降回候选'
-      } else if (m.status === 'candidate' && m.streak.fail >= 3) {
-        m.status = 'retired'
-        m.why = '连续失败 3 次，退役（想重学就重新保存）'
-      }
-    }
-    m.updatedAt = Date.now()
-    try {
-      writeJson(fileOf(key), m)
-    } catch (error) {
-      return { status: m.status, changed: false, why: error?.message }
-    }
-    return { status: m.status, changed: true, why: m.why }
-  }
-
-  function list() {
-    const out = []
-    try {
-      for (const d of readdirSync(join(dir, 'skills'))) {
-        const m = get(d)
-        if (m)
-          out.push({
-            id: m.id,
-            title: m.title,
-            status: m.status,
-            streak: m.streak,
-            runs: (m.runs || []).length,
-            updatedAt: m.updatedAt,
-          })
-      }
-    } catch {}
-    return out.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
-  }
-
-  return { save, get, recordRun, list }
-}
-
-const NAMED_APPLY_RE =
-  /\bexport\s+(?:async\s+)?function\s+apply\b|\bexport\s+(?:const|let|var)\s+apply\b|\bexport\s*\{[^}]*\bapply\b[^}]*\}/
-
-export function writeUserModule({ dir, id, code }) {
-  const key = String(id || '').trim()
-  if (!ID_RE.test(key))
-    return { ok: false, why: `模块 id「${key}」不对：小写字母开头，小写字母/数字/-，2~40 字` }
-  if (typeof code !== 'string' || !NAMED_APPLY_RE.test(code)) {
-    return {
-      ok: false,
-      why: '单文件脚本必须使用 ESM 具名导出 apply(ctx, config)（例如 `export function apply(ctx, config) { ... }`）',
-    }
-  }
-  if (code.length > MAX_CODE) return { ok: false, why: '模块太大（>256KB）' }
-  if (/from\s+['"](\.\.\/)+/.test(code))
-    return { ok: false, why: '不许 import 用户模块目录外面的东西（写不到框架，src/ 对她锁死）' }
-  const file = join(dir, `${key}.js`)
-  try {
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(file, code, 'utf8')
-  } catch (error) {
-    return { ok: false, why: `写不了：${error?.message || error}` }
-  }
-  return {
-    ok: true,
-    file,
-
-    note: '几秒后自动热加载；同名内置被替换时写坏了会回退内置，全新 id 写坏了只是这个模块不可用（面板「已安装」看报错）',
   }
 }

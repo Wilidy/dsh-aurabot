@@ -96,7 +96,7 @@ export function createEnvironmentReview(ctx) {
     return true
   })
   return async ({ bot, target, session }) => {
-    if (!(session.authority > 0)) return { ok: false, message: '当前用户没有访问权限' }
+    if (!permits(ctx.root.config, session.authority, 'environment')) return { ok: false, message: '当前用户没有访问权限' }
     if (session.authority >= 4) return { ok: true, message: summary() }
     const owner = ownerOf(target)
     if (!owner || !ctx.dataDir || !ctx.middleware)

@@ -338,7 +338,6 @@
   .ab-root .v2-nav .v2-search span {white-space: nowrap;overflow: hidden;text-overflow: ellipsis}
 }
 @container ab-nav (max-width:160px){
-  .ab-root .v2-nav:not([data-collapsed])>header>b {font-size: 12px}
   .ab-root .v2-nav:not([data-collapsed])>header>b small,.ab-root .v2-nav .ab-runtime>button>span:last-child {display: none}
   .ab-root .v2-nav:not([data-collapsed]) .v2-nav-scroll {padding-inline-end: 0;margin-inline-end: 0}
   .ab-root .v2-nav .v2-group .v2-item>button:first-child {padding-left: 9px}

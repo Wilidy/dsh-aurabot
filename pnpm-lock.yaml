@@ -17,6 +17,9 @@ importers:
       '@minatojs/driver-sqlite':
         specifier: ^5.0.3
         version: 5.0.3(cordis@4.0.0-rc.15)(minato@4.0.1(cordis@4.0.0-rc.15))
+      '@number-flow/react':
+        specifier: 0.6.2
+        version: 0.6.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tencent-connect/qqbot-connector':
         specifier: ^1.2.0
         version: 1.2.0
@@ -60,9 +63,6 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
     devDependencies:
-      '@number-flow/react':
-        specifier: 0.6.2
-        version: 0.6.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: ^22.20.7
         version: 22.20.7

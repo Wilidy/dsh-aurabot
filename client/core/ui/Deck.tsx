@@ -14,16 +14,19 @@ export function Deck<T extends Item>({
   reflection?: boolean
   renderCard: (item: T, near: boolean) => ReactNode
   renderActions?: (item: T) => ReactNode
-  activate: (item: T) => void
+  activate?: (item: T) => void
 }) {
   const [current, setCurrent] = useState(initial)
+  const [target, setTarget] = useState(initial)
+  const selected = items.find(item => item.id === target) ?? items[0]
+  const actions = React.useMemo(() => selected && renderActions?.(selected), [renderActions, selected])
   if (!items.length) return null
   const index = Math.max(0, items.findIndex(item => item.id === current))
   return (
     <section className="ab-deck" data-ui="deck" aria-label={label}>
       <CoverFlow
         key={JSON.stringify(items.map(item => item.id))}
-        headerActions={controlsFirst ? renderActions?.(items[index]) : undefined}
+        headerActions={controlsFirst ? actions : undefined}
         aria-label={label}
         items={items.map((item, i) => ({
           id: item.id, title: item.label,
@@ -31,11 +34,12 @@ export function Deck<T extends Item>({
         }))}
         defaultIndex={index}
         onIndexChange={i => setCurrent(items[i]?.id)}
-        onSelect={(_, i) => activate(items[i])}
+        onTargetChange={i => setTarget(items[i]?.id)}
+        onSelect={activate ? (_, i) => activate(items[i]) : undefined}
         itemWidth={240} itemHeight={320}
         controls={items.length > 1} ticks={items.length > 1} reflection={reflection}
       />
-      {!controlsFirst && renderActions?.(items[index])}
+      {!controlsFirst && actions}
     </section>
   )
 }

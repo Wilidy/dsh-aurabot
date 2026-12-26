@@ -88,7 +88,7 @@ export function registerRecords(
             r.plugin +
             ' / ' +
             r.feature +
-            '。如明确要求停止该来源，调用 subscription_cancel，传本轮请求消息 ID，勿按昵称猜测。',
+            '。如明确要求停止该来源，调用 subscriptions(actions=cancel)，传本轮请求消息 ID，勿按昵称猜测。',
         }
     },
     { prepend: true },
@@ -134,11 +134,11 @@ export function registerRecords(
       return fail('只能操作当前会话，引用由原消息自动识别。')
     if (cleanup && !cleanupRequest(msg.text))
       return fail(
-        '请明确要求清理当前会话的重复订阅，例如「帮我梳理一下本群订阅，移除重复」。仅查看请用 subscription_records。',
+        '请明确要求清理当前会话的重复订阅，例如「帮我梳理一下本群订阅，移除重复」。仅查看请用 subscriptions(actions=records)。',
       )
     if (cancel && subscriptionAudit(msg.text))
       return fail(
-        '去重不能用退订代替。请用 subscription_records 查重，明确要求移除重复时用 subscription_deduplicate。',
+        '去重不能用退订代替。请用 subscriptions(actions=records) 查重，明确要求移除重复时用 subscriptions(actions=deduplicate)。',
       )
     const target = { ...t, selfId: turn.selfId }
     const room = key(target)
@@ -188,7 +188,7 @@ export function registerRecords(
       return fail('无法唯一确认引用的订阅，未退订。请查看本会话订阅后重新指定。')
     const wanted = quoted?.ref || ref
     if (cancel && !wanted)
-      return fail('请引用原播报，或先通过 subscription_records 查询本会话的订阅编号。')
+      return fail('请引用原播报，或先通过 subscriptions(actions=records) 查询本会话的订阅编号。')
     const groups: Array<{
       plugin: string
       feature: string
@@ -269,7 +269,7 @@ export function registerRecords(
         skipped: skipped.slice(0, 10),
         unavailable,
         message:
-          '仅处理当前会话。每个合并成功的来源保留一条。遇到跳过项或读取失败请如实说明，用 subscription_records 复查，不要逐条退订。',
+          '仅处理当前会话。每个合并成功的来源保留一条。遇到跳过项或读取失败请如实说明，用 subscriptions(actions=records) 复查，不要逐条退订。',
       }
     }
     const entries = groups.flatMap((g) =>
@@ -358,7 +358,7 @@ export function registerRecords(
       redundant: entries.length - groups.length,
       unavailable,
       message:
-        '仅当前会话已注册的可见来源，unavailable 为读取失败的插件。hasMore 时继续翻页。只按来源 ID 判重，不能按昵称或播报次数推断。明确要求去重用 subscription_deduplicate，取消单项用 subscription_cancel。',
+        '仅当前会话已注册的可见来源，unavailable 为读取失败的插件。hasMore 时继续翻页。只按来源 ID 判重，不能按昵称或播报次数推断。明确要求去重用 subscriptions(actions=deduplicate)，取消单项用 subscriptions(actions=cancel)。',
     }
   }
   ctx.tool?.(
@@ -401,7 +401,7 @@ export function registerRecords(
           name: 'subscription_deduplicate',
           summary: '按明确要求清理重复订阅',
           description:
-            '仅用户明确要求清理当前会话全部重复订阅时调用一次。按来源 ID 合并，保留一条，跳过冲突。只查重用 subscription_records。禁止用退订代替去重。',
+            '仅用户明确要求清理当前会话全部重复订阅时调用一次。按来源 ID 合并，保留一条，跳过冲突。只查重用 subscriptions(actions=records)。禁止用退订代替去重。',
           required: ['messageId'],
           properties: { messageId },
           execute: execute('deduplicate'),
@@ -410,7 +410,7 @@ export function registerRecords(
           name: 'subscription_cancel',
           summary: '按引用或记录编号取消单个来源',
           description:
-            '仅在用户明确要求停止播报时取消本会话的一个来源。引用播报只传 messageId。无引用先查 subscription_records，有歧义先询问。',
+            '仅在用户明确要求停止播报时取消本会话的一个来源。引用播报只传 messageId。无引用先查 subscriptions(actions=records)，有歧义先询问。',
           required: ['messageId'],
           properties: {
             messageId,

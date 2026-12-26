@@ -39,7 +39,7 @@ test('完整备份操作文案说明快照及 ZIP 导出的执行顺序', () => 
   assert.match(backupPanel, /立即完成备份/)
   assert.match(backupPanel, /打开备份文件夹/)
   assert.match(backupPanel, /先创建目录快照，再自动打包迁移 ZIP/)
-  assert.doesNotMatch(backupPanel, /立即完整备份/)
+  assert.doesNotMatch(backupPanel + '\n' + readClientFile('tabs/system/backup/RemoteBackup.tsx'), /立即完整备份/)
   const snapshotRoute = backupRoutes.indexOf("'/backup/create'")
   const zipStart = backupRoutes.indexOf('startZip()', snapshotRoute)
   assert.ok(snapshotRoute >= 0)

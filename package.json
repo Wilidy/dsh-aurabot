@@ -1,6 +1,6 @@
 {
   "name": "dsh-aurabot-qq",
-  "version": "2.0.0-canvas.4",
+  "version": "2.0.0-canvas.5",
   "description": "基于 DeepSeek Harness 的跨平台 AI 伙伴框架，提供 TypeScript 插件、平台适配器与人格和记忆服务",
   "license": "MIT",
   "private": true,
@@ -83,7 +83,6 @@
     "node": ">=22.18.0"
   },
   "devDependencies": {
-    "@number-flow/react": "0.6.2",
     "@types/node": "^22.20.7",
     "@types/react": "^19.3.3",
     "@types/ws": "^8.18.2",
@@ -96,6 +95,7 @@
     "@deepseek-ai/schemastery": "^3.19.0",
     "@minatojs/driver-memory": "^4.0.0",
     "@minatojs/driver-sqlite": "^5.0.3",
+    "@number-flow/react": "0.6.2",
     "@tencent-connect/qqbot-connector": "^1.2.0",
     "acorn": "^8.19.2",
     "cordis": "4.0.0-rc.15",

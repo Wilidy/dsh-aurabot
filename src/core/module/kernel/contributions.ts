@@ -1,3 +1,4 @@
+import { actionName, actionEntries, actionCatalog, type ToolInfo } from './action-tools.ts'
 import { policyContributor } from './chat-policy.ts'
 import { originalToolName } from '../../../tools/instance.ts'
 import { inspectName, instanceToolName, toolConfigPath } from './tool-instance.ts'
@@ -26,11 +27,8 @@ export function createContributions(
   function publishedName(rec: ModuleRecord, name: string) {
     return collisions.get(rec)?.has(name) ? instanceToolName(name, rec, uuidOf(rec.key)) : name
   }
-  interface ToolInfo {
-    name: string
-    description?: string
-    input?: Record<string, unknown>
-    output?: Record<string, unknown>
+  function actionToolName(rec: ModuleRecord, name: string) {
+    return publishedName(rec, actionName(rec, withAuraToolPrefix(name)))
   }
   const information = new WeakMap<object, Map<string, ToolInfo>>()
   const turnReminders = new Map<string, Array<{ owner: string; text: string }>>()
@@ -131,9 +129,9 @@ export function createContributions(
           }
         })
       })
-    return [...live.values()].flatMap((rec) =>
-      rec.tools.flatMap((builder) => {
-        const names = new Set(registeredToolNames(rec, builder))
+    return [...live.values()].flatMap((rec) => {
+      const items = rec.tools.flatMap((builder) => {
+        const names = new Set(activeToolNames(rec, builder))
         if (typeof builder === 'function')
           for (const session of sessions) {
             const platforms = rec.def.platforms
@@ -156,19 +154,17 @@ export function createContributions(
               rememberDefinition(builder, tool)
             }
           }
-        return [...names].map((name) => ({
-          moduleId: rec.moduleId,
-          instance: rec.key,
-          plugin: rec.def.name || rec.moduleId,
-          ...information.get(builder)?.get(name),
-          name: publishedName(rec, name),
-        }))
-      }),
-    )
+        return [...names].map(name => ({ ...information.get(builder)?.get(name), name }))
+      })
+      return actionCatalog(rec, items, publishedName).map(item => ({
+        moduleId: rec.moduleId, instance: rec.key, plugin: rec.def.name || rec.moduleId, ...item,
+      }))
+    })
   }
 
   function claim(rec: ModuleRecord, builder: unknown, name: string) {
-    if (name === loaderName || name === inspectName || originalToolName(name) !== name)
+    const shared = actionName(rec, name)
+    if ([name, shared].some(key => key === loaderName || key === inspectName || originalToolName(key) !== key))
       throw new RegistrationConflict('AI 工具', name, 'aurabot', rec.key)
     let entries = claims.get(rec)
     if (!entries) claims.set(rec, (entries = new Map()))
@@ -177,12 +173,14 @@ export function createContributions(
       if (other !== rec && other.source === 'builtin' && rec.source === 'builtin' &&
           other.moduleId === rec.moduleId && (rec.moduleId === 'chat' || rec.moduleId === 'persona')) continue
       for (const [factory, names] of claims.get(other) ?? []) {
-        if (
-          (other === rec && factory === builder) ||
-          !other.tools.includes(factory) ||
-          !names.has(name)
-        )
-          continue
+        if (!other.tools.includes(factory)) continue
+        if (other === rec && [...names].some(key => key !== name && (key === shared || actionName(other, key) === name)))
+          throw new RegistrationConflict('AI 工具', shared, other.key, rec.key)
+        if (other !== rec && [...names].some(key => actionName(other, key) === shared)) {
+          mark(other, shared)
+          mark(rec, shared)
+        }
+        if ((other === rec && factory === builder) || !names.has(name)) continue
         if (other === rec) throw new RegistrationConflict('AI 工具', name, other.key, rec.key)
         mark(other, name)
         mark(rec, name)
@@ -195,15 +193,24 @@ export function createContributions(
     return claims.get(rec)?.get(builder)
   }
 
+  function activeToolNames(rec: ModuleRecord, builder): string[] {
+    if (typeof builder.declaredNames === 'function') {
+      try {
+        return Array.from(builder.declaredNames(), withAuraToolPrefix)
+      } catch {}
+    }
+    return [...registeredToolNames(rec, builder) ?? []]
+  }
+
   function toolOwner(name: string) {
     const full = withAuraToolPrefix(name)
     for (const rec of live.values()) {
       if (
-        rec.tools.some((builder) => [...registeredToolNames(rec, builder) ?? []].some(name => publishedName(rec, name) === full)) ||
+        rec.tools.some((builder) => [...registeredToolNames(rec, builder) ?? []].some(name => actionToolName(rec, name) === full || publishedName(rec, name) === full)) ||
         rec.dshTools?.some((tool) => withAuraToolPrefix(tool.name) === full) ||
         (rec.tools.length &&
           Array.isArray(rec.def.toolNames) &&
-          rec.def.toolNames.some((tool) => publishedName(rec, withAuraToolPrefix(tool)) === full))
+          rec.def.toolNames.some((tool) => actionToolName(rec, tool) === full))
       )
         return rec.moduleId
     }
@@ -213,18 +220,9 @@ export function createContributions(
     const names = new Set<string>()
     for (const rec of live.values()) {
       if (rec.tools.length && Array.isArray(rec.def.toolNames))
-        for (const name of rec.def.toolNames) names.add(publishedName(rec, withAuraToolPrefix(name)))
+        for (const name of rec.def.toolNames) names.add(actionToolName(rec, name))
       for (const builder of rec.tools) {
-        const declared = builder.declaredNames
-        let active: Iterable<string> | undefined = registeredToolNames(rec, builder)
-        if (typeof declared === 'function') {
-          try {
-            active = declared()
-          } catch {
-
-          }
-        }
-        for (const name of active || []) names.add(publishedName(rec, withAuraToolPrefix(name)))
+        for (const name of activeToolNames(rec, builder)) names.add(actionToolName(rec, name))
       }
       for (const tool of rec.dshTools || []) names.add(withAuraToolPrefix(tool.name))
     }
@@ -341,13 +339,16 @@ export function createContributions(
     const tools = collect(where, sessionNative, allow)
     const available = ({ base }) => where.session?.authority == null || where.chat?.kind === 'system' ||
       permits(getConfig(), where.session.authority, toolFeature(stripAuraToolPrefix(base)))
-    return tools.filter(available).map(entry => {
+    const filtered = tools.filter(available).map(entry => ({
+      ...entry, active: () => entry.active() && available(entry),
+    }))
+    return (where.viaCommand ? filtered : actionEntries(filtered, publishedName)).map(entry => {
       const { rec, tool } = entry
       if (typeof tool.execute !== 'function') return tool
       return {
         ...tool,
         execute: (args, exec) =>
-          entry.active() && (!allow || allow(rec)) && available(entry)
+          entry.active() && (!allow || allow(rec))
             ? tool.execute(args, exec)
             : { ok: false, message: '工具已不可用或当前等级已无此工具权限。' },
       }
@@ -398,7 +399,7 @@ export function createContributions(
       })),
     )
   return {
-    ...createChatTools(getConfig, collect, note),
+    ...createChatTools(getConfig, collect, note, publishedName),
     toolCatalog,
     toolOwner,
     registeredNames,

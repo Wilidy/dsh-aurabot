@@ -1,0 +1,150 @@
+import { moduleFailures } from './module-failures.ts'
+import { Feedback, FeedbackItem } from '../core/ui/Feedback.tsx'
+import React from '../core/ui/react.ts'
+import { Button } from '../openaffectui/ui/Button.tsx'
+import { TextReveal } from '../affectui/TextReveal.tsx'
+import { listenForDialogs } from '../core/ui/panel-motion.ts'
+import { activeAccent, appearanceScale } from '../tabs/system/theme-state.ts'
+import { useState, useEffect, useRef, Fragment } from '../core/ui/react.ts'
+import { BrandMark } from '../core/ui/brand-mark.ts'
+import { NavBar, TABS } from '../core/nav.ts'
+import { Btn } from '../core/ui/ui.ts'
+
+export function PluginAlerts({ modules, go }) {
+  const [failures, setFailures] = useState([] as string[])
+  const lastFailures = useRef(new Map<string, string>())
+  useEffect(() => {
+    if (!modules) return
+    const next = moduleFailures(modules)
+    const changed = [...next].filter(([key, message]) => lastFailures.current.get(key) !== message)
+    lastFailures.current = next
+    const active = new Set(next.values())
+    if (changed.length) setFailures([...new Set([...changed.map(([, value]) => value), ...active])])
+    else setFailures(prev => prev.some(item => !active.has(item)) ? prev.filter(item => active.has(item)) : prev)
+  }, [modules])
+  return failures.length ? (
+    <FeedbackItem kind="err" key={JSON.stringify(failures)} className="ab-plugin-alert" duration={12000}
+      close={() => setFailures(current => current === failures ? [] : current)} closeLabel="关闭插件错误提示">
+      <Button variant="plain" type="button" onClick={() => { setFailures([]); void go('logs') }}>
+        <strong>{failures.length > 1 ? failures.length + ' 个插件或实例报错' : '插件报错'} · 查看日志 ↗</strong>
+        {failures.slice(0, 3).map((message, i) => <span key={i} title={message}>{message}</span>)}
+      </Button>
+    </FeedbackItem>
+  ) : null
+}
+
+export function PanelLayout({ navigation, children, preview = false }) {
+  const wrap = useRef(null)
+  React.useLayoutEffect(() => listenForDialogs(wrap.current?.closest('.ab-root')), [])
+  return (
+    <div ref={wrap} className="ab-wrap" inert={preview || undefined}>
+      <a
+        className="ab-skip-content"
+        href="#aurabot-content"
+        onClick={(event) => {
+          event.preventDefault()
+          event.currentTarget.closest('.ab-wrap')?.querySelector('main')?.focus()
+        }}
+      >
+        跳到主要内容
+      </a>
+      {navigation}
+      <div className="ab-reveal-window">
+        <div className="ab-reveal-mask">
+          <main className="ab-content" id="aurabot-content" tabIndex={-1}>
+            {children}
+          </main>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function ViewTitle({ text }: { text: string }) {
+  if (!text || text.length > 24) return <>{text}</>
+  return <TextReveal key={text} as="span" by="char" text={text} stagger={Math.min(34, 165 / text.length)} duration={460} />
+}
+
+
+export function renderPanelStartup({ data, preferences, navTabId, go, feedback }) {
+  const { boot, bootErr, retryRef } = data
+  const { appearance, schemeKey, schemeDark, extension, extensionCss } = preferences
+  const hintMap = {
+    TIMEOUT: '连接插件用时较长，正在重新读取。',
+    BOOTSTRAPPING: '插件正在启动：核心还没就绪，会自动重试。',
+    CONNECT: bootErr?.message || '暂时连不上插件，请检查 Harness 连接。',
+    AUTH: bootErr?.message || '请检查 DSH 会话后重试。',
+    STATE: bootErr?.message || '暂时读不到插件状态。',
+    CONFIG: bootErr?.message || '暂时读不到插件配置。',
+  }
+  const hint = bootErr ? hintMap[bootErr.code] || bootErr.message || '暂时连不上插件' : ''
+  const canRetry = Boolean(bootErr && retryRef.current)
+  const shellTabs = TABS
+  const shellCur = shellTabs.find((t) => t.id === navTabId) || shellTabs[0]
+  return (
+    <div
+      className="ab-root"
+      data-scheme={schemeKey}
+      data-oa-dark={schemeDark ? "" : undefined}
+      data-accent={extension?.trim ? undefined : activeAccent(appearance.accent, schemeKey)}
+      data-font={appearance.font ?? 'maple'}
+      style={{ '--ab-scale': appearanceScale(appearance.fontSize, appearance.font) } as React.CSSProperties}
+    >
+      {extensionCss && <style>{extensionCss}</style>}
+      <PanelLayout
+        navigation={<NavBar tabs={shellTabs} cur={shellCur} go={go} mark={() => null} />}
+      >
+        <section className="ab-boot" aria-label="正在连接">
+          <span className="ab-boot-mark" aria-hidden>
+            <BrandMark size={84} />
+          </span>
+          <div>
+            <small>{boot && boot.version ? 'AuraBot v' + boot.version : 'AuraBot'}</small>
+            <h1>AuraBot</h1>
+            <p>
+              <i data-state={bootErr ? 'err' : ''} aria-hidden />
+              {bootErr?.code === 'AUTH' ? '面板读取失败' : (bootErr ? '还没就绪' : '读取中') + ' · 正在读取面板…'}
+            </p>
+          </div>
+        </section>
+        <div className="ab-boot-note">
+          {bootErr ? (
+            <Fragment>
+              <b>{hint}</b>
+              <div className="ab-spacer" />
+              {canRetry ? (
+                <Btn small kind="primary" onClick={() => retryRef.current && retryRef.current()}>
+                  重试
+                </Btn>
+              ) : null}
+              <span className="ab-muted ab-small">
+                {bootErr.code === 'AUTH'
+                  ? '面板沿用 DSH 登录状态，无需单独登录 AuraBot。'
+                  : '会自动重试，也可以点「重试」马上再试一次。'}
+              </span>
+            </Fragment>
+          ) : (
+            <Fragment>
+              <span>大肥鱼正在游过来…</span>
+              <i className="ab-spin" />
+            </Fragment>
+          )}
+        </div>
+        <div
+          className="ab-card"
+          style={{
+            marginTop: 14,
+            padding: '18px 20px',
+            display: 'grid',
+            gap: 10,
+          }}
+        >
+          <div className="ab-skel" style={{ height: 18, width: '38%' }} />
+          <div className="ab-skel" style={{ height: 96 }} />
+          <div className="ab-skel" style={{ height: 96 }} />
+        </div>
+      </PanelLayout>
+      <Feedback channel={feedback} />
+    </div>
+  )
+}

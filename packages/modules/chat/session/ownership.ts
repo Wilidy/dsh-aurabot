@@ -127,21 +127,9 @@ function readOptional(file: string) {
   }
 }
 
-export interface ArchiveMappedOptions {
-  workspaceDirs?: string[]
-  workspaceTitles?: string[]
-}
-
-const normWsPath = (p: unknown) =>
-  String(p || '')
-    .replace(/[\\/]+$/, '')
-    .replace(/\\/g, '/')
-    .toLowerCase()
-
 export async function archiveMappedSessions(
   registry,
   subagents?: { listDescendants?(id: string): Promise<any[]> },
-  options: ArchiveMappedOptions = {},
 ) {
   const ids = new Map<string, string>()
   const parents = new Set<string>()
@@ -174,29 +162,6 @@ export async function archiveMappedSessions(
     for (const binding of Object.values(state.bindings || {}) as HarnessBinding[])
       collect(binding.chatId, binding.sessionId)
   }
-  const matchDirs = new Set((options.workspaceDirs || []).map(normWsPath).filter(Boolean))
-  const matchTitles = new Set(
-    (options.workspaceTitles || [])
-      .map((t) =>
-        String(t || '')
-          .trim()
-          .toLowerCase(),
-      )
-      .filter(Boolean),
-  )
-  if (registry?.list && (matchDirs.size || matchTitles.size)) {
-    for (const workspace of registry.list() || []) {
-      const wsPath = normWsPath(workspace?.path)
-      const wsTitle = String(workspace?.title || workspace?.name || '')
-        .trim()
-        .toLowerCase()
-      if ((wsPath && matchDirs.has(wsPath)) || (wsTitle && matchTitles.has(wsTitle))) {
-        for (const sid of workspace?.sessionIds || []) {
-          if (typeof sid === 'string' && sid) add(sid)
-        }
-      }
-    }
-  }
   if (!ids.size) return
   if (!registry?.list || !registry.archiveSession) throw Error('Harness 工作区尚未就绪，请稍后重试')
   const registered = new Map<string, string>()
@@ -216,11 +181,7 @@ export async function archiveMappedSessions(
       }
       archived.add(key)
     }
-    if (
-      !visited.has(key) &&
-      subagents?.listDescendants &&
-      (parents.has(key) || matchDirs.size || matchTitles.size)
-    ) {
+    if (!visited.has(key) && subagents?.listDescendants) {
       visited.add(key)
       try {
         for (const row of await subagents.listDescendants(sid)) {

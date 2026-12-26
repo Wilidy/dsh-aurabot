@@ -48,7 +48,6 @@
   .canvas-appearance .window-card, .canvas-appearance button, .window-mini) {
   transition-property: transform, scale, translate, opacity !important;
 }
-.ab-root > .ab-palette-underlay { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 .ab-root .canvas-colors.window-card {
   padding-block: 24px 22px;
 }
@@ -80,7 +79,7 @@
   background: var(--canvas);
   color: color-mix(in srgb, var(--ink) 38%, transparent);
   border: 1px solid var(--mini-edge, var(--hair2));
-  transition: transform 240ms var(--t-spring), box-shadow 180ms;
+  transition: transform 240ms var(--t-spring), opacity 185ms ease-out;
 }
 .ab-root .window-mini[data-preview] {
   --shine: linear-gradient(152deg, transparent 49%, #ffffff03 50%, #ffffff1d 62%, transparent 62.4% 65%, #ffffff0e 65.4%, transparent 82%);
@@ -142,17 +141,17 @@
   --tick-ink: #311e15;
   color: #ffe4d2aa;
 }
-.ab-root .sample-mode {
-  display: inline-block;
-  margin-inline-start: .55em;
-  padding: .15em .3em;
-  border: 1px solid var(--hair2);
-  border-radius: .45em;
-  font-size: .63em;
-  font-weight: 500;
-  vertical-align: middle;
-  color: var(--sub);
+.ab-root .palette-heading {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
 }
+.ab-root .palette-heading h3 { margin: 0; }
+.ab-root .palette-heading .palette-modes { width: min(100%, 190px); flex: 0 1 190px; }
+.ab-root .palette-tile { min-width: 0; }
+.ab-root .palette-tile > button, .ab-root .palette-tile .window-mini { width: 100%; box-sizing: border-box; }
 .ab-root .window-samples button:hover .window-mini { transform: translateY(-3px); }
 .ab-root .window-samples button:active .window-mini { transform: scale(.97); }
 .ab-root .window-samples button[aria-pressed='true'] .window-mini {
@@ -304,6 +303,11 @@
   text-align: end;
   white-space: nowrap;
   letter-spacing: 0;
+}
+@container appearance (min-width: 761px) and (max-width: 919px) {
+  .ab-root .window-samples:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 @container appearance (min-width: 920px) {
   .ab-root[data-theme-trim] .canvas-appearance .window-card { border-radius: 17px; }

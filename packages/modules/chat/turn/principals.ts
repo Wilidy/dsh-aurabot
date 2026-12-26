@@ -1,3 +1,12 @@
+export function participantRank(directory, target, userId: string) {
+  if (!target || !userId || !directory) return -1
+  const scope = { platform: target.platform, botId: target.botId }
+  const message = { type: target.type, channelId: target.id, userId }
+  const rank = directory.read(scope, message)
+  if (rank === 0 && (!directory.isLevelZero?.(scope, userId) || !directory.accepts?.(scope, message))) return -1
+  return rank ?? -1
+}
+
 export function stageInput(state, id: string, sender, opts, messageId: string) {
   const pending = state.stagedInputs ??= new Map()
   pending.set(id, {

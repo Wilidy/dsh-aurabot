@@ -2,15 +2,16 @@ import React, { useEffect, useState } from '../../core/ui/react.ts'
 import { IconButton } from '../../affectui/IconButton.tsx'
 import { DialogSurface } from '../../openaffectui/ui/Modal.tsx'
 import { useRef } from 'react'
+import { confirmAction } from '../../core/ui/dialog.ts'
 import { API, post } from '../../core/api/api.ts'
 import { Btn, Select } from '../../core/ui/ui.ts'
 import { useModels } from '../../core/ui/ModelAvailability.tsx'
-import { companionRoles, type CompanionRoom, type SandboxMessage } from '../../../packages/adapters/sandbox/protocol.ts'
-import type { Element } from '../../../src/types/core/element.ts'
+import { companionRoles, type CompanionRoom } from '../../../packages/adapters/sandbox/protocol.ts'
 import styles from './companion.css'
 import { notifyUsageChanged } from './token-total.ts'
 import {
-  appendReceipt, entranceDistance, mergePage, newBubbleIds, recoverDraft, settleBubble, type Feed, type PendingBubble,
+  appendReceipt, entranceDistance, mergePage, newBubbleIds, recoverDraft, settleBubble, type Feed,
+  type PendingBubble,
 } from './companion-feed.ts'
 import { afterTransition, motionAllowed, playMotion } from '../../core/ui/interaction.ts'
 import { ChatBar } from '../../openaffectui/ui/ChatComposer'
@@ -18,71 +19,16 @@ import { ChatBubble } from '../../openaffectui/ui/ChatBubble'
 import { FoldSend } from '../../react-bits/FoldSend'
 import { Button } from '../../openaffectui/ui/Button'
 import { Pending } from '../../core/ui/Pending.tsx'
-
-const clock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
-const timeLabel = (at: number) => clock.format(at)
-
-function content(message: SandboxMessage, query: string) {
-  if (!message.elements?.length) return message.content
-  function part(node: Element, index: number) {
-    const { type, attrs } = node
-    if (type === 'text') return attrs.content
-    if (type === 'br') return <br key={index} />
-    if (type === 'at') return '@' + (attrs.name || attrs.id)
-    if (type === 'quote') return <small key={index}>{attrs.preview || '引用消息'}</small>
-    const file = /^\/_sandbox\/assets\/([\w-]+)$/.exec(String(attrs.url || ''))
-    if (file) {
-      const src = API + '/companion/media?message=' + encodeURIComponent(message.id) + '&id=' + file[1] + '&' + query
-      if (type === 'image') return <a href={src} target="_blank" rel="noreferrer" key={index}>
-        <img src={src} loading="lazy" alt={attrs.title || '图片'} />
-      </a>
-      if (type === 'voice') return <audio controls preload="none" key={index} src={src} />
-      if (type === 'video') return <video controls playsInline preload="none" key={index} src={src} />
-      return <a key={index} download={attrs.title || '附件'} href={src}>{attrs.title || '下载附件'}</a>
-    }
-    return node.children?.length ? node.children.map(part) : attrs.content || attrs.name || '[' + type + ']'
-  }
-  return message.elements.map(part)
-}
-
-function upload(file: File) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve({ name: file.name, data: reader.result })
-    reader.onerror = () => reject(Error('读取附件失败，请重新选择'))
-    reader.readAsDataURL(file)
-  })
-}
+import { timeLabel, content, upload } from './CompanionMedia.tsx'
 
 export function CompanionChat(props) {
   const [room, setRoom] = useState({ kind: 'private', role: 'admin' } as CompanionRoom)
-  const dialog = useRef(null)
   const [sending, setSending] = useState(false)
   const query = 'kind=' + room.kind + '&role=' + room.role
   return <>
     <style>{styles}</style>
     <Conversation key={query} {...props} room={room} query={query} sending={sending} setSending={setSending}
-      settings={() => dialog.current.showModal()} />
-    <DialogSurface className="ab-dialog companion-settings" aria-label="对话设置" elementRef={dialog}
-      onClick={e => { if (e.target === e.currentTarget) dialog.current.close() }}>
-      <div>
-        <h3>对话设置</h3>
-        <div className="companion-setting">
-          <span>会话类型</span>
-          <Select ariaLabel="会话类型" width="100%" value={room.kind}
-            options={[{ value: 'private', label: '私聊' }, { value: 'group', label: '群聊' }]}
-            onChange={(kind: CompanionRoom['kind']) => setRoom({ ...room, kind })} />
-        </div>
-        <div className="companion-setting">
-          <span>发言角色</span>
-          <Select ariaLabel="发言角色" width="100%" value={room.role}
-            options={companionRoles.map(role => ({ value: role, label: role }))}
-            onChange={(role: CompanionRoom['role']) => setRoom({ ...room, role })} />
-        </div>
-        <p className="ab-muted ab-small">admin 可使用 inspect 查看当前身份，其他角色按会话权限响应。</p>
-        <Btn onClick={() => dialog.current.close()}>完成</Btn>
-      </div>
-    </DialogSurface>
+      setRoom={setRoom} />
   </>
 }
 
@@ -96,7 +42,8 @@ function ChatModelNotice() {
   </div>
 }
 
-function Conversation({ compose, name, enabled, chat, resumeChat, children, room, query, settings, sending, setSending }) {
+function Conversation({ compose, name, enabled, chat, resumeChat, children, room, query, setRoom, sending, setSending }) {
+  const dialog = useRef(null)
   const history = useRef({ rows: [], more: false } as Feed)
   const [{ rows: messages, more }, setFeed] = useState(history.current)
   function updateFeed(next: Feed) {
@@ -107,7 +54,9 @@ function Conversation({ compose, name, enabled, chat, resumeChat, children, room
   const entering = useRef(new Set<string>())
   const sequence = useRef(0)
   const delivered = useRef(new Map<string, string>())
-  const [thinking, setThinking] = useState(false)
+  const [clearing, setClearing] = useState(false)
+  const [activity, setActivity] = useState('')
+  const epoch = useRef('')
   const [pending, setPending] = useState(null as PendingBubble | null)
   const [unsent, setUnsent] = useState([] as PendingBubble[])
   const typing = useRef('')
@@ -142,7 +91,7 @@ function Conversation({ compose, name, enabled, chat, resumeChat, children, room
   const anchor = useRef<{ node: HTMLElement; top: number } | null>(null)
   const open = compose.open
   const available = enabled && chat.running
-  const disabled = !available || sending
+  const disabled = !available || sending || clearing
   const ready = !!(compose.draft.trim() || files.length)
   function latest() {
     const el = feed.current
@@ -225,7 +174,7 @@ function Conversation({ compose, name, enabled, chat, resumeChat, children, room
       ], { duration: rise[index] > 96 ? 545 : 380, delay: index * 55, fill: 'backwards',
         easing: 'cubic-bezier(.2,.77,.29,1)' })
     })
-  }, [messages, open, pending, thinking])
+  }, [messages, open, pending, activity])
   React.useLayoutEffect(() => {
     const input = field.current
     if (!input?.style) return
@@ -235,7 +184,7 @@ function Conversation({ compose, name, enabled, chat, resumeChat, children, room
   }, [compose.draft, open, compact])
 
   useEffect(() => {
-    if (!open || !available || sending) { setThinking(false); return }
+    if (!open || !available || sending || clearing) { setActivity(''); return }
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
     let revision = ''
@@ -248,12 +197,16 @@ function Conversation({ compose, name, enabled, chat, resumeChat, children, room
         if (controller.signal.aborted || lock.current) return
         if (!response.ok || !page.ok || !page.revision) throw Error()
         setConnection('')
-        setThinking(page.thinking === true)
+        setActivity(page.delivering ? '正在发送' : page.thinking ? '正在思考' : '')
         setReading(false)
         const initial = !revision
         revision = page.revision
         if (page.actorId) setActorId(page.actorId)
         if (page.messages) {
+          if (page.epoch && page.epoch !== epoch.current) {
+            epoch.current = page.epoch
+            resetHistory()
+          }
           const previous = history.current
           const next = mergePage(previous, page)
           const arrived = newBubbleIds(previous, next, initial)
@@ -264,14 +217,49 @@ function Conversation({ compose, name, enabled, chat, resumeChat, children, room
         void read()
       } catch {
         if (controller.signal.aborted) return
-        setThinking(false)
+        setActivity('')
         setConnection('连接中断，正在重试…')
         timer = setTimeout(read, 3500)
       }
     }
     void read()
     return () => { controller.abort(); clearTimeout(timer) }
-  }, [open, available, sync, sending])
+  }, [open, available, sync, sending, clearing])
+
+  function resetHistory() {
+    pageRequest.current?.abort()
+    anchor.current = null
+    entering.current.clear()
+    delivered.current.clear()
+    pinned.current = true
+    bottom.current = 0
+    setScrolled(false)
+    updateFeed({ rows: [], more: false })
+  }
+
+  async function clearChat() {
+    if (lock.current || sending) return
+    dialog.current.close()
+    const target = room.kind === 'group' ? '群聊中所有角色共享的记录' : room.role + ' 的私聊记录'
+    if (!await confirmAction('将删除概览中' + target + '和不再使用的附件。此操作无法撤销，不会重置模型上下文。', {
+      title: '清空聊天', accept: '清空聊天', destructive: true,
+    }) || !mounted.current || lock.current) return
+    lock.current = true
+    pageRequest.current?.abort()
+    setClearing(true)
+    try {
+      const result = await post('/companion/clear', room)
+      if (!result?.ok) throw Error(result?.message || '清空聊天失败，请重试')
+      if (!mounted.current) return
+      resetHistory()
+      setError('')
+    } catch (cause) {
+      if (mounted.current) setError(cause.message || '清空聊天失败，请重试')
+    } finally {
+      lock.current = false
+      if (mounted.current) setClearing(false)
+    }
+  }
 
   async function older() {
     if (loading || lock.current || !messages.length) return
@@ -379,6 +367,29 @@ function Conversation({ compose, name, enabled, chat, resumeChat, children, room
       </ChatBubble>
     }), [messages, actorId, query, room.kind])
   return <>
+    <DialogSurface className="ab-dialog companion-settings" aria-label="对话设置" elementRef={dialog}
+      onClick={e => { if (e.target === e.currentTarget) dialog.current.close() }}>
+      <div>
+        <h3>对话设置</h3>
+        <div className="companion-setting">
+          <span>会话类型</span>
+          <Select ariaLabel="会话类型" width="100%" value={room.kind}
+            options={[{ value: 'private', label: '私聊' }, { value: 'group', label: '群聊' }]}
+            onChange={(kind: CompanionRoom['kind']) => setRoom({ ...room, kind })} />
+        </div>
+        <div className="companion-setting">
+          <span>发言角色</span>
+          <Select ariaLabel="发言角色" width="100%" value={room.role}
+            options={companionRoles.map(role => ({ value: role, label: role }))}
+            onChange={(role: CompanionRoom['role']) => setRoom({ ...room, role })} />
+        </div>
+        <p className="ab-muted ab-small">admin 可使用 inspect 查看当前身份，其他角色按会话权限响应。</p>
+        <div className="companion-setting-actions">
+          <Btn kind="danger" disabled={sending} onClick={clearChat}>清空聊天</Btn>
+          <Btn onClick={() => dialog.current.close()}>完成</Btn>
+        </div>
+      </div>
+    </DialogSurface>
     <div className="companion-scene" data-open={open || undefined} data-closing={closing || undefined}>
       <div className="companion-welcome" inert={open || undefined} aria-hidden={open ? true : undefined}>{children}</div>
       {(open || closing) && <section className="companion-room" aria-hidden={!open || undefined}
@@ -389,21 +400,23 @@ function Conversation({ compose, name, enabled, chat, resumeChat, children, room
             pinned.current = el.scrollHeight - el.clientHeight - el.scrollTop < 48
             setScrolled(!pinned.current)
           }}>
-          <div className="companion-timeline" ref={timeline}
-            data-history={showHistory.current && messages.length > 0 || undefined}>
-          {more && <Button variant="plain" className="companion-more" type="button" disabled={loading || sending} onClick={older}>
-            {loading ? '正在读取…' : '查看更早消息'}
-          </Button>}
-          {!messages.length && !pending && !connection && available && (reading
-            ? <Pending label="正在读取聊天记录" /> : <small>还没有消息</small>)}
-          {[...bubbles, pending && <ChatBubble as="article" key={pending.key} mine data-side="in" aria-busy
-            data-bubble={pending.key}
-            label={room.kind === 'group' && <strong>{room.role}</strong>} time={<time>发送中</time>}>
-            {[pending.draft.trim(), ...pending.files.map(file => file.name)].filter(Boolean).join('\n')}
-          </ChatBubble>]}
-          {thinking && !pending && available && <ChatBubble as="article" mine={false} data-side="out">
-            <span className="companion-thinking" role="status" aria-label="正在思考"><i/><i/><i/></span>
-          </ChatBubble>}
+          <div className="companion-viewport">
+            <div className="companion-timeline" ref={timeline}
+              data-history={showHistory.current && messages.length > 0 || undefined}>
+              {more && <Button variant="plain" className="companion-more" type="button" disabled={loading || sending} onClick={older}>
+                {loading ? '正在读取…' : '查看更早消息'}
+              </Button>}
+              {!messages.length && !pending && !connection && available && (reading
+                ? <Pending label="正在读取聊天记录" /> : <small>还没有消息</small>)}
+              {[...bubbles, pending && <ChatBubble as="article" key={pending.key} mine data-side="in" aria-busy
+                data-bubble={pending.key}
+                label={room.kind === 'group' && <strong>{room.role}</strong>} time={<time>发送中</time>}>
+                {[pending.draft.trim(), ...pending.files.map(file => file.name)].filter(Boolean).join('\n')}
+              </ChatBubble>]}
+              {activity && !pending && available && <ChatBubble as="article" mine={false} data-side="out">
+                <span className="companion-thinking" role="status" aria-label={activity}><i/><i/><i/></span>
+              </ChatBubble>}
+            </div>
           </div>
         </div>
         {scrolled && <Button variant="plain" type="button" className="companion-latest" onClick={latest} aria-label="回到最新消息">
@@ -433,7 +446,7 @@ function Conversation({ compose, name, enabled, chat, resumeChat, children, room
       placeholder={room.kind === 'private' && room.role === 'admin'
         ? (compact ? '聊点什么…' : '和' + name + '聊点什么…') : room.role + (room.kind === 'group' ? ' · 群聊' : ' · 私聊')}
       leading={<IconButton data-glide label="对话设置"
-        aria-haspopup="dialog" onClick={settings} disabled={disabled}
+        aria-haspopup="dialog" onClick={() => dialog.current.showModal()} disabled={disabled}
         icon={<svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>} />}>
       <input hidden type="file" ref={picker} multiple onChange={e => {
         const next = [...files, ...Array.from(e.target.files)] as File[]
@@ -445,7 +458,7 @@ function Conversation({ compose, name, enabled, chat, resumeChat, children, room
       }} />
       <IconButton data-glide disabled={disabled} label="添加附件" onClick={() => picker.current.click()}
         icon={<svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18" /></svg>} />
-      <IconButton data-glide disabled={sending || (!open && !available)} label={open ? '收起聊天' : '查看聊天记录'}
+      <IconButton data-glide disabled={sending || clearing || (!open && !available)} label={open ? '收起聊天' : '查看聊天记录'}
         aria-expanded={open} onClick={open ? closeChat : () => openChat(true)}
         icon={<svg className="ab-history-symbol" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6m2-3v5l3 2"/>

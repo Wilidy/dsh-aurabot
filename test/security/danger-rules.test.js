@@ -205,6 +205,7 @@ test('Aurabot 模块目录：变量路径删除、移动、重命名都要确认
     "Remove-Item -Recurse -Force 'C:\\Users\\Administrator\\AppData\\Roaming\\dsh-desktop\\harness\\plugins-data\\aurabot\\modules-data'",
     "Remove-Item -Recurse -Force 'C:\\Users\\Administrator\\AppData\\Roaming\\dsh-desktop\\harness\\plugins-data\\aurabot\\v2\\data\\plugins'",
     "Remove-Item -Recurse -Force 'C:\\dsh\\plugins-data\\aurabot\\canvas\\data\\instances'",
+    "Remove-Item -Recurse -Force 'C:\\dsh\\plugins-data\\aurabot\\harbor\\data\\plugins'",
   ]
   for (const cmd of dangerous) {
     assert.equal(

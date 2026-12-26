@@ -399,18 +399,18 @@ test('安装失败展示镜像下载入口，进度和取消界面复用', () =>
 test('概览忽略当前提交，刷新后仍隐藏，手动检查或新提交时恢复', async () => {
   const st = { sourceCheckout: true, version: '2.0.0-beta.47' }
   const renderUpdate = async (commit, ignored) => {
-    const ui = loadPanel(['UpdateNotes'])
+    const ui = loadPanel(['useUpdateNotes'])
     ui.env.AbortController = AbortController
     ui.env.fetch = async () => Response.json({
       ok: true, newer: true, channel: 'source', latest: '2.0.0-beta.48', commit,
     })
     if (ignored) ui.store.set('aurabot.ignoredUpdate', ignored)
-    const draw = () => {
+    const draw = (visible = true) => {
       ui.React.reset()
       ui.React.beginRender()
-      return ui.panelTest.UpdateNotes({ st, toast() {} })
+      return ui.panelTest.useUpdateNotes({ st, toast() {} }, visible)
     }
-    draw()
+    assert.equal(draw(false), null, '普通概览页预先检查更新，详情内容仍保持隐藏')
     ui.React.commit()
     await delay(0)
     return { draw, store: ui.store }

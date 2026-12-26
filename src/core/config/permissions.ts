@@ -75,9 +75,9 @@ export function normalizePermissions(raw?: unknown): Permissions {
       const value = raw && typeof raw === 'object' && Object.hasOwn(raw, id) ? raw[id] : undefined
       return [
         id,
-        availableFeatures(rank).filter(
-          (key) => value === undefined ? rank !== 4 || key !== 'harness' : Array.isArray(value) && value.includes(key),
-        ),
+        value === undefined
+          ? availableFeatures(rank).filter(key => rank !== 4 || key !== 'harness')
+          : keys.filter(key => Array.isArray(value) && value.includes(key)),
       ]
     }),
   )
@@ -105,10 +105,14 @@ export function creationNotice(action: '画图' | '生成视频' | '翻唱') {
 }
 
 export function permits(cfg: any, rank: number, key: Feature): boolean {
-  if (!Number.isInteger(rank) || rank < (minimum[key] ?? 1) || rank > 5) return false
+  if (!Number.isInteger(rank) || rank < 0 || rank >= rankNames.length || !Object.hasOwn(features, key)) return false
   const id = 'level' + rank
   const values = cfg?.permissions?.[id]
   return (values === undefined ? defaults[id] : Array.isArray(values) ? values : []).includes(key)
+}
+
+export function admitsLevelZero(cfg: unknown) {
+  return permits(cfg, 0, 'chat') || permits(cfg, 0, 'commands')
 }
 
 export const fullHost = (cfg: any, rank = 5) =>

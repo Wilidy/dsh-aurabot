@@ -126,31 +126,40 @@ export function dismissDialog(node: HTMLDialogElement, done: () => void) {
   else finish()
 }
 
+const sweeps = new WeakMap<HTMLElement, () => void>()
+
 export function revealPage(content: HTMLElement, switchingMode: boolean) {
+  sweeps.get(content)?.()
   const panel = content.querySelector<HTMLElement>(':scope > .ab-view')
   if (!panel || !motionAllowed(panel)) return
   if (switchingMode) {
     const enter = revealContent(panel, { distance: 16, initialOpacity: .12, scale: .987, duration: 420 })
     return () => enter?.cancel()
   }
-  const reach = Math.ceil(Math.hypot(content.clientWidth, content.clientHeight))
-  const feather = Math.max(160, Math.min(560, reach * .43))
-  const mask = 'radial-gradient(circle at 0 0, black calc(var(--ab-reveal-radius) - ' +
-    feather + 'px), transparent var(--ab-reveal-radius))'
-  const supported = typeof CSS !== 'undefined' && 'registerProperty' in CSS && CSS.supports('mask-image', mask) &&
-    !!getComputedStyle(panel).getPropertyValue('--ab-reveal-radius')
-  const enter = playMotion(panel, supported ? [
-    { '--ab-reveal-radius': feather * .72 + 'px', opacity: .75 },
-    { '--ab-reveal-radius': reach + feather + 'px', opacity: 1 },
-  ] : [{ opacity: 0 }, { opacity: 1 }], { duration: 525, easing: 'cubic-bezier(.24,.58,.28,1)' })
-  if (!enter || !supported) return () => enter?.cancel()
-  const previous = panel.style.maskImage
-  panel.style.maskImage = mask
-  let live = true
-  const clear = () => {
-    if (live) panel.style.maskImage = previous
-    live = false
+  const mask = content.parentElement
+  if (!mask?.classList.contains('ab-reveal-mask') || !content.animate ||
+      !globalThis.CSS?.supports?.('mask-image', 'linear-gradient(black,transparent)')) {
+    const enter = playMotion(panel, [{ opacity: 0 }, { opacity: 1 }], { duration: 300 })
+    return () => enter?.cancel()
   }
-  void enter.finished.then(clear, clear)
-  return () => { clear(); enter.cancel() }
+  const timing = { duration: 525, easing: 'cubic-bezier(.22,.55,.28,1)' }
+  mask.dataset.revealing = ''
+  const sweep = mask.animate([
+    { transform: 'translate3d(-60%,-60%,0)' }, { transform: 'none' },
+  ], timing)
+  const hold = content.animate([
+    { transform: 'translate3d(150%,150%,0)' }, { transform: 'none' },
+  ], timing)
+  let active = true
+  const clear = () => {
+    if (!active) return
+    active = false
+    sweeps.delete(content)
+    delete mask.dataset.revealing
+    sweep.cancel()
+    hold.cancel()
+  }
+  sweeps.set(content, clear)
+  void sweep.finished.then(clear, clear)
+  return clear
 }

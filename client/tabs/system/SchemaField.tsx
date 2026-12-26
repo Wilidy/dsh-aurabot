@@ -1,88 +1,18 @@
 import { TargetPicker } from './TargetPicker.tsx'
 import { FilterRule } from './FilterRule.tsx'
-import { LinkInput } from '../../core/ui/LinkInput.tsx'
 import { PasswordInput } from '../../core/ui/PasswordInput.tsx'
 import { SchemaPath, PickerScope } from './SchemaPath.tsx'
-import { post } from '../../core/api/api.ts'
-import type { DynamicOptions } from '../../../src/core/config/shape/schema.ts'
 import React from '../../core/ui/react.ts'
 import { FieldControl } from '../../openaffectui/ui/FieldControl.tsx'
 import { Button } from '../../openaffectui/ui/Button.tsx'
-import { accountName, isAccountEnabled } from '../../core/ui/bot-account.ts'
 import { RegexTools } from '../../../packages/modules/outbound-filter/web/client.ts'
-import { Btn, ResetValue, Row, MultiSelect, Select, Switch } from '../../core/ui/ui.ts'
+import { Btn, ResetValue, Row, MultiSelect, Select } from '../../core/ui/ui.ts'
 import { settingsEqual } from '../../core/ui/settings-equal.ts'
 import { fieldVisible, findMissingRequiredFields, isFieldValueEmpty } from './required-fields.ts'
+import { type Props, initial, matches } from './schema-values.ts'
+import { DynamicSelect, ScalarInput } from './SchemaInputs.tsx'
 
 export { fieldVisible, findMissingRequiredFields, isFieldValueEmpty }
-
-interface Field {
-  dynamic?: DynamicOptions & { source: string }
-  key: string
-  type: string
-  label?: string
-  branches?: Field[]
-  flags?: Record<string, number>
-  literal?: unknown
-  collapsed?: boolean
-  disabled?: boolean
-  required?: boolean
-  role?: string
-  rows?: [number, number]
-  hint?: string
-  placeholder?: string
-  min?: number
-  max?: number
-  step?: number
-  default?: unknown
-  options?: (string | { value: string | number | boolean; label?: string; disabled?: boolean })[]
-  item?: Field
-  fields?: Field[]
-  visibleWhen?: string
-  hidden?: boolean
-}
-interface Props {
-  tableCell?: boolean
-  siblings?: object
-  field: Field
-  accounts?: {
-    id: string
-    platform: string
-    selfId?: string
-    appId?: string
-    nickname?: string
-    enabled?: boolean
-  }[]
-  value: unknown
-  onChange: (value: unknown) => void
-  moduleId?: string
-  instanceId?: string
-  stepKey?: string | number | null
-  saved?: boolean
-  savedValue?: unknown
-  onUndo?: () => void
-  modifiedOverride?: boolean
-  onReset?: () => void
-}
-
-function initial(field: Field): unknown {
-  if (field.default !== undefined) return structuredClone(field.default)
-  if (field.dynamic?.source === 'aurabot.bot' || field.dynamic?.source === 'aurabot.channel' || field.role === 'filter-rule') return undefined
-  if (field.type === 'dict') return {}
-  if (field.type === 'bitset') return 0
-  if (field.type === 'constant') return field.literal
-  if (field.type === 'tuple') return field.branches.map(initial)
-  if (field.type === 'variant') return field.branches?.length ? initial(field.branches[0]) : ''
-  if (field.item) return []
-  if (field.fields) return Object.fromEntries(field.fields.map((f) => [f.key, initial(f)]))
-  if (field.type === 'boolean' || field.type === 'switch') return false
-  if (field.type === 'number') return field.min ?? 0
-  if (field.type === 'select') {
-    const option = field.options?.[0]
-    return typeof option === 'string' ? option : (option?.value ?? '')
-  }
-  return ''
-}
 
 export function SchemaField({
   tableCell = false,
@@ -161,96 +91,6 @@ export function SchemaField({
     control
   )
   return <PickerScope.Provider value={scope}>{content}</PickerScope.Provider>
-}
-
-function DynamicSelect({
-  field,
-  value,
-  onChange,
-  draft,
-}: Props & { draft: Record<string, unknown> }) {
-  const [options, setOptions] = React.useState([])
-  const [loading, setLoading] = React.useState(false)
-  const [message, setMessage] = React.useState('')
-  const request = React.useRef(0)
-  const scope = React.useContext(PickerScope)
-  const { source, refresh, allowCustom } = field.dynamic || field.item.dynamic
-  async function load() {
-    const version = ++request.current
-    setLoading(true)
-    setMessage('')
-    const result = await post('/modules/schema-options', {
-      source, draft, moduleId: scope?.id, instance: scope?.instance,
-    })
-    if (request.current !== version) return
-    const choices = result.ok && Array.isArray(result.options) ? result.options : []
-    setOptions(choices)
-    if (!result.ok) setMessage(result.message || '获取候选项失败')
-    else if (!choices.length) setMessage('没有可用的候选项')
-    else if (refresh) setMessage('已获取 ' + choices.length + ' 个候选项')
-    setLoading(false)
-  }
-  React.useEffect(() => {
-    if (!refresh) void load()
-    return () => {
-      request.current++
-    }
-  }, [scope?.id, scope?.instance])
-  if (field.item?.dynamic) {
-    const selected = Array.isArray(value) ? value : []
-    return (
-      <div>
-        {options.map((option) => (
-          <label key={option.value} style={{ display: 'block', paddingBlock: 4 }}>
-            <input
-              type="checkbox"
-              checked={selected.includes(option.value)}
-              onChange={(e) =>
-                onChange(
-                  e.target.checked
-                    ? [...selected, option.value]
-                    : selected.filter((x) => x !== option.value),
-                )
-              }
-            />
-            {option.label}
-          </label>
-        ))}
-        {message && <small role="status">{message}</small>}
-        <Btn small disabled={loading} onClick={load}>
-          刷新候选项
-        </Btn>
-      </div>
-    )
-  }
-  const current = value ?? field.default
-  const choices =
-    current != null && current !== '' && !options.some((o) => o.value === current)
-      ? [{ value: current, label: String(current) }, ...options]
-      : options
-  return (
-    <div className="ab-schema-dynamic">
-      <div className="ab-flex">
-        <Select
-          ariaLabel={field.label || field.key}
-          value={current}
-          placeholder={field.placeholder || (field.dynamic?.source === 'aurabot.onlineBots' ? '请选择机器人' : undefined)}
-          options={choices}
-          onOpen={!refresh && !loading ? load : undefined}
-          onChange={onChange}
-          customOption={
-            allowCustom ? (text) => ({ value: text, label: '使用「' + text + '」' }) : undefined
-          }
-        />
-        {refresh && (
-          <Btn small disabled={loading} onClick={load}>
-            {loading ? '获取中…' : refresh}
-          </Btn>
-        )}
-      </div>
-      {message && <small role="status">{message}</small>}
-    </div>
-  )
 }
 
 function SchemaTable({ field, accounts, rows, onChange }: Omit<Props, 'value'> & { rows: unknown[] }) {
@@ -590,124 +430,12 @@ function FieldInput({
           ))}
       </div>
     )
-  } else if (field.type === 'switch' || field.type === 'boolean') {
-    input = <Switch on={value === true} onChange={onChange} title={label} />
-  } else if (field.role === 'qq-bot') {
-    const rows = accounts.filter((row) => row.platform === 'qq' && isAccountEnabled(row))
-    const options = rows.map((row) => ({
-      value: row.id,
-      label:
-        accountName(row, rows) +
-        (row.selfId && (!row.appId || row.nickname) ? ' · ' + (row.appId || row.selfId) : ''),
-    }))
-    if (value && !options.some((option) => option.value === value))
-      options.push({ value: String(value), label: String(value) + '（当前不可用）' })
-    input = (
-      <Select
-        value={value || ''}
-        onChange={onChange}
-        options={[{ value: '', label: '自动（唯一 QQ 账号）' }, ...options]}
-      />
-    )
-  } else if (field.type === 'select') {
-    const options = (field.options || []).map((o) =>
-      typeof o === 'string' ? { value: o, label: o } : { ...o, label: o.label ?? String(o.value) },
-    )
-    input = (
-      <Select
-        ariaLabel={label}
-        value={value ?? initial(field)}
-        options={options}
-        onChange={onChange}
-      />
-    )
   } else {
-    const number = field.type === 'number'
-    const Control = field.type === 'textarea' ? 'textarea' : 'input'
-    input = (
-      <Control
-        data-empty={value == null || value === '' || undefined}
-        className={Control === 'textarea' ? 'ab-textarea wide' : 'ab-input'}
-        rows={Control === 'textarea' ? field.rows?.[0] : undefined}
-        style={
-          Control === 'textarea' && field.rows
-            ? {
-                fieldSizing: 'content',
-                lineHeight: '1.5em',
-                paddingBlock: '6px',
-                minHeight: 'calc(' + field.rows[0] * 1.5 + 'em + 14px)',
-                maxHeight: 'calc(' + field.rows[1] * 1.5 + 'em + 14px)',
-                overflowY: 'auto',
-                resize: 'none',
-                boxSizing: 'border-box',
-              }
-            : undefined
-        }
-        aria-label={label}
-        required={scope ? undefined : field.required}
-        type={
-          number
-            ? field.role === 'slider'
-              ? 'range'
-              : 'number'
-            : field.type === 'date' || field.role === 'datetime'
-              ? 'datetime-local'
-              : ['time', 'date', 'color'].includes(field.role)
-                ? field.role
-                : 'text'
-        }
-        value={
-          field.type === 'date' && value && Number.isFinite(Date.parse(String(value)))
-            ? localDateTime(new Date(String(value)))
-            : String(value ?? '')
-        }
-        min={field.min}
-        max={field.max}
-        step={field.step}
-        placeholder={field.placeholder}
-        onChange={(e) =>
-          onChange(
-            number && e.target.value !== ''
-              ? Number(e.target.value)
-              : field.type === 'date' && e.target.value
-                ? new Date(e.target.value).toISOString()
-                : e.target.value,
-          )
-        }
-      />
-    )
-    if (
-      (field.type === 'text' || field.type === 'string' || field.role === 'link') &&
-      !['color', 'date', 'time', 'datetime', 'secret'].includes(field.role)
-    ) {
-      return (
-        <LinkInput value={value} label={label}>
-          {input}
-        </LinkInput>
-      )
-    }
+    return <ScalarInput field={field} value={value} onChange={onChange} accounts={accounts} />
   }
   return input
 }
 
-function localDateTime(date: Date) {
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19)
-}
-
-function matches(field: Field, value: unknown): boolean {
-  if (field.type === 'constant') return value === field.literal
-  if (field.fields)
-    return (
-      !!value &&
-      typeof value === 'object' &&
-      !Array.isArray(value) &&
-      field.fields.every((f) => f.type !== 'constant' || value[f.key] === f.literal)
-    )
-  if (field.type === 'dict') return !!value && typeof value === 'object' && !Array.isArray(value)
-  if (field.item || field.type === 'tuple') return Array.isArray(value)
-  if (field.type === 'boolean' || field.type === 'number') return typeof value === field.type
-  return typeof value === 'string'
-}
 function Variant({ field, value, onChange, accounts }: Props) {
   const branches = field.branches || []
   const [chosen, setChosen] = React.useState(-1)

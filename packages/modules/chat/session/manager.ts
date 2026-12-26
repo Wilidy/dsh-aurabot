@@ -6,15 +6,9 @@ import { requireModel } from '../../../../src/core/llm/availability.ts'
 import { openHarnessSession } from './reset-guard.ts'
 import { recordHarnessSession, rememberSessions, sameLogin, sameProfile } from './ownership.ts'
 import { isOwnerRoom } from '../../../../src/core/config/owners.ts'
-import {
-  workspaceDirOf,
-  toolWorkspaceDirOf,
-  WORKSPACE_TITLE,
-  TOOL_WORKSPACE_TITLE,
-  sessionKey,
-} from '../context/context.ts'
-import { mkdirSync } from 'node:fs'
-import { grantOwner } from '../../../../src/core/runtime/workspace-move.ts'
+import { sessionKey } from '../context/context.ts'
+import { workspaceRootOf } from '../../../../src/core/config/workspace.ts'
+import { openWorkspace } from './workspace.ts'
 import { selfName, personaScope } from '../../../../src/persona/personas.ts'
 import { presetFor, levelFor } from '../../../../src/chat/policy/rules/access.ts'
 import { SESSION_BACKOFF } from '../../../../src/chat/session-backoff.ts'
@@ -48,24 +42,8 @@ export function createSessionManager({
   const isToolSession = (chat) =>
     Boolean(chat && (chat.kind === 'system' || String(chat.chatId || '').startsWith('system:')))
 
-  async function ensureWorkspace(kind: 'chat' | 'tool' = 'chat') {
-    const reg = dsh.workspaceRegistry || dsh.get('workspaceRegistry')
-    if (!reg) throw new Error('宿主没有 workspaceRegistry')
-    const isTool = kind === 'tool'
-    const dir = isTool ? toolWorkspaceDirOf(getConfig()) : workspaceDirOf(getConfig())
-    const title = isTool ? TOOL_WORKSPACE_TITLE : WORKSPACE_TITLE
-    mkdirSync(dir, { recursive: true })
-    grantOwner(dir, log)
-    const norm = (p) =>
-      String(p || '')
-        .replace(/[\\/]+$/, '')
-        .toLowerCase()
-    let ws = reg.list().find((w) => norm(w.path) === norm(dir))
-    if (!ws) {
-      ws = await reg.create(dir, title)
-      log.info('建好了工作区「' + title + '」：' + dir)
-    }
-    return ws
+  function ensureWorkspace(kind: 'chat' | 'tool' = 'chat') {
+    return openWorkspace(dsh, getConfig(), log, kind)
   }
 
   function controller() {
@@ -115,9 +93,7 @@ export function createSessionManager({
   function sessionFailure(chatId) {
     const failure = sessionFailures.get(chatId)
 
-    const expectedDir = String(chatId || '').startsWith('system:')
-      ? toolWorkspaceDirOf(getConfig())
-      : workspaceDirOf(getConfig())
+    const expectedDir = workspaceRootOf(getConfig())
     if (failure && failure.workspacePath !== expectedDir) {
       sessionFailures.delete(chatId)
       return null
@@ -215,10 +191,8 @@ export function createSessionManager({
 
   async function createSessionNow(chat, level, turnToken) {
     const account = accountFor(chat)
-    const wsKind: 'chat' | 'tool' = isToolSession(chat) ? 'tool' : 'chat'
-    const ws = await ensureWorkspace(wsKind)
-    const workspacePath =
-      wsKind === 'tool' ? toolWorkspaceDirOf(getConfig()) : workspaceDirOf(getConfig())
+    const workspacePath = workspaceRootOf(getConfig())
+    const ws = await ensureWorkspace(isToolSession(chat) ? 'tool' : 'chat')
     checkTurn(chat.chatId, turnToken)
     assertActive()
     const preset = presetForChat(chat, level)

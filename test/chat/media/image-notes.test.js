@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { createStickerLabels } from '../../../src/core/message/media/sticker-label.ts'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -95,17 +96,30 @@ test('无效识别和平台占位符不吞图，下次可以重试，账号切�
   assert.equal(notes.inspect(raw).description, '猫咪举手')
 })
 
-test('独立识图只换普通图片，不串表情标签、顺序或原图，失败时提供文字提示', async () => {
+test('普通照片和截图直传聊天，重复表情按原图哈希复用描述', async () => {
   const notes = createImageNotes()
   const raw = Buffer.from('sticker')
-  notes.remember(raw, raw, true, '')
-  const content = [image('photo'), image('sticker'), image('oops')]
-  const review = await notes.prepare(content, null, {
-    describe: async ({ data }) => data === content[0].data ? '收据 35 元' : '',
-  })
-  assert.equal(review.count, 1)
-  assert.match(review.blocks[0].text, /收据 35 元/)
-  assert.equal(review.blocks[1], content[1])
-  assert.match(review.blocks[2].text, /识别失败/)
-  assert.equal((await notes.prepare(content)).count, 3)
+  const fitted = Buffer.from('compressed')
+  notes.remember(raw, fitted, true, '')
+  const content = [image('photo'), image('compressed'), image('screenshot')]
+  let calls = 0
+  const settings = {
+    labels: createStickerLabels(),
+    recognize: async (bytes) => {
+      assert.deepEqual(bytes, fitted)
+      calls++
+      return { name: '小猫点头' }
+    },
+  }
+  for (let i = 0; i < 2; i++) {
+    const turn = await notes.prepare(content, null, settings)
+    assert.equal(turn.count, 2)
+    assert.equal(turn.blocks[0], content[0])
+    assert.match(turn.blocks[1].text, /小猫点头/)
+    assert.equal(turn.blocks[2], content[2])
+    turn.complete('收到')
+  }
+  const original = await createImageNotes().prepare([image('sticker')], null, settings)
+  assert.match(original.blocks[0].text, /小猫点头/)
+  assert.equal(calls, 1)
 })

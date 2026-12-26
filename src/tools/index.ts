@@ -50,7 +50,7 @@ export interface DefineToolOptions {
   execute: (args: ToolArgs, exec?: ToolExec) => ToolResult | Promise<ToolResult>
   render?: (args: ToolArgs, value: ToolResult) => ToolContentBlock[]
 
-  slow?: string
+  slow?: string | ((args: ToolArgs) => string | undefined)
 }
 
 export const AURA_TOOL_PREFIX = 'aura-tool-'
@@ -83,7 +83,7 @@ export interface ToolDefinition {
   always?: boolean
   name: string
   description: string
-  slow?: string
+  slow?: string | ((args: ToolArgs) => string | undefined)
   parameters: {
     type: 'object'
     properties: Record<string, JsonSchemaProp>

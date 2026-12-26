@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dshHome } from '../index.ts'
 import { dirname, join, relative, parse, isAbsolute } from 'node:path'
-import { storageRoot } from '../version-root.ts'
+import { CANVAS_DATA_FOLDER, V2_DATA_FOLDER, storageRoot } from '../version-root.ts'
 import { isV1Work } from './v1-files.ts'
 
 const names = new Set(
@@ -60,7 +60,8 @@ export async function v1Inventory() {
     ? all.filter(
         (name) =>
           !top.includes(name) &&
-          !/^(v2|canvas|v1-backups|\.backup|\.git)$/i.test(name) &&
+          ![CANVAS_DATA_FOLDER, V2_DATA_FOLDER].includes(name.toLowerCase()) &&
+          !/^(v2|v1-backups|\.backup|\.git)$/i.test(name) &&
           !/^\.(v2[-.]|v1-clear-)/i.test(name) &&
           !(previous && ['config', 'logs', 'data', 'mappings'].includes(name)),
       )

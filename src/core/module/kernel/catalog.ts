@@ -1,3 +1,4 @@
+import { actionName } from './action-tools.ts'
 import { existsSync } from 'node:fs'
 import { rootSingleton } from '../../config/canvas/placement.ts'
 import { join } from 'node:path'
@@ -269,7 +270,7 @@ export function createModuleCatalog({
         for (const t of [].concat(r || [])) if (t?.name) names.add(withAuraToolPrefix(t.name))
       } catch (error) {}
     }
-    return [...names].map(name => publishedName(rec, name))
+    return [...new Set([...names].map(name => publishedName(rec, actionName(rec, name))))]
   }
 
   function summarizeModules() {

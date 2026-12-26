@@ -1,0 +1,272 @@
+.ab-root[data-scheme] .ab-card h3 {
+  font-size: calc(15px * var(--ab-scale));
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.ab-root[data-scheme] .ab-row {
+  padding-block: 14px;
+  border-top-color: var(--t-line);
+}
+.ab-root[data-scheme] .ab-row .ab-label b {
+  font-weight: 600;
+}
+.ab-root[data-scheme] :is(.ab-input, .ab-textarea, .ab-select),
+.ab-root[data-scheme] select {
+  border: 1px solid var(--t-line-strong);
+  border-radius: 11px;
+  background: var(--t-field);
+  color: var(--ink);
+}
+.ab-root[data-scheme] :is(.ab-input, .ab-textarea, .ab-select):focus,
+.ab-root[data-scheme] select:focus {
+  background: var(--surface);
+  border-color: var(--acc);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 18%, transparent);
+}
+.ab-root[data-scheme] .ab-btn {
+  border-radius: 11px;
+  border: 1px solid var(--t-line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--t-shadow-1);
+}
+.ab-root[data-scheme] .ab-btn:hover:not(:disabled) {
+  background: var(--sunk);
+  border-color: color-mix(in srgb, var(--acc) 42%, var(--t-line-strong));
+}
+.ab-root[data-scheme] .ab-btn.primary {
+  background: linear-gradient(
+    145deg,
+    var(--acc-fill),
+    color-mix(in srgb, var(--acc-fill) 76%, var(--eye))
+  );
+  border-color: transparent;
+  color: var(--acc-ink);
+  box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--acc-fill) 72%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.24);
+}
+.ab-root[data-scheme] .ab-btn.primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+.ab-root[data-scheme] .ab-btn.ghost {
+  background: var(--glass);
+  border-color: var(--rim);
+  box-shadow: none;
+  color: var(--sub);
+}
+.ab-root[data-scheme] .ab-btn.ghost:hover:not(:disabled) {
+  background: var(--acc-wash);
+  color: var(--acc);
+}
+.ab-root[data-scheme] .ab-savebar {
+  border: 1px solid color-mix(in srgb, var(--acc) 40%, var(--t-line-strong));
+  border-radius: 999px;
+  padding: 7px 10px 7px 18px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  box-shadow: var(--t-shadow-pop);
+}
+
+.ab-root[data-scheme] .ab-savebar-anchor {
+  container: savebar / inline-size;
+  height: auto;
+  padding-top: 8px;
+}
+.ab-root[data-scheme] .ab-content:has(> .ab-savebar-anchor) {
+  scroll-padding-block-start: 76px;
+}
+.ab-root[data-scheme] .ab-content:has(.ab-sandbox-frame) {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 12px;
+}
+.ab-root[data-scheme] .ab-content > .ab-view:has(.ab-sandbox-frame) {
+  max-width: none;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.ab-root[data-scheme] .ab-sandbox-frame {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  border: 1px solid var(--t-line);
+  border-radius: 14px;
+}
+.ab-root[data-scheme] .ab-savebar .msg {
+  white-space: nowrap;
+}
+@container savebar (max-width: 470px) {
+  .ab-root[data-scheme] .ab-savebar > .ab-small { display: none; }
+  .ab-root[data-scheme] .ab-savebar {
+    gap: 6px;
+    padding: 6px 8px 6px 13px;
+  }
+  .ab-root[data-scheme] .ab-savebar .msg { font-size: 13px; letter-spacing: normal; }
+}
+@container savebar (max-width: 330px) {
+  .ab-root[data-scheme] .ab-savebar .msg { font-size: 0; gap: 0; }
+  .ab-root[data-scheme] .ab-savebar .msg::after { content: '未保存'; margin-left: 6px; font-size: 13px; }
+  .ab-root[data-scheme] .ab-savebar button { padding-inline: 9px; }
+}
+@container savebar (max-width: 260px) {
+  .ab-root[data-scheme] .ab-savebar .msg::after { display: none; }
+}
+.ab-root[data-scheme] .ab-stage {
+  border: 1px solid var(--t-line);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--t-shadow-card);
+}
+.ab-root[data-scheme] .ab-stage-top {
+  position: relative;
+  padding: 24px 28px;
+  background: radial-gradient(
+      420px 220px at 8% 0%,
+      color-mix(in srgb, var(--acc) 14%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      360px 200px at 92% 100%,
+      color-mix(in srgb, var(--eye) 14%, transparent),
+      transparent 72%
+    ),
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--acc-wash) 44%, var(--surface)),
+      var(--surface) 64%
+    );
+}
+.ab-root[data-scheme] .ab-stage-portrait {
+  width: 92px;
+  height: 92px;
+  border-radius: 26px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--acc) 26%, var(--t-line)),
+    0 14px 30px -16px color-mix(in srgb, var(--acc) 60%, transparent);
+}
+.ab-root[data-scheme] .ab-stage-portrait > span {
+  background: linear-gradient(
+    145deg,
+    var(--acc-fill),
+    color-mix(in srgb, var(--acc-fill) 58%, var(--eye))
+  );
+}
+.ab-root[data-scheme] .ab-ov-bot-row {
+  isolation: isolate;
+  contain: layout paint;
+  border-radius: 16px;
+  transition: border-color 150ms,
+    transform 150ms var(--t-ease);
+}
+.ab-root[data-scheme] .ab-ov-bot-row:hover {
+  border-color: color-mix(in srgb, var(--acc) 36%, var(--t-line));
+}
+.ab-root[data-scheme] .ab-ov-bot-id,
+.ab-root[data-scheme] .ab-ov-bot-mood {
+  position: relative;
+  inset: auto;
+  height: auto;
+  min-height: 0;
+  transform: none;
+  writing-mode: horizontal-tb;
+  text-orientation: mixed;
+}
+.ab-root[data-scheme] .ab-ov-bot-avatar {
+  background: linear-gradient(
+    145deg,
+    var(--acc-fill),
+    color-mix(in srgb, var(--acc-fill) 62%, var(--eye))
+  );
+}
+.ab-root[data-scheme] .ab-ov-mood-bar > i {
+  background: linear-gradient(90deg, var(--acc-fill), var(--eye));
+}
+.ab-root[data-scheme] .ab-boot {
+  background: radial-gradient(
+      380px 220px at 90% 0%,
+      color-mix(in srgb, var(--eye) 14%, transparent),
+      transparent 70%
+    ),
+    color-mix(in srgb, var(--acc-wash) 34%, var(--surface));
+  border-radius: 20px;
+}
+.ab-root[data-scheme] .ab-boot-mark {
+  background: linear-gradient(
+    145deg,
+    var(--acc-fill),
+    color-mix(in srgb, var(--acc-fill) 58%, var(--eye))
+  );
+  box-shadow: 0 14px 28px -14px color-mix(in srgb, var(--acc-fill) 68%, transparent);
+  border-radius: 26px;
+}
+.ab-root[data-scheme] .ab-kbd {
+  font-family: var(--ab-mono);
+}
+.ab-root[data-scheme] .ab-group-picker {
+  width: min(92vw, 540px);
+  padding: 22px 24px;
+}
+.ab-root[data-scheme] .ab-group-picker .ab-picker-heading {
+  margin-bottom: 6px;
+}
+.ab-root[data-scheme] .ab-group-picker .ab-picker-heading h3 {
+  font-size: 17.5px;
+  font-weight: 750;
+}
+.ab-root[data-scheme] .ab-group-picker > p {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--sub);
+}
+.ab-root[data-scheme] .ab-group-picker .ab-picker-list {
+  margin-top: 12px;
+  display: grid;
+  gap: 7px;
+  padding-right: 2px;
+}
+.ab-root[data-scheme] .ab-group-picker .ab-picker-list button {
+  padding: 11px 13px;
+  border: 1px solid var(--t-line);
+  border-radius: 13px;
+  background: var(--surface);
+  transition: border-color 130ms,
+    background-color 130ms,
+    transform 120ms var(--t-ease);
+}
+.ab-root[data-scheme]
+  .ab-group-picker
+  .ab-picker-list
+  button:enabled:is(:focus-visible, [data-active]),
+.ab-root[data-scheme] .ab-group-picker .ab-picker-list button:enabled:not([data-module]):hover {
+  background: color-mix(in srgb, var(--acc-wash) 62%, var(--surface));
+  border-color: color-mix(in srgb, var(--acc) 46%, var(--t-line));
+  outline: 0;
+}
+.ab-root[data-scheme] .ab-group-picker .ab-picker-list button > span {
+  font-weight: 600;
+  color: var(--ink);
+}
+.ab-root[data-scheme] .ab-group-picker .ab-picker-list button > span small {
+  font-weight: 400;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--sub);
+}
+.ab-root[data-scheme] .ab-group-picker .ab-picker-list button > small {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--sunk);
+  color: var(--sub);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.ab-root[data-scheme] .ab-group-picker .ab-picker-list button:disabled {
+  background: var(--sunk);
+  opacity: 0.64;
+}
+.ab-root[data-scheme] .ab-group-picker .ab-picker-list button:disabled > small {
+  background: var(--off-bg);
+  color: var(--off);
+}

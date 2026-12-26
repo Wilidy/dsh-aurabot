@@ -2,10 +2,7 @@ import { WelcomeMigration } from '../../shell/WelcomeMigration.tsx'
 import { SourceUpgrade } from '../../core/ui/FrameworkUpdate.tsx'
 import { VersionDialog } from '../../core/ui/VersionDialog.tsx'
 import {
-  availableFeatures,
-  features,
-  normalizePermissions,
-  rankNames,
+  features, normalizePermissions, rankNames,
 } from '../../../src/core/config/permissions.ts'
 import React from '../../core/ui/react.ts'
 import { FieldControl } from '../../openaffectui/ui/FieldControl.tsx'
@@ -14,14 +11,16 @@ import { Schema, schemaToField } from '../../../src/core/config/shape/schema.ts'
 import { SchemaField } from '../system/schema-field.ts'
 import { GlobalModel } from '../../../packages/modules/llm/web/client.ts'
 import { useState, useEffect } from '../../core/ui/react.ts'
-import { get, post } from '../../core/api/api.ts'
+import { get } from '../../core/api/api.ts'
 import { getPath, setPath } from '../../core/ui/format.ts'
 import { confirmAction } from '../../core/ui/dialog.ts'
 import { accountName, platformLabel } from '../../core/ui/account-identity.ts'
 import { Btn, Card, Row, cx, useField } from '../../core/ui/ui.ts'
 import styles from './panel.css'
 import { PocketLanPin } from './PocketLanPin.tsx'
-import { RollbackProgress, useRollbackProgress } from '../../shell/V1Rollback.tsx'
+import { HistoryRollback, ResetData, MaintenanceActions } from './Maintenance.tsx'
+import { BetaResidue } from './BetaResidue.tsx'
+
 const prefixField = schemaToField(
   Schema.array(Schema.object({ prefix: Schema.string().title('指令前缀（空白为无前缀）') }))
     .default([{ prefix: '' }, { prefix: '/' }])
@@ -64,323 +63,6 @@ function OwnersField({ draft, setDraft, go, accounts }) {
   )
 }
 
-function formatBytes(bytes: number) {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
-  if (bytes < 1024) return bytes + ' B'
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
-  return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
-}
-
-function HistoryRollback({ toast }) {
-  const [snapshots, setSnapshots] = useState(null as any[] | null)
-  const [pending, setPending] = useState(false)
-  const [restarting, setRestarting] = useState(false)
-  const [busyId, setBusyId] = useState('')
-
-  const load = async () => {
-    try {
-      const r = await get('/data/history')
-      if (r.ok === false) return
-      setSnapshots(Array.isArray(r.snapshots) ? r.snapshots : [])
-      setPending(Boolean(r.pending))
-      setRestarting(Boolean(r.restarting))
-    } catch {
-      setSnapshots([])
-    }
-  }
-  useEffect(() => {
-    void load()
-  }, [])
-
-  const restore = async (snap) => {
-    const atText = new Date(snap.createdAt).toLocaleString('zh-CN')
-    const ok = await confirmAction(
-      `确定回滚到「${snap.label}（${atText}）」吗？\n\n系统会先将你当前正在使用的全部数据自动备份为一条新历史节点，再导入所选快照；原有历史快照不会被删除或修改。`,
-    )
-    if (!ok) return
-    setBusyId(snap.id)
-    try {
-      const r = await post('/data/rollback', { snapshotId: snap.id })
-      if (!r.ok) return toast(r.message || '回滚失败', 'err')
-      setPending(Boolean(r.pending))
-      if (r.restarting) {
-        sessionStorage.setItem('aurabot.reset-boot', r.bootId)
-        setRestarting(true)
-        window.dispatchEvent(new Event('aurabot:reset'))
-      }
-      toast(
-        r.restarting
-          ? '已备份当前数据，正在回滚并重新加载 AuraBot'
-          : '已预约历史回滚，等待宿主重新加载插件',
-        'ok',
-      )
-    } catch {
-      toast('历史回滚请求失败，请刷新后重试', 'err')
-    } finally {
-      setBusyId('')
-    }
-  }
-
-  const cancel = async () => {
-    setBusyId('__cancel__')
-    try {
-      const r = await post('/data/rollback', { cancel: true })
-      if (!r.ok) return toast(r.message || '取消失败', 'err')
-      setPending(false)
-      toast('已取消历史回滚', 'ok')
-    } finally {
-      setBusyId('')
-    }
-  }
-
-  return (
-    <Card
-      title="历史回滚"
-      desc="检测重置前或回滚前自动保留的本地历史快照。恢复某个节点时，系统会先自动备份当前正在使用的数据，原历史快照永不被改动或删除。"
-      right={
-        <Btn small kind="ghost" disabled={Boolean(busyId) || restarting} onClick={load}>
-          刷新列表
-        </Btn>
-      }
-    >
-      {restarting ? (
-        <p role="status">正在回滚并重新加载 AuraBot…</p>
-      ) : pending ? (
-        <Row label="有一条待执行的历史回滚任务">
-          <Btn small disabled={Boolean(busyId)} onClick={cancel}>
-            取消回滚
-          </Btn>
-        </Row>
-      ) : snapshots === null ? (
-        <p className="ab-muted ab-small">正在扫描历史快照…</p>
-      ) : snapshots.length === 0 ? (
-        <p className="ab-muted ab-small">
-          暂未检测到历史快照。执行“重置全部数据（勾选保留备份）”或历史回滚后，快照会出现在这里。
-        </p>
-      ) : (
-        <div className="ab-grid">
-          {snapshots.map((snap) => (
-            <Row
-              key={snap.id}
-              label={`${snap.label} · ${new Date(snap.createdAt).toLocaleString('zh-CN')}`}
-              hint={`${snap.files} 个文件 · ${formatBytes(snap.sizeBytes)} · ${snap.id}`}
-            >
-              <Btn small disabled={Boolean(busyId)} onClick={() => restore(snap)}>
-                {busyId === snap.id ? '正在准备回滚…' : '恢复到此节点'}
-              </Btn>
-            </Row>
-          ))}
-        </div>
-      )}
-    </Card>
-  )
-}
-
-function ResetData({ toast, disabled }) {
-  const [legacy, setLegacy] = useState(false)
-  useEffect(() => {
-    get('/panel/v1/detected')
-      .then((r) => setLegacy(!!r?.detected))
-      .catch(() => {})
-  }, [])
-  const openLegacy = async () => {
-    try {
-      const result = await post('/panel/v1/open-folder', {})
-      if (!result?.ok) toast(result?.message || '打开数据文件夹失败', 'err')
-    } catch {
-      toast('打开数据文件夹失败', 'err')
-    }
-  }
-  const [pending, setPending] = useState(false)
-  const [restarting, setRestarting] = useState(false)
-  const [confirming, setConfirming] = useState(false)
-  const [backup, setBackup] = useState(true)
-  const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    get('/data/reset')
-      .then((r) => setPending(Boolean(r.pending)))
-      .catch(() => toast('读取数据重置状态失败', 'err'))
-  }, [])
-  const submit = async (cancel) => {
-    setBusy(true)
-    try {
-      const r = await post(
-        '/data/reset',
-        cancel ? { cancel: true } : { backup, confirmation: pending ? '重置全部数据' : text },
-      )
-      if (!r.ok) return toast(r.message, 'err')
-      setPending(r.pending)
-      setConfirming(false)
-      setText('')
-      if (r.restarting) {
-        sessionStorage.setItem('aurabot.reset-boot', r.bootId)
-        setRestarting(true)
-        window.dispatchEvent(new Event('aurabot:reset'))
-      }
-      toast(
-        r.restarting
-          ? '正在重置并重新加载 AuraBot'
-          : r.pending
-            ? '已预约重置，等待宿主重新加载插件'
-            : '已取消重置',
-        'ok',
-      )
-    } catch {
-      toast('重置请求失败，请刷新后查看状态', 'err')
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <Card
-      title="重置全部数据"
-      desc="先归档 AuraBot 创建的所有 Harness 会话，再清除账号、配置、市场插件和聊天记录，最后重新加载 AuraBot。"
-    >
-      {restarting ? (
-        <p role="status">正在重新加载，完成后将返回概览…</p>
-      ) : pending ? (
-        <Row label="有一条待执行的重置请求">
-          <Btn disabled={busy} onClick={() => submit(false)}>
-            重置并重新加载
-          </Btn>
-          <Btn disabled={busy} onClick={() => submit(true)}>
-            取消重置
-          </Btn>
-        </Row>
-      ) : confirming ? (
-        <Row label="输入「重置全部数据」以确认">
-          <label>
-            <input type="checkbox" checked={backup} onChange={(e) => setBackup(e.target.checked)} />
-            保留重置前的数据备份
-          </label>
-          <FieldControl
-            className="ab-input"
-            autoFocus
-            aria-label="重置确认文字"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            data-empty={(text ?? '') === '' || undefined}
-          />
-          <Btn
-            kind="ghost"
-            onClick={() => {
-              setConfirming(false)
-              setText('')
-            }}
-          >
-            取消
-          </Btn>
-          <Btn
-            kind="danger"
-            disabled={disabled || busy || text !== '重置全部数据'}
-            onClick={() => submit(false)}
-          >
-            {busy ? '正在归档会话…' : '确认重置'}
-          </Btn>
-        </Row>
-      ) : (
-        <Btn kind="danger" disabled={disabled} onClick={() => setConfirming(true)}>
-          重置全部数据
-        </Btn>
-      )}
-      {legacy && (
-        <Row
-          label="检测到 V1 数据"
-          hint="当前 V2 数据保存在 v2 文件夹。重置只影响 V2。若无需回退，可先备份，再手动删除确认属于 V1 的文件。请保留 v2 文件夹、独立备份和其他不确定的文件。"
-        >
-          <Btn disabled={disabled || busy} onClick={openLegacy}>
-            打开数据文件夹
-          </Btn>
-        </Row>
-      )}
-    </Card>
-  )
-}
-
-function MaintenanceActions({ toast }) {
-  const [task, setTask] = useState(null)
-  const [confirming, setConfirming] = useState(false)
-  const [verified, setVerified] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
-  const locked = submitting || task?.busy || task?.restart
-  useEffect(() => {
-    let live = true
-    get('/panel/v1/rollback').then(({ rollback }) => {
-      if (live && rollback) setTask({ ...rollback, busy: rollback.busy || rollback.pendingReload })
-    })
-    return () => {
-      live = false
-    }
-  }, [])
-  useRollbackProgress(!!task?.busy, setTask)
-  const submit = async () => {
-    if (!confirming || !verified || locked) return
-    setSubmitting(true)
-    try {
-      const r = await post('/panel/v1/rollback', { confirm: true, verify: 'rollback' })
-      if (!r.ok || !r.rollback) {
-        setTask({ message: r.message || '未能启动回退，请检查插件状态。' })
-        return
-      }
-      setTask(r.rollback)
-      setConfirming(false)
-      setVerified(false)
-    } finally {
-      setSubmitting(false)
-    }
-  }
-  return (
-    <div className="ab-maintenance">
-      <ResetData toast={toast} disabled={!!locked} />
-      <Card
-        title="回退到 V1 版本"
-        desc="如果升级后无法正常使用，可安装 V1 最新正式版。保留两个版本各自的数据，V2 新增的记忆和设置不会同步到 V1。"
-      >
-        {task && <RollbackProgress task={task} />}
-        {!task?.busy && !task?.restart && (
-          <>
-            {confirming ? (
-              <div className="ab-grid">
-                <p className="ab-note warn">
-                  请先备份重要数据。回退会重载插件并打开 V1 概览。若原 V1
-                  数据已清除，回退无法恢复这些数据。
-                </p>
-                <label className="ab-flex">
-                  <input
-                    type="checkbox"
-                    checked={verified}
-                    disabled={submitting}
-                    onChange={(e) => setVerified(e.target.checked)}
-                  />
-                  我已了解数据范围，确认安装 V1 最新正式版
-                </label>
-                <div className="ab-flex">
-                  <Btn
-                    kind="ghost"
-                    disabled={submitting}
-                    onClick={() => {
-                      setConfirming(false)
-                      setVerified(false)
-                    }}
-                  >
-                    取消
-                  </Btn>
-                  <Btn kind="danger" disabled={submitting || !verified} onClick={submit}>
-                    确认回退
-                  </Btn>
-                </div>
-              </div>
-            ) : (
-              <Btn onClick={() => setConfirming(true)}>回退到 V1 版本</Btn>
-            )}
-          </>
-        )}
-      </Card>
-    </div>
-  )
-}
-
 function TimeZoneSettings({ draft, setDraft, serverZone = '', serverOffset = 0 }) {
   const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const effective = draft.timeZone || serverZone
@@ -415,10 +97,50 @@ function TimeZoneSettings({ draft, setDraft, serverZone = '', serverOffset = 0 }
   )
 }
 
+function usePermissionGesture(editable: boolean) {
+  const press = React.useRef(null as null | { x: number; y: number; timer: number })
+  const held = React.useRef(0)
+  function cancel() {
+    if (press.current) window.clearTimeout(press.current.timer)
+    press.current = null
+  }
+  useEffect(() => {
+    if (!editable) return
+    window.addEventListener('scroll', cancel, true)
+    window.addEventListener('blur', cancel)
+    return () => {
+      cancel()
+      window.removeEventListener('scroll', cancel, true)
+      window.removeEventListener('blur', cancel)
+    }
+  }, [editable])
+  return (toggle: () => void) => !editable ? {} : {
+    onPointerDown(event: React.PointerEvent) {
+      cancel()
+      if (!event.isPrimary || event.button !== 0) return
+      const timer = window.setTimeout(() => {
+        press.current = null
+        held.current = Date.now()
+        toggle()
+      }, 550)
+      press.current = { x: event.clientX, y: event.clientY, timer }
+    },
+    onPointerMove(event: React.PointerEvent) {
+      const start = press.current
+      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) cancel()
+    },
+    onPointerUp: cancel, onPointerLeave: cancel, onPointerCancel: cancel, onBlur: cancel,
+    onContextMenu: (event: React.MouseEvent) => event.preventDefault(),
+    onDoubleClick() { if (Date.now() - held.current > 500) toggle() },
+    onClick(event: React.MouseEvent) { if (event.detail === 0) toggle() },
+  }
+}
+
 function PermissionMatrix({ value, editable, onChange }) {
+  const gesture = usePermissionGesture(editable)
   const permissions = normalizePermissions(value)
   const ranks = rankNames.map((name, rank) => ({
-    rank, name, key: 'level' + rank, allowed: availableFeatures(rank),
+    rank, name, key: 'level' + rank,
   }))
   return <div className="ab-permission-matrix">
     <table aria-label="分级权限">
@@ -427,16 +149,15 @@ function PermissionMatrix({ value, editable, onChange }) {
         <th key={rank} scope="col" title={name}>{rank} 级<small>{name}</small></th>)}</tr></thead>
       <tbody>{Object.entries(features).map(([feature, label]) => <tr key={feature}>
         <th scope="row">{label}</th>
-        {ranks.map(({ rank, key, allowed }) => {
+        {ranks.map(({ rank, key }) => {
           const list = permissions[key]
           const checked = list.some(id => id === feature)
-          const locked = !allowed.some(id => id === feature)
           return <td key={rank}>
-            <Button variant="plain" type="button" disabled={!editable || locked} aria-pressed={checked}
-              aria-label={rank + ' 级 · ' + label} title={locked ? '此等级不可授予该权限' : label}
-              onClick={() => onChange(normalizePermissions({ ...permissions,
+            <Button variant="plain" type="button" disabled={!editable} aria-pressed={checked}
+              aria-label={rank + ' 级 · ' + label} title={label}
+              {...gesture(() => onChange(normalizePermissions({ ...permissions,
                 [key]: checked ? list.filter(id => id !== feature) : [...list, feature],
-              }))}>
+              })))}>
               <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <path d={checked ? 'M3 10l5 5L17 5' : 'M5 5l10 10M15 5L5 15'} />
               </svg>
@@ -558,7 +279,7 @@ function GlobalAccess({ st, draft, setDraft, toast, go, reloadAccounts, dirty = 
       </Card>
       <Card
         title="分级权限"
-        desc="仅主人控制台可编辑。各级独立保存，仍受插件开关、指令权限和会话范围限制。"
+        desc="双击或长按改变权限。仅主人控制台可编辑。各级独立保存，仍受插件开关、指令权限和会话范围限制。"
       >
         <PermissionMatrix value={draft.permissions} editable={network?.canEditPermissions}
           onChange={value => setDraft(setPath(draft, 'permissions', value))} />
@@ -636,13 +357,17 @@ function GlobalAccess({ st, draft, setDraft, toast, go, reloadAccounts, dirty = 
       </Card>
       <Card
         title="任务执行"
-        desc="主模型决定是否委派独立的长任务或批量任务。可在等级权限中调整子智能体委派和本机工具权限。"
+        desc="在分级权限中分别管理子智能体委派和本机工具。任务完成后会回到原会话，发起人可以继续追问。"
       >
+        <Row label="聊天与执行分离" hint="开启后，平台聊天中的命令、文件操作和浏览器任务交给独立子会话。缺少委派权限时无法执行。关闭时由主模型决定是否委派。">
+          {f.sw('separateTasks')}
+        </Row>
         <Row label="单次执行上限（分钟）" hint="默认 180 分钟，超时会中止任务并通知原会话。">
           {f.num('delegatedTaskMinutes', { min: 1, max: 1440 })}
         </Row>
       </Card>
       <HistoryRollback toast={toast} />
+      <BetaResidue dirty={dirty} toast={toast} />
       {st.sourceCheckout ? (
         <>
           <ResetData toast={toast} disabled={false} />
@@ -658,7 +383,7 @@ function GlobalAccess({ st, draft, setDraft, toast, go, reloadAccounts, dirty = 
           <MaintenanceActions toast={toast} />
           <Card
             title="V2 框架版本"
-            desc="从 GitHub Releases 选择可用版本。V2 正式版和 Candy 均保留，Beta 只保留最新版。重装不包含发版后的提交。要获取最新改动，请在「概览」检查开发版更新。请先备份。"
+            desc="这里只能回滚框架的版本号，如果你想回滚以前的数据，请在备份插件这里进行回滚。可从 GitHub Releases 选择可用版本。V2 正式版和 Candy 均保留，Beta 只保留最新版。重装不包含发版后的提交。要获取最新改动，请在「概览」检查开发版更新。请先备份。"
           >
             <Btn onClick={() => setVersions(true)}>选择版本</Btn>
           </Card>

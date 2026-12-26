@@ -3,8 +3,19 @@ import { browserStatus } from '../../../src/core/runtime/browser.ts'
 import type { PluginContext } from '../../../src/types/plugin/ctx.ts'
 import type { Browser, LaunchOptions, Page } from 'puppeteer-core'
 import { browserDriver } from './driver.ts'
-import { createBrowserTools } from './tools.ts'
+import {
+  BROWSER_BASE_TOOL_NAMES, BROWSER_SEARCH_TOOL_NAMES, createBrowserTools,
+} from './tools.ts'
 
+export const toolGroups = {
+  browser_actions: {
+    summary: '打开、操作网页和截图',
+    actions: Object.fromEntries(
+      [...BROWSER_BASE_TOOL_NAMES, ...BROWSER_SEARCH_TOOL_NAMES]
+        .map(name => [name.slice('browser_'.length), name]),
+    ),
+  },
+}
 export const kind = 'service'
 export const name = '浏览器'
 export const usage =
@@ -135,7 +146,8 @@ export function apply(ctx: PluginContext) {
   )
   const tools = createBrowserTools(ctx, service)
   if (typeof ctx.tool === 'function') {
-    ctx.toolSummary?.('打开、操作、截图或关闭网页。')
+    ctx.toolSummary?.(({ tools }) => tools.some(name => name.startsWith('browser_search_'))
+      ? '搜索网页、操作浏览器并截图。' : '打开、操作、截图或关闭网页。')
     ctx.tool(
       (where) => {
         if (!['private', 'group'].includes(where.target?.type || '')) return []

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { findBrowser } from '../../src/core/runtime/browser.ts'
 import { createBrowserTools } from '../../packages/modules/browser/tools.ts'
 
-test('浏览器工具集：默认注册 11 个 aura-tool-browser_* 工具，关闭搜索开关后仅保留 8 个基础操作工具', () => {
+test('浏览器底层操作：关闭搜索开关后 11 项操作仅保留 8 项', () => {
   const cfg = { browser: { enableSearchTools: true } }
   const ctx = { root: { config: cfg }, logger: { info() {}, warn() {}, debug() {} } }
   const svc = {

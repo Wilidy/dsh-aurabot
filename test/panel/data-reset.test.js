@@ -174,7 +174,7 @@ test(
       join(dir, 'mappings/sessions.json'),
       JSON.stringify({ chats: { room: { sessionId: 'owned' } } }),
     )
-    host.workspaces.push({ id: 'workspace', sessionIds: ['session-owned', 'unrelated'] })
+    host.workspaces.push({ id: 'workspace', title: 'aurabot', sessionIds: ['session-owned', 'unrelated'] })
     host.ctx.workspaceRegistry.archiveSession = (sid, options) => {
       assert.equal(options.stopActivity, true)
       assert.ok(existsSync(join(dir, 'config/global.json')))

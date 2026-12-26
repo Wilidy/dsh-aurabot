@@ -17,6 +17,16 @@ import type {
   SubscriptionDispatcher,
 } from '../../sdk/types/context.js'
 
+export const toolGroups = {
+  subscriptions: {
+    summary: '查订阅和播报、去重、退订',
+    actions: {
+      records: 'subscription_records',
+      deduplicate: 'subscription_deduplicate',
+      cancel: 'subscription_cancel',
+    },
+  },
+}
 export const toolSummary =
   '汇总本会话所有订阅、查重和去重，查最近播报，按引用或编号取消单个来源。限本群群主或权限 4 及以上。'
 export const name = '订阅推送中心'

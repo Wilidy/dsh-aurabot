@@ -1,5 +1,4 @@
 import { runPlugin } from '../context/execution.ts'
-import { instanceHome, instanceUuid } from '../../store/instance-data.ts'
 import { promptBlock } from './prompts.ts'
 import { cacheDirectory } from '../../store/temp.ts'
 import { compareVersions } from '../../runtime/update.ts'
@@ -7,30 +6,16 @@ import { createHash } from 'node:crypto'
 import { roomKey } from '../../bot/room.ts'
 import { boundPersona } from '../../../persona/bindings.ts'
 import { withAuraToolPrefix } from '../../../tools/index.ts'
-import type { ChatLogFacade, ModuleSendOptions } from '../../../types/plugin/ctx.ts'
-import type { ElementSource } from '../../../types/core/element.ts'
 import type { Target } from '../../../types/core/target.ts'
 import { pluginSettings } from './settings.ts'
 import { resolveBotRef } from '../../bot/ref.ts'
-import { withActiveBot, type BotScopeMatcher } from '../context/bot-scope.ts'
-import type { ModuleRoutes, RouteOptions } from './routes.ts'
-
-import {
-  existsSync,
-  mkdirSync,
-  realpathSync,
-  symlinkSync,
-  readlinkSync,
-  lstatSync,
-  unlinkSync,
-} from 'node:fs'
-import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { organized, storageRoot } from '../../store/layout.ts'
-import { API_VERSION, BUILTIN_DIR, INSTANCE_RE } from '../loader.ts'
-import type { ModuleDef, ModuleRecord } from '../loader.ts'
+import { withActiveBot } from '../context/bot-scope.ts'
+import type { RouteOptions } from './routes.ts'
+import { isAbsolute, join, relative, sep } from 'node:path'
+import { API_VERSION, BUILTIN_DIR } from '../loader.ts'
+import type { ModuleRecord } from '../loader.ts'
 import { deepMerge, isObj, lazyProxy } from './util.ts'
 import { scopeCoreForModule } from '../governance.ts'
-import { dataDir, pluginDataDir } from '../../store/index.ts'
 import { defineTool } from '../../../tools/index.ts'
 import { personaScope, personaNow } from '../../../persona/personas.ts'
 import { PERSONA_MEMORY_MODULE } from '../privileged.ts'
@@ -39,57 +24,10 @@ import { cleanOutboundText, isSilence, stripMarkdown } from '../../../chat/reply
 import { reallySent } from '../../message/receipt.ts'
 import { fetchImage } from '../../net/index.ts'
 import { imageSize, mimeOf } from '../../message/media/inspect.ts'
+import type { ThinkOptions, ApiDeps } from './api-deps.ts'
+import { createPluginHome } from './plugin-home.ts'
 
-export interface ThinkOptions {
-  title?: string
-  key?: string
-  timeoutMs?: number
-  noTools?: boolean
-  level?: string
-}
-
-export interface ApiDeps {
-  scheduler: ReturnType<typeof import('./scheduler.ts').createScheduler>
-  chatLog?: ChatLogFacade
-  deliverModule?: (
-    id: string,
-    target: Target,
-    content: ElementSource,
-    send: () => Promise<unknown>,
-    options?: ModuleSendOptions,
-  ) => Promise<unknown>
-  logger: { child(name: string): any }
-  core: Record<string, any>
-  getConfig: () => Record<string, any>
-  allows: (owner: string, input: unknown) => boolean
-  isEnabled: (id: string) => boolean
-  isUserOn: () => boolean
-  ctx: Record<string, any>
-  setConfig: (patch: Record<string, any>) => unknown
-  version: string
-  live: Map<string, ModuleRecord>
-  routes: ModuleRoutes
-  subscribe: (
-    owner: string,
-    event: string,
-    listener: (...args: unknown[]) => unknown,
-    options?: boolean | { prepend?: boolean },
-  ) => () => void
-  builtinDefs: Map<string, ModuleDef>
-  personaMemoryRuntime?: {
-    forModule(active: () => boolean, track: (off: () => void) => unknown): unknown
-  } | null
-  isDisposed: () => boolean
-  note: (key: string, label: string, error: unknown) => void
-  cleanup: (fn: () => void) => void
-  remove: (list: unknown[], item: unknown) => void
-  exportsOf: (id: string, caller: string) => Record<string, any> | null
-  hasModule: (id: string) => boolean
-  routesAtRoot: (id: string) => boolean
-  emit: (event: string, ...args: unknown[]) => unknown
-  registerScopeDisposer?: (fn: (matcher?: BotScopeMatcher) => void) => () => void
-  addTurnReminder?: (owner: string, chatId: string, text: string) => () => void
-}
+export type { ThinkOptions, ApiDeps } from './api-deps.ts'
 
 function freezeTree(value: unknown) {
   if (!value || typeof value !== 'object' || Object.isFrozen(value)) return
@@ -249,60 +187,7 @@ export function createApi(deps: ApiDeps) {
         return bridgeActive() ? personaMemoryBridge : undefined
       },
     })
-    const suffix = rec.instance ? [id, 'instances', rec.instance] : [id]
-    const profile = storageRoot()
-    const uuid = instanceUuid(profile, id, rec.instance)
-    let home: string
-    const pluginHome = () => {
-      if (home) return home
-      const root = uuid ? instanceHome(profile, id, uuid) : dataDir('module-homes', ...suffix)
-      if (!uuid) mkdirSync(root, { recursive: true })
-      const link = (path: string, destination: string) => {
-        const oldRoot = storageRoot()
-        const target = relative(oldRoot, destination).split(/[\\/]/)
-        if (
-          organized() &&
-          target[0] === 'data' &&
-          ['plugins', 'modules'].includes(target[1]) &&
-          lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()
-        ) {
-          const old = join(
-            oldRoot,
-            target[1] === 'plugins' ? 'modules-data' : 'modules',
-            ...target.slice(2),
-          )
-          const previousData = join(oldRoot, 'data/plugins', ...suffix)
-          const priorLayout = join(oldRoot, 'modules-data', ...suffix)
-          const localData = join(oldRoot, 'data/plugins', '@local', ...suffix)
-          const actual = resolve(readlinkSync(path))
-          if (
-            actual !== resolve(destination) &&
-            (actual === old ||
-              actual === previousData ||
-              actual === priorLayout ||
-              actual === localData)
-          )
-            unlinkSync(path)
-        }
-        if (!existsSync(path))
-          symlinkSync(destination, path, process.platform === 'win32' ? 'junction' : 'dir')
-        if (realpathSync(path) !== realpathSync(destination)) throw Error('插件目录映射不一致')
-      }
-      if (!uuid) {
-        const legacy = pluginDataDir(id, rec.instance)
-        mkdirSync(legacy, { recursive: true })
-        link(join(root, 'data'), legacy)
-      }
-
-      const assets = join(rec.dir || join(BUILTIN_DIR, id), 'dist')
-      const dist = join(root, 'dist')
-      if (source === 'user' && lstatSync(dist, { throwIfNoEntry: false })?.isSymbolicLink()) {
-        const previous = resolve(root, readlinkSync(dist))
-        if (basename(previous) === 'dist' && previous !== resolve(assets)) unlinkSync(dist)
-      }
-      if (existsSync(assets)) link(dist, assets)
-      return (home = root)
-    }
+    const { suffix, uuid, pluginHome } = createPluginHome(id, source, rec)
     const api = {
       signal: rec.lifetime.signal,
       assertActive: writable('插件接口', () => {}),

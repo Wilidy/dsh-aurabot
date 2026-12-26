@@ -23,6 +23,26 @@ export function artworkClicks(random = Math.random) {
   }
 }
 
+export function artworkIdle(doc: Document, play: () => void, random = Math.random) {
+  let timer: ReturnType<typeof setTimeout>
+  const schedule = () => {
+    clearTimeout(timer)
+    if (!doc.hidden) timer = setTimeout(() => {
+      if (!doc.hidden) play()
+      schedule()
+    }, 35000 + Math.floor(random() * 55000))
+  }
+  doc.addEventListener('visibilitychange', schedule)
+  schedule()
+  return {
+    schedule,
+    dispose() {
+      clearTimeout(timer)
+      doc.removeEventListener('visibilitychange', schedule)
+    },
+  }
+}
+
 export function artworkFrames(accent: string, angle: number) {
   const spin = accent === 'mono' || accent === 'coffee'
   const end = angle + (accent === 'mono' ? 60 : 30)

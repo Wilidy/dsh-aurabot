@@ -11,15 +11,25 @@ import { Btn, Card, Row, useField } from '../../core/ui/ui.ts'
 function Connect({ st, draft, setDraft, toast, save }) {
   const f = useField(draft, setDraft)
   const [noticesReady, setNoticesReady] = useState(false)
+  const layout = st.workspaceLayout
   const current = st.workspaceDir || st.config?.workspaceDir || ''
-  const path = draft.workspaceDir || (st.config?.workspaceDir || draft.workspaceDir === null ? '' : current)
+  const path = draft.workspaceDir === st.config?.workspaceDir ? current : draft.workspaceDir || ''
   const changed = path.trim() && path.trim() !== current
   return (
     <div className="ab-workspace" aria-busy={!noticesReady}>
       <style>{styles}</style>
       <div className="ab-grid ab-workspace-body">
         <Card title="会话工作区" className="ab-path-settings">
-          <Row label="工作区文件夹" hint="新会话在这里读写文件。更改后保存，可选择复制已有文件。">
+          {layout && (
+            <Row label="DSH 工作区" hint="新聊天和后台工具共用一个工作区。旧会话和文件保留在原处。">
+              <div style={{ overflowWrap: 'anywhere' }}>
+                <strong>{layout.root}</strong>
+                <div>聊天文件 · {layout.chat}</div>
+                <div>后台工具 · {layout.tools}</div>
+              </div>
+            </Row>
+          )}
+          <Row label="工作区文件夹" hint="自定义聊天文件夹后，新会话使用该目录。迁移时可选择复制已有聊天文件，后台工具文件保留在原处。">
             <div className="ab-path-edit">
               <FieldControl className="ab-input" aria-label="工作区文件夹" value={path}
                 onChange={e => setDraft({ ...draft, workspaceDir: e.target.value === current ? st.config.workspaceDir : e.target.value || null })} />

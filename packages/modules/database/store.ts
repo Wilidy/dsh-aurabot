@@ -1,4 +1,6 @@
 import type { Database } from 'minato'
+import { randomUUID } from 'node:crypto'
+import type { LinkAccount } from '../../../src/core/store/link-codes.ts'
 import { importLegacyTables } from '../../../src/core/store/migrations/sqlite.ts'
 
 interface IdentityGroup {
@@ -36,6 +38,25 @@ export async function openIdentityGroups(db: Database, legacyFile: string) {
   })
 
   return {
+    async linkVerified(source: LinkAccount, target: LinkAccount) {
+      if (source.platform === target.platform || !source.id || !target.id)
+        throw Error('需要两个不同平台的账号。')
+      await db.withTransaction(async tx => {
+        const [first] = await tx.get('linked_account', source)
+        const [second] = await tx.get('linked_account', target)
+        if (second) {
+          if (first?.groupId === second.groupId) return
+          throw Error('该账号已有其他身份分组，请先在控制台核对。')
+        }
+        if (first && !(await tx.get('identity_group', { id: first.groupId })).length)
+          throw Error('原身份分组已变更。')
+        const groupId = first?.groupId ?? (await tx.create('identity_group', {
+          name: '私聊关联 · ' + randomUUID().slice(0, 8),
+        })).id
+        if (!first) await tx.create('linked_account', { ...source, groupId })
+        await tx.create('linked_account', { ...target, groupId })
+      })
+    },
     async groups() {
       const groups = await db.get('identity_group', {}, { sort: { name: 'asc' } })
       const accounts = await db.get('linked_account', {}, { sort: { platform: 'asc', id: 'asc' } })

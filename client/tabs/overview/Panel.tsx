@@ -1,25 +1,16 @@
-import {
-  FrameworkUpdate,
-  SourceUpgrade,
-  useFrameworkInstall,
-} from '../../core/ui/FrameworkUpdate.tsx'
 import { platformSearch } from '../../core/canvas.ts'
 import React from '../../core/ui/react.ts'
 import { Button } from '../../openaffectui/ui/Button.tsx'
 import {
-  buildBotMoodRows,
-  onlineOwnersForBot,
-  writeStoredMoodBotKey,
-  type BotMoodRow,
-  type BotOwnerOption,
+  buildBotMoodRows, onlineOwnersForBot, writeStoredMoodBotKey, type BotMoodRow, type BotOwnerOption,
 } from '../../core/ui/bot-mood.ts'
 import { resetAccount, resetAccounts, resetTargets } from '../../core/ui/reset-accounts.ts'
 import { confirmAction } from '../../core/ui/dialog.ts'
-import { useState, useEffect, useRef, Fragment } from '../../core/ui/react.ts'
-import { get, panelGet, post } from '../../core/api/api.ts'
+import { useState, useEffect, Fragment } from '../../core/ui/react.ts'
+import { get, post } from '../../core/api/api.ts'
 import { timeAgo } from '../../core/ui/format.ts'
 import { modOn } from '../../core/nav.ts'
-import { Btn, Card, Select, ValueSwap, FlowNumber, VersionText } from '../../core/ui/ui.ts'
+import { Btn, Card, Select, ValueSwap, FlowNumber } from '../../core/ui/ui.ts'
 import { UsageSummary } from './usage.ts'
 import { ModelAvailability } from '../../core/ui/ModelAvailability.tsx'
 import { Activity } from './Activity.tsx'
@@ -28,151 +19,9 @@ import styles from './panel.css'
 import { BotMoodDialog } from './BotMoodDialog.tsx'
 import { AccountFace } from '../../core/ui/AccountFace.tsx'
 import { conversationPatch, homeConversation } from '../../core/console-view.ts'
-function UpdateNotes({ st, toast }) {
-  const [hidden, setHidden] = useState('')
-  const [upd, setUpd] = useState(null)
-  const [notes, setNotes] = useState(null)
-  const [checkingSince, setCheckingSince] = useState(0)
-  const checking = checkingSince > 0
-  const checks = useRef(new Set<AbortController>())
-  const update = useFrameworkInstall(!st.sourceCheckout)
-  const installing = update.busy
-  const source = st.sourceCheckout || upd?.channel === 'source'
-  const installed = update.task?.phase === 'done'
-  const updateKey = JSON.stringify([upd?.channel, upd?.latest, upd?.commit])
-  const showUpdate = (upd?.newer || upd?.switchable) && hidden !== updateKey
-  const ignore = () => {
-    setHidden(updateKey)
-    try {
-      localStorage.setItem('aurabot.ignoredUpdate', updateKey)
-    } catch {}
-  }
-  const install = async () => {
-    const target = 'v' + upd.latest + (upd.commit ? ' · ' + upd.commit.slice(0, 8) : '')
-    if (
-      !(await confirmAction(
-        '确认安装 ' + target + '？请先备份。安装会重载框架，可能需要重启 Harness。',
-        { title: '安装框架更新', accept: '安装更新', destructive: true },
-      ))
-    )
-      return
-    await update.start(upd.latest, upd.commit)
-  }
-  const refresh = async (force = false) => {
-    if (installing || installed || checks.current.size) return
-    if (force) update.clear()
-    const registry = checks.current
-    setCheckingSince(Date.now())
-    const result = await panelGet('/update/check' + (force ? '?force=1' : ''), {
-      timeout: 60000,
-      registry,
-    })
-    if (registry !== checks.current) return
-    let ignored = ''
-    if (!force) {
-      try {
-        ignored = localStorage.getItem('aurabot.ignoredUpdate') || ''
-      } catch {}
-    }
-    setHidden(ignored)
-    setUpd({ current: st.version, ...result })
-    setCheckingSince(0)
-  }
-  useEffect(() => {
-    void refresh()
-    return () => {
-      for (const check of checks.current) check.abort()
-      checks.current = new Set()
-    }
-  }, [st.version, st.config?.update?.channel])
-  useEffect(() => {
-    let seen = null
-    try {
-      seen = localStorage.getItem('aurabot.seenVersion')
-    } catch (e) {}
-    if (seen && seen !== st.version) get('/changelog').then((r) => r.notes && setNotes(r.notes))
-    else if (!seen) {
-      try {
-        localStorage.setItem('aurabot.seenVersion', st.version)
-      } catch (e) {}
-    }
-  }, [st.version])
-  const dismiss = () => {
-    try {
-      localStorage.setItem('aurabot.seenVersion', st.version)
-    } catch (e) {}
-    setNotes(null)
-  }
-  return (
-    <Fragment>
-      {!!checkingSince && !update.task && <FrameworkUpdate update={update} checkingSince={checkingSince} />}
-      {!checkingSince && <div className="release-headline" role="status" data-new={showUpdate || undefined}>
-        <strong>{checking || !upd ? '正在检查更新' : installed ? '安装完成' : !upd.ok ? '检查更新失败' : showUpdate ? (upd.switchable ? '可切换开发版' : '检测到新版本') : upd.newer ? '已忽略此版本' : '已是最新版本'}</strong>
-        {showUpdate && upd.latest && <VersionText value={upd.latest} from={upd.current || st.version} />}
-      </div>}
-      {notes ? (
-        <div className="ab-note">
-          <div className="ab-flex">
-            <b>已更新到 v<VersionText value={st.version} /></b>
-            <div className="ab-spacer" />
-            <Btn small kind="ghost" onClick={dismiss}>
-              知道了
-            </Btn>
-          </div>
-          <div style={{ whiteSpace: 'pre-wrap', marginTop: 6 }}>{notes}</div>
-        </div>
-      ) : null}
-      {upd ? (
-        <div className="release-info">
-          {showUpdate && (upd.count || upd.changes?.length || upd.releases) ? (
-            <details className="release-changes"><summary>更新内容</summary>
-              {upd.commit && <code>{upd.commit.slice(0, 8)}</code>}
-              {upd.count ? <strong>新增 <FlowNumber value={upd.count} /> 次提交</strong> : null}
-              {upd.changes?.map((change, i) => (
-                <div key={i}>{change}</div>
-              ))}
-              {upd.releases && (
-                <a href={upd.releases} target="_blank" rel="noopener noreferrer">
-                  查看变更 ↗
-                </a>
-              )}
-            </details>
-          ) : null}
-          <div className="ab-flex ab-version-actions">
-            {upd.message && <span style={{ visibility: checking ? 'hidden' : undefined }}>{upd.message}</span>}
-            <Btn
-              small
-              disabled={checking || installing || installed}
-              onClick={() => refresh(true)}
-            >
-              {checking ? '检查中…' : '检查更新'}
-            </Btn>
-            {showUpdate && (
-              <Btn small kind="ghost" disabled={checking || installing} onClick={ignore}>
-                忽略此版本
-              </Btn>
-            )}
-            {showUpdate && !source && (
-              <Btn small kind="primary" trackBusy={false} disabled={checking || installing || installed} onClick={install}>
-                {installing ? '正在安装…' : upd.switchable ? '切换到开发版' : '立即更新'}
-              </Btn>
-            )}
-          </div>
-          {source && !upd.ok && upd.releases && (
-            <a href={upd.releases} target="_blank" rel="noopener noreferrer">
-              查看变更 ↗
-            </a>
-          )}
-          {source && (showUpdate || !upd.ok) && <SourceUpgrade toast={toast} />}
-        </div>
-      ) : null}
-      {update.task && <FrameworkUpdate update={update} />}
-      <small className="current-release">当前版本 <VersionText value={upd?.current || st.version} />{upd?.currentCommit && ' · ' + upd.currentCommit.slice(0, 8)}</small>
-    </Fragment>
-  )
-}
+import { useUpdateNotes } from './UpdateNotes.tsx'
 
-function Overview({
+export function Overview({
   st,
   toast,
   go,
@@ -187,6 +36,7 @@ function Overview({
   const [compose, setCompose] = useState(false)
   const [moodKey, setMoodKey] = useState('')
   const ambient = overviewMode === 'ambient'
+  const updateNotes = useUpdateNotes({ st, toast }, !ambient)
   useEffect(() => {
     if (compose) void reload?.()
     setCompose(false)
@@ -298,7 +148,7 @@ function Overview({
     <div className="ab-ov" data-mode={overviewMode}>
       <style>{styles}</style>
       {ambient ? (
-        <Companion st={st} go={go} refresh={reloadAccounts || reload} toast={toast}
+        <Companion st={st} addBot={() => addPlugin(platformSearch)} refresh={reloadAccounts || reload} toast={toast}
           compose={{ draft, setDraft, setCompose, open: compose, refresh: reload }}
         />
       ) : <Fragment>
@@ -306,7 +156,7 @@ function Overview({
       <div className="canvas-dashboard">
         <section className="window-card version-summary">
           <h3>版本更新</h3>
-          <UpdateNotes st={st} toast={toast} />
+          {updateNotes}
         </section>
           <div className="ab-bento-bots">
             <Card
@@ -474,7 +324,7 @@ function Overview({
                 </div>
               )}
               {sessionCount > 0 && <p className="ab-quick-hint">
-                <FlowNumber value={sessionCount} /> 个会话，可在 DSH 侧栏的「Aurabot」工作区查看记录和工具调用。
+                <FlowNumber value={sessionCount} /> 个会话，可在 DSH 侧栏的「aurabot」工作区查看记录和工具调用。
               </p>}
             </Card>
           </div>
@@ -532,7 +382,7 @@ function MediaCounts({ stats }) {
   )
 }
 
-function Companion({ st, go, compose, refresh, toast }) {
+function Companion({ st, addBot, compose, refresh, toast }) {
   const persona = st.config.persona?.current
   const name = st.personas?.find(row => row.id === persona)?.name || 'AuraBot'
   const stats = st.stats || {}
@@ -551,14 +401,7 @@ function Companion({ st, go, compose, refresh, toast }) {
       <CompanionChat compose={compose} name={name} enabled={st.config.enabled}
         chat={chat} resumeChat={resumeChat}>
         <div className="ab-stage-lead">
-          {stats.activity ? <Activity stats={stats} /> : (
-            <div className="companion-line">
-              <blockquote>
-                <span>共收到 <b><FlowNumber value={stats.totalReceived ?? stats.received ?? 0} /></b> 条消息，</span>{' '}
-                <span>发出 <b><FlowNumber value={stats.totalSent ?? stats.sent ?? 0} /></b> 条。</span>
-              </blockquote>
-            </div>
-          )}
+          <Activity stats={stats} addBot={addBot} />
         </div>
       </CompanionChat>
       <footer aria-hidden={compose.open || undefined} inert={compose.open ? true : undefined}>
@@ -568,4 +411,4 @@ function Companion({ st, go, compose, refresh, toast }) {
   )
 }
 
-export { Overview, UpdateNotes }
+export { UpdateNotes } from './UpdateNotes.tsx'

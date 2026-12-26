@@ -1,3 +1,4 @@
+import { actionEntries, childNames, type ToolEntry as Entry } from './action-tools.ts'
 import { inspectName, inspectSettings } from './tool-instance.ts'
 import { isSchema } from '../../config/shape/schema.ts'
 import { defineTool, stripAuraToolPrefix, withAuraToolPrefix, type ToolDefinition } from '../../../tools/index.ts'
@@ -40,7 +41,6 @@ const maxRooms = 512
 const idle = 5 * 60_000
 const retain = 3
 
-type Entry = { rec: ModuleRecord; tool: any; base: string; uuid?: string; active: () => boolean }
 type Choice = { rec: ModuleRecord; names: Set<string>; last: number; at: number }
 interface Room {
   turn: symbol
@@ -95,7 +95,7 @@ function advance(room: Room, turn: symbol, actor: string) {
   while (room.selected.size > retain) room.selected.delete(room.selected.keys().next().value!)
 }
 
-export function createChatTools(getConfig, collect, note) {
+export function createChatTools(getConfig, collect, note, publish) {
   const rooms = new Map<string, Room>()
   const samples = new Map<string, ToolCounts>()
   function remember<T>(map: Map<string, T>, key: string, value: T) {
@@ -120,8 +120,8 @@ export function createChatTools(getConfig, collect, note) {
         ranks[0] == null ||
         (participants?.length === 0 && where.session?.platformTurn === false)
       )
-        return entries
-      return entries.filter(({ base }) => {
+        return actionEntries(entries, publish)
+      return actionEntries(entries.filter(({ base }) => {
         const name = stripAuraToolPrefix(base)
         const feature = toolFeature(name)
         if (feature === 'drawing') {
@@ -129,7 +129,7 @@ export function createChatTools(getConfig, collect, note) {
           if (requester != null) return permits(cfg, requester, feature)
         }
         return ranks.every(rank => permitsTool(cfg, rank, name))
-      })
+      }), publish)
     }
     const entries = read()
     if (where.chat?.kind === 'system') return entries.map(({ tool, active }) =>
@@ -154,13 +154,15 @@ export function createChatTools(getConfig, collect, note) {
     const visible: any[] = []
     const deferred = ({ rec, tool }: Entry) =>
       !tool.always && Boolean(tool.summary || rec.toolSummary || rec.def.toolSummary)
-    function guarded({ rec, tool, active }: Entry, mode: 'resident' | 'loaded' | 'direct') {
+    function guarded({ rec, tool, active, members }: Entry, mode: 'resident' | 'loaded' | 'direct') {
       if (typeof tool.execute !== 'function') return tool
       return {
         ...tool,
         async execute(args, exec) {
           if (!current() || !active() || (mode === 'loaded' && !room.selected.get(rec.key)?.names.has(tool.name)))
             return { ok: false, message: '当前回合已改变，请重新加载工具。' }
+          if (members && !tool.parameters.properties.actions.enum?.includes(args?.actions))
+            return { ok: false, message: '本轮没有开放这项操作。' }
           const live = read(rec).find(e => e.tool.name === tool.name)
           if (!live || deferred(live) !== (mode !== 'resident')) return { ok: false, message: '工具已不可用。' }
           if (mode === 'direct') {
@@ -168,7 +170,8 @@ export function createChatTools(getConfig, collect, note) {
             if (error) return { ok: false, message: error + '，请用 ' + loaderName + ' 加载 ' + rec.key + ' 查看用法。' }
           }
           const result = await live.tool.execute(args, exec)
-          if (mode === 'loaded' && current() && result?.ok !== false && room.selected.get(rec.key)?.rec === rec)
+          const failed = result && typeof result === 'object' && 'ok' in result && result.ok === false
+          if (mode === 'loaded' && current() && !failed && room.selected.get(rec.key)?.rec === rec)
             touch(room, rec)
           return result
         },
@@ -225,7 +228,7 @@ export function createChatTools(getConfig, collect, note) {
         if (selected?.has(entry.tool.name)) visible.push(guarded(entry, 'loaded'))
       if (!folded.length) continue
       const tools = folded.map(e => stripAuraToolPrefix(e.tool.name))
-      const shortNames = folded.map(e => stripAuraToolPrefix(e.base))
+      const shortNames = folded.flatMap(childNames)
       const summary = rec.toolSummary ?? rec.def.toolSummary
       let brief = ''
       try {
@@ -243,6 +246,7 @@ export function createChatTools(getConfig, collect, note) {
       waiting.set(id, folded)
       for (const entry of folded) {
         byName.set(entry.tool.name, entry)
+        for (const member of entry.members || []) byName.set(member.tool.name, entry)
         hiddenCost += estimateDefinition(entry.tool)
         if (options && typeof entry.tool.execute === 'function') direct.push(guarded(entry, 'direct'))
       }

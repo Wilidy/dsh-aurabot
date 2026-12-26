@@ -55,13 +55,13 @@ export function attachmentTools(ctx, { bot, hub, chat, target, session, environm
   if (!session) return []
   const account = JSON.stringify([target.platform, target.botId])
   const self = bot.selfId
-  const current = () =>
+  const current = (feature: 'attachments' | 'environment' = 'attachments') =>
     self &&
     bot.selfId === self &&
     ctx.bots.get(target.botId, target.platform) === bot &&
     bot.status === 'online' &&
     session.platformTurn &&
-    session.authority > 0
+    permits(ctx.root.config, session.authority, feature)
   const tools = []
   const items = () =>
     (hub.recentFiles?.(chat.chatId) || []).filter((f) => Date.now() - f.at < 30 * 60 * 1000)
@@ -92,7 +92,7 @@ export function attachmentTools(ctx, { bot, hub, chat, target, session, environm
       properties: {},
       required: [],
       execute: async () =>
-        current() && session.userId && ctx.root.config.files?.enabled
+        current('environment') && session.userId && ctx.root.config.files?.enabled
           ? environmentReview({ bot, chat, target, session, hub })
           : { ok: false, message: '请由一名用户明确发起请求' },
     }),
@@ -116,7 +116,6 @@ export function attachmentTools(ctx, { bot, hub, chat, target, session, environm
           current() &&
           user &&
           session.userId === user &&
-          permits(ctx.root.config, session.authority, 'attachments') &&
           (!elevated || session.authority >= 4) &&
           ctx.root.config.files?.enabled
         if (!valid() || (!elevated && send !== true))

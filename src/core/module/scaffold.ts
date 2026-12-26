@@ -129,7 +129,7 @@ function scaffold(
 
 function createPanel(stage: string, title: string) {
   mkdirSync(join(stage, 'client'))
-  writeFileSync(join(stage, 'client/client.ts'), "export { default } from './Panel'\n")
+  writeFileSync(join(stage, 'client/client.ts'), "export { default, Setup } from './Panel'\n")
   writeFileSync(join(stage, 'host-react.js'), 'export default React\n')
   writeFileSync(
     join(stage, 'client/Panel.tsx'),
@@ -137,14 +137,18 @@ function createPanel(stage: string, title: string) {
 
 interface Props {
   running: boolean
-  settings: { greeting?: string }
+  draftSettings: { greeting?: string }
 }
 
-export default function Panel({ running, settings }: Props) {
+export function Setup({ draftSettings }: Props) {
+  return <p>问候语预览：{draftSettings.greeting || '请先填写问候语'}</p>
+}
+
+export default function Panel({ draftSettings }: Props) {
   return (
     <section className="ab-card">
       <h3>{${JSON.stringify(title)}}</h3>
-      <p>{running ? settings.greeting : '插件未启用'}</p>
+      <p>{draftSettings.greeting}</p>
     </section>
   )
 }
@@ -161,7 +165,7 @@ await build({
   alias: { react: './host-react.js' },
   format: 'iife',
   globalName: 'AuraPanel',
-  footer: { js: 'return AuraPanel.default;' },
+  footer: { js: 'return AuraPanel.Setup ? AuraPanel : AuraPanel.default;' },
   loader: { '.css': 'text' },
   platform: 'browser',
   target: 'es2022',

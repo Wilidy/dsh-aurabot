@@ -78,27 +78,27 @@ test('沙盒收发消息，批量加载后同一轮即可调用，后续会话�
         fake.emit('llm/stream', { sessionId: agent.session.id, messages: [], tools: [...agent.tools.values()] }, async function* () {})
       } else if (external && auditing) {
         trace.catalog = await callTool(loader, { plugins: ['subscriptions'] })
-        trace.lookup = await callTool('aura-tool-subscription_records', { messageId })
-        trace.cleanup = await callTool('aura-tool-subscription_deduplicate', { messageId })
-        trace.check = await callTool('aura-tool-subscription_records', { messageId, mode: 'duplicates' })
+        trace.lookup = await callTool('aura-tool-subscriptions', { actions: 'records', messageId })
+        trace.cleanup = await callTool('aura-tool-subscriptions', { actions: 'deduplicate', messageId })
+        trace.check = await callTool('aura-tool-subscriptions', { actions: 'records', messageId, mode: 'duplicates' })
       } else if (external && cancelling) {
-        trace.lookup = await callTool('aura-tool-subscription_records', { messageId, mode: 'recent' })
-        trace.removed = await callTool('aura-tool-subscription_cancel', { messageId })
+        trace.lookup = await callTool('aura-tool-subscriptions', { actions: 'records', messageId, mode: 'recent' })
+        trace.removed = await callTool('aura-tool-subscriptions', { actions: 'cancel', messageId })
       } else if (external && groupTurn && trace.menu?.includes('shangxueink/bilibili-dynamic：')) {
         const plugins = ['roco-merchant', 'steam-friend-status', 'bilibili-dynamic'].map(id => 'shangxueink/' + id)
-        trace.direct = await callTool('aura-tool-steam_subscription', { action: 'list', messageId })
+        trace.direct = await callTool('aura-tool-steam_friends', { actions: 'subscription', action: 'list', messageId })
         trace.afterDirect = offeredTools()
         trace.receipt = await callTool(loader, { plugins })
-        trace.result = await callTool('aura-tool-roco_merchant_subscribe', { messageId })
+        trace.result = await callTool('aura-tool-roco_merchant', { actions: 'subscribe', messageId })
         trace.lists = []
-        for (const name of ['roco_merchant_list', 'steam_subscription', 'bili_dynamic_list']) {
-          const args = name === 'steam_subscription' ? { action: 'list', messageId } : { messageId }
+        for (const name of ['roco_merchant', 'steam_friends', 'bili_dynamic']) {
+          const args = name === 'steam_friends' ? { actions: 'subscription', action: 'list', messageId } : { actions: 'list', messageId }
           trace.lists.push(await callTool('aura-tool-' + name, args))
         }
       } else if (external && groupTurn && trace.menu?.includes('shangxueink/roco-merchant：')) {
-        trace.direct = await callTool('aura-tool-steam_subscription', { action: 'list', messageId })
+        trace.direct = await callTool('aura-tool-steam_friends', { actions: 'subscription', action: 'list', messageId })
         trace.receipt = await callTool(loader, { plugins: ['shangxueink/roco-merchant'] })
-        trace.guestTools = [...agent.tools.keys()].filter(name => /merchant|steam_subscription|steam_player_status|bili_dynamic/.test(name))
+        trace.guestTools = [...agent.tools.keys()].filter(name => /merchant|steam_friends|bili_dynamic/.test(name))
       }
       return '<message>已收到第' + traces.length + '次请求</message>'
     },
@@ -247,16 +247,16 @@ test('沙盒收发消息，批量加载后同一轮即可调用，后续会话�
     assert.match(admin.menu, /shangxueink\/roco-merchant：.*订阅/)
     assert.match(admin.menu, /steam-friend-status：/)
     assert.ok(admin.direct?.ok, JSON.stringify(admin.direct))
-    assert.ok(!admin.names.includes('aura-tool-steam_subscription'))
-    assert.ok(!admin.afterDirect.includes('aura-tool-steam_subscription'))
+    assert.ok(!admin.names.includes('aura-tool-steam_friends'))
+    assert.ok(!admin.afterDirect.includes('aura-tool-steam_friends'))
     assert.equal(guest.direct, null)
     assert.match(admin.menu, /bilibili-dynamic：/)
-    assert.equal(admin.receipt.loaded, 9)
+    assert.equal(admin.receipt.loaded, 3)
     for (const list of admin.lists) assert.ok(list?.ok, JSON.stringify(list))
     assert.match(guest.menu, /roco-merchant：查询洛克王国远行商人当前商品/)
     assert.doesNotMatch(guest.menu, /steam-friend-status：|bilibili-dynamic：|alpha：/)
     assert.equal(guest.receipt.loaded, 1)
-    assert.deepEqual(guest.guestTools, ['aura-tool-roco_merchant_current'])
+    assert.deepEqual(guest.guestTools, ['aura-tool-roco_merchant'])
     const router = app.modules.services.require('subscriptions')
     const target = panel.targets.find(t => t.key === shop.targets[0])
     let bindings = ['A', 'B', 'C']

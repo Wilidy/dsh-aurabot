@@ -34,9 +34,11 @@ const assets = new Map([
   ['/markdown-it.js', ['markdown-it.min.js', 'text/javascript']],
 ])
 
-if (source) assets.set('/preview.ts', ['preview.ts', 'text/javascript'])
-if (source) assets.set('/feed-row.ts', ['feed-row.ts', 'text/javascript'])
-if (source) assets.set('/microphone.ts', ['microphone.ts', 'text/javascript'])
+if (source) {
+  for (const name of ['preview', 'feed-row', 'microphone', 'chat-view', 'chat-input', 'chat-message']) {
+    assets.set('/' + name + '.ts', [name + '.ts', 'text/javascript'])
+  }
+}
 
 export async function servePage(
   path: string,

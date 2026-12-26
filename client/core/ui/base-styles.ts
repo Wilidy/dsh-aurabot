@@ -2,8 +2,11 @@ import accents from '../../../src/core/config/appearance.css'
 import { affectBase, affectControls } from '../../openaffectui/core-styles.ts'
 import brandMark from './brand-mark.css'
 import base from './base-styles.css'
+import guide from './guide.css'
 import theme from './console-theme.css'
 import controls from './console-controls.css'
+import fieldActions from './field-actions.css'
+import dependencies from '../../tabs/system/dependencies.css'
 import pathPicker from '../../tabs/system/schema-path.css'
 import redesign from './redesign.css'
 import personas from '../../tabs/system/personas.css'
@@ -12,20 +15,28 @@ import lattice from '../../react-bits/LatticeLoader.css'
 import tide from './tide.css'
 import motion from './panel-motion.css'
 import components from '../../affectui/components.css'
+import segments from '../../affectui/segments.css'
+import dialog from '../../affectui/dialog.css'
 import themeBridge from '../../affectui/canvas.css'
 import coverFlow from '../../affectui/cover-flow.css'
 import visuals from './visuals.css'
 import canvasTheme from './canvas-theme.css'
+import canvasReveal from './canvas-reveal.css'
+import canvasPanels from './canvas-panels.css'
+import canvasNavigation from './canvas-navigation.css'
+import canvasResponsive from './canvas-responsive.css'
 import { appearanceCss } from '../../../src/core/config/appearance-css.ts'
 import { typographyCss } from '../../../src/core/config/typography.ts'
 
 export const CSS = [
   affectBase,
   base,
+  guide,
   theme,
   appearanceCss,
   accents,
   controls,
+  fieldActions,
   redesign,
   brandMark,
   pathPicker,
@@ -34,11 +45,18 @@ export const CSS = [
   market,
   lattice,
   canvasTheme,
+  canvasReveal,
+  canvasPanels,
+  canvasNavigation,
+  canvasResponsive,
   visuals,
   affectControls,
   motion,
   components,
+  segments,
+  dialog,
   coverFlow,
   themeBridge,
+  dependencies,
   typographyCss('.ab-root'),
 ].join('\n')

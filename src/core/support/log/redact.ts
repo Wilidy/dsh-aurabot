@@ -1,4 +1,5 @@
 const PATTERNS: Array<[RegExp, string]> = [
+  [/AL-[a-f0-9]{24}/gi, '***'],
   [/(Authorization["']?\s*[:=]\s*["']?)(?:Bearer\s+)?[A-Za-z0-9._~+/=-]{8,}/gi, '$1***'],
 
   [

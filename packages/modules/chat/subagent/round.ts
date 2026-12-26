@@ -43,9 +43,9 @@ export async function runTaskBound(st, agent, name, args, execute, log) {
   if (g.pending) return refuse('已有任务调用正在处理，不要并行提交或轮询。')
   if (name !== taskName) return execute()
   const action = String(args?.action || '')
-  if (action === 'status') {
-    const id = String(args?.id || '')
-    if (g.queries.has(id) || g.queries.has('') || g.queries.size >= 3) {
+  if (action === 'status' || action === 'detail') {
+    const id = action + ':' + String(args?.id || '')
+    if (g.queries.has(id) || (action === 'status' && g.queries.has('status:')) || g.queries.size >= 3) {
       close('重复查询', '本轮已查过任务状态，已停止重复查询。')
       return refuse('本轮已查询，请使用已有结果。' + stopHint)
     }

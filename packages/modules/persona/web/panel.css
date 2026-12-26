@@ -1,6 +1,9 @@
 .ab-root .ab-persona { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .ab-root .ab-persona-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
-.ab-root .ab-persona-actions.ab-persona-back { justify-content: flex-start; justify-self: start; }
+.ab-root .ab-persona-back button { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding-inline: 18px; font-weight: 650; }
+.ab-root .ab-persona-back svg { transition: transform .2s ease; }
+.ab-root .ab-persona-back button:is(:hover,:focus-visible) svg { transform: translateX(-3px); }
+.ab-root .ab-persona-actions.ab-persona-files, .ab-root .ab-persona-actions.ab-persona-back { justify-content: flex-start; justify-self: start; }
 .ab-root .ab-persona .ab-deck-actions {
   display: grid; justify-items: center; gap: 10px; margin-top: 8px; text-align: center;
 }
@@ -37,8 +40,13 @@
 .ab-root .ab-persona .ui-cf__footer { margin-top: 4px; }
 .ab-root .ab-persona-cover { transition: filter .38s ease; }
 .ab-root .ab-persona-cover:not([data-default]) { filter: grayscale(1); }
+.ab-persona .ui-cf__item > .ui-cf__card {
+  --edge: color-mix(in srgb, var(--ink) 22%, var(--surface));
+  box-shadow: 0 0 0 1px var(--edge), .2mm .35mm 0 var(--surface), .38mm .65mm 0 var(--edge),
+    .5mm 1mm 0 color-mix(in srgb, var(--edge) 80%, var(--ink)), var(--ui-cf-shadow);
+}
 .ab-persona .ui-cf__item > .ui-cf__card:has(.ab-persona-cover[data-default]) {
-  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--acc) 65%, var(--surface)), var(--ui-cf-shadow);
+  --edge: color-mix(in srgb, var(--acc) 65%, var(--surface));
 }
 .ab-persona .ui-cf__item > .ui-cf__card > .ui-cf__media:has(.ab-persona-cover[data-default])::after {
   content: "";

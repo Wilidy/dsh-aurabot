@@ -388,6 +388,7 @@ export function DatabasePage({ toast, usage }: { usage?: React.ReactNode; toast(
               <Button variant="plain"
                 type="button"
                 key={t}
+                title={t}
                 aria-current={table === t ? 'page' : undefined}
                 onClick={() => choose(t)}
               >
@@ -396,7 +397,7 @@ export function DatabasePage({ toast, usage }: { usage?: React.ReactNode; toast(
             ))}
           </nav>
         )}
-        <Card className="ab-load-result" title={identities ? '可关联账号' : table}>
+        <Card className="ab-load-result" title={identities ? '可关联账号' : <span className="ab-db-name" title={table}>{table}</span>}>
           <div className="ab-db-toolbar">
             <FieldControl
               className="ab-input"

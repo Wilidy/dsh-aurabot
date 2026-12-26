@@ -136,7 +136,7 @@ export function apply(ctx: Ctx, config: { reply: string }) {
 
 ### Canvas 更新与换机
 
-默认目录为 DSH_HOME/plugins-data/aurabot/canvas，与 V1 和 Beta 的 v2 目录分开。首次启动不自动导入 Beta。AURABOT_DATA_DIR 指向父目录时使用其 canvas 子目录，显式指定以 canvas 或 v2 结尾的完整档案路径时直接使用该路径。试验请使用独立目录，避免将 Canvas 指向仍需回退的 Beta 档案。之前在 v2 目录中试用的用户，请保留原档案，先导出 ZIP 再到新档案中恢复。
+Canvas 的默认数据目录为 `DSH_HOME/plugins-data/aurabot/canvas`，V2 正式版使用同级的 `harbor`，目录名由 `src/core/store/version-root.ts` 中的 `V2_DATA_FOLDER` 指定。两者均不自动导入旧版档案。`AURABOT_DATA_DIR` 指向父目录时自动选择当前版本的子目录，指向另一版本的完整档案路径时会使用同级的当前版本目录。Canvas 仍兼容显式指定的 Beta `v2` 路径。之前在 v2 目录中试用的用户，请保留原档案，先导出 ZIP 再到新档案中恢复。
 
 已安装的 Canvas 只检查同一通道的 GitHub 发行包。概览可检查更新，全局设置可重装或回退到指定 Canvas 版本。源码开发环境仍跟随 v2 分支。
 
@@ -335,12 +335,12 @@ export function apply(ctx: Ctx) {
 **主模型如何从概览走到调用？** 假设 B 站和洛克王国插件都已启用，当前群和发言人有相应权限，且两个插件均未展开。
 
 1. **普通聊天。** 共享入口 `aura-tool-load_tools` 按插件 ID 列出每个折叠工具的短名和用途，省略完整参数。模型可以据此判断什么时候需要查工具。
-2. **按需查用法。** 群管理员问「本群订阅了哪些 UP 主？」时，如果模型不清楚查询参数，调用 `aura-tool-load_tools` 并传入 `{"tools":["bili_dynamic_list"]}`。也支持带 `aura-tool-` 前缀的全名。要查看整组工具，可传 `{"plugins":["shangxueink/bilibili-dynamic"]}`，多实例保留目录中的 `@实例名`。
-3. **执行。** 加载只返回简短回执。同一轮的下一次模型请求会带上所选工具的完整定义。模型再调用 `aura-tool-bili_dynamic_list` 并传入真实来源消息 ID。其余工具仍保持折叠。
+2. **按需查用法。** 群管理员问「本群订阅了哪些 UP 主？」时，如果模型不清楚查询参数，调用 `aura-tool-load_tools` 并传入 `{"tools":["bili_dynamic"]}`。也支持带 `aura-tool-` 前缀的全名。要查看整组工具，可传 `{"plugins":["shangxueink/bilibili-dynamic"]}`，多实例保留目录中的 `@实例名`。
+3. **执行。** 加载只返回简短回执。同一轮的下一次模型请求会带上所选工具的完整定义。模型再调用 `aura-tool-bili_dynamic` 并传入 `{"actions":"list","messageId":"本轮请求消息 ID"}`。其余工具仍保持折叠。
 
 展开状态只在当前会话和发言人范围内短期保留。连续超过 3 轮未使用或闲置 5 分钟后重新折叠。无需另一个模型选工具，也不要把参数表重复写入概览、提示词或聊天记录。
 
-如果模型已经知道完整工具名和参数，可以直接调用 `aura-tool-steam_subscription` 等按需工具，首次使用和说明过期后都适用。直调不会展开同一插件的其他工具。框架每次都会复核当前会话、发言者权限和插件状态。插件仍需校验业务参数及来源消息。
+如果模型已经知道完整工具名和参数，可以直接调用 `aura-tool-steam_friends`，例如查询订阅时传入 `{"actions":"subscription","action":"list","messageId":"本轮请求消息 ID"}`。直调不会展开同一插件的其他工具。框架每次都会复核当前会话、发言者权限和插件状态。插件仍需校验业务参数及来源消息。
 
 **如何判断是否省了 Token？** 在「概览 → 最近一次聊天请求」对比「常驻工具」「按需工具」「按需已加载」和「概览 Token」。节省量按本次请求与全量发送相比估算，已扣除加载入口和概览的开销。首次展开需要额外一步，后续请求也会带上已展开的定义，因此单次估算不能当作整段对话的实际账单。
 
@@ -357,7 +357,8 @@ export function apply(ctx: Ctx) {
 - 在单个工具上设置 `summary`，例如 `summary: "查询本群订阅的 UP 主"`，可以只折叠这个工具。写清触发场景和实际效果，最多展示 32 个字符。插件级折叠时，未写 `summary` 的工具会从 `description` 首句提取简述。两种概览均未声明时默认常驻。
 - 对有明确使用意图的能力（订阅管理、媒体转换），在插件入口具名导出 `toolSummary` 字符串，或在 `apply` 中调用一次 `ctx.toolSummary('查询远行商人商品，管理本群订阅。')`。后者优先。同一插件实例的按需工具共用一个概览。
 - 有权限差异就用动态概览。参数 `tools` 只含当前可加载工具的注册原名，已去掉 `aura-tool-` 前缀和框架生成的实例后缀。文案要说明结果是查询、直接发送、返回文件还是创建定时任务。不可用的能力不能写入概览。
-- 单个工具可设 `always: true` 保持常驻。常驻工具仍须通过会话和权限过滤。没有可按需加载的工具时，框架会省略加载入口。
+- 相关工具可在入口具名导出 `toolGroups`，例如 `export const toolGroups = { shop: { summary: '查询商店和订阅', actions: { current: 'shop_current', list: 'shop_list' } } }`。仍用 `ctx.tool` 注册子工具。宿主先过滤不可用的子工具，再把可用操作合并为一个折叠工具 `aura-tool-shop`。每次调用用 `actions` 选择一项操作，其余参数沿用对应子工具的定义。子工具不能占用 `actions` 字段。动态概览仍接收可用子工具的注册原名。
+- 未分组的工具可设 `always: true` 保持常驻。常驻工具仍须通过会话和权限过滤。没有可按需加载的工具时，框架会省略加载入口。
 - 入口具名导出 `toolNames` 字符串数组可声明插件可能提供的工具，供面板和统计盘点。没有模型工具的插件可导出空数组。此信息不会开放工具。按工厂声明名称可使用 `ctx.tool(factory, names)`。
 
 ```ts
@@ -1200,10 +1201,10 @@ service.register({
 
 - 平台确认投递后，中心在 reports.json 保存插件实例、来源 ID、显示名、会话、时间、订阅引用和各段消息 ID，不复制播报正文。按中心保留最近 30 天内最多 5000 条，独立于一天的发送去重记录。
 - 群主或权限 4 及以上的用户可查询或取消当前会话的来源。群主身份由当前机器人调用 getGuildMember 核实，不能借此添加订阅或更改其他群。
-- 模型按需调用 subscription_records，只传本轮请求的 messageId 和可选的 mode、page。默认跨已注册插件列出本会话有权查看的来源。mode 取 duplicates 时只看重复来源，recent 按时间倒序查播报。每页 10 项，page 从 1 开始，hasMore 为真时继续翻页。quoted 可定位引用。total 是当前模式的总项数，subscriptions 是本会话订阅记录数，duplicateGroups 和 redundant 分别统计重复来源数与多出的记录数。unavailable 非空时说明清单不完整。
-- 只问「有没有重复」或「梳理订阅」时只读。明确说「帮我梳理一下本群订阅，移除重复」时，调用一次 subscription_deduplicate，参数只有原请求 messageId。汇报 removed，说明 skipped 和 unavailable，必要时用 duplicates 复查。不要按名称、订阅人、相似播报或时间猜测重复，不得用循环退订替代合并。
+- 模型按需调用 `aura-tool-subscriptions`，传入 `actions="records"`、本轮请求的 `messageId` 和可选的 `mode`、`page`。默认跨已注册插件列出本会话有权查看的来源。mode 取 duplicates 时只看重复来源，recent 按时间倒序查播报。每页 10 项，page 从 1 开始，hasMore 为真时继续翻页。quoted 可定位引用。total 是当前模式的总项数，subscriptions 是本会话订阅记录数，duplicateGroups 和 redundant 分别统计重复来源数与多出的记录数。unavailable 非空时说明清单不完整。
+- 只问「有没有重复」或「梳理订阅」时只读。明确说「帮我梳理一下本群订阅，移除重复」时，调用一次 `aura-tool-subscriptions`，传入 `actions="deduplicate"` 和原请求的 `messageId`。汇报 removed，说明 skipped 和 unavailable，必要时用 duplicates 复查。不要按名称、订阅人、相似播报或时间猜测重复，不得用循环退订替代合并。
 - 中心按平台、机器人实例、登录账号、会话类型、会话 ID、来源插件实例、feature.id 判断重复。Steam 使用 SteamID64，B 站使用 UP 主 UID。origins 可提供 memberId 表示绑定的群成员，不要填代订者。相同玩家被多人订阅到同一群时复用已有绑定，另一个群单独保存。
 - 来源可实现 deduplicate({ feature, target, bindings, valid })，返回 Promise<{ ok: boolean; removed: number }>。在写入队列或事务里按当前目标和来源重读，逐项核对完整 binding 集合，写入前再调用 valid()。保留一条有效记录及必要业务状态，只删除同一目标的冗余记录。若快照过期，返回 { ok: false, removed: 0 }。暂停记录、绑定标识不明确、推送策略或成员绑定冲突、无安全合并接口时中心只报告，不替插件直接删库。
-- 明确要求停止时调用 subscription_cancel，引用场景只传当前请求的 messageId。无引用时先查询，再原样传回唯一匹配的 ref。同名先让用户确认。没有平台消息 ID、引用过期或遇到旧绑定，不能凭昵称、消息正文或模型猜测直接删除。
+- 明确要求停止时调用 `aura-tool-subscriptions`，传入 `actions="cancel"`。引用场景仅需附上当前请求的 `messageId`。无引用时先查询，再原样传回唯一匹配的 ref。同名先让用户确认。没有平台消息 ID、引用过期或遇到旧绑定，不能凭昵称、消息正文或模型猜测直接删除。
 
 中心在发送前复核白名单、登录账号、来源绑定和服务状态。相同事件重试复用 key。回执按实例、来源、会话和事件去重，最多保存一天。ok 为 true 也可能代表已经处理，实际新增成功目标见 receipts。平台没有确认时可能重复送达。使用 `ctx.llm` 时框架会自动归属调用来源，开发者无需改写调用。

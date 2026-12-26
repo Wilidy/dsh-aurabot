@@ -16,34 +16,14 @@ import { Bot, BotStateError } from '../../../../../src/core/bot/index.ts'
 import { createForwardExpansion, forwardBudget } from './message/project.ts'
 import { messageSource } from './message/source.ts'
 import { OneBotMessageEncoder } from './message/encoder.ts'
-import { fromOneBot, supportsOneBotElement } from './element.ts'
+import { supportsOneBotElement } from './element.ts'
 import { toText, type ElementSource } from '../../../../../src/core/message/element/element.ts'
 import { type VoiceResolver } from '../../../../../src/core/message/element/voice-element.ts'
+import { type OneBotCall, type OneBotBotInit, pokeAttributes } from './bot-options.ts'
+import { mapMessage } from './message-map.ts'
 
-export interface OneBotCall {
-  (
-    action: string,
-    params?: Record<string, unknown>,
-    options?: { retries?: number; timeoutMs?: number },
-  ): Promise<any>
-}
-
-export interface OneBotBotInit {
-  expandForwards?: boolean
-  imageByPath?: boolean
-  call: OneBotCall
-  isConnected: () => boolean
-  selfId?: string
-  id?: string
-
-  speak?: VoiceResolver
-  recordFile?: RecordResolver
-  log?: { warn: (...args: any[]) => void }
-}
-
-const pokeAttributes = {
-  id: '可选。填写目标成员的 QQ 号。私聊只能戳当前对方。群聊省略时戳本条消息的发言人，没有发言人时需指定目标。',
-}
+export type { OneBotCall, OneBotBotInit } from './bot-options.ts'
+export { mapMessage } from './message-map.ts'
 
 export class OneBotBot extends Bot {
   readonly platform = 'qq'
@@ -494,19 +474,5 @@ export class OneBotBot extends Bot {
   private async callApi<T = any>(action: string, params: Record<string, unknown> = {}): Promise<T> {
     if (this.status !== 'online') throw new BotStateError(this, action)
     return this.call(action, params)
-  }
-}
-
-export function mapMessage(raw: any, channelId: string): Message {
-  const elements = fromOneBot(raw?.message ?? raw?.raw_message ?? '')
-  return {
-    id: String(raw?.message_id ?? ''),
-    channelId: String(channelId),
-    userId: String(raw?.user_id ?? raw?.sender?.user_id ?? ''),
-    userName: String(raw?.sender?.card || raw?.sender?.nickname || raw?.nickname || ''),
-    content: toText(elements),
-    elements,
-    createdAt: Number(raw?.time) ? Number(raw.time) * 1000 : undefined,
-    raw,
   }
 }

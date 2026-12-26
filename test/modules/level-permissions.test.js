@@ -2,7 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { normalize } from '../../src/core/config/index.ts'
 import { isOwnerOf, ownerId } from '../../src/core/config/owners.ts'
-import { permits, fullHost, normalizePermissions } from '../../src/core/config/permissions.ts'
+import { participantRank } from '../../packages/modules/chat/turn/principals.ts'
+import { createInboundFilter } from '../../src/chat/inbound/filter/global-access.ts'
+import { admitsLevelZero, permits, fullHost, normalizePermissions } from '../../src/core/config/permissions.ts'
 import { createContributions } from '../../src/core/module/kernel/contributions.ts'
 import { levelFor } from '../../src/chat/policy/rules/access.ts'
 import { createFileReview } from '../../packages/modules/chat-tools/local-review.ts'
@@ -15,7 +17,7 @@ const owners = [
   { platform: 'qq', botId: 'bot', userId: '4', role: 4 },
   { platform: 'qq', botId: 'bot', userId: '5', role: 5 },
 ]
-test('等级默认值、空选、非法越级及所有者身份', () => {
+test('等级默认值、空选、自定义授权及所有者身份', () => {
   const cfg = normalize({ owners })
   assert.equal(ownerId(cfg), '5')
   assert.equal(isOwnerOf(cfg, '4', 'qq', 'bot'), false)
@@ -47,15 +49,46 @@ test('等级默认值、空选、非法越级及所有者身份', () => {
     level4: ['harness'],
     level5: ['harness'],
   })
-  assert.deepEqual(permissions.level0, [])
+  assert.deepEqual(permissions.level0, ['chat'])
+  assert.equal(permits({ permissions }, 0, 'chat'), true)
+  assert.equal(permits({ permissions }, 0, 'commands'), false)
+  assert.equal(permits({ permissions: { level0: ['xyz'] } }, 0, 'xyz'), false)
+  assert.equal(permits({ permissions: { level6: ['chat'] } }, 6, 'chat'), false)
   assert.deepEqual(permissions.level1, [])
-  assert.deepEqual(permissions.level2, ['web'])
+  assert.deepEqual(permissions.level2, ['web', 'localRead'])
   assert.deepEqual(permissions.level4, ['harness'])
   assert.equal(fullHost({ permissions }), false)
   assert.deepEqual(normalize({ permissions }).permissions, permissions)
 })
 
-test('一级不能越级开放创作，旧默认二级升级后可单独撤销视频和翻唱', () => {
+test('仅在身份目录确认用户为零级且会话仍可用时采用零级工具权限', () => {
+  const target = { platform: 'qq', botId: 'b', type: 'private', id: 'u' }
+  const read = directory => participantRank(directory, target, 'u')
+  const known = { read: () => 0, isLevelZero: (_scope, id) => id === 'u', accepts: () => true }
+  assert.equal(read(known), 0)
+  for (const directory of [null, { read: () => 0 }, { ...known, accepts: () => false }]) {
+    assert.equal(permits({ permissions: { level0: ['tools'] } }, read(directory), 'tools'), false)
+  }
+})
+
+test('零级聊天权限仍受白名单和显式封禁限制，撤销后立即关闭入口', () => {
+  const cfg = normalize({ permissions: { level0: ['tools'] } })
+  const filter = createInboundFilter(() => cfg.inboundAccess, () => admitsLevelZero(cfg))
+  const session = { bot: { platform: 'qq', id: 'bot' }, type: 'private', channelId: 'u', userId: 'u', authority: 0 }
+  cfg.inboundAccess.privateUsers = [{ platform: 'qq', id: 'u' }]
+  assert.equal(filter(session), false)
+  cfg.permissions.level0.push('chat')
+  assert.equal(filter(session), true)
+  assert.equal(filter({ ...session, userId: 'other' }), false)
+  cfg.inboundAccess.blacklistEnabled = true
+  cfg.inboundAccess.blockedUsers = [{ platform: 'qq', id: 'u' }]
+  assert.equal(filter(session), false)
+  cfg.inboundAccess.blockedUsers = []
+  cfg.permissions.level0 = []
+  assert.equal(filter(session), false)
+})
+
+test('一级可单独开放创作，旧默认二级升级后可单独撤销视频和翻唱', () => {
   const old = normalizePermissions()
   old.level2 = old.level2.filter((key) => key !== 'media')
   const updated = normalize({ permissions: old })
@@ -64,8 +97,8 @@ test('一级不能越级开放创作，旧默认二级升级后可单独撤销�
   assert.equal(permits(normalize(updated), 2, 'media'), false)
   assert.equal(permits(normalize({ permissions: { level2: ['chat'] } }), 2, 'media'), false)
   for (const key of ['drawing', 'media']) {
-    assert.equal(permits({ permissions: { level1: [key] } }, 1, key), false)
-    assert.ok(!normalizePermissions({ level1: [key] }).level1.includes(key))
+    assert.equal(permits({ permissions: { level1: [key] } }, 1, key), true)
+    assert.ok(normalizePermissions({ level1: [key] }).level1.includes(key))
   }
 })
 
@@ -125,6 +158,13 @@ test('分级开关同时限制工具概览、已展开工具和指令调用，�
   cfg.permissions.level1 = ['drawing']
   assert.equal(list().length, 0)
   cfg.permissions.level2 = ['drawing']
+  assert.ok(list().length)
+  where.session.authority = 0
+  where.session.participantRanks = [0, 2]
+  assert.equal(list().length, 0)
+  cfg.permissions.level0 = ['drawing']
+  assert.ok(list().length)
+  cfg.permissions.level0 = []
   assert.equal(list().length, 0)
   where.session.authority = 2
   where.session.participantRanks = [2, 2]

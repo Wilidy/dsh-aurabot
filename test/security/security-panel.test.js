@@ -5,7 +5,7 @@ import { normalize } from '../../src/core/config/index.ts'
 import { readClientSource } from '../helpers/client-source.js'
 
 const client = readClientSource()
-const host = readFileSync(new URL('../../packages/app/index.ts', import.meta.url), 'utf8')
+const host = readFileSync(new URL('../../packages/app/environment.ts', import.meta.url), 'utf8')
 const config = ['index.ts', 'shape/defaults.ts', 'state/normalize.ts']
   .map((f) => readFileSync(new URL('../../src/core/config/' + f, import.meta.url), 'utf8'))
   .join('\n')

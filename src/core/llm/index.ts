@@ -135,7 +135,17 @@ const isUnsupportedTemperature = (error) => {
 let lastEmpty = ''
 export const lastEmptyInfo = () => lastEmpty
 
-async function runStream(llm, params, noTools = false) {
+export type StreamMilestone = 'request' | 'response' | 'text'
+
+function streamMilestone(chunk): Exclude<StreamMilestone, 'request'> | undefined {
+  if (chunk.type === 'response-headers' || chunk.type === 'response-metadata') return 'response'
+  if (chunk.type === 'text-delta' && typeof chunk.text === 'string' && chunk.text.trim()) return 'text'
+  if (chunk.type !== 'reasoning-delta' && chunk.type !== 'thinking-delta') return
+  const value = chunk.text ?? chunk.delta ?? chunk.reasoning ?? chunk.thinking
+  if (typeof value === 'string' && value.trim()) return 'response'
+}
+
+async function runStream(llm, params, noTools = false, observe?: (event: StreamMilestone) => void) {
   if (noTools) {
     if (params.tools?.length || params.toolHistory) throw Error('无工具请求中出现了工具，已阻止发送')
     Object.freeze(params)
@@ -143,9 +153,15 @@ async function runStream(llm, params, noTools = false) {
   let out = ''
   const types: Record<string, any> = {}
   let finish = ''
+  observe?.('request')
   for await (const chunk of llm.stream(params)) {
     params.signal?.throwIfAborted()
     if (!chunk) continue
+    if (observe) {
+      const milestone = streamMilestone(chunk)
+      if (milestone) observe(milestone)
+      if (milestone === 'text') observe = undefined
+    }
     if (noTools && (chunk.type === 'tool-call' || chunk.block?.type === 'tool-call' ||
         chunk.reason?.kind === 'tool-calls')) throw Error('无工具回合拒绝模型的工具调用')
     types[chunk.type] = (types[chunk.type] || 0) + 1
@@ -185,6 +201,7 @@ export interface AskModelOptions {
   preamble?: string
   signal?: AbortSignal
   observeChat?: (request: ChatRequest) => void
+  observeStream?: (event: StreamMilestone) => void
   turn?: ToolTurn
   system?: string
   text: string
@@ -318,7 +335,7 @@ async function generateModel(dsh, llm, o: AskModelOptions, t): Promise<string> {
       params.temperature = temperature
     if (effort) params.reasoningEffort = effort
     try {
-      const out = await runStream(proxy, params, o.noTools)
+      const out = await runStream(proxy, params, o.noTools, o.observeStream)
       o.signal?.throwIfAborted()
 
       if (out || widened || o.singleAttempt || o.noTools) return out

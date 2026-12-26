@@ -20,7 +20,6 @@ const EMPTY = () => ({ provider: '', model: '', reasoningEffort: '' })
 export function normalizeChatModels(raw) {
   const r = isObj(raw) ? raw : {}
   return {
-    vision: normalizeSelection(r.vision) || EMPTY(),
     privateDefault: normalizeSelection(r.privateDefault) || EMPTY(),
     groupDefault: normalizeSelection(r.groupDefault) || EMPTY(),
   }

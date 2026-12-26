@@ -15,6 +15,12 @@ import { askDialog } from '../../client/core/ui/dialog.ts'
 import { dialogDocument } from '../helpers/dialog-document.js'
 
 const read = (rel) => readFileSync(new URL('../../' + rel, import.meta.url), 'utf8')
+const moduleFiles = ['ModulePanels.tsx', 'ExtensionPage.tsx', 'PluginMarket.tsx']
+  .map(file => 'client/tabs/system/' + file)
+const shellFiles = [
+  'Panel.tsx', 'PanelLayout.tsx', 'PanelContent.tsx', 'PanelSidebar.tsx', 'PluginNotices.tsx',
+  'panel-pages.ts', 'plugin-actions.ts', 'use-panel-data.ts', 'use-panel-edits.ts', 'use-panel-preferences.ts',
+].map(file => 'client/shell/' + file)
 
 test('1. 侧边栏平滑动画 & 2. 内置锁定插件不显示「内置核心」文案', () => {
   const tideCss = read('client/core/ui/tide.css')
@@ -22,13 +28,12 @@ test('1. 侧边栏平滑动画 & 2. 内置锁定插件不显示「内置核心�
   assert.match(tideCss, /\.v2-nav[\s\S]*?overflow:\s*hidden/)
 
   const pluginControls = read('client/core/ui/PluginControls.tsx')
-  const modulePanels = read('client/tabs/system/ModulePanels.tsx')
   assert.ok(!pluginControls.includes('内置核心'), 'PluginControls 不应显示内置核心提示语')
-  assert.ok(!modulePanels.includes('内置核心'), 'ModulePanels 不应显示内置核心提示语')
+  for (const file of moduleFiles) assert.doesNotMatch(read(file), /内置核心/, file)
 })
 
 test('配置入口只显示当前实例，旧账号覆盖和运行方案入口已移除', () => {
-  for (const file of ['client/shell/Panel.tsx', 'client/tabs/system/ModulePanels.tsx', 'client/core/ui/PluginControls.tsx'])
+  for (const file of [...shellFiles, ...moduleFiles, 'client/core/ui/PluginControls.tsx'])
     assert.doesNotMatch(read(file), /AdapterScopeStrip|RuntimeProfiles|botOverrides|activeBotScope|group-roles/)
   assert.doesNotMatch(read('src/core/module/loader.ts'), /botScoped/)
   assert.doesNotMatch(read('src/core/module/kernel/catalog.ts'), /botScoped/)
@@ -55,10 +60,10 @@ test('5. 离开未保存的页面默认聚焦留在此页，删除默认聚焦�
 })
 
 test('6. Koishi 风格常驻「⋯」字段菜单（编辑 JSON / 撤销更改 / 恢复默认值）与 browser.useDshSidebar 绑定', () => {
-  const controlsSrc = read('client/core/ui/Controls.tsx')
+  const controlsSrc = read('client/core/ui/SettingsField.tsx')
   const dialogSrc = read('client/core/ui/dialog.ts')
   const browserPanelSrc = read('packages/modules/browser/web/Panel.tsx')
-  const panelSrc = read('client/shell/Panel.tsx')
+  const panelSrc = read('client/shell/PanelContent.tsx')
 
   assert.ok(controlsSrc.includes('FieldSaved'), 'Controls 应提供已保存基线上下文 FieldSaved')
   assert.ok(controlsSrc.includes('<span>编辑 JSON</span>'), '密码和普通字符串共用编辑 JSON 菜单')
@@ -116,7 +121,7 @@ test('7 & 8. 人格插件提供「打开人格文件夹」按钮与 /personas/op
 
 test('10. 操作反馈统一顶部居中，不再渲染底部重复打勾浮层', () => {
   const feedbackCss = read('client/core/ui/visuals.css')
-  const panelSrc = read('client/shell/Panel.tsx')
+  const panelSrc = shellFiles.map(read).join('\n')
   assert.ok(!panelSrc.includes('v2-saved'), 'Panel 不再渲染底部 .v2-saved 浮层')
   assert.match(feedbackCss, /\.ab-feedback\s*\{[\s\S]*?top:\s*max\(16px,\s*env\(safe-area-inset-top\)\)/)
 })
@@ -124,13 +129,13 @@ test('10. 操作反馈统一顶部居中，不再渲染底部重复打勾浮层'
 test('11. 前端性能优化：移除顶层 :has(...)、静态标识和系统减少动态效果', () => {
   for (const cssFile of [
     'client/core/ui/brand-mark.css',
-    'client/core/ui/console-controls.css',
+    'client/core/ui/console-controls.css', 'client/core/ui/field-actions.css',
     'client/core/ui/tide.css',
   ]) {
     const css = read(cssFile)
     assert.doesNotMatch(css, /\.ab-root:has\(/, `${cssFile} 不应再使用顶层 .ab-root:has(...)`)
   }
-  const panelSrc = read('client/shell/Panel.tsx')
+  const panelSrc = shellFiles.map(read).join('\n')
   assert.match(panelSrc, /data-saved=/)
   assert.doesNotMatch(panelSrc, /data-sandbox=/, '独立的沙盒页面不应切换整个面板的布局')
   assert.doesNotMatch(panelSrc, /data-(reduced|full)-motion=|aurabot\.animations/)
@@ -142,6 +147,9 @@ test('11. 前端性能优化：移除顶层 :has(...)、静态标识和系统减
   assert.doesNotMatch(appearanceSrc, /精简动效|减少动态效果|界面动效|背景光影/)
   for (const sheet of [
     'client/tabs/overview/companion.css', 'client/core/ui/canvas-theme.css', 'client/core/ui/panel-motion.css',
+    'client/core/ui/canvas-panels.css', 'client/core/ui/canvas-navigation.css',
+    'client/core/ui/canvas-reveal.css', 'client/core/ui/canvas-responsive.css',
+    'client/affectui/segments.css', 'client/affectui/dialog.css',
     'client/affectui/cover-flow.css', 'client/affectui/components.css', 'client/affectui/canvas.css',
   ]) {
     assert.doesNotMatch(read(sheet), /prefers-reduced-motion|data-(reduced|full)-motion|\$\{/, sheet)
@@ -172,13 +180,14 @@ test('12. 左侧绿色状态竖线仅在未保存改动(data-dirty)时亮起，�
     'BoundField 未保存改动应点亮绿色竖线',
   )
 
-  const controls = read('client/core/ui/Controls.tsx')
+  const controls = read('client/core/ui/SettingsField.tsx')
   assert.match(
     controls,
     /hasBaseline\s*=\s*hasSaved\s*\|\|\s*hasDefault/,
     'BoundField 在未落盘字段上也应能识别未保存改动',
   )
-  assert.match(controls, /data-dirty=\{dirty \? '' : undefined\}/)
+  assert.match(controls, /dirty=\{isDirty\}/)
+  assert.match(read('client/core/ui/ControlLayout.tsx'), /data-dirty=\{dirty \? '' : undefined\}/)
 
   const purpose = read('packages/modules/purpose/web/Panel.tsx')
   assert.match(

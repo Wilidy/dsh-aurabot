@@ -25,6 +25,7 @@ export type CoverFlowProps = {
   headerActions?: ReactNode;
   index?: number;
   defaultIndex?: number;
+  onTargetChange?: (index: number) => void;
   onIndexChange?: (index: number) => void;
   onSelect?: (item: CoverFlowItem, index: number) => void;
   itemWidth?: number;
@@ -47,6 +48,7 @@ export function CoverFlow({
   headerActions,
   index,
   defaultIndex,
+  onTargetChange,
   onIndexChange,
   onSelect,
   itemWidth = 280,
@@ -72,8 +74,8 @@ export function CoverFlow({
   const root = useRef<HTMLDivElement>(null);
   const cards = useRef(new Map<number, HTMLDivElement>());
   const m = useRef({ pos: start, target: start, vel: 0, raf: 0, last: 0, active: start });
-  const opts = useRef({ angle, scale, itemWidth, onIndexChange, count });
-  opts.current = { angle, scale, itemWidth, onIndexChange, count };
+  const opts = useRef({ angle, scale, itemWidth, onIndexChange, onTargetChange, count });
+  opts.current = { angle, scale, itemWidth, onIndexChange, onTargetChange, count };
 
   const paint = useCallback(() => {
     const { pos } = m.current;
@@ -137,6 +139,7 @@ export function CoverFlow({
     (i: number) => {
       const s = m.current;
       s.target = Math.min(Math.max(Math.round(i), 0), opts.current.count - 1);
+      opts.current.onTargetChange?.(s.target);
       run();
     },
     [run],

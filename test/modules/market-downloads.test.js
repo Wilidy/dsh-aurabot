@@ -83,9 +83,12 @@ test('索引提供发布日期与更新时间，缺省时间保持缺省', async
 })
 
 const panel = readFileSync(
-  new URL('../../client/tabs/system/ModulePanels.tsx', import.meta.url),
+  new URL('../../client/tabs/system/PluginMarket.tsx', import.meta.url),
   'utf8',
 )
+const modulePanels = [panel, ...['ModulePanels.tsx', 'ExtensionPage.tsx'].map(file =>
+  readFileSync(new URL('../../client/tabs/system/' + file, import.meta.url), 'utf8'),
+)].join('\n')
 test('市场面板显示下载量并可按热度排序', () => {
   assert.match(panel, /m\.downloads/)
   assert.match(panel, /按热度/)
@@ -98,10 +101,10 @@ test('市场面板连续滚动时延迟视口外卡片布局', () => {
 })
 test('市场面板版本链接使用 GitHub 清单来源', () => {
   assert.match(panel, /title="在 GitHub 查看 package.json"/)
-  assert.doesNotMatch(panel, /查看清单/)
+  assert.doesNotMatch(modulePanels, /查看清单/)
   assert.match(panel, /href=\{url\}\s+target="_blank"\s+rel="noreferrer"/)
 })
 test('市场面板已移除模块市场地址选择并展示数据更新时间', () => {
-  assert.equal(panel.includes('title="模块市场地址"'), false)
+  assert.equal(modulePanels.includes('title="模块市场地址"'), false)
   assert.match(panel, /此数据最后更新于/)
 })

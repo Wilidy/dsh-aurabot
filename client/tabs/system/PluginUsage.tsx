@@ -56,11 +56,17 @@ function content(source: string) {
   return Array.from(template.content.childNodes).map(render)
 }
 
-export function PluginUsage({ usage, extra = null }: { usage: string; extra?: React.ReactNode }) {
+export function PluginUsage({ usage, extra = null, go }: { usage: string; extra?: React.ReactNode; go?: (id: string) => unknown }) {
   const body = useMemo(() => content(usage.slice(0, 40000)), [usage])
   return (
     <Card title="使用说明" className="ab-plugin-usage">
-      {body}
+      <div onClick={event => {
+        if (!go || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+        const href = (event.target as HTMLElement).closest('a')?.getAttribute('href')
+        if (href !== '?aurabotTab=appearance') return
+        event.preventDefault()
+        void go('appearance')
+      }}>{body}</div>
       {extra}
     </Card>
   )
