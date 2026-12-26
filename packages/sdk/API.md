@@ -702,6 +702,14 @@ JSONL 提供 `kind: 'records'`。框架使用 Minato 的 JavaScript 查询引擎
 
 `roomKey(target)` 生成房间键 `type:id#platform/botId`，`ctx.chat` 和记忆服务都用它。
 
+### 按群接续话题的扩展方式
+
+建议用独立插件按方向授权，默认不共享。把平台、机器人实例、登录账号、人格、主人 ID 和目标群都纳入索引。群聊回到主人私聊时，可优先参考已有的群印象。相反方向先只记录最近互动时间。若要接续具体话题，另外保存主人确认可向该群公开的简短大意，避免把私聊原文、自动生成但未经确认的摘要或私人检索结果写入群会话。群会话的后续轮次可能继续看到这些文字。
+
+- 用 `ctx.middleware` 记录入站消息，调用 `ctx.accessOf(session)` 核对身份。将追问关联到原消息 ID，异步准备摘要时保留来源、授权版本和失效时间。简短应答可以刷新互动时间，不应覆盖上一条实质话题。
+- 用同步的 `ctx.prompt.turn` 在提交当轮消息时核对 `where.target`、`where.selfId`、人格和群授权。需要主人明确追问时，同时检查 `ctx.chat.turnDirectFromOwner(where.sessionId)`、`where.actors()` 只有这位主人，以及 `where.sourceMessage(追问消息ID)?.userId` 仍匹配。直接呼叫只能说明谁发起，不能证明对方同意公开内容。只读已准备好的授权记录，回调不等待 Promise。
+- 监听 `message-deleted` 和 `message-updated`，同时使来源和追问对应的记录失效。多人合批、身份不明、授权改变、查找未完成或来源失效时返回空字符串。不要把迟到结果留给下一轮。撤回无法收回已交给模型的内容。
+
 ## Bot
 
 Schema 字段可用 `.visibleWhen('开关键')` 绑定同级布尔设置。开关为 true 时，控制台才展示该字段。安装社区插件后，先在模块管理中配置并启用。
