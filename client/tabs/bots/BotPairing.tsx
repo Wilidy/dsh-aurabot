@@ -80,31 +80,36 @@ export function ConnectionProgress({ instance, enabled }) {
   )
 }
 
-function FavoriteImport({ row, toast }) {
+function FavoriteImport({ row, toast, onBusy }) {
   const [state, setState] = useState('ask')
   async function start() {
-    const query = new URLSearchParams({ platform: row.platform, botId: row.id, selfId: row.selfId })
     setState('pending')
+    onBusy?.(true)
     try {
-      const result = await post('/sticker/import-favorites?' + query, { background: true })
+      const result = await post('/panel/connect/import-favorites', {
+        platform: row.platform, botId: row.id, selfId: row.selfId, instance: row.instance,
+      })
       if (!result.ok) throw Error(result.message || '导入失败')
       setState('started')
     } catch (error) {
       setState('ask')
       toast(error.message, 'err')
+    } finally {
+      onBusy?.(false)
     }
   }
   return <div className="ab-grid ab-guide-import">
     <strong>导入这个账号收藏的 QQ 表情包</strong>
+    {state === 'ask' && <span className="ab-muted">导入时会自动添加并启用表情包插件。</span>}
     {state === 'ask' ? <div className="ab-flex">
-      <Btn small onClick={start}>导入表情包</Btn>
+      <Btn small onClick={start}>导入平台表情包</Btn>
       <Btn small onClick={() => setState('skip')}>暂不导入</Btn>
-    </div> : <span role="status">{state === 'pending' ? '正在提交…' :
-      state === 'started' ? '已提交，可在表情包页面查看进度。' : '已跳过，以后可在表情包页面导入。'}</span>}
+    </div> : <span role="status">{state === 'pending' ? '正在启用表情包插件…' :
+      state === 'started' ? '已开始导入，可在「表情包 → 账号表情库」查看进度。' : '已跳过，以后可在表情包页面导入。'}</span>}
   </div>
 }
 
-export function PairNewBot({ instance, selfId, toast, offerImport, enabled, onOnlineChange, onBoundChange = undefined, onPaired = undefined }) {
+export function PairNewBot({ instance, selfId, toast, offerImport, onImportBusy = undefined, enabled, onOnlineChange, onBoundChange = undefined, onPaired = undefined }) {
   const { data, error, load } = useAdapters()
   const row = data?.connections.find((bot) => bot.instance === instance)
   const mismatch = row?.status === 'online' && row.selfId && selfId && String(selfId) !== row.selfId
@@ -138,7 +143,7 @@ export function PairNewBot({ instance, selfId, toast, offerImport, enabled, onOn
         reload={load}
         onBoundChange={onBoundChange}
       />
-      {offerImport && <FavoriteImport key={row.id + ':' + row.selfId} row={row} toast={toast} />}
+      {offerImport && <FavoriteImport key={row.id + ':' + row.selfId} row={row} toast={toast} onBusy={onImportBusy} />}
     </div>
   )
 }

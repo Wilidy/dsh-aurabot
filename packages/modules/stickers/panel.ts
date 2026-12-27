@@ -17,10 +17,13 @@ export function stickerPanel(ctx, libraries: ReturnType<typeof stickerLibraries>
     const q = http.query(req)
     const limit = Math.min(200, Math.max(1, Math.trunc(Number(q.limit) || 40)))
     const offset = Math.max(0, Math.trunc(Number(q.offset) || 0))
-    const all = select(req).library().items.slice().reverse()
+    const bot = account(req)
+    const store = libraries.of(bot)
+    const all = store.library().items.slice().reverse()
     return {
       ok: true,
-      favorites: Boolean(libraries.source(account(req))?.list),
+      favorites: Boolean(libraries.source(bot)?.list),
+      batch: store.importStatus(),
       items: all.slice(offset, offset + limit),
       total: all.length,
       hasMore: offset + limit < all.length,
@@ -77,11 +80,9 @@ export function stickerPanel(ctx, libraries: ReturnType<typeof stickerLibraries>
   }))
   ctx.server.get('/sticker/import-status', (req) => select(req).importStatus())
   ctx.server.post('/sticker/import-favorites', async (req) => {
-    const store = select(req)
     const body = await http.body(req)
-    if (!body?.background) return store.importFavorites()
-    void store.importFavorites({ deferLabel: true })
-    return { ok: true, ...store.importStatus() }
+    const bot = account(req)
+    return body?.background ? libraries.startImport(bot) : libraries.of(bot).importFavorites()
   })
   ctx.server.post('/sticker/upload', async (req) => {
     const b = await http.body(req)

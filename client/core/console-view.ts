@@ -36,6 +36,7 @@ export function conversationPatch() {
   }
 }
 
+export const personaMarketRoute = 'market:personas'
 const editorPrefix = 'character:edit:'
 export const personaEditorRoute = (id: string) => editorPrefix + id
 

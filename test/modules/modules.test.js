@@ -284,6 +284,45 @@ function fakePng(w, h, salt = 0) {
   return b
 }
 
+test('接入引导补回缺失的表情包配置，启用后只导入核对过的账号，停用后可再次启用', async () => {
+  const path = '/panel/connect/import-favorites'
+  const account = { platform: 'qq', instance: 'adapter-onebot', botId: 'adapter-onebot', selfId: BOT }
+  const cfg = structuredClone(api.getConfig())
+  delete cfg.modules.stickers
+  delete cfg.ext.stickers
+  cfg.stickers.enabled = false
+  cfg.stickers.maxLibrary = 88
+  api.setConfig(cfg)
+  await api.modules.syncSelected(['stickers'])
+  assert.equal(api.modules.running('stickers'), null)
+  assert.equal((await fake.call(path, { ...account, selfId: 'wrong' })).json().ok, false)
+  assert.ok(!api.getConfig().modules.stickers)
+  const scope = '?botId=adapter-onebot&platform=qq&selfId=' + BOT
+  mock.state.favorites = ['base64://' + fakePng(170, 170, 4).toString('base64')]
+  for (let i = 0; i < 2; i++) {
+    if (i) {
+      const next = structuredClone(api.getConfig())
+      next.modules.stickers.enabled = false
+      api.setConfig(next)
+      await api.modules.syncSelected(['stickers'])
+    }
+    const r = (await fake.call(path, account)).json()
+    assert.equal(r.ok, true, r.message)
+    assert.ok(r.id)
+    assert.equal(api.getConfig().stickers.enabled, true)
+    assert.equal(api.getConfig().stickers.maxLibrary, 88)
+    assert.equal((await mod('stickers')).running, 'builtin')
+    const result = await until(async () => {
+      const list = (await fake.call('/stickers' + scope)).json()
+      return list.batch?.id === r.id && !list.batch.running && list
+    })
+    assert.equal(result.total, 1, result.batch.message)
+    assert.equal(result.batch.added, 1 - i)
+    assert.equal(result.batch.existed, i)
+    if (i) await fake.call('/sticker/delete' + scope, { md5: result.items[0].md5, remote: false })
+  }
+})
+
 test('#3 表情：从 平台收藏导入（已有的跳过、不再往 QQ 里加一遍）；主人让她存刚发的那张', async () => {
   const fav = [fakePng(200, 200, 1), fakePng(200, 200, 2)].map(
     (b) => 'base64://' + b.toString('base64'),

@@ -84,6 +84,7 @@ export function createLibraryJobs({
       }
     })().catch((e) => ({ ok: false, message: e.message || '导入失败' })).then(result => {
       progress.message = result.message
+      if (!result.ok) Object.assign(progress, { error: true })
       return result
     }).finally(() => {
       progress.running = false

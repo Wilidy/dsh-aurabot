@@ -249,6 +249,7 @@ export function createSessionBindings({
     let n = 0
     for (const rec of [...mounts]) {
       if (!rec || !rec.agent || !rec.chat) continue
+      if (mounted.get(running.get(rec.chatId)) === rec) continue
       try {
         mount(rec.agent, rec.chat, rec.level)
         n++

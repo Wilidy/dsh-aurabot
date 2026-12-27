@@ -72,6 +72,25 @@ test('已完成前一轮预设的档案补齐心情等插件，保留设置、�
   assert.equal(loadConfig(undefined, defaults).modules.mood, undefined)
 })
 
+for (const previous of [false, true]) {
+  test((previous ? '旧版内部表情包' : '首次安装') + '默认创建并开启唯一的账号表情库入口', t => {
+    profile(t)
+    if (previous) writeSettings({
+      canvasInitialized: true, canvasPluginPresetsV2: true, stickers: { maxLibrary: 97 },
+    }, {})
+    const defaults = initialSwitches([{ id: 'stickers' }])
+    for (let boot = 0; boot < 2; boot++) {
+      const cfg = loadConfig(undefined, defaults)
+      assert.equal(cfg.modules.stickers.enabled, true)
+      assert.equal(cfg.stickers.enabled, true)
+      if (previous) assert.equal(cfg.stickers.maxLibrary, 97)
+      const entries = canvasTree().instances.filter(row => row.moduleId === 'stickers')
+      assert.equal(entries.length, 1)
+      assert.equal(entries[0].enabled, true)
+    }
+  })
+}
+
 test('旧档案内单独关闭的心情开关迁移为插件停用', t => {
   profile(t)
   const defaults = initialSwitches([{ id: 'mood' }])

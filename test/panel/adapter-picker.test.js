@@ -250,6 +250,7 @@ test('OneBot 核对账号时不能跳过绑定页面，匹配上线后才开放�
     '/panel/connect': { ok: true, instance },
     '/panel/adapters': { ok: true, connections: [account], owners: [] },
     '/panel/connect/owner': { ok: true, code: 'AB-example', expires: Date.now() + 300000 },
+    '/panel/connect/import-favorites': { ok: true, running: true },
   }
   const completed = []
   const guide = mount('ConnectGuide', replies)
@@ -278,7 +279,7 @@ test('OneBot 核对账号时不能跳过绑定页面，匹配上线后才开放�
   const pairing = mount('PairNewBot', replies)
   const pair = async row => {
     replies['/panel/adapters'].connections = [row]
-    const pairingProps = find(guide.shallow(props), el => el.props.onOnlineChange).props
+    const pairingProps = { ...find(guide.shallow(props), el => el.props.onOnlineChange).props, offerImport: false }
     pairing.render(pairingProps)
     await flush()
     return pairing.render(pairingProps).tree
@@ -295,6 +296,16 @@ test('OneBot 核对账号时不能跳过绑定页面，匹配上线后才开放�
   assert.match(text(ready), /AB-example.*复制验证码.*重新生成验证码/s)
   assert.deepEqual(issues().map(r => r.body.action), ['issue'])
   assert.equal(issues()[0].body.selfId, '123')
+  const pairProps = find(guide.shallow(props), el => el.props.onOnlineChange).props
+  assert.equal(pairProps.offerImport, true)
+  const favorites = mount('FavoriteImport', replies)
+  const showImport = () => favorites.render({ row: online, onBusy: pairProps.onImportBusy }).tree
+  const importing = button(showImport(), '导入平台表情包').props.onClick()
+  assert.equal(action('设置对话').props.disabled, true)
+  await importing
+  const start = favorites.requests.find(r => r.path === '/panel/connect/import-favorites')
+  assert.deepEqual(start.body, { instance, platform: 'qq', botId: instance, selfId: '123' })
+  assert.match(text(showImport()), /已开始导入/)
   await button(ready, '重新生成验证码').props.onClick()
   assert.deepEqual(issues().map(r => r.body.action), ['issue', 'issue'])
   assert.equal(action('设置对话').props.disabled, false)

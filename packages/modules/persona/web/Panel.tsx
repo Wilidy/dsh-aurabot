@@ -1,4 +1,5 @@
 import { usePageEdit } from '../../../../client/core/ui/page-edits.ts'
+import { personaMarketRoute } from '../../../../client/core/console-view.ts'
 import styles from './panel.css'
 import { Deck } from '../../../../client/core/ui/Deck.tsx'
 import React, { useState, useEffect, useRef } from '../../../../client/core/ui/react.ts'
@@ -34,6 +35,9 @@ function Persona({ st, toast, personaId, go, reload, reloadAccounts: refreshConf
       <div className="ab-persona-actions ab-persona-files">
         <Btn kind="ghost" onClick={() => importInputRef.current?.click?.()}>
           导入人格文件
+        </Btn>
+        <Btn kind="ghost" onClick={() => go(personaMarketRoute)}>
+          打开人格市场
         </Btn>
         <Btn
           kind="ghost"

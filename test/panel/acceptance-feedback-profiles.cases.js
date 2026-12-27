@@ -209,6 +209,7 @@ export function registerProfilesTests() {
 
   test('平台机器人页面展示机器人头像；侧边栏切页不自动收起且按钮位于左上角', async () => {
     const { render, setReply, env } = loadPanel(['Bots', 'NavBar'])
+    env.AbortController = AbortController
     env.window.matchMedia = () => ({
       matches: false,
       addEventListener() {},

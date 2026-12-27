@@ -4,107 +4,31 @@ import { FieldControl } from '../../../../client/openaffectui/ui/FieldControl.ts
 import { bustCache, get, post } from '../../../../client/core/api/api.ts'
 import { Btn, Card, Empty, cx } from '../../../../client/core/ui/ui.ts'
 import { StickerCell } from './StickerCell.tsx'
+import { useLibrary } from './use-library.ts'
 
-export function Library({ scope, toast }) {
-  const scoped = (path) => path + (path.includes('?') ? '&' : '?') + scope
-  const [favorites, setFavorites] = useState(false)
-  const [items, setItems] = useState(null)
-  const [hasMore, setHasMore] = useState(false)
-  const [stickerTotal, setStickerTotal] = useState(0)
-  const [moreBusy, setMoreBusy] = useState(false)
+export function Library({ scope, active, toast }) {
   const fileRef = useRef(null)
-  const load = () =>
-    get(scoped('/stickers?limit=40&offset=0')).then((r) => {
-      if (r.ok === false) {
-        toast(r.message, 'err')
-        setItems([])
-        return
-      }
-      setFavorites(Boolean(r.favorites))
-      setItems(r.items || [])
-      setHasMore(Boolean(r.hasMore))
-      setStickerTotal(Number(r.total) || 0)
-    })
-  const loadMore = async () => {
-    if (moreBusy || !hasMore) return
-    setMoreBusy(true)
-    try {
-      const r = await get(scoped('/stickers?limit=40&offset=' + (items || []).length))
-      if (r.ok === false) return toast(r.message || '加载失败', 'err')
-      setItems((prev) => [...(prev || []), ...(r.items || [])])
-      setHasMore(Boolean(r.hasMore))
-      setStickerTotal(Number(r.total) || 0)
-    } finally {
-      setMoreBusy(false)
-    }
-  }
-  const removeStickers = (md5s) => {
-    const gone = new Set(md5s)
-    const removed = (items || []).filter((i) => gone.has(i.md5)).length
-    if (!removed) return
-    const nextLoaded = Math.max(0, (items || []).length - removed)
-    const nextTotal = Math.max(0, stickerTotal - removed)
-    setItems((prev) => (prev || []).filter((i) => !gone.has(i.md5)))
-    setStickerTotal(nextTotal)
-    setHasMore(nextTotal > nextLoaded)
-  }
-  const editSticker = (md5, patch) => {
-    setItems((prev) => (prev || []).map((i) => (i.md5 === md5 ? { ...i, ...patch } : i)))
-  }
-  useEffect(() => {
-    load()
-  }, [])
+  const [job, setJob] = useState(null)
+  const jobRunning = Boolean(job?.running)
+  const {
+    scoped, favorites, items, setItems, hasMore, stickerTotal, moreBusy, load, loadMore, error,
+    removeStickers, editSticker, batch, importing, startImport,
+  } = useLibrary(scope, active, toast, jobRunning)
   const [newName, setNewName] = useState('')
 
   const [picking, setPicking] = useState(false)
   const [picked, setPicked] = useState([])
   const [dropRemote, setDropRemote] = useState(true)
 
-  const [job, setJob] = useState(null)
-  const [batch, setBatch] = useState(null)
   const [starting, setStarting] = useState(false)
-  const importing = !!batch?.running
-  useEffect(() => {
-    let live = true
-    let timer
-    async function status() {
-      try {
-        const r = await get(scoped('/sticker/import-status'))
-        if (!live) return
-        if (!r || r.ok === false) {
-          if (importing) timer = setTimeout(status, 2000)
-          return
-        }
-        setBatch(r)
-        if (!r.running && importing) {
-          bustCache()
-          load()
-          toast(r.message, r.failed ? 'err' : 'ok')
-        }
-        if (!r.running) return
-      } catch {
-        if (!importing) return
-      }
-      if (live) timer = setTimeout(status, 700)
-    }
-    void status()
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [importing, batch?.id, job?.running, items])
   const beginImport = async () => {
     setStarting(true)
     try {
-      const r = await post(scoped('/sticker/import-favorites'), { background: true })
-      if (r.ok === false) return toast(r.message, 'err')
-      setBatch(r)
+      await startImport()
     } finally {
       setStarting(false)
     }
   }
-
-  const jobRunning = Boolean(job?.running)
   const pending = new Set(job?.pendingMd5s || [])
   useEffect(() => {
     let live = true
@@ -356,7 +280,7 @@ export function Library({ scope, toast }) {
     <Card
       title={
         '表情库' +
-        (items
+        (items && (items.length > 0 || !importing)
           ? '（' + items.length + (stickerTotal > items.length ? '/' + stickerTotal : '') + ' 张）'
           : '')
       }
@@ -423,7 +347,8 @@ export function Library({ scope, toast }) {
           )}
         </div>
       ) : null}
-      {items === null ? (
+      {error && <div role="alert" className="ab-note err">{error}</div>}
+      {(error || importing) && !items?.length ? null : items === null ? (
         <Empty icon="⏳" text="加载中…" />
       ) : items.length === 0 ? (
         <Empty icon="🐳" text="表情库还是空的。可以上传图片，或开启偷表情并选择收藏来源。" />
@@ -450,7 +375,7 @@ export function Library({ scope, toast }) {
           ))}
         </div>
       )}
-      {hasMore ? (
+      {hasMore && !importing ? (
         <div className="ab-flex sticker-more">
           <Btn small kind="ghost" disabled={moreBusy} onClick={loadMore}>
             {moreBusy

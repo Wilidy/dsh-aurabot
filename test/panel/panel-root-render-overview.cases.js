@@ -155,6 +155,22 @@ export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }
     assert.ok(find(panel.render().tree, (n) => n.props?.['data-page'] === 'manage'))
   })
 
+  test('人格卡包中间的市场按钮直达人格市场，常规入口仍打开插件市场', async () => {
+    const panel = loadPanel('character')
+    panel.render()
+    await flush()
+    const files = find(panel.render().tree, n => n.props?.className?.includes('ab-persona-files'))
+    const buttons = findAll(files, n => n.type === 'button')
+    assert.deepEqual(buttons.map(text), ['导入人格文件', '打开人格市场', '打开人格文件夹'])
+    await buttons[1].props.onClick()
+    await flush()
+    const market = panel.render().tree
+    assert.ok(find(market, n => n.props?.['data-page'] === 'market'))
+    assert.ok(find(market, n => n.props?.id === 'market-panel-personas'))
+    assert.equal(find(market, n => n.props?.id === 'market-tab-personas')?.props['aria-selected'], true)
+    assert.ok(find(await readyPanel('market'), n => n.props?.id === 'market-panel-modules'))
+  })
+
   test('编辑人格单独记录历史，前进恢复原卡，页内返回不插入重复的卡包', async () => {
     const panel = loadPanel('overview')
     const { env } = panel

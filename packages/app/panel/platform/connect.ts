@@ -19,6 +19,7 @@ import {
   createAccountConnector,
 } from './connect-account.ts'
 import { registerNotRainMeowRoutes } from './notrainmeow-routes.ts'
+import { registerStickerImport } from './connect-stickers.ts'
 
 export function registerConnectionRoutes({
   readTree = canvasTree,
@@ -163,6 +164,7 @@ export function registerConnectionRoutes({
     readTree, mods, adapterRegistry, getConfig, setConfig, onReloadError, qqScans, biliScans, connections,
   })
   registerNotRainMeowRoutes(http, nrm, readTree, connectAccount)
+  registerStickerImport({ http, adapterRegistry, mods, readTree, getConfig, setConfig })
 
   for (const { path, adapterId, platform, scans } of scanRoutes)
     http.route(path, async (req) => {

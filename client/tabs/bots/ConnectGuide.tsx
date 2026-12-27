@@ -253,7 +253,11 @@ export function ConnectGuide({
           )}
           {step === '4' && (
             <PairNewBot
-              offerImport={onebotQQ && st.modules?.some(mod => mod.id === 'stickers' && mod.running)}
+              offerImport={onebotQQ}
+              onImportBusy={pending => {
+                setBusy(pending)
+                onBusy(pending)
+              }}
               instance={created}
               selfId={number}
               toast={toast}

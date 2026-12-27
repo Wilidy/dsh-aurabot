@@ -56,7 +56,7 @@ function Stickers(props) {
         <StickerPreferences {...props} />
       </div>
       <div role="tabpanel" id="stickers-panel-library" aria-labelledby="stickers-tab-library" hidden={tab !== 'library'}>
-        {openedLibrary && <AccountLibrary st={props.st} toast={props.toast} />}
+        {openedLibrary && <AccountLibrary active={tab === 'library'} st={props.st} toast={props.toast} />}
       </div>
     </div>
   )
@@ -243,7 +243,7 @@ function StickerPreferences({ st, draft, setDraft }) {
   )
 }
 
-function AccountLibrary({ st, toast }) {
+function AccountLibrary({ active, st, toast }) {
   const [selected, setSelected] = useState('')
   const accounts = (st.connections || []).filter((row) => row.platform && row.platform !== 'sandbox' && row.id && row.selfId)
   const options = accounts.map((row) => ({
@@ -273,7 +273,7 @@ function AccountLibrary({ st, toast }) {
       ) : (
         <p className="ab-muted">接入机器人后即可管理它的表情。</p>
       )}
-      {scope && <Library key={scope} scope={scope} toast={toast} />}
+      {scope && <Library key={scope} scope={scope} active={active} toast={toast} />}
     </Card>
   )
 }

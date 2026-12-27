@@ -5,7 +5,7 @@ import { useGroups } from '../core/use-groups.ts'
 import { Feedback } from '../core/ui/Feedback.tsx'
 import { PointerLight } from '../core/ui/PointerLight.tsx'
 import { createFeedback } from '../core/ui/feedback-channel.ts'
-import { personaEditorId, visibleRoute } from '../core/console-view.ts'
+import { personaEditorId, personaMarketRoute, visibleRoute } from '../core/console-view.ts'
 import React from '../core/ui/react.ts'
 import { Button } from '../openaffectui/ui/Button.tsx'
 import { CanvasArtwork } from '../core/ui/CanvasArtwork.tsx'
@@ -238,6 +238,7 @@ function AurabotPage() {
   const debugRoute = /^tool-debug:(overview|manage):([^:]+):(.+)$/.exec(String(tab))
   const navTabId = commandEditName || tab === 'commands' || debugRoute ? 'manage'
     : tab === 'ext:outbound-filter' ? 'security'
+    : tab === personaMarketRoute ? 'market'
     : personaId ? 'character' : tab
 
   const [instanceList, setInstanceList] = useState('')
@@ -421,6 +422,7 @@ function AurabotPage() {
           </div>
         ) : null}
         <PanelContent {...{
+          initialMarketSection: tab === personaMarketRoute ? 'personas' : 'modules',
           data, preferences, edits, page, actions, sidebar, toast, go, confirmLeave, debugRoute,
           commandEditName, commandReturnTab, setCommandReturnTab, manageEntry, adapterChatTab, startingAdapter,
           tourConnect, pendingTourAdd, setGuide, setTourStep, overviewMode, overviewVisit,

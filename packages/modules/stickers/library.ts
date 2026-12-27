@@ -75,6 +75,15 @@ export function stickerLibraries(ctx: PluginContext) {
     return bot?.selfId && (selfId === undefined || bot.selfId === selfId) ? bot : undefined
   }
 
+  function startImport(bot: Pick<BotLike, 'id' | 'platform' | 'selfId'>) {
+    const account = pick(bot.id, bot.platform, bot.selfId)
+    if (!account || !source(account)?.list)
+      return { ok: false, message: '账号已变化或当前平台未提供收藏同步' }
+    const store = of(account)
+    void store.importFavorites({ deferLabel: true })
+    return { ok: true, ...store.importStatus() }
+  }
+
   ctx.on('bot/offline', (bot: BotLike) => {
     for (const [key, entry] of entries) {
       if (entry.bot.platform === bot.platform && entry.bot.id === bot.id && !live(entry.bot, entry.self)) drop(key)
@@ -83,5 +92,5 @@ export function stickerLibraries(ctx: PluginContext) {
   ctx.on('dispose', () => {
     for (const key of [...entries.keys()]) drop(key)
   })
-  return { of, pick, source, live, stores: () => [...entries.values()].map((entry) => entry.store) }
+  return { of, pick, source, live, startImport, stores: () => [...entries.values()].map((entry) => entry.store) }
 }

@@ -60,6 +60,7 @@ export function apply(ctx: PluginContext) {
   stickerTools(ctx, libraries)
   stickerPanel(ctx, libraries)
   return {
+    startImport: libraries.startImport,
     of: (bot: BotLike) => {
       const account = libraries.pick(bot.id, bot.platform, bot.selfId)
       return account ? libraries.of(account) : undefined

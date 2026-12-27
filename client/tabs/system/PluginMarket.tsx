@@ -77,7 +77,7 @@ function marketQuery(input: string) {
 }
 
 export function Market(props) {
-  const [section, setSection] = useState('modules')
+  const [section, setSection] = useState(props.initialMarketSection ?? 'modules')
   const tabs = [
     { value: 'modules', label: '插件市场' },
     { value: 'scripts', label: '脚本市场' },
