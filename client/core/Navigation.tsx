@@ -19,9 +19,8 @@ import React, { useState, useEffect, useRef } from './ui/react.ts'
 import { Button } from '../openaffectui/ui/Button.tsx'
 import { useNavMenu } from './nav-menu.ts'
 import { navIcon } from './ui/icons.ts'
-import {
-  pluginTab, instanceTab, pagePlugin, internalFeatures, footer,
-} from './nav-tabs.ts'
+import { pluginTab, instanceTab, pagePlugin, internalFeatures, footer } from './nav-tabs.ts'
+import { sidebarTarget } from './plugin-tabs.ts'
 import { NavDrawer } from './NavDrawer.tsx'
 import { NavPalette } from './NavPalette.tsx'
 
@@ -235,17 +234,17 @@ export function NavBar({
     </span>
   )
   const item = (id, scope?) => {
-    const t = byId.get(id) as any
+    const t = sidebarTarget(byId.get(id), cur)
     if (!t) return null
     const m = plugin(t),
-      label = t.navLabel || t.label,
+      label = t.pluginTabs?.title || t.navLabel || t.label,
       community = m?.community || (!m?.builtin && m?.id?.includes('/'))
     const path = t.page?.icon?.startsWith('M')
       ? t.page.icon
       : m?.sidebarIcon || workbenchIcons[id] || (!icons[id] && overviewIcon)
-    const row = sectionForTab(id) ? undefined : mapped.get(id)
+    const row = sectionForTab(id) ? undefined : mapped.get(t.id)
     const binding = id === 'global' && tree ? sorting.bindings('canvas', GLOBAL_LINK) : row ? sorting.bindings('canvas', row.id)
-      : scope ? sorting.bindings(scope, id) : {}
+      : scope && t.id === id ? sorting.bindings(scope, id) : {}
     return (
       <div
         key={id}
@@ -257,7 +256,7 @@ export function NavBar({
           type="button"
           data-tab={id}
           aria-label={label}
-          aria-current={cur.id === id ? 'page' : undefined}
+          aria-current={cur.id === t.id ? 'page' : undefined}
           onContextMenu={menu.contextMenu(id === 'global' && tree ? { ...t, folder: tree.groups.find(g => g.id === tree.rootId) } :
             t, m, Boolean(t.page))}
           onClick={() => select(t)}
@@ -287,7 +286,7 @@ export function NavBar({
           ) : community && <small className="v2-community">社区</small>}
           {!isEntry(id) && mark(t)}
         </Button>
-        {scope && cur.id === id && grip}
+        {scope && cur.id === t.id && (row || t.id === id) && grip}
       </div>
     )
   }

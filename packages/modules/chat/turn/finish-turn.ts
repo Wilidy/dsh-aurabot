@@ -68,7 +68,7 @@ export function finishTurn({
       st.pendingArchiveContextAt = 0
     }
     const sys = st.system
-    const wantVoice = Boolean(st.wantVoice)
+    const wantVoice = st.wantVoice
     const quoteIds = st.quoteIds || []
     st.imageReview = st.pendingImageReview
     st.pendingImageReview = undefined
@@ -112,7 +112,8 @@ export function finishTurn({
     st.turnToken = st.pendingTurnToken || null
     st.toolRound = st.senders.size ? Symbol() : undefined
     st.pendingTurnToken = null
-    st.wantVoice = false
+    st.wantVoice = st.pendingWantVoice
+    st.pendingWantVoice = undefined
 
     if (st.senders.size || desktopInput) refreshQueuedTools?.(key)
     if (!st.senders.size && !sys) closeGroupGate?.(key)
@@ -148,7 +149,10 @@ export function finishTurn({
         )
       }
       try {
-        onTurnEnd?.({ ok: false, error: detail || String(d.reason?.kind || '这一轮没正常结束') })
+        onTurnEnd?.({
+          ok: false, error: detail || String(d.reason?.kind || '这一轮没正常结束'),
+          generationFailed: !preface && !turnToken?.interrupted && !turnToken?.blocked && !turnToken?.superseded,
+        })
       } catch (error) {
         log.debug('本轮失败回执出错：', error.message)
       }

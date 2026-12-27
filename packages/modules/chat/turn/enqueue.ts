@@ -147,7 +147,7 @@ export function createEnqueue({
       turnNotes: [],
       senders: new Set(),
       messageIds: new Set<string>(),
-      wantVoice: false,
+      wantVoice: undefined,
       timer: null,
       firstAt: Date.now(),
       mode,
@@ -182,7 +182,7 @@ export function createEnqueue({
       p.messageIds = new Set([...unsubmittedPrivate.messageIds, ...p.messageIds])
       p.sourceMessages = new Map([...unsubmittedPrivate.sourceMessages, ...p.sourceMessages])
       for (const uid of unsubmittedPrivate.senders) p.senders.add(uid)
-      p.wantVoice ||= unsubmittedPrivate.wantVoice
+      p.wantVoice ??= unsubmittedPrivate.wantVoice
       p.count += unsubmittedPrivate.count
     }
     if (interruptedGroup) {
@@ -191,6 +191,7 @@ export function createEnqueue({
       if (submitted) {
         p.previousImages = interruptedGroup.preparedImages
       } else {
+        p.updates = [...new Set([...interruptedGroup.updates, ...p.updates])]
         const entries = [...interruptedGroup.groupEntries, ...p.groupEntries]
         p.groupEntries = [...new Set(entries)].slice(-20)
         p.replayEntries = new Set([...(p.replayEntries || []), ...interruptedGroup.groupEntries])
@@ -205,7 +206,7 @@ export function createEnqueue({
         for (const mid of interruptedGroup.messageIds) p.messageIds.add(mid)
         for (const uid of interruptedGroup.senders) p.senders.add(uid)
         if ((RANK[interruptedGroup.mode] || 3) > (RANK[p.mode] || 3)) p.mode = interruptedGroup.mode
-        p.wantVoice ||= interruptedGroup.wantVoice
+        p.wantVoice ??= interruptedGroup.wantVoice
         p.count += interruptedGroup.count
       }
     }
@@ -232,7 +233,7 @@ export function createEnqueue({
         p.images.push(c)
     }
     if (senderId) p.senders.add(String(senderId))
-    p.wantVoice = p.wantVoice || wantVoice
+    if (!extra.recall && wantVoice !== undefined) p.wantVoice = wantVoice
     if (head && head !== p) {
       if (!existing) {
         if (mode === 'interject' && head.following?.length >= 4) return

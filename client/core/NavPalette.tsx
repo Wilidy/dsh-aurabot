@@ -9,10 +9,13 @@ export function NavPalette({ tabs, tree, plugin, select, sorting, palette, searc
   const needle = query.trim().toLowerCase(),
     results = [...tabs, ...(tree?.groups || []).filter(row => row.parentId).map(row => ({
       id: 'folder:' + row.id, label: row.label, navLabel: row.label,
-    }))].filter((t) =>
-      [
+    }))].filter((t) => {
+      if (!needle) return !t.pluginTabs || t.pluginTabs.primary === t.id
+      return [
         t.id === 'about' ? '关于 AuraBot' : t.label,
         t.navLabel,
+        t.pluginTabs?.primary === t.id ? t.pluginTabs.title : '',
+        t.pluginTabs?.options.find(option => option.value === t.id)?.label,
         t.id,
         t.ext && adapterSearchAlias(t.ext),
         NAV_ALIAS[t.id],
@@ -20,8 +23,8 @@ export function NavPalette({ tabs, tree, plugin, select, sorting, palette, searc
       ]
         .join(' ')
         .toLowerCase()
-        .includes(needle),
-    )
+        .includes(needle)
+    })
   return (
     <DialogSurface
       elementRef={palette}
@@ -79,7 +82,8 @@ export function NavPalette({ tabs, tree, plugin, select, sorting, palette, searc
           onMouseEnter={() => setPaletteIndex(idx)}
           onClick={() => select(t)}
         >
-          {t.id === 'about' ? '关于 AuraBot' : t.navLabel || t.label}
+          {t.id === 'about' ? '关于 AuraBot' : t.pluginTabs?.primary === t.id && t.pluginTabs.title.includes(needle)
+            ? t.pluginTabs.title : t.navLabel || t.label}
         </Button>
       ))}
       {'恢复侧栏默认顺序'.includes(needle) && (

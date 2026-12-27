@@ -1,4 +1,5 @@
 import { sectionForTab } from '../core/nav-sections.ts'
+import { pluginTabs } from '../core/plugin-tabs.ts'
 import { LocalApi } from '../tabs/system/local/Panel.tsx'
 import { Groups } from '../tabs/global/Groups.tsx'
 import { displayNameKey } from '../core/canvas.ts'
@@ -121,12 +122,12 @@ export function resolvePanelPage({
     if (kind === 'service') return 'services'
     return m.navGroup || (m.builtin ? 'builtin' : 'plugins')
   }
+  const paired = pluginTabs(mods, folderTree)
   const extTabs = mods
     .filter(
-      (m) =>
-        !internalFeatures.has(m.id) &&
-        pluginTab(m.id).startsWith('ext:') &&
-        m.configured !== false && !m.baseDisabled,
+      (m) => pluginTab(m.id).startsWith('ext:') &&
+        (paired.has(pluginTab(m.id)) ||
+          (!internalFeatures.has(m.id) && m.configured !== false && !m.baseDisabled)),
     )
     .map((m) => ({
       id: 'ext:' + m.id,
@@ -267,9 +268,12 @@ export function resolvePanelPage({
   const navTabs = tabs.map((t) => {
     const id = displayNameKey(t, t.ext || pagePlugin(t.id))
     const alias = Object.hasOwn(aliases, id) && aliases[id].trim()
-    const title = alias || (t.ext && routeOf(t.ext) ? t.label + '设置' : t.label)
+    const pair = paired.get(t.id)
+    const label = pair?.options.find(option => option.value === t.id)?.label
+    const title = alias || label || (t.ext && routeOf(t.ext) ? t.label + '设置' : t.label)
     return {
       ...t,
+      pluginTabs: pair,
       ...(alias ? { compactAccount: undefined, accountOrder: undefined } : {}),
       pageTitle: title,
       navLabel: alias || t.sidebarLabel || title,

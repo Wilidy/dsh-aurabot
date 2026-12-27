@@ -1,4 +1,5 @@
 import { registerOverviewTests } from './panel-root-render-overview.cases.js'
+import { registerPluginTabTests } from './plugin-tabs.cases.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate as flush } from 'node:timers/promises'
@@ -485,3 +486,4 @@ test('对话与回复默认折叠，点击展开或收起，接入引导可以�
 })
 
 registerOverviewTests({ loadPanel, text, minimalSt, readyPanel })
+registerPluginTabTests({ loadPanel, text })

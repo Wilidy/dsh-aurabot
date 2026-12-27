@@ -28,7 +28,7 @@ export function createChatEngines({ registry, create, log, ownerChat = () => '',
   openStore = undefined as ((instance?: string, scope?: { platform: string; botId: string }) => ReturnType<typeof createSessionStore>) | undefined,
 }) {
   const hubs = new Map<string, any>()
-  const current = new AsyncLocalStorage<ChatBinding>()
+  const current = new AsyncLocalStorage<ChatBinding & { account?: { platform: string; botId: string; selfId?: string } }>()
   const background = modules && createBackgroundScope({ registry, modules, getConfig, current })
   function routedRoom(target, origin = undefined) {
     const route = background?.(target, origin)
@@ -65,18 +65,17 @@ export function createChatEngines({ registry, create, log, ownerChat = () => '',
     const key = keyOf(bot.platform, bot.id, binding)
     let hub = hubs.get(key)
     if (!hub) {
-      const raw = create(() => registry.get(bot.id, bot.platform), {
-        platform: bot.platform,
-        botId: bot.id,
-      }, binding && {
-        ...binding,
-        run: fn => current.run(binding, () => binding.run(fn)),
-      })
+      const account = { platform: bot.platform, botId: bot.id }
+      const botOf = () => registry.get(bot.id, bot.platform)
+      const enter = <T>(fn: () => T) => current.run(
+        { ...binding, account: { ...account, selfId: botOf()?.selfId } }, () => binding.run(fn),
+      )
+      const raw = create(botOf, account, binding && { ...binding, run: enter })
       hub = binding ? new Proxy(raw, {
         get(target, property) {
           const value = Reflect.get(target, property)
           if (typeof value !== 'function' || property === 'dispose') return value
-          return (...args: unknown[]) => current.run(binding, () => binding.run(() => {
+          return (...args: unknown[]) => enter(() => {
             const run = () => value.apply(target, args)
             if (!binding.policy || (property !== 'onMessage' && property !== 'onNotice')) return run()
             const policy = binding.policy(property === 'onNotice' ? { bot, payload: args[0] } : args[0])
@@ -85,7 +84,7 @@ export function createChatEngines({ registry, create, log, ownerChat = () => '',
               return
             }
             return chatPolicy.run(policy, () => policy.personaId ? personaScope.run(policy.personaId, run) : run())
-          }))
+          })
         },
       }) : raw
       hubs.set(key, hub)
@@ -469,17 +468,10 @@ export function createChatEngines({ registry, create, log, ownerChat = () => '',
             for (const hub of all()) hub.dispose()
             hubs.clear()
           }
-        if (name === 'lastOwnerChatAt')
-          return Math.max(0, ...backgroundEngines().map((hub) => hub.lastOwnerChatAt || 0))
-        if (name === 'lastBotToOwner')
-          return (
-            backgroundEngines()
-              .map((hub) => hub.lastBotToOwner)
-              .filter(Boolean)
-              .sort((a, b) => b.at - a.at)[0] ?? { at: 0, text: '' }
-          )
+        if (name === 'lastOwnerChatAt') return contactHub()?.lastOwnerChatAt ?? 0
+        if (name === 'lastBotToOwner') return contactHub()?.lastBotToOwner ?? { at: 0, text: '' }
         if (name === 'lastPrivateAt')
-          return (userId) => Math.max(0, ...backgroundEngines().map((hub) => hub.lastPrivateAt(userId)))
+          return (userId) => contactHub(userId)?.lastPrivateAt(userId) ?? 0
         const hub = any()
         if (!hub) return undefined
         const value = hub[name]
@@ -487,8 +479,8 @@ export function createChatEngines({ registry, create, log, ownerChat = () => '',
       },
     },
   )
-  const { timeline, journalFor, instanceSessions, canContinue } = createChatTimeline({
-    current, modules, instances, registry, hubFor, background, ofRoom, routedRoom, owners, all,
+  const { timeline, journalFor, instanceSessions, canContinue, contactHub } = createChatTimeline({
+    current, modules, instances, registry, hubFor, background, ofRoom, routedRoom, owners, all, ownerChat, getConfig,
   })
   return { router, hubFor, ofRoom, timeline, journalFor, instanceSessions, restoreTasks, canContinue, list: () => all() }
 }

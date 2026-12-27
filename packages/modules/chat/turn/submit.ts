@@ -376,7 +376,8 @@ export function createTurnSubmission({
     st[refsSlot] = [...new Set([
       ...(steer ? st[refsSlot] || [] : []), ...(opts.quoteIds || []), ...sentIds,
     ])]
-    if (opts.wantVoice) st.wantVoice = true
+    if (!steer || opts.wantVoice !== undefined)
+      st[queuedNextTurn ? 'pendingWantVoice' : 'wantVoice'] = opts.wantVoice
     if (!steer) {
       if (queuedNextTurn) st.pendingOnDelivered = opts.onDelivered || null
       else st.onDelivered = opts.onDelivered || null
@@ -437,6 +438,7 @@ export function createTurnSubmission({
       try {
         await withPromptCapture(sources, () => agent.steer(message))
       } catch (error) {
+        if (turnState.get(key) !== st) return
         st.stagedInputs.delete(message.id)
         if (!turnToken?.interrupted) void notifyFailure?.(chat.chatId, error)
         if (turnToken?.steerId === message.id) turnToken.steerId = undefined
@@ -453,6 +455,7 @@ export function createTurnSubmission({
       try {
         await withPromptCapture(sources, () => agent.followup(message))
       } catch (error) {
+        if (turnState.get(key) !== st) return
         st.stagedInputs.delete(message.id)
         if (!turnToken?.interrupted) void notifyFailure?.(chat.chatId, error)
         if (recoverInput && inputRejected(error) && st[batchKey]) {
@@ -462,6 +465,7 @@ export function createTurnSubmission({
         throw error
       }
     }
+    if (turnState.get(key) !== st) return
     for (const row of sent) shownIn.set(row, key)
     correction?.acknowledge?.()
     review?.acknowledge?.()

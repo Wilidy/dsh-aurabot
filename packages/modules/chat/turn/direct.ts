@@ -188,6 +188,7 @@ export function createDirectTurns({
     let finished = false
     const ended = Promise.withResolvers<{
       ok: boolean
+      queued?: boolean
       reason?: string
       silent?: boolean
       sent?: string
@@ -211,7 +212,7 @@ export function createDirectTurns({
     timer = setTimeout(
       () => {
         settle({ ok: false, reason: 'timeout' })
-        if (turnToken) release(id, turnToken)
+        if (turnToken) turnGuard.expireTurn(id, turnToken)
       },
       Math.max(5000, Number(timeoutMs) || 120_000),
     )
@@ -240,6 +241,9 @@ export function createDirectTurns({
 
         const error = String(r?.error || '')
         const sent = String(r?.result?.sent || '')
+        if (review && r?.result?.queuedTypes?.length) return settle({ ok: true, queued: true, sent })
+        if (review && r?.generationFailed) return settle({ ok: false, reason: 'generation-failed', error })
+        if (review && r?.ok === false) return settle({ ok: false, reason: 'send-failed', error, sent })
         if (error) return settle({ ok: false, reason: 'send-failed', error, sent })
         settle({ ok: true, silent: !sent, sent })
       },

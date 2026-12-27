@@ -1,6 +1,7 @@
 import { registerClockTests } from './chat-time-poke-clock.cases.js'
 import { registerPokesTests } from './chat-time-poke-pokes.cases.js'
 import { registerQueueTests } from './chat-time-poke-queue.cases.js'
+import { registerExpiryTests } from './chat-turn-expiry.cases.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -415,6 +416,7 @@ for (const kind of ['private', 'group']) {
 }
 
 registerQueueTests({ deferred, setup, event, at, until, watchTurn, settle })
+registerExpiryTests({ deferred, setup, event, at, until, watchTurn, settle, recallEvent })
 
 for (const kind of ['private', 'group']) {
   test(kind + ' 追加后持续连发不阻塞当前回复，余下消息只合批一次', async (t) => {

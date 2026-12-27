@@ -235,6 +235,16 @@ test('Persona teaching binds the rule and permission to the initiating message a
     }
     assert.equal((await tool.execute({ action: 'teach', messageId: 'revoked' })).ok, false)
     assert.equal(readPersonaSupplement('tester'), '')
+    const stopped = new AbortController()
+    ctx.signal = stopped.signal
+    const pending = Promise.withResolvers()
+    ctx.ask = () => pending.promise
+    sources.stale = { userId: 'mod', authority: 4, text: '以后要说晚安' }
+    const stale = tool.execute({ action: 'teach', messageId: 'stale' })
+    stopped.abort()
+    pending.resolve(JSON.stringify({ action: 'append', scope: 'persona', evidence: sources.stale.text, content: '晚安' }))
+    assert.equal((await stale).ok, false)
+    assert.equal(readPersonaSupplement('tester'), '')
   } finally {
     cleanup()
   }

@@ -186,5 +186,6 @@ export function createTurnQueue({
     }
   }
 
+  turnGuard.setTimeoutRelease?.(release)
   return { enqueue, release, recall }
 }

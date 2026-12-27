@@ -132,6 +132,7 @@ function text(node) {
 test('Spec 63：配置页文案改为“群里叫人格卡唤醒词”，默认开启，全局设置已彻底移除全局唤醒词', () => {
   const cfg = normalize({})
   assert.equal(cfg.chat.triggers.name, true)
+  assert.equal(cfg.chat.triggers.forwardName, true)
 
   const groupTree = renderBundleComponent('Group', {
     draft: cfg,
@@ -142,6 +143,7 @@ test('Spec 63：配置页文案改为“群里叫人格卡唤醒词”，默认�
   })
   const groupText = text(groupTree)
   assert.match(groupText, /群里叫人格卡唤醒词/)
+  assert.match(groupText, /转发记录也能按名字唤醒/)
   assert.doesNotMatch(groupText, /群里叫机器人名字/)
   assert.match(groupText, /使用当前分组命中的人格卡唤醒词/)
   const nameSwitch = findAll(groupTree, (n) => n.props?.role === 'switch' && n.props['aria-label'] === '群里叫人格卡唤醒词')[0]
@@ -172,6 +174,7 @@ test('Spec 63：关闭 chat.triggers.name 后人格卡唤醒词不触发，@ 和
 
   const enqueued = []
   const account = { selfId: '10001' }
+  const cancelled = []
   let repliedToBotFlag = false
   let cfg = normalize({
     enabled: true,
@@ -221,6 +224,7 @@ test('Spec 63：关闭 chat.triggers.name 后人格卡唤醒词不触发，@ 和
       quotes: { info: () => null, images: async () => [] },
     },
     conversation: {
+      cancelTask: (_room, _user, command) => { if (command) cancelled.push(command) },
       stats: { bump() {} },
       logChat: async () => {},
       refreshFriends() {},
@@ -228,7 +232,7 @@ test('Spec 63：关闭 chat.triggers.name 后人格卡唤醒词不触发，@ 和
       sendSegments: async () => {},
     },
     enqueue: (chat, content, userId, voice, mode) => {
-      enqueued.push({ chatId: chat.chatId, content, mode })
+      enqueued.push({ chatId: chat.chatId, content, mode, voice })
     },
   })
 
@@ -277,4 +281,26 @@ test('Spec 63：关闭 chat.triggers.name 后人格卡唤醒词不触发，@ 和
     }),
   )
   assert.equal(enqueued.length, 2, '引用开关不受 name=false 影响')
+
+  cfg.chat.triggers.name = true
+  const forward = (...children) => ({ type: 'forward', attrs: {}, children: [{ type: 'message', children }] })
+  const words = content => ({ type: 'text', attrs: { content } })
+  const history = forward(words('星野，用语音回复'))
+  cancelled.length = 0
+  await onMessage(baseSession({ elements: [history] }))
+  assert.equal(enqueued.length, 3)
+  assert.equal(enqueued.at(-1).mode, 'must')
+  assert.equal(enqueued.at(-1).voice, undefined)
+  cfg.chat.triggers.forwardName = false
+  await onMessage(baseSession({ elements: [history] }))
+  await onMessage(baseSession({ elements: [forward(words('取消任务'))] }))
+  await onMessage(baseSession({ elements: [forward(
+    { type: 'at', attrs: { id: bot.selfId } }, { type: 'quote', attrs: { id: 'q1' } },
+  )] }))
+  assert.equal(enqueued.length, 3)
+  assert.deepEqual(cancelled, [])
+  await onMessage(baseSession({ elements: [words('星野，不要用语音'), history] }))
+  assert.equal(enqueued.length, 4)
+  assert.equal(enqueued.at(-1).voice, false)
+  assert.deepEqual(cancelled, ['星野，不要用语音'])
 })

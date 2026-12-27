@@ -261,28 +261,21 @@ export function registerPersonasTests({ fakePng, BOT, sentTo, OWNER, priv, text,
     fixture.mock.state.failRecord = false
   })
 
-  test(
-    '明确要语音但她只打了字：插件强制转成语音',
-    { skip: process.platform !== 'win32' && '依赖 Windows TTS 引擎' },
-    async () => {
+  test('语音概率为零时，肯定和否定关键词都不能把模型的纯文字强制转成语音', async () => {
+    for (const request of ['用语音说你好', '不要用语音说你好']) {
       const n = sentTo('private', OWNER).length
-      fixture.mock.push(priv(OWNER, text('用语音说你好')))
+      fixture.mock.push(priv(OWNER, text(request)))
       await until(
         () =>
           sentTo('private', OWNER)
             .slice(n)
-            .some((c) => c.params.message[0].type === 'record'),
+            .some(c => c.params.message.some(m => m.type === 'text' && m.data.text === '你好呀')),
         20000,
       )
-      assert.ok(
-        !sentTo('private', OWNER)
-          .slice(n)
-          .some(
-            (c) => c.params.message[0].type === 'text' && c.params.message[0].data.text === '你好呀',
-          ),
-      )
-    },
-  )
+      const sent = sentTo('private', OWNER).slice(n).flatMap(c => c.params.message)
+      assert.equal(sent.some(m => m.type === 'record'), false, request)
+    }
+  })
 
   test('连发合并：一口气发两句，她只回一次', async () => {
     const before = fixture.fake.turns.length

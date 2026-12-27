@@ -64,6 +64,7 @@ export interface ChatModelConfig {
 }
 
 export interface LlmTextOptions {
+  signal?: AbortSignal
   instruction?: string
 
   maxTokens?: number
@@ -81,6 +82,7 @@ export interface LlmFacade {
   readonly generateVideo: GenerateVideo
   readonly config: { readonly model: ChatModelConfig }
   generate(options: {
+    signal?: AbortSignal
     usageContext?: { target: Target; task?: string; persona?: string }
     text: string
     system?: string

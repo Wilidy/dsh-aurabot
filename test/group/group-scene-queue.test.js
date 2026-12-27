@@ -92,7 +92,7 @@ function harness(t, { read, submit, history = [], mustMaxPerHour = 1 } = {}) {
     })
     return row
   }
-  return { say, tick, messages, pending, calls, groups, rows, prompt: prompt.groupPrompt, errors }
+  return { say, tick, messages, pending, calls, groups, rows, prompt: prompt.groupPrompt, errors, recall: queue.recall }
 }
 
 test('同批多人各自等到说完，同人补充可缩短自己的等待，整批有上限', async (t) => {
@@ -191,6 +191,28 @@ test('退避在下次同段入站时复用已准备的图片和原消息，成�
   assert.equal(groups.groupMusts.get('room').length, 1)
   await tick(30000)
   assert.equal(calls.length, 2)
+})
+
+test('退避时撤回，重试保留图文并且只追加一条撤回通知', async (t) => {
+  const { say, tick, calls, recall } = harness(t, {
+    submit: async (_turn, n) => {
+      if (n <= 2) throw Object.assign(new Error('稍后再试'), { code: SESSION_BACKOFF })
+    },
+  })
+  say('1', '甲', '原图说明', { image: true })
+  await tick(5)
+  assert.equal(recall(chat, '1', '甲撤回消息 1'), true)
+  await tick(2001)
+  say('2', '甲', '以新说明为准')
+  await tick(5)
+  assert.equal(calls.length, 3)
+  for (const call of calls.slice(1)) {
+    const text = call.content.map(block => block.text).join('')
+    assert.match(text, /原图说明[\s\S]*甲撤回消息 1/)
+    assert.equal(text.match(/甲撤回消息 1/g)?.length, 1)
+    assert.equal(call.content.filter(block => block.type === 'image').length, 1)
+    assert.equal(call.turn.sourceMessages.has('1'), false)
+  }
 })
 
 test('退避时同段补充排在另一段之后，两段仍各自保留，下一次入站只重试一次', async (t) => {

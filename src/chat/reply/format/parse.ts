@@ -318,12 +318,19 @@ function cleanText(s: string) {
   return stripSilenceMarks(stripMarkdown(tidyPunctuation(raw)))
 }
 
-export function wantsVoice(text) {
-  const t = String(text || '')
-  if (t.includes('不要语音') || t.includes('别发语音')) return false
-  return /(用|发|来|给我|录)[^，。？！\n]{0,4}语音|语音[^，。？！\n]{0,4}(说|发|讲|回|念|唱)/.test(
-    t,
-  )
+export function voicePreference(text: string): boolean | undefined {
+  let preference: boolean | undefined
+  for (const clause of String(text || '').split(/[，,。？！!?；;\n]/)) {
+    if (/(?:别|不想|不要|不必|不用|不需要|无需|禁止|取消|停止|拒绝)[^语]{0,7}语音|语音.{0,4}(?:不要|别|不用|不必)|只(?:用|发|要)?(?:文字|文本)/.test(clause))
+      preference = false
+    else if (/(用|发|来|给我|录).{0,4}语音|语音.{0,4}(说|发|讲|回|念|唱)/.test(clause))
+      preference = true
+  }
+  return preference
+}
+
+export function wantsVoice(text: string) {
+  return voicePreference(text) === true
 }
 
 export function bubbleDelay(next = '', rand = Math.random) {

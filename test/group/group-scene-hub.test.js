@@ -38,8 +38,8 @@ test('群聊入口到平台回执：说出口的索图创造预期，独立话�
   const fake = createFakeDsh({
     brain: async () =>
       snapshots.length === 1
-        ? `⟦REPLY⟧<message>发我看看</message><await-reply user="${USER}" kind="image"/>⟦/REPLY⟧`
-        : '⟦REPLY⟧<message>接到了</message><end-dialogue/>⟦/REPLY⟧',
+        ? `⟦REPLY⟧<message>发我看看</message><affinity userId="${USER}" delta="+3"/><await-reply user="${USER}" kind="image"/><mood delta="+4" mood="happy"/>⟦/REPLY⟧`
+        : '⟦REPLY⟧<message>接到了</message><end-dialogue/><mood delta="+1"/>⟦/REPLY⟧',
   })
   const hub = createHub({
     dsh: fake.ctx,
@@ -86,7 +86,7 @@ test('群聊入口到平台回执：说出口的索图创造预期，独立话�
   await say(1, USER, [at(BOT), words('我看怎么还有加多宝')])
   await tick(5000)
   assert.equal(sent.length, 1, logs.join('\n'))
-  assert.doesNotMatch(JSON.stringify(sent), /await-reply/)
+  assert.doesNotMatch(JSON.stringify(sent), /await-reply|<mood|<affinity/)
   await tick(125000)
   await say(2, '10000003', [picture])
   await say(3, USER, [picture])

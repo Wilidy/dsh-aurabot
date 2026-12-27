@@ -57,7 +57,7 @@ function setup(t, options = {}) {
       review.claim()
       notices.push({ room, text, id: review.id })
       await options.onWake?.(review)
-      return { ok: true }
+      return options.feedback?.() ?? { ok: true }
     },
   }
   let tasks = createTasks(deps)
@@ -115,6 +115,40 @@ test('分离时聊天不执行本机操作，子会话按权限执行，发起�
   s.ctx.user = owner
   s.cfg.permissions.level5 = []
   assert.equal((await s.run('detail', { id })).ok, false)
+})
+
+for (const [reason, notice] of [['timeout', 'unknown'], ['send-failed', 'unknown'],
+  ['queued', 'queued'], ['silent', 'silent'], ['generation-failed', 'failed']]) {
+  test('任务通知独立于执行结果：' + reason, async t => {
+    const s = setup(t, { feedback: () => ({ ok: ['silent', 'queued'].includes(reason),
+      reason, queued: reason === 'queued', silent: reason === 'silent' }) })
+    const id = await s.start()
+    s.calls[0].result.resolve(success)
+    await tick(t)
+    await tick(t, 100)
+    for (let i = 0; i < 4; i++) await tick(t, 1500)
+    s.restart()
+    await tick(t, 2000)
+    assert.equal(s.tasks.review(id).state, 'completed')
+    assert.equal(s.tasks.review(id).notice, notice)
+    assert.equal(s.calls.length, 1)
+    assert.equal(s.notices.length, notice === 'failed' ? 3 : 1)
+    if (notice === 'unknown') assert.match((await s.run('status')).message, /送达情况未知/)
+  })
+}
+
+test('仅重试未生成的通知，成功后不再唤醒', async t => {
+  let attempts = 0
+  const s = setup(t, { feedback: () => ++attempts === 1 ? { ok: false, reason: 'generation-failed' } : { ok: true } })
+  const id = await s.start()
+  s.calls[0].result.resolve(success)
+  await tick(t)
+  await tick(t, 100)
+  assert.equal(s.tasks.review(id).notice, 'pending')
+  await tick(t, 1500)
+  assert.equal(s.tasks.review(id).notice, 'done')
+  assert.equal(s.calls.length, 1)
+  assert.equal(attempts, 2)
 })
 
 test('子会话以普通正文拒绝时不发文件、不验收、不自动返工', async t => {

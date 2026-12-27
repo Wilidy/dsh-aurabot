@@ -3,6 +3,10 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createFakeDsh } from '../helpers/fake-dsh.js'
+import { createHub, qqBot } from '../helpers/hub.js'
+import { normalize } from '../../src/core/config/index.ts'
+import { OneBotError } from '../../packages/adapters/qq/onebot-v11/src/client.ts'
 
 process.env.AURABOT_DATA_DIR = mkdtempSync(join(tmpdir(), 'aurabot-outbox-'))
 
@@ -151,4 +155,56 @@ test('收到补充后仅丢弃本会话该发言人的待补发回复', async ()
     return { message_id: sent.length }
   })
   assert.deepEqual(sent, ['先处理的消息', '给乙的回复', '另一群的回复'])
+})
+
+test('换号和重启后只由原账号补发，旧队列缺少账号时不投递', async t => {
+  const file = join(process.env.AURABOT_DATA_DIR, 'retry.json')
+  const chatId = 'private:10001#qq/adapter-onebot'
+  const sent = []
+  const login = id => qqBot({ bot: { sendPrivateMessage: async () => {
+    sent.push(id)
+    return { message_id: '1' }
+  } } }, id)
+  const fake = createFakeDsh({})
+  const cfg = normalize({ enabled: true, setupDone: true })
+  let bot = qqBot({ bot: { sendPrivateMessage: async () => {
+    bot = login('222')
+    throw new OneBotError('send_private_msg', { message: 'offline' }, { transport: true })
+  } } }, '111')
+  const open = () => createHub({ bot: () => bot, dsh: fake.ctx, getConfig: () => cfg,
+    log, outbox: createOutbox({ file, log }) })
+  const first = open()
+  try {
+    assert.ok((await first.sendSegments(chatId, text('原账号'))).queued)
+  } finally { first.dispose() }
+  const box = createOutbox({ file, log })
+  assert.equal(box.list()[0].selfId, '111')
+  box.add({ chatId, message: text('旧数据') })
+  const second = open()
+  t.after(() => { second.dispose(); fake.dispose() })
+  assert.deepEqual(await second.flushOutbox(), { sent: 0, dropped: 1, left: 1 })
+  assert.deepEqual(sent, [])
+  bot = login('111')
+  assert.equal((await second.flushOutbox()).sent, 1)
+  assert.deepEqual(sent, ['111'])
+})
+
+test('退避只阻塞同一账号同一会话，重复刷新不重复发送', async () => {
+  let now = 0
+  const box = make({ now: () => now })
+  const add = (note, chatId = 'group:a', selfId = '1') =>
+    box.add({ note, message: text(note), chatId, selfId })
+  add('A')
+  add('B')
+  add('另一个群', 'group:b')
+  add('另一个账号', 'group:a', '2')
+  const sent = []
+  const send = async item => {
+    if (item.note === 'A' && now < 50000) throw Object.assign(Error('offline'), { transport: true })
+    sent.push(item.note)
+  }
+  for (now = 10000; now <= 50000; now += 10000) await box.flush(send)
+  assert.deepEqual(sent, ['另一个群', '另一个账号'])
+  await Promise.all([box.flush(send), box.flush(send)])
+  assert.deepEqual(sent, ['另一个群', '另一个账号', 'A', 'B'])
 })

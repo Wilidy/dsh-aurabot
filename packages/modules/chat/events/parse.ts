@@ -147,7 +147,9 @@ export function parseInbound(
               type: attrs.type || undefined,
             }),
           )
-          if (id === 'all' || attrs.type === 'all') {
+          if (inForward) {
+            texts.push(`@${attrs.name || id} `)
+          } else if (id === 'all' || attrs.type === 'all') {
             allAt.add(texts.length)
             texts.push('@全体成员 ')
           } else if (self && id === self) {
@@ -161,7 +163,7 @@ export function parseInbound(
           break
         }
         case 'quote':
-          out.replyId ||= String(attrs.id ?? '')
+          if (!inForward) out.replyId ||= String(attrs.id ?? '')
           break
         case 'face': {
           const id = String(attrs.id ?? '')

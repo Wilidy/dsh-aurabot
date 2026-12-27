@@ -1,4 +1,5 @@
 import { createModelAlerts } from './turn/model-alerts.ts'
+import { sessionKey } from './context/context.ts'
 import { accountOwners } from '../../../src/core/config/owners.ts'
 import { createTurnSubmission } from './turn/submit.ts'
 import { convertsGif } from '../../../src/core/message/media/preview.ts'
@@ -8,7 +9,7 @@ export function createHubDispatch({
   groupBuf, currentMedia, outputSources, sessionToChat, turnState, bindings, log, dsh, getConfig,
   botOf, scope, sendText, stickers, activity, targetOf, assertActive, turnGuard,
   agentFor, sourcesFor, conversationArchive, noticesFor, saidElsewhere, proactiveFromChatLog,
-  proactiveLogAt, turnHooks, release, startTyping,
+  proactiveLogAt, turnHooks, release, startTyping, stopTyping, sendChain,
 }, links) {
   function refreshTools(key: string) {
     const rec = mounted.get(key)
@@ -17,6 +18,44 @@ export function createHubDispatch({
   function refreshChatTools(key: string) {
     refreshTools(key)
     if (mounted.get(key)?.chat.kind === 'group') applyGroupGate(key, turnSendersAllOwner(key))
+  }
+  function detachSession(chatId, key) {
+    outputSources.delete(chatId)
+    sessionToChat.delete(key)
+    store.sessionAccounts.delete(key)
+    store.sessionPersona.delete(key)
+    turnState.delete(key)
+    clearSeed(key)
+    stopTyping(key)
+    bindings.slowNoticeSent.delete(key)
+    bindings.clearSlowNotices(key)
+    const rec = mounted.get(key)
+    if (rec) bindings.unmount(rec)
+    mounted.delete(key)
+  }
+  function expireSession(chatId, key) {
+    const agent = mounted.get(key)?.agent
+    const state = turnState.get(key)
+    store.updateMap((map) => {
+      const entry = map.chats[chatId]
+      if (!entry || sessionKey(entry.sessionId) !== key) return false
+      delete entry.sessionId
+      for (const [mode, id] of Object.entries(entry.sessions || {})) {
+        if (sessionKey(id) === key) delete entry.sessions[mode]
+      }
+      if (!Object.keys(entry.sessions || {}).length) delete map.chats[chatId]
+      return true
+    })
+    sendChain.delete(chatId)
+    detachSession(chatId, key)
+    try {
+      void Promise.resolve(agent?.cancel?.({ kind: 'user' })).catch(error =>
+        log.warn(chatId + '：取消超时会话失败', error.message))
+    } catch (error) {
+      log.warn(chatId + '：取消超时会话失败', error.message)
+    }
+    state?.onTurnEnd?.({ ok: false, error: '本轮已超时' })
+    turnHooks?.clearTurnReminders?.(chatId)
   }
   function recoverInput(chatId, key, batch) {
     const record = store.rejectInput(chatId, key, batch)
@@ -28,15 +67,7 @@ export function createHubDispatch({
     for (const row of keep) if (store.excluded(chatId, row.replyId)) row.quote = null
     if (groupBuf.has(chatId)) groupBuf.set(chatId, keep)
     currentMedia()?.discard(chatId, new Set(batch.ids.map(String)))
-    outputSources.delete(chatId)
-    sessionToChat.delete(key)
-    store.sessionAccounts.delete(key)
-    store.sessionPersona.delete(key)
-    turnState.delete(key)
-    clearSeed(key)
-    const rec = mounted.get(key)
-    if (rec) bindings.unmount(rec)
-    mounted.delete(key)
+    detachSession(chatId, key)
     log.warn(chatId + '：模型服务拒绝输入，已隔离本轮，连续 ' + record.failures + ' 次')
     void Promise.resolve().then(() =>
       (dsh.workspaceRegistry || dsh.get('workspaceRegistry'))?.archiveSession?.(record.sessionId)
@@ -101,5 +132,5 @@ export function createHubDispatch({
     taskNotice: (room, uid) => links.tasks.coordination.takeNotice(room, uid),
   })
 
-  return { refreshChatTools, pushToSession, clearSeed, notifyFailure, recoverInput }
+  return { refreshChatTools, pushToSession, clearSeed, notifyFailure, recoverInput, expireSession }
 }

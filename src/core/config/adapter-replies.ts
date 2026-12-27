@@ -4,7 +4,7 @@ const groupRanges = {
   burstWindowSec: [30, 600], minRecentMessages: [0, 9999], activeWindowSec: [30, 86400],
 } as const
 const groupFlags = ['proactiveEnabled', 'engagedEnabled', 'ignoreAtOthers'] as const
-const triggerFlags = ['private', 'mention', 'quote', 'name', 'poke'] as const
+const triggerFlags = ['private', 'mention', 'quote', 'name', 'forwardName', 'poke'] as const
 const waitRanges = { quietSec: [1, 15], incompleteSec: [1, 30], threshold: [0, 1] } as const
 const chatRanges = { maxInputWaitSec: [30, 90], dupSimilarity: [0, 1], turnTimeoutMinutes: [0, 180] } as const
 

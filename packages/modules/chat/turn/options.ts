@@ -9,7 +9,8 @@ export interface TurnReceipt {
   silent?: boolean
   text?: string
   error?: string
-  result?: { sent?: string }
+  result?: { sent?: string; queuedTypes?: string[] }
+  generationFailed?: boolean
   suppressed?: boolean
 }
 

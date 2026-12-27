@@ -43,6 +43,7 @@ export function TriggerFields({ f, draft, setDraft }) {
         '群里叫人格卡唤醒词',
         '使用当前分组命中的人格卡唤醒词。未配置唤醒词时不按名字触发。',
       ],
+      ['forwardName', '转发记录也能按名字唤醒', '需开启人格卡唤醒词。关闭后，转发消息只检查发送者的附言。'],
       ['poke', '戳一戳机器人'],
     ].map(([key, label, hint]) => (
       <Row key={key} label={label} hint={hint}>

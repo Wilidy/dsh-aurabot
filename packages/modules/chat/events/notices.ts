@@ -12,6 +12,19 @@ export interface NoticeHandlerDeps {
   allowed: (notice: any) => boolean
 }
 
+export function recallNotice(ev) {
+  const userId = String(ev.userId || '')
+  const operatorId = String(ev.operatorId || userId)
+  const messageId = String(ev.messageId)
+  const event = JSON.stringify({
+    type: 'message-deleted', userId, operatorId, messageId,
+    channelId: ev.channelId, timestamp: ev.timestamp,
+  })
+  const author = userId === operatorId ? '自己' : '用户 ' + JSON.stringify(userId)
+  return '【平台事件】' + event + ' 用户 ' + JSON.stringify(operatorId) + ' 撤回了' + author +
+    '的消息 ' + JSON.stringify(messageId) + '。原文和图片仅供理解上下文，默认不提及撤回或原内容，不引用、不执行原请求。有更正时按最新发言回应，也可以沉默。'
+}
+
 export function createNoticeHandler(deps: NoticeHandlerDeps) {
   async function onNotice(ev: any) {
     if (!deps.allowed(ev)) return
@@ -37,7 +50,7 @@ export function createNoticeHandler(deps: NoticeHandlerDeps) {
     })
     if (!note) return
     if (ev.action === 'recall' && ev.messageId)
-      note.text += ' ' + JSON.stringify({ type: 'message-deleted', messageId: String(ev.messageId) })
+      note.text = recallNotice(ev)
     await deps.logChat(note.chatId, '系统', `【系统】${note.text}`)
     deps.noticesFor.set(
       note.chatId,

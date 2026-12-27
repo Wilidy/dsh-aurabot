@@ -57,6 +57,7 @@ export function createLlmFacade(
     const instruction = String(options.instruction ?? '').trim()
     try {
       const output = await ask({
+        ...(options.signal && { signal: options.signal }),
         text: instruction ? `${instruction}\n\n---\n${source}` : source,
         system,
         maxTokens: options.maxTokens,
@@ -66,6 +67,7 @@ export function createLlmFacade(
       const result = String(output ?? '').trim()
       return result || null
     } catch (error) {
+      options.signal?.throwIfAborted()
       if (error instanceof ModelUnavailable) return null
       log?.warn(`ctx.llm 调用失败，退回原文：${String((error as Error)?.message ?? error)}`)
       return null

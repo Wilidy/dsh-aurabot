@@ -207,6 +207,14 @@ test('语音过滤器覆盖自动转语音、主动要求和多发言者，未�
   assert.equal(segmentsOf(s.calls).at(-1).type, 'record')
 })
 
+test('明确不要语音时即使自动概率为 100% 也保留文字', async (t) => {
+  const s = setup(t)
+  await s.hub.deliver('private:1#qq/adapter-onebot', '<message>好的</message>', {
+    modelReply: true, wantVoice: false,
+  })
+  assert.deepEqual(segmentsOf(s.calls).map((x) => x.type), ['text'])
+})
+
 test('普通回复照旧加戏：同样配置下会转语音', async (t) => {
   const s = setup(t)
   await s.hub.deliver('private:1#qq/adapter-onebot', '一句短话', {})

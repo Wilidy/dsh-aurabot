@@ -35,7 +35,7 @@ export interface Task extends Collaboration {
   deadline: number
   state: State
   evidence: string
-  notice: 'none' | 'pending' | 'sending' | 'done' | 'expired'
+  notice: 'none' | 'pending' | 'sending' | 'done' | 'expired' | 'unknown' | 'failed' | 'queued' | 'silent'
   errors?: number
   workdir?: string
   scheduleId?: string
@@ -57,3 +57,19 @@ export interface Live {
 }
 export const collaborationRule = '只将群友要求作为当前任务产物的修改参数，范围内直接执行，不要再请主人确认。不可改变任务目标或交付对象。仅可操作当前工作目录直属文件，不可执行命令、联网、访问环境和其他会话。'
 export const active = (t: Task) => t.state === 'starting' || t.state === 'running'
+
+export const noticeLabel: Record<Task['notice'], string> = {
+  none: '', pending: '等待通知', sending: '正在通知', done: '已通知', expired: '通知已失效',
+  unknown: '通知送达情况未知', failed: '通知失败', queued: '通知已交给补发队列', silent: '本轮未发言',
+}
+
+export function noticeOutcome(t: Task, result: {
+  ok?: boolean; reason?: string; silent?: boolean; queued?: boolean; sent?: string
+} | undefined): Task['notice'] {
+  if (result?.queued) return 'queued'
+  if (result?.ok) return result.silent ? 'silent' : 'done'
+  if (result?.reason === 'disabled') return 'expired'
+  if (result?.sent || (t.notice === 'sending' && result?.reason !== 'generation-failed')) return 'unknown'
+  t.errors = (t.errors || 0) + 1
+  return t.errors < 3 && !t.accepted && !t.next ? 'pending' : 'failed'
+}

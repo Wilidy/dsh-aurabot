@@ -52,6 +52,7 @@ export function createChatGateway({
           groupResponseMode(getConfig(), sharedRoomId(item.chatId), { chatId: item.chatId }) ===
             'chat',
         async (item, result) => {
+          if (hub.bot()?.selfId !== item.selfId) return
           if (item.proactive) {
             try {
               await hub.noteProactive(item.chatId, item.message || [], {

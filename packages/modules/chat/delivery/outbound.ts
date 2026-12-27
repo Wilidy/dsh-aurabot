@@ -222,9 +222,14 @@ export function createOutbound(deps: OutboundDeps) {
       (item) => {
         const tgt = targetOf(item.chatId)
         if (!tgt) throw Object.assign(new Error('补发目标无效'), { uncertain: true })
-        return transmit(tgt, item.message, undefined)
+        return transmit(tgt, item.message, undefined, undefined, undefined, item.selfId)
       },
-      maySend,
+      (item) => {
+        if (!item.selfId) return false
+        const bot = botOf()
+        if (isDisposed() || bot?.status !== 'online' || bot.selfId !== item.selfId) return 'defer'
+        return maySend ? maySend(item) : true
+      },
       onFlushed,
     )
   }

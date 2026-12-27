@@ -1,6 +1,7 @@
 export { directDrawingRequest } from './queue-message.ts'
 import { queueIncomingMessage } from './queue-message.ts'
-import { chatPolicy } from '../../../../src/core/module/context/chat-policy.ts'
+import { recallNotice } from './notices.ts'
+import { createGroupReply } from './group-reply.ts'
 import { captureTarget } from '../../../../src/core/bot/target-scope.ts'
 import { isSandboxBot } from '../../../../src/core/config/owners.ts'
 import { permits } from '../../../../src/core/config/permissions.ts'
@@ -10,13 +11,10 @@ import { chatSettingsScope } from '../context/settings.ts'
 import { chatSettingsKey } from '../../../../src/chat/policy/room-settings.ts'
 import { mediaLimits } from '../../../../src/core/message/media/limits.ts'
 import { boundPersona } from '../../../../src/persona/bindings.ts'
-import { personaScope, personaGroupPolicy, personaWakeWords } from '../../../../src/persona/personas.ts'
+import { personaScope } from '../../../../src/persona/personas.ts'
 import { parseInbound } from './parse.ts'
 import { checkAllowed, groupResponseMode } from '../../../../src/chat/policy/rules/access.ts'
 import { chatMessageOrigin } from '../../../../src/chat/receipts.ts'
-import { policyFor, decideGroupReply } from '../../../../src/chat/policy/rules/group.ts'
-import { createGroupScenes } from '../../../../src/chat/policy/rules/group-scene.ts'
-import { sleep } from '../context/context.ts'
 
 export function createIncomingMessages({
   getConfig,
@@ -31,11 +29,11 @@ export function createIncomingMessages({
   conversation,
   enqueue,
 }) {
-  const scenes = groups.scenes ?? createGroupScenes()
   const { pnow, isBeforeMemoryReset } = store
+  const groupReply = createGroupReply({ groups, policy, turnGuard, log, pnow, isDisposed })
   const ingress = new Map<string, Promise<unknown>>()
-  const { groupBuf, groupSaid, groupEngaged, groupEngagedRun, groupInterjects, groupMusts } = groups
-  const { isMuted, dislikes, personMeta, random, onActivity, hooks, maybeReact, mood } = policy
+  const { groupBuf } = groups
+  const { isMuted, dislikes, personMeta, random, onActivity, hooks, maybeReact } = policy
   const { faces, stickers, currentMedia, transcribe, imagesOf, animatedNote, quotes } = media
   const { info: quotedInfo, images: quoteImages } = quotes
   const { stats, logChat, refreshFriends, repliedToBot } = conversation
@@ -90,12 +88,12 @@ export function createIncomingMessages({
       if (!cfg.enabled || (msg.kind === 'private' && cfg.chat?.triggers?.private === false) ||
           !checkAllowed(cfg, msg).allowed || isMuted?.(msg.chatId)) return
       const mid = String(session.deletedId)
-      const text = '【平台事件】' + JSON.stringify({
-        type: 'message-deleted', userId: msg.userId, channelId: msg.channelId,
+      const text = recallNotice({
+        userId: msg.userId, channelId: msg.channelId,
         operatorId: session.notice?.operatorId, messageId: mid, timestamp: session.timestamp || now,
-      }) + ' 这条消息已被撤回，不再执行或引用。请结合最新发言调整回复，可以保持沉默。'
+      })
       const related = conversation.recall(msg, mid, text)
-      if (related) conversation.outbox?.discardReplies?.(msg.chatId, msg.userId)
+      if (related) conversation.outbox?.discardReplies?.(msg.chatId, msg.userId, self)
       await conversation.markRecalled(msg.chatId, mid, self)
       if (related) await logChat(msg.chatId, '系统', text)
       else await conversation.recordNotice(session.notice)
@@ -299,7 +297,7 @@ export function createIncomingMessages({
       return
     }
     const stop = !msg.atOthers && (!msg.replyId || quotedBot) &&
-      conversation.cancelTask?.(msg.chatId, msg.userId, msg.wakeText)
+      conversation.cancelTask?.(msg.chatId, msg.userId, msg.forwardCaption ?? msg.wakeText)
     if (stop === 'cancelled') {
       await logIncoming()
       return
@@ -309,164 +307,13 @@ export function createIncomingMessages({
       await conversation.sendText(msg.chatId, '你有多个任务正在执行。请发「取消任务 任务编号」指定一个，也可以先问我任务进度。')
       return
     }
-    let mode = 'must'
-    if (msg.kind === 'group') {
-      const effectiveWakeWords = personaWakeWords(cfg, pnow())
-      const personaGroup = personaGroupPolicy(cfg, pnow())
-      const basePolicy = policyFor(
-        { ...personaGroup, ...cfg.group, wakeWords: effectiveWakeWords },
-        cfg.group.overrides,
-        msg.groupId,
-      )
-
-      const pol0 =
-        pace === 'quiet'
-          ? { ...basePolicy, interjectChance: 0, proactiveEnabled: false, engagedEnabled: false }
-          : pace === 'chatty'
-            ? {
-                ...basePolicy,
-                interjectChance: 0.4,
-                proactiveEnabled: true,
-                engagedEnabled: true,
-              }
-            : basePolicy
-      if (groupEntry?.voicePromise) {
-        await Promise.race([groupEntry.voicePromise, sleep(2000)])
-        if (groupEntry.voiceText) msg.wakeText += ' ' + groupEntry.voiceText
-        if (isDisposed() || wasCleared()) return
-      }
-      const wake =
-        pol0.wakeWords?.some((word) => word && msg.wakeText.includes(word)) &&
-        !(pol0.ignoreAtOthers && msg.atOthers && !msg.mentioned)
-      const called = msg.mentioned || quotedBot || wake
-      const enabledCall =
-        (msg.mentioned && triggers.mention !== false) ||
-        (quotedBot && triggers.quote !== false) ||
-        (wake && triggers.name !== false)
-      if (!poke && called && !enabledCall) {
-        await logIncoming()
-        return
-      }
-      const pluginCall = requested && pace !== 'quiet' && !msg.atOthers
-      const pol = {
-        ...pol0,
-        wakeWords: triggers.name === false ? [] : pol0.wakeWords,
-        interjectChance: Math.min(1, pol0.interjectChance * mood().chatty),
-      }
-
-      const scope = JSON.stringify([
-        msg.platform,
-        msg.botId,
-        personaScope.getStore() || pnow(),
-        msg.chatId,
-        chatPolicy.getStore()?.signature,
-      ])
-      const pending = turnGuard.pending.get(msg.chatId)
-      const batches = [pending, ...(pending?.following || []), turnGuard.busyTurns.get(msg.chatId)]
-      const collecting = batches.filter((batch) => batch?.sceneScope === scope)
-      if (quotedBot && msg.replyId && !quoteDeleted)
-        groupEntry.verifiedBotQuote = scenes.confirmedQuote(scope, msg.replyId, now)
-      const retries = collecting.filter(
-        (batch) => batch.retryContent && batch.senders?.has(msg.userId),
-      )
-      const scene = scenes.observe(scope, {
-        retrySceneId: retries.length === 1 ? retries[0].sceneId : undefined,
-        mid: msg.messageId,
-        uid: msg.userId,
-        pendingSceneIds: collecting
-          .filter((batch) => batch !== turnGuard.busyTurns.get(msg.chatId))
-          .map((batch) => batch.sceneId),
-        text: groupEntry.text,
-        at: now,
-        replyId: quoteDeleted ? '' : msg.replyId,
-        atIds: msg.atTargets.map((target) => target.id),
-        called: Boolean(enabledCall || poke || pluginCall),
-        activeSceneId:
-          turnGuard.busyTurns.get(msg.chatId)?.sceneScope === scope
-            ? turnGuard.busyTurns.get(msg.chatId).sceneId
-            : undefined,
-        quotedBot,
-        hasImage: msg.images.length > 0,
-        mediaOnly: groupEntry.mediaOnly,
-      })
-      if (scene.duplicate) {
-        const entries = groupBuf.get(msg.chatId)
-        if (entries?.includes(groupEntry)) entries.splice(entries.indexOf(groupEntry), 1)
-        return
-      }
-      const correcting = collecting.find(batch =>
-        batch.recallBy === String(msg.userId) && now <= batch.recallUntil)
-      if (correcting && !msg.atOthers && !msg.replyId) {
-        scene.sceneId = correcting.sceneId
-        scene.kind = 'continue'
-        scene.reason = '撤回后的更正'
-      }
-      groupEntry.sceneScope = scope
-      groupEntry.account = account
-      groupEntry.scene = scene
-      const recent = (groupBuf.get(msg.chatId) || []).filter(
-        (row) => row.sceneScope === scope && now - row.t < pol.activeWindowSec * 1000,
-      )
-      const continuing = collecting.some((batch) => batch.sceneId === scene.sceneId)
-      const decision = decideGroupReply({
-        policy: pol,
-        botSender,
-        addressed: Boolean(msg.mentioned || quotedBot),
-        scene,
-        continuing,
-        now,
-        hour: new Date(now).getHours(),
-        fromOwner: admin,
-        engagedRun: groupEngagedRun.get(msg.chatId) || 0,
-        joined: now < (groupEngaged.get(msg.chatId) || 0),
-        recentCount: recent.length,
-        rand: random,
-        interjectTimes: [
-          ...(groupInterjects.get(msg.chatId) || []),
-          ...[pending, ...(pending?.following || [])]
-            .filter((batch) => batch?.mode === 'interject')
-            .map((batch) => batch.firstAt),
-        ],
-        botReplyTimes: groupSaid.get(msg.chatId) || [],
-        mustTimes: groupMusts.get(msg.chatId) || [],
-      })
-      if (hooks?.groupDecide) {
-        try {
-          const next = await hooks.groupDecide(decision, {
-            msg,
-            policy: pol,
-            recentTexts: recent.slice(-6).map((row) => row.text),
-            scene,
-          })
-          if (next && typeof next === 'object') Object.assign(decision, next)
-        } catch (error) {
-          log.warn('扩展模块改群聊决定出错：', error.message)
-        }
-      }
-      if (isDisposed() || wasCleared()) return
-      void maybeReact(msg)
-      if (!decision.reply) {
-        log.debug(
-          `群 ${msg.groupId} 消息 ${msg.messageId}：${scene.kind}（${scene.reason}），${decision.reason}`,
-        )
-        await logIncoming()
-        return
-      }
-      groupEntry.direct = Boolean(
-        msg.messageId &&
-          msg.messageId !== '0' &&
-          msg.userId &&
-          ((msg.mentioned && triggers.mention !== false) ||
-            (quotedBot && triggers.quote !== false)),
-      )
-      groupEntry.wake = Boolean(enabledCall || poke || pluginCall)
-      groupEntry.budgetPolicy = pol
-      groupEntry.scene = { ...scene, reason: decision.reason }
-      mode = decision.mode
-      log.info(
-        `群 ${msg.groupId} / ${msg.messageId}：${decision.reason}，合批等待 ${scene.waitMs}ms`,
-      )
-    }
+    const mode = msg.kind === 'group'
+      ? await groupReply({
+          cfg, msg, groupEntry, quotedBot, quoteDeleted, account, admin, botSender, pace, poke,
+          requested, now, logIncoming, wasCleared,
+        })
+      : 'must'
+    if (!mode || isDisposed() || wasCleared()) return
 
     if (
       !session.replyTo &&
@@ -475,7 +322,7 @@ export function createIncomingMessages({
           turnGuard.busyTurns.get(msg.chatId)?.sceneScope === groupEntry.sceneScope)) &&
       !turnGuard.isBusy(msg.chatId)
     )
-      conversation.outbox?.discardReplies?.(msg.chatId, msg.userId)
+      conversation.outbox?.discardReplies?.(msg.chatId, msg.userId, self)
 
     return queueIncomingMessage({
       msg, maybeReact, cfg, groupEntry, transcribe, isDisposed, wasCleared, senderAuthority,

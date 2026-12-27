@@ -8,6 +8,7 @@ type AddOptions = Partial<
   Record<
     | 'message'
     | 'chatId'
+    | 'selfId'
     | 'note'
     | 'kind'
     | 'ttlMs'
@@ -27,6 +28,7 @@ export interface OutboxItem {
   id: string
   message: Array<{ type: string; attrs?: Record<string, unknown> }>
   chatId: string
+  selfId?: string
   note: string
   kind: string
   incomingReply?: boolean
@@ -100,6 +102,7 @@ export function createOutbox({
   function add({
     message,
     chatId = '',
+    selfId,
     note = '',
     kind = 'reply',
     ttlMs,
@@ -127,6 +130,7 @@ export function createOutbox({
       id: randomUUID(),
       message: parts,
       chatId: String(chatId || ''),
+      ...(selfId ? { selfId: String(selfId) } : {}),
       note: String(note || '').slice(0, 120),
       kind,
       ...(incomingReply ? { incomingReply: true, replySenders } : {}),
@@ -149,24 +153,26 @@ export function createOutbox({
     if (items.length !== before) save()
   }
 
-  function discardReplies(chatId: string, senderId: string) {
+  function discardReplies(chatId: string, senderId: string, selfId?: string) {
     load()
     const remaining = items.filter(
-      (item) => item.chatId !== chatId || !item.replySenders?.includes(senderId),
+      (item) => item.chatId !== chatId || (selfId && item.selfId !== selfId) ||
+        !item.replySenders?.includes(senderId),
     )
     if (remaining.length === items.length) return
     items = remaining
     save()
   }
 
-  async function flush(
+  async function drain(
     call: (item: OutboxItem) => Promise<unknown>,
-    maySend: (item: OutboxItem) => boolean = () => true,
+    maySend: (item: OutboxItem) => boolean | 'defer' = () => true,
     onFlushed?: (item: OutboxItem, result: unknown) => void,
   ) {
     load()
     let sent = 0
     let dropped = 0
+    const waiting = new Set<string>()
     for (const item of list()) {
       if (!items.some((current) => current.id === item.id)) continue
       const at = now()
@@ -176,12 +182,22 @@ export function createOutbox({
         log?.warn?.(`补发过期，丢弃：${item.note || item.chatId}`)
         continue
       }
-      if (!maySend(item)) {
+      const lane = JSON.stringify([item.selfId, item.chatId])
+      if (waiting.has(lane)) continue
+      const allowed = maySend(item)
+      if (allowed === 'defer') {
+        waiting.add(lane)
+        continue
+      }
+      if (!allowed) {
         remove(item.id)
         dropped++
         continue
       }
-      if (Number(item.nextAt) > at) continue
+      if (Number(item.nextAt) > at) {
+        waiting.add(lane)
+        continue
+      }
       try {
         const result = await call(item)
         remove(item.id)
@@ -197,7 +213,7 @@ export function createOutbox({
           log?.warn?.('补发回执通知失败：', error?.message || error)
         }
       } catch (error) {
-        if (error?.uncertain) {
+        if (error?.uncertain || error?.outcome === 'unknown') {
           remove(item.id)
           dropped++
           log?.warn?.(`补发结果不确定，丢弃避免重复：${item.note || item.chatId}`)
@@ -218,10 +234,16 @@ export function createOutbox({
           save()
         }
         log?.warn?.(`补发时网关仍不可用，留队重试：${item.note || item.chatId}`)
-        break
+        waiting.add(lane)
       }
     }
     return { sent, dropped, left: list().length }
+  }
+
+  let flushing: ReturnType<typeof drain> | undefined
+  function flush(...args: Parameters<typeof drain>) {
+    flushing ??= Promise.resolve().then(() => drain(...args)).finally(() => { flushing = undefined })
+    return flushing
   }
 
   function status() {

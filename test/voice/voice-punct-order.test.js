@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHub } from '../helpers/hub.js'
 import { normalize } from '../../src/core/config/index.ts'
-import { tidyPunctuation, parseReply } from '../../src/chat/reply/index.ts'
+import { tidyPunctuation, parseReply, voicePreference } from '../../src/chat/reply/index.ts'
 import { cleanupDir } from '../helpers/cleanup.js'
 
 function setup(t, { hooks, synthFails = false } = {}) {
@@ -58,6 +58,24 @@ function setup(t, { hooks, synthFails = false } = {}) {
 }
 
 const types = (s) => s.calls.flatMap((c) => (c.params.message || []).map((x) => x.type))
+
+test('用户拒绝语音与没有表态分开处理，同一句以最后明确偏好为准', () => {
+  for (const text of ['不要用语音', '别用语音', '不用语音', '不需要发语音', '发语音，算了只用文字'])
+    assert.equal(voicePreference(text), false, text)
+  assert.equal(voicePreference('别用语音，还是发个语音吧'), true)
+  assert.equal(voicePreference('你喜欢听什么歌'), undefined)
+})
+
+test('概率为零时，关键词不强制转换模型回复，显式 voice 仍能发出', async (t) => {
+  const s = setup(t)
+  const room = 'private:1#qq/adapter-onebot'
+  await s.hub.deliver(room, '<message>文字回答</message>', { modelReply: true, wantVoice: true })
+  assert.deepEqual(types(s), ['text'])
+  assert.deepEqual(s.spoken, [])
+  await s.hub.deliver(room, '<message><voice>晚安</voice></message>', { modelReply: true })
+  assert.deepEqual(s.spoken, ['晚安'])
+  assert.deepEqual(types(s), ['text', 'record'])
+})
 
 test('收尾标点后的逗号收掉，正常逗号不动', () => {
   assert.equal(tidyPunctuation('算你快。，行吧'), '算你快。行吧')

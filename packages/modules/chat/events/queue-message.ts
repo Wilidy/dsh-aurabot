@@ -2,7 +2,7 @@ import { toolSourceFields } from '../../../../src/core/llm/tool-source.ts'
 import { creationNotice, permits } from '../../../../src/core/config/permissions.ts'
 import { type ContentBlock } from '../context/context.ts'
 import { promptQuote, textElements } from '../format/prompt-message.ts'
-import { wantsVoice } from '../../../../src/chat/reply/index.ts'
+import { voicePreference } from '../../../../src/chat/reply/index.ts'
 
 export const directDrawingRequest =
   /^(?:请|麻烦)?(?:帮我|给我|替我)?(?:画一?[张只个幅]|生成一张.{0,40}(?:图|照片)|(?:画图|绘图|生图|改图|生成图片|生成图像)(?:$|[吧呀啊，,：:！!\s]))/
@@ -131,7 +131,7 @@ export async function queueIncomingMessage({
     },
     content,
     msg.userId,
-    wantsVoice(msg.text),
+    voicePreference(msg.forwardCaption ?? msg.text),
     mode,
     {
       messageId: msg.messageId,

@@ -9,11 +9,15 @@ import { preserveReplyStickers } from '../../../../src/chat/policy/rules/sticker
 import { replyMessageFrames } from '../../../../src/chat/reply/format/messages.ts'
 import { failStore } from '../context/context.ts'
 
-function requestedFollowup(raw: string, participants: Set<string>) {
+function sceneTrailer(raw: string) {
   const end = raw.toLowerCase().lastIndexOf('</message>')
-  if (end < 0) return
+  if (end < 0) return ''
   const trailer = raw.slice(end + '</message>'.length)
-  const tag = trailer.match(/^\s*(<await-reply\b[^<>]*\/>)\s*(?:⟦\/REPLY⟧)?\s*$/i)?.[1]
+  return stripAffinityTags(stripMoodTags(trailer)).replace(/⟦\/REPLY⟧\s*$/i, '').trim()
+}
+
+function requestedFollowup(trailer: string, participants: Set<string>) {
+  const tag = trailer.match(/^<await-reply\b[^<>]*\/>$/i)?.[0]
   const uid = tag?.match(/\buser=["']([^"'<>]+)["']/i)?.[1]
   const kind = tag?.match(/\bkind=["'](image|message)["']/i)?.[1]
   if (uid && participants.has(uid) && (kind === 'image' || kind === 'message'))
@@ -36,13 +40,14 @@ export function createTurnDelivery({
     const allowLocal = !opts.modelReply || (isOwnerRoom(cfg, chatId) &&
       cfg.ownerLevel === 'full' && permits(cfg, 5, 'localSend'))
     const token = opts.replyToken
+    const trailer = token?.sceneScope ? sceneTrailer(stripGlimpses(rawReply)) : ''
     const endScene =
       opts.modelReply &&
       !opts.interim &&
       !opts.simulate &&
       !token?.superseded &&
       token?.sceneScope &&
-      /<\/message>\s*<end-dialogue\s*\/>\s*(?:⟦\/REPLY⟧)?\s*$/i.test(stripGlimpses(rawReply).trim())
+      /^<end-dialogue\s*\/>$/i.test(trailer)
     if (opts.modelReply) {
       text = replyMessageFrames(stripGlimpses(text))
       if (!text) {
@@ -146,7 +151,7 @@ export function createTurnDelivery({
       !interim &&
       !hasCodeBlock &&
       !hasExplicitQuote &&
-      opts.wantVoice &&
+      !opts.modelReply && opts.wantVoice &&
       allowVoice() &&
       !items.some((i) => i.kind === 'voice')
     ) {
@@ -157,6 +162,8 @@ export function createTurnDelivery({
 
     const texts = items.filter((i) => i.kind === 'text')
     if (
+      opts.wantVoice !== false &&
+      voiceCfg.autoChance > 0 &&
       !interim &&
       !hasCodeBlock &&
       !hasExplicitQuote &&
@@ -412,7 +419,7 @@ export function createTurnDelivery({
             !replyChanged &&
             !outputScope.getStore().textChanged &&
             sentTexts.length
-              ? requestedFollowup(stripGlimpses(rawReply), participants)
+              ? requestedFollowup(trailer, participants)
               : undefined,
         })
         if (endScene && !failures.length) scenes.close(token.sceneScope, token.sceneId)

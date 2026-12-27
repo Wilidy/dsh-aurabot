@@ -17,7 +17,7 @@ test('安全防护页接上了页签、组件、搜索和 SSRF 模式配置', ()
     '安全防护要注册在系统组',
   )
   assert.ok(client.includes('security: Security'), '组件表缺 security → Security')
-  assert.match(client, /function Security\(\{ st, draft, setDraft \}\)/, '缺 Security 组件')
+  assert.match(client, /function Security\(\{ st, draft, setDraft, outboundSettings \}\)/, '缺少集成输出审查的 Security 组件')
   assert.ok(client.includes("security: '安全 防护 ssrf 内网 图片"), '搜索索引缺安全防护关键词')
   assert.ok(client.includes("security: ['security', 'update']"), '安全防护页的未保存改动没接上')
 

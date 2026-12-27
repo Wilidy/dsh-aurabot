@@ -6,7 +6,7 @@ import { PageEdits } from '../core/ui/page-edits.ts'
 import { PluginControls } from '../core/ui/reset-settings.ts'
 import { timeAgo } from '../core/ui/format.ts'
 import { TabBoundary } from '../core/nav.ts'
-import { Btn, FieldDefaults, FieldSaved, cx } from '../core/ui/ui.ts'
+import { Btn, FieldDefaults, FieldSaved, Seg, cx } from '../core/ui/ui.ts'
 import { AccountCards } from '../tabs/bots/client.ts'
 import { AdapterOwnerNotice, needsOwner } from '../tabs/bots/OwnerVerification.tsx'
 import { PluginUsage } from '../tabs/system/plugin-usage.ts'
@@ -67,6 +67,17 @@ export function PanelContent({
   )
   const filterTab = curTab.id === 'security' && page.navTabs.find(t => t.id === 'ext:outbound-filter')
   const filter = filterTab && mods.find(m => m.id === filterTab.ext)
+  const pair = page.selected.pluginTabs
+  const recovery = curTab.id === 'ext:image-recovery'
+  const tabContent = (content: React.ReactNode) => !pair ? content : (
+    <div role="tabpanel" id="ab-plugin-view" aria-labelledby={'ab-plugin-' + curTab.id}>
+      {recovery && <p className="ab-note" role="status">
+        {pageMod.running ? '正在运行' : '未运行'} · 由框架管理，无需单独配置。
+        {!pageMod.running && pageMod.error && !topStartupFailure && pageMod.error}
+      </p>}
+      {content}
+    </div>
+  )
   const usage = !curTab.page && pageMod?.usage && (
     <PluginUsage
       go={go}
@@ -144,13 +155,17 @@ export function PanelContent({
               ) : (
                 adapterTitle?.length === 2 ? (
                   <>{adapterTitle[0]}<span className="ab-adapter-account">{adapterTitle[1]}</span></>
-                ) : pageTitle
+                ) : pair?.title || pageTitle
               )}
             </h2>
             {(folderId || curTab.id === 'global') && <GroupActions canvas={canvas} root={!folderId} />}
-            {pageMod && pluginControls(pageMod, pageTitle, curTab.instance)}
+            {pageMod && !recovery && pluginControls(pageMod, pageTitle, curTab.instance)}
           </div>
         )}
+        {pair && <div className="ab-flex" style={{ marginBottom: 16 }}>
+          <Seg tabs={{ label: pair.title, id: 'ab-plugin', panel: 'ab-plugin-view' }}
+            value={curTab.id} options={pair.options} onChange={id => go(id, 'ab-plugin-' + id)} />
+        </div>}
         {!curTab.page && !commandEditName && !debugRoute && (
           <div key={'capabilities:' + curTab.id} className="ab-capabilities">
             <CapabilityNotice
@@ -165,7 +180,7 @@ export function PanelContent({
         )}
         {currentRow && pathView?.frozen && !disabledPage &&
           <p className="ab-note" role="status">当前实例已开启，因上级分组停用而暂停运行。</p>}
-        {!curTab.page && startingAdapter !== pageMod?.id && disabledPage && (
+        {!recovery && !curTab.page && startingAdapter !== pageMod?.id && disabledPage && (
           <p className="ab-note ab-service-off" role="status">
             {pageMod?.panel && !pageMod.settings?.length ? '插件已停用。可查看面板，联网操作需先启用。' : '插件已停用。配置可以先保存，启用后生效。'}
           </p>
@@ -239,7 +254,7 @@ export function PanelContent({
           <FieldSaved.Provider value={st.config}>
             <TabBoundary onHome={() => go('overview')}>
               <PageEdits.Provider value={{ register: pageEdits.register, confirmLeave }}>
-                <PageView
+                {tabContent(<PageView
                   {...props}
                   usage={usage}
                   outboundSettings={filter && (
@@ -285,7 +300,7 @@ export function PanelContent({
                   page={curTab.page}
                   mod={curTab.ext}
                   extensions={voiceExtensions}
-                />
+                />)}
               </PageEdits.Provider>
             </TabBoundary>
           </FieldSaved.Provider>

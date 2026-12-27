@@ -74,6 +74,24 @@ export function createTurnState(deps: TurnStateDeps) {
   }
 
   const runningTimers = new Map()
+  let releaseExpired: (chatId: string, owner: unknown) => void
+  function expireTurn(chatId, token) {
+    if (busyTurns.get(chatId) !== token) return
+    const key = busySessions.get(chatId) || running.get(chatId)
+    if (token) {
+      token.superseded = token.interrupted = token.blocked = token.toolsBlocked = true
+      token.steering = false
+      token.delivery?.abort()
+    }
+    clearRunning(chatId, key)
+    try {
+      if (key) deps.onTimeout?.(chatId, key)
+    } catch (error) {
+      log.warn(chatId + '：清理超时会话失败', error.message)
+    } finally {
+      releaseExpired?.(chatId, token || key)
+    }
+  }
 
   const turnMaxMs = () => {
     const mins = Number(getConfig()?.chat?.turnTimeoutMinutes)
@@ -93,9 +111,10 @@ export function createTurnState(deps: TurnStateDeps) {
     }
     const limit = turnMaxMs()
     if (!limit) return
+    const token = busyTurns.get(chatId)
     const timer = setTimeout(() => {
-      if (!key || running.get(chatId) !== key) return
-      clearRunning(chatId, key)
+      if (!key || running.get(chatId) !== key || runningTimers.get(chatId) !== timer) return
+      expireTurn(chatId, token)
       log.warn(
         `${chatId}：这一轮超过 ${Math.round(limit / 60000)} 分钟没结束，强制放开（后面的消息不会再被塞进卡住的轮次）`,
       )
@@ -141,6 +160,8 @@ export function createTurnState(deps: TurnStateDeps) {
     checkTurn,
     isBusy,
     turnMaxMs,
+    expireTurn,
+    setTimeoutRelease(fn: typeof releaseExpired) { releaseExpired = fn },
     markRunning,
     clearRunning,
   }

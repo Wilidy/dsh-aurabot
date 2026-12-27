@@ -34,6 +34,7 @@ export function createFlush({
       p.retrySpeakers = p.speakers
       p.retryRefs = groupRefs.get(p.chat.chatId) || {}
       p.images = []
+      p.updates = []
     }
     const head = pending.get(chatId)
     const batches = head ? [head, ...(head.following || [])] : []
@@ -67,7 +68,7 @@ export function createFlush({
       for (const id of next.messageIds) p.messageIds.add(id)
       for (const sender of next.senders) p.senders.add(sender)
       p.count += next.count
-      p.wantVoice ||= next.wantVoice
+      p.wantVoice = next.wantVoice ?? p.wantVoice
       if ((RANK[next.mode] || 3) > (RANK[p.mode] || 3)) p.mode = next.mode
     }
     p.waiting = false
@@ -290,9 +291,9 @@ export function createFlush({
         if (p.retryRefs)
           groupRefs.set(p.chat.chatId, { ...p.retryRefs, ...groupRefs.get(p.chat.chatId) })
         const retainedIds = new Set((p.retryArchiveMessages || []).map((message) => message.id))
-        content = p.retryContent
-          ? [...p.retryContent, ...(gp.freshCount ? freshContent : [])]
-          : freshContent
+        content = p.retryContent ? [...p.retryContent] : []
+        if (!p.retryContent || gp.freshCount) content.push(...freshContent)
+        else if (p.updates.length) content.push({ type: 'text', text: p.updates.join('\n') })
 
         if (p.previousImages?.length && !p.retryContent) {
           const used = content.filter((block) => block.type === 'image').length
@@ -354,16 +355,16 @@ export function createFlush({
         ...groupAuthorization(p, chatId),
       })
     } catch (error) {
+      if (turnToken.superseded) {
+        release(chatId, turnToken)
+        return
+      }
       if (append && running.has(chatId)) {
         log.warn(chatId + '：追加消息未完成，等待本轮结束', error.message)
         if (!turnToken.steerId) {
           retainSessionMessages(chatId, p, content)
           p.waiting = true
         }
-        return
-      }
-      if (turnToken.superseded) {
-        release(chatId, turnToken)
         return
       }
       if (isSessionBackoff(error)) {

@@ -24,7 +24,7 @@ export function createTransport({
       .map(partText)
       .join('')
 
-  function transmit(tgt, message, timeoutMs, sourceUserId?: string, replyTo?: string) {
+  function transmit(tgt, message, timeoutMs, sourceUserId?: string, replyTo?: string, selfId?: string) {
     const bot = botOf()
     if (!bot)
       throw Object.assign(new Error('机器人不在线'), {
@@ -39,9 +39,15 @@ export function createTransport({
     signal?.throwIfAborted()
     const options = { timeoutMs, sourceUserId, ...(replyTo && { replyTo }), signal }
     const target = { platform: bot.platform, botId: bot.id, type: tgt.kind, id: tgt.id }
-    const send = () => withSendTarget(bot, target, () => tgt.kind === 'private'
-      ? bot.sendPrivateMessage(tgt.id, message, options)
-      : bot.sendMessage(tgt.id, message, options))
+    const send = () => {
+      if (selfId && (botOf() !== bot || bot.selfId !== selfId || bot.status !== 'online'))
+        throw Object.assign(new Error('原发送账号已离线或切换'), {
+          code: 'AURABOT_DELIVERY', outcome: 'rejected', transport: true,
+        })
+      return withSendTarget(bot, target, () => tgt.kind === 'private'
+        ? bot.sendPrivateMessage(tgt.id, message, options)
+        : bot.sendMessage(tgt.id, message, options))
+    }
     return hooks?.transmit ? hooks.transmit(send) : send()
   }
 
@@ -86,6 +92,7 @@ export function createTransport({
       sensitive = false,
     } = opts
     if (isDisposed()) return null
+    const selfId = botOf()?.selfId
     const scope = outputScope.getStore()
     const replyCurrent = () =>
       scope?.chatId !== chatId ||
@@ -166,7 +173,7 @@ export function createTransport({
       return settleOutboundFailed(verdict)
     }
     const deliveryScope =
-      !sensitive ? hooks?.deliveryScope?.(chatId, pnow(), botOf()?.selfId) : null
+      !sensitive ? hooks?.deliveryScope?.(chatId, pnow(), selfId) : null
     try {
       const reply = scope?.chatId === chatId && scope.incomingReply ? scope.replyToken : undefined
       if (reply) reply.sending = true
@@ -177,6 +184,7 @@ export function createTransport({
           timeoutMs,
           opts.sourceUserId,
           scope?.chatId === chatId ? scope.replyToken?.replyTo : undefined,
+          selfId,
         ),
       ).finally(() => {
         if (reply) reply.sending = false
@@ -238,10 +246,12 @@ export function createTransport({
         !scope?.replyToken?.replyTo &&
         opts.queue !== false &&
         !sensitive &&
+        selfId &&
         outbox &&
         isDefiniteFailure(error)
       ) {
         const q = outbox.add({
+          selfId,
           message,
           chatId,
           note,

@@ -177,7 +177,7 @@ function Voice({ st, draft, setDraft, toast, reload, go, extensions = [], runtim
         {src && <VoicePreview src={src} start={start} />}
       </Card>
       <Card title="什么时候发语音" collapsible>
-        <Row label="短回复变语音的概率">{f.percent('voice.autoChance')}</Row>
+        <Row label="短回复变语音的概率" hint="设为 0% 时，普通文字回复不会转成语音。模型仍可用 <voice> 标签主动发送语音。">{f.percent('voice.autoChance')}</Row>
         <Row label="多短算短回复">
           {f.range('voice.autoMaxChars', 10, 200, 5, (v) => v + ' 字')}
         </Row>

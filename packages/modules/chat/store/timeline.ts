@@ -1,4 +1,5 @@
 import { isOwnerOf, isOwnerRoom } from '../../../../src/core/config/owners.ts'
+import { inChatHistory } from '../../../../src/core/module/context/chat-policy.ts'
 import {
   roomOf,
   isSharedRoom,
@@ -112,13 +113,15 @@ export function createTimeline({
     return archives.get(namespace)
   }
 
-  const activity = {
+  const emptyActivity = () => ({
     selfId: '',
     lastChatAt: 0,
     lastOwnerChatAt: 0,
     lastPrivateAt: new Map<string, number>(),
     lastBotToOwner: { at: 0, text: '' },
-  }
+  })
+  let login: string | undefined
+  let state = emptyActivity()
 
   const chatLog = createChatLog({
     openLog,
@@ -154,31 +157,54 @@ export function createTimeline({
     proactiveFromChatLog,
   } = chatLog
 
-  function restoreProactiveFromChatLog() {
+  function activityForLogin(refresh = false) {
+    if (closed) return state
+    const identity = logIdentity?.()
+    const selfId = identity?.selfId || ''
+    if (login !== selfId) {
+      login = selfId
+      state = emptyActivity()
+      refresh = true
+    }
+    if (!refresh || !selfId) return state
     const cfg = getConfig()
     for (const day of chatLogDays().slice(-3)) {
       for (const row of chatLogOf(day)) {
         const room = roomOf(row.chatId)
-        if (closed) return
         if (
           room?.kind !== 'private' ||
           room.platform !== scope.platform ||
           room.botId !== scope.botId ||
+          row.selfId !== selfId ||
+          !inChatHistory(row, identity.chatUuid, primaryChat) ||
           row.forgottenAt
         )
           continue
         const at = Number(row.t)
         if (!Number.isFinite(at) || at <= 0) continue
-        activity.lastPrivateAt.set(room.id, Math.max(at, activity.lastPrivateAt.get(room.id) || 0))
+        state.lastPrivateAt.set(room.id, Math.max(at, state.lastPrivateAt.get(room.id) || 0))
         if (!isOwnerOf(cfg, room.id, room.platform, room.botId)) continue
         if (row.who === 'bot') {
-          if (at > activity.lastBotToOwner.at)
-            activity.lastBotToOwner = { at, text: String(row.text || '') }
+          if (at > state.lastBotToOwner.at)
+            state.lastBotToOwner = { at, text: String(row.text || '') }
         } else {
-          activity.lastOwnerChatAt = Math.max(activity.lastOwnerChatAt, at)
+          state.lastOwnerChatAt = Math.max(state.lastOwnerChatAt, at)
         }
       }
     }
+    return state
+  }
+
+  const activity = {
+    get selfId() { return activityForLogin().selfId },
+    set selfId(value: string) { activityForLogin().selfId = value },
+    get lastChatAt() { return activityForLogin().lastChatAt },
+    set lastChatAt(value: number) { activityForLogin().lastChatAt = value },
+    get lastOwnerChatAt() { return activityForLogin().lastOwnerChatAt },
+    set lastOwnerChatAt(value: number) { activityForLogin().lastOwnerChatAt = value },
+    get lastPrivateAt() { return activityForLogin().lastPrivateAt },
+    get lastBotToOwner() { return activityForLogin().lastBotToOwner },
+    set lastBotToOwner(value: { at: number; text: string }) { activityForLogin().lastBotToOwner = value },
   }
 
   async function markRecalled(chatId: string, mid: string, selfId: string) {
@@ -255,15 +281,16 @@ export function createTimeline({
       }
     }
   }
-  restoreProactiveFromChatLog()
+  activityForLogin()
 
   void Promise.resolve()
     .then(() => openLog())
-    .then(() => restoreProactiveFromChatLog())
+    .then(() => activityForLogin(true))
     .catch(() => {})
   function closeLogs() {
     if (closed) return
     closed = true
+    state = emptyActivity()
     for (const archive of archives.values()) archive.close()
     archives.clear()
   }

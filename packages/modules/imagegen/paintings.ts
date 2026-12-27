@@ -1,5 +1,6 @@
 import { readdirSync, statSync, unlinkSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { basename, extname, isAbsolute, join, normalize, relative } from 'node:path'
 import { dataDir, ensureDir } from '../../../src/core/store/index.ts'
 import { mimeOf } from '../../../src/core/message/media/inspect.ts'
@@ -22,9 +23,16 @@ export function savePainting(buf, prompt, { now = new Date() }: SavePaintingOpti
       .slice(0, 20)
     const ext =
       { 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }[mimeOf(buf)] || 'png'
-    const file = join(d, `${stamp}-${slug}.${ext}`)
-    writeFileSync(file, buf)
-    return file
+    for (let attempt = 0; ; attempt++) {
+      const suffix = attempt ? '~' + randomUUID() : ''
+      const file = join(d, `${stamp}${suffix}-${slug}.${ext}`)
+      try {
+        writeFileSync(file, buf, { flag: 'wx' })
+        return file
+      } catch (error) {
+        if (error.code !== 'EEXIST' || attempt >= 3) throw error
+      }
+    }
   } catch (error) {
     return ''
   }
@@ -41,7 +49,7 @@ export function safeName(file) {
 
 export function metaOf(file) {
   const base = String(file || '').replace(/\.[^.]+$/, '')
-  const m = /^(\d{8})-(\d{6})-(.*)$/.exec(base)
+  const m = /^(\d{8})-(\d{6})(?:~[0-9a-f-]{36})?-(.*)$/.exec(base)
   if (!m) return { at: 0, prompt: base }
   const [, ymd, hms] = m
   const at = new Date(

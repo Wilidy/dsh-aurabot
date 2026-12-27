@@ -164,7 +164,10 @@ export function createHub({
     if (disposed) throw disposedError()
   }
 
-  const turnGuard = createTurnState({ getConfig, log, map, assertActive, onThinking })
+  const turnGuard = createTurnState({
+    getConfig, log, map, assertActive, onThinking,
+    onTimeout: (chatId, key) => expireSession(chatId, key),
+  })
   const { busy, running, groupChatAllowed, checkTurn, isBusy } = turnGuard
 
   const { setOutboundGuard, wantsOutbound, passOutbound, settleOutbound } = createOutboundGuard({
@@ -267,12 +270,12 @@ export function createHub({
     assertActive, asr, personMeta, userName, notices, turnGuard, stats, lastSpeaker, mounted,
     turnState, sessionToChat, sessionPersona, busy, isBusy, running, systemStarting, map, scope,
   }, { get onMessage() { return onMessage }, get pushToSession() { return pushToSession } })
-  const { refreshChatTools, pushToSession, clearSeed, notifyFailure, recoverInput } = createHubDispatch({
+  const { refreshChatTools, pushToSession, clearSeed, notifyFailure, recoverInput, expireSession } = createHubDispatch({
     mounted, mount, applyGroupGate, turnSendersAllOwner, store, chatLog, groupRefs, scenes,
     groupBuf, currentMedia, outputSources, sessionToChat, turnState, bindings, log, dsh, getConfig,
     botOf, scope, sendText, stickers, activity, targetOf, assertActive, turnGuard,
     agentFor, sourcesFor, conversationArchive, noticesFor, saidElsewhere, proactiveFromChatLog,
-    proactiveLogAt, turnHooks, release, startTyping,
+    proactiveLogAt, turnHooks, release, startTyping, stopTyping, sendChain,
   }, { get tasks() { return tasks } })
   async function agentFor(...args: Parameters<typeof manager.agentFor>) {
     if (resettingSessions) throw new Error('该机器人正在归档会话，请稍后再试')

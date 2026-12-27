@@ -130,6 +130,44 @@ test('重启时分别恢复每个账号与主人的最近活动，支持非数�
   }
 })
 
+test('恢复联系状态按聊天标识和当前登录过滤，同一机器人换号后不沿用旧状态', async t => {
+  const writer = await setup(t)
+  const room = 'private:alex#qq/adapter-onebot'
+  const cfg = normalize({ owners: [{ platform: 'qq', userId: 'alex' }] })
+  const account = { selfId: 'B' }
+  const make = (uuid, bot, instance) => {
+    const hub = createHub({
+      instance, instanceUuid: uuid, bot: () => bot, dsh: {}, getConfig: () => cfg,
+      services: name => name === 'database' ? writer.db : undefined,
+      log: { info() {}, warn() {}, debug() {} },
+    })
+    t.after(() => hub.dispose())
+    return hub
+  }
+  const time = Date.now() - 10000
+  for (const [uuid, selfId, offset] of [['current', 'B', 1], ['other', 'B', 3], ['current', 'A', 5], [undefined, 'B', 7]]) {
+    const source = make(uuid, { selfId })
+    await source.logChat(room, 'alex', '你好', 'alex', { at: time + offset })
+    await source.logChat(room, 'bot', String(offset), '', { at: time + offset + 1 })
+  }
+  const hub = make('current', account, 'second')
+  const expect = offset => {
+    assert.equal(hub.lastOwnerChatAt, offset ? time + offset : 0)
+    assert.equal(hub.lastPrivateAt('alex'), offset ? time + offset + 1 : 0)
+    assert.equal(hub.lastBotToOwner.text, offset ? String(offset) : '')
+  }
+  expect(1)
+  account.selfId = 'A'
+  expect(5)
+  account.selfId = 'unknown'
+  expect(0)
+  account.selfId = 'B'
+  expect(1)
+  assert.equal(make('primary', account).lastBotToOwner.text, '7')
+  hub.dispose()
+  expect(0)
+})
+
 test('同号用户撤回只标记本机器人的私聊和本人发言', async (t) => {
   const hub = await setup(t)
   const own = 'private:42#matrix/home'

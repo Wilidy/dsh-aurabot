@@ -3,6 +3,62 @@ import assert from 'node:assert/strict'
 import { createChatEngines } from '../../packages/app/runtime/chat-engine.ts'
 import { createChatFacade } from '../../src/core/module/context/chat-facade.ts'
 import { roomKey } from '../../src/core/bot/room.ts'
+import { withBotRef } from '../../src/core/bot/target-scope.ts'
+import { runPlugin } from '../../src/core/module/context/execution.ts'
+import { chatPolicy } from '../../src/core/module/context/chat-policy.ts'
+
+test('同一登录在不同适配器与分组读取各自的联系状态，停用和重载不回退', async () => {
+  const bots = ['home', 'work'].map(id => ({ platform: 'qq', id, selfId: 'same', status: 'online' }))
+  const bind = key => {
+    const life = new AbortController()
+    return { key, uuid: key, instance: key.split('@')[1], lifetime: life.signal, run: fn => fn(), stop: () => life.abort() }
+  }
+  const bindings = [bind('chat'), bind('chat@work')]
+  const host = {
+    nearestChat: key => key === 'reader' ? 'chat@work' : 'chat',
+    accepts: (key, input) => input.userId !== 'denied',
+  }
+  const engines = createChatEngines({
+    registry: { get: id => bots.find(bot => bot.id === id), list: () => bots },
+    instances: () => bindings, modules: () => host, log: { info() {} },
+    getConfig: () => ({ owners: [{ platform: 'qq', userId: 'alex' }] }),
+    ownerChat: () => 'private:alex#qq/home',
+    create(bot, scope, binding) {
+      const at = (binding.instance ? 10 : 0) + (scope.botId === 'work' ? 2 : 1)
+      return {
+        scope, lastBotToOwner: { at, text: String(at) }, lastOwnerChatAt: at,
+        lastPrivateAt: () => at, dispose() {},
+        async read(wait) {
+          await wait
+          return engines.router.lastOwnerChatAt
+        },
+      }
+    },
+  })
+  try {
+    for (const bot of bots) for (const binding of bindings) engines.hubFor(bot, binding)
+    const reader = createChatFacade({ hub: engines.router }, fn => runPlugin({ key: 'reader' }, fn))
+    assert.equal(engines.router.lastOwnerChatAt, 1)
+    assert.equal(reader.lastOwnerChatAt, 11)
+    assert.equal(withBotRef(bots[1], () => reader.lastBotToOwner.text), '12')
+    assert.equal(withBotRef(bots[0], () => reader.lastPrivateAt('alex')), 11)
+    assert.equal(reader.lastPrivateAt('denied'), 0)
+    assert.equal(chatPolicy.run({ chatUuid: 'chat' }, () => reader.lastOwnerChatAt), 0)
+    const hub = engines.hubFor(bots[1], bindings[1])
+    assert.equal(await hub.read(), 12)
+    const old = hub.read()
+    bindings[1].stop()
+    assert.equal(reader.lastOwnerChatAt, 0)
+    bindings[1] = bind('chat@work')
+    engines.hubFor(bots[1], bindings[1])
+    assert.equal(await old, 0)
+    const pending = engines.hubFor(bots[1], bindings[1]).read()
+    bots[1].selfId = 'other'
+    assert.equal(await pending, 0)
+  } finally {
+    engines.router.dispose()
+  }
+})
 
 test('尚未接入机器人时，人物墙可以查询空的聊天历史', () => {
   const engines = createChatEngines({

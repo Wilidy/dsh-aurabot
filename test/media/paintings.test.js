@@ -2,7 +2,7 @@ import { tempV2Dir } from '../helpers/v2-data.js'
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync, readdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { readClientSource } from '../helpers/client-source.js'
@@ -20,6 +20,9 @@ const {
   metaOf,
   openPaintFolder,
   savePainting,
+  rememberPainting,
+  resolvePainting,
+  recentPaintings,
 } = await import('../../packages/modules/imagegen/paintings.ts')
 
 const PNG = Buffer.concat([
@@ -114,9 +117,6 @@ test('目录不存在时返回空列表而不是报错，也不顺手建目录',
 })
 
 test('画作引用：记住后能按编号 / 别名 / 文件名解析；不认识的编号不行', async () => {
-  const { rememberPainting, resolvePainting, recentPaintings } = await import(
-    '../../packages/modules/imagegen/paintings.ts'
-  )
   const { basename } = await import('node:path')
   const root = tempV2Dir(join(tmpdir(), 'aurabot-paint-ref-'))
   process.env.AURABOT_DATA_DIR = root
@@ -147,8 +147,26 @@ test('画作引用：记住后能按编号 / 别名 / 文件名解析；不认�
   }
 })
 
+test('同秒同前缀的画作不会覆盖，两个聊天的编号仍指向各自的图片', () => {
+  const now = new Date(2026, 9, 29, 1, 2, 3)
+  const prefix = '12345678901234567890'
+  const paths = new Set()
+  for (const id of ['first', 'second', 'third']) {
+    const file = savePainting(Buffer.concat([PNG, Buffer.from(id)]), prefix + id, { now })
+    assert.ok(file)
+    paths.add(file)
+    assert.equal(rememberPainting('private:' + id + '#qq/home', file), 1)
+  }
+  assert.equal(paths.size, 3)
+  for (const id of ['first', 'second', 'third']) {
+    const item = resolvePainting('private:' + id + '#qq/home', '#1')
+    assert.equal(item.prompt, prefix)
+    assert.equal(item.at, now.getTime())
+    assert.deepEqual(readFileSync(item.path), Buffer.concat([PNG, Buffer.from(id)]))
+  }
+})
+
 test('面板：图库要拿到 toast，删完才会自动刷新', async () => {
-  const { readFileSync } = await import('node:fs')
   const src = readClientSource()
   assert.match(
     src,

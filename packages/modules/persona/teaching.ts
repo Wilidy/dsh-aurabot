@@ -145,6 +145,7 @@ export function createPersonaTeaching(ctx: PluginContext) {
       else if (rule.action === 'clear') next = ''
       else return { ok: false, message: '无法解析本次教学操作。' }
       const changed = next !== current
+      if (ctx.signal?.aborted) return { ok: false, message: '人格插件已停用，未写入。' }
       if (changed) savePersonaSupplement(personaId, next, group)
       return {
         ok: true,

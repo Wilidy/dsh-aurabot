@@ -69,14 +69,14 @@ export function createChatFacade(
       return Boolean(core.hub)
     },
     get lastOwnerChatAt() {
-      return Number(hub().lastOwnerChatAt) || 0
+      return runHere(() => Number(hub().lastOwnerChatAt) || 0)
     },
     get lastBotToOwner() {
-      return hub().lastBotToOwner ?? { at: 0, text: '' }
+      return runHere(() => hub().lastBotToOwner ?? { at: 0, text: '' })
     },
     stats: () => hub().stats?.() ?? {},
     chatLogRevision: () => hub().chatLogRevision?.() ?? 0,
-    lastPrivateAt: (userId: string) => Number(hub().lastPrivateAt?.(userId)) || 0,
+    lastPrivateAt: (userId: string) => runHere(() => Number(hub().lastPrivateAt?.(userId)) || 0),
     memoryResetAt: (userId: string, account?: { platform: string; botId: string }) =>
       Number(hub().memoryResetAt?.(userId, account)) || 0,
     chatCooldown: (room: string) => hub().chatCooldown?.(room) ?? null,

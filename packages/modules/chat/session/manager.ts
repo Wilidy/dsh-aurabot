@@ -380,6 +380,7 @@ export function createSessionManager({
       agent = await resolveAgent(sid)
     }
     assertMemoryCurrent?.()
+    checkTurn(chat.chatId, turnToken)
 
     if (sid) {
       if (!sameLogin(accountFor(chat), account)) throw new Error('机器人账号已切换，请重新发送')
@@ -407,6 +408,7 @@ export function createSessionManager({
 
     const target = await resolveTarget(chat, selected)
     assertActive()
+    checkTurn(chat.chatId, turnToken)
     assertMemoryCurrent?.()
     const want = keyOf(target)
     const active = want && map().chats[chat.chatId]

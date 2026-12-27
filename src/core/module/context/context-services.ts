@@ -1,4 +1,5 @@
 import { admitsLevelZero } from '../../config/permissions.ts'
+import { addAbortListener } from 'node:events'
 import { provideChatPolicy } from '../kernel/chat-policy.ts'
 import { fetchImage } from '../../net/index.ts'
 import { createPlatformAccountBackend } from '../../../../packages/modules/bilibili/protocol-client.ts'
@@ -14,6 +15,24 @@ import type { ContextBindings } from './context-bindings.ts'
 export function installContextServices(bindings: ContextBindings, root: () => PluginContext) {
   const { api, extras, existing, native, ctx, value, getter, lifetime, scope, readRoot, runHere } = bindings
   const services = extras.services
+  const modelCall = (key: PropertyKey, args: any[], invoke: (...args: any[]) => any) =>
+    caller.run(api.instanceId ?? api.id, () => {
+      const index = key === 'generate' || key === 'ask' ? 0 :
+        key === 'polish' || key === 'rewrite' || key === 'summarize' ? 1 : -1
+      if (index < 0) return invoke(...args)
+      const options = index === 0 && typeof args[0] === 'string' ? { text: args[0] } : args[index]
+      return scope.run(async signal => {
+        args[index] = { ...options, signal }
+        const pending = Promise.withResolvers<unknown>()
+        const listener = addAbortListener(signal, () => pending.reject(signal.reason))
+        try {
+          Promise.resolve(invoke(...args)).then(pending.resolve, pending.reject)
+        } catch (error) {
+          pending.reject(error)
+        }
+        return pending.promise.finally(() => listener[Symbol.dispose]())
+      }, options?.signal)
+    })
   const scopedModels = new WeakMap<object, any>()
   const scopedModel = (name: string, provider: any) => {
     if (name !== 'llm' || !provider || typeof provider !== 'object') return provider
@@ -29,7 +48,7 @@ export function installContextServices(bindings: ContextBindings, root: () => Pl
               return (...args) => {
                 lifetime.throwIfAborted()
                 api.assertActive?.()
-                return caller.run(api.instanceId ?? api.id, () => method.apply(provider, args))
+                return modelCall(key, args, (...input) => method.apply(provider, input))
               }
             },
             has: (_, key) => key in provider,
@@ -102,18 +121,16 @@ export function installContextServices(bindings: ContextBindings, root: () => Pl
   const textModel = () => {
     lifetime.throwIfAborted()
     api.assertActive?.()
-    return services?.get('llm') ?? extras.llm ?? services?.require('llm')
+    return scopedModel('llm', services?.get('llm') ?? extras.llm ?? services?.require('llm'))
   }
   value('llm', {
     get config() {
       return textModel().config
     },
-    generate: (...args) =>
-      caller.run(api.instanceId ?? api.id, () => textModel().generate(...args)),
-    polish: (...args) => caller.run(api.instanceId ?? api.id, () => textModel().polish(...args)),
-    rewrite: (...args) => caller.run(api.instanceId ?? api.id, () => textModel().rewrite(...args)),
-    summarize: (...args) =>
-      caller.run(api.instanceId ?? api.id, () => textModel().summarize(...args)),
+    generate: (...args) => textModel().generate(...args),
+    polish: (...args) => textModel().polish(...args),
+    rewrite: (...args) => textModel().rewrite(...args),
+    summarize: (...args) => textModel().summarize(...args),
     generateImage: generation('generateImage'),
     generateVideo: generation('generateVideo'),
   })
@@ -194,7 +211,10 @@ export function installContextServices(bindings: ContextBindings, root: () => Pl
 
   value('proactive', api.proactive)
   value('background', { think: api.think, cooldown: api.thinkCooldown })
-  value('ask', (options: any) => caller.run(api.instanceId ?? api.id, () => api.ask(options)))
+  value('ask', (options: any) => {
+    api.assertActive?.()
+    return modelCall('ask', [options], input => api.ask(input))
+  })
   value('think', (prompt: string, options?: ThinkOptions) =>
     api.think(prompt, options).then((out: unknown) => String(out ?? '')),
   )
