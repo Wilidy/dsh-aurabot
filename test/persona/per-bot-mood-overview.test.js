@@ -19,9 +19,10 @@ function withTempDataDir(t) {
 }
 
 function makeMockReact() {
-  const states = []
+  let states = []
   const refs = []
   const effects = []
+  const cleanups = []
   let stateIdx = 0
   let refIdx = 0
   const React = {
@@ -36,11 +37,12 @@ function makeMockReact() {
     },
     useState(init) {
       const i = stateIdx++
-      if (!(i in states)) states[i] = typeof init === 'function' ? init() : init
+      const mounted = states
+      if (!(i in mounted)) mounted[i] = typeof init === 'function' ? init() : init
       return [
-        states[i],
+        mounted[i],
         (v) => {
-          states[i] = typeof v === 'function' ? v(states[i]) : v
+          mounted[i] = typeof v === 'function' ? v(mounted[i]) : v
         },
       ]
     },
@@ -71,7 +73,8 @@ function makeMockReact() {
       effects.length = 0
     },
     clear() {
-      states.length = 0
+      for (const dispose of cleanups.splice(0)) dispose()
+      states = []
       refs.length = 0
       effects.length = 0
       stateIdx = 0
@@ -79,7 +82,10 @@ function makeMockReact() {
     },
     runEffects() {
       const pending = effects.splice(0, effects.length)
-      for (const item of pending) item.fn()
+      for (const item of pending) {
+        const dispose = item.fn()
+        if (typeof dispose === 'function') cleanups.push(dispose)
+      }
     },
   }
   return React
