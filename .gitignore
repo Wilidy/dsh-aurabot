@@ -2,6 +2,7 @@ node_modules/
 /plugins/
 *.log
 *.tmp-*
+*.tmp
 # 编辑器 / 系统垃圾
 .DS_Store
 Thumbs.db
@@ -28,6 +29,8 @@ TESTLOG.md
 .feature
 futures
 HANDOFF.md
+*-HANDOFF.md
+handoffs/
 data/dev.out.log
 data/dev.err.log
 design
@@ -36,3 +39,25 @@ design
 /test/fixtures/memory-store/README.md
 
 V1-MIGRATION.md
+
+# 本地临时文件与测试输出
+*.bak
+*.orig
+*.rej
+tmp/
+temp/
+.tmp/
+.temp/
+.test-tmp/
+.tmp-data/
+/output/
+/test-results/
+/playwright-report/
+
+# 本地环境配置，保留可提交的示例
+.env
+.env.local
+.env.*.local
+
+# 脚本生成的注释清单
+/data/src-comments.md
