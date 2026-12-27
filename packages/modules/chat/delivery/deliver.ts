@@ -100,7 +100,8 @@ export function createDeliver(deps: DeliverDeps) {
         askModel({
           cfg,
           module: 'acp-sanitize',
-          usageTask: 'acp-sanitize',
+          usageTask: '回复净化',
+          usageContext: { target: targetOfRoom(chatId) },
           maxTokens: 400,
           temperature: 0,
           system:

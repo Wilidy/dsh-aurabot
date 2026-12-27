@@ -3,6 +3,7 @@ import { FieldControl } from '../openaffectui/ui/FieldControl.tsx'
 import { DialogSurface } from '../openaffectui/ui/Modal.tsx'
 import { Button } from '../openaffectui/ui/Button.tsx'
 import { NAV_ALIAS } from './nav-tabs.ts'
+import { adapterSearchAlias } from './ui/adapter-label.ts'
 
 export function NavPalette({ tabs, tree, plugin, select, sorting, palette, search, query, setQuery, paletteIndex, setPaletteIndex }) {
   const needle = query.trim().toLowerCase(),
@@ -13,6 +14,7 @@ export function NavPalette({ tabs, tree, plugin, select, sorting, palette, searc
         t.id === 'about' ? '关于 AuraBot' : t.label,
         t.navLabel,
         t.id,
+        t.ext && adapterSearchAlias(t.ext),
         NAV_ALIAS[t.id],
         ...(plugin(t)?.settings || []).map((field) => field.label || field.title),
       ]

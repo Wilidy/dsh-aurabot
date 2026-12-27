@@ -1,3 +1,4 @@
+import { MediaPlayer } from '../../core/ui/MediaPlayer.tsx'
 import { FlowNumber } from '../../core/ui/CountText.tsx'
 import React, { useEffect, useMemo, useRef, useState } from '../../core/ui/react.ts'
 import { FieldControl } from '../../openaffectui/ui/FieldControl.tsx'
@@ -8,9 +9,9 @@ import { Btn, Pending } from '../../core/ui/ui.ts'
 import { platformSearch } from '../../core/canvas.ts'
 import { messageFeedLimit, type FeedMessage, type FeedAttachment } from '../../../src/types/core/feed-message.ts'
 import { groupMessages, isPlatformConnection, matchingMessages, type FeedBot, type FeedRoom } from './feed-model.ts'
-import { exclusivePlayback, showOriginal } from '../../../packages/adapters/sandbox/web/preview.ts'
+import { showOriginal } from '../../../packages/adapters/sandbox/web/preview.ts'
 import { FeedComposer } from './FeedComposer.tsx'
-import { VoiceBar, Quote, Mention, observeMedia } from './FeedParts.tsx'
+import { Quote, Mention, observeMedia } from './FeedParts.tsx'
 import styles from './message-feed.css'
 
 const pageSize = 50
@@ -113,9 +114,8 @@ function Attachment({ part }: { part: FeedAttachment }) {
         }}>
           <img alt="图片" decoding="async" src={url + '&thumb=1'} onError={onError} />
         </Button>
-      : part.kind === 'audio' ? <VoiceBar url={url} onError={onError} onPlaying={setPlaying} />
-      : <video aria-label={label} src={url} controls playsInline preload="none" onError={onError}
-          onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />)}
+      : <MediaPlayer src={url} video={part.kind === 'video'} compact={part.kind === 'audio'}
+          preload={part.kind === 'audio' ? 'metadata' : 'none'} onError={onError} onPlaying={setPlaying} />)}
   </span>
 }
 
@@ -143,7 +143,6 @@ function MessageBody({ bot, room, message: m, epoch }: { bot: FeedBot; room: Fee
 function Conversation({ bot, room, matches, paused, pause, back, epoch, refreshNow }) {
   const [page, setPage] = useState(0)
   const log = useRef(null)
-  useEffect(() => exclusivePlayback(log.current), [])
   const end = matches.length - page * pageSize
   const start = Math.max(0, end - pageSize)
   const last = matches[end - 1]?.seq

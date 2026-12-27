@@ -81,8 +81,10 @@ export function createMessaging(environment: AppEnvironment) {
       }
       const account = session.bot.selfId
       const persona = policy.personaInstance ? policy.personaId || app.cfg.persona.current : ''
+      const system = persona ? currentPersonaText(persona) : ''
       return askModel(ctx, {
-        cfg: app.cfg, text: session.content, system: persona ? currentPersonaText(persona) : '',
+        cfg: app.cfg, text: session.content, system,
+        module: 'chat', usageContext: { target: session.target, persona: system },
         model: policy.model, signal: lifetime,
       }).then(async text => {
         if (!text?.trim() || lifetime?.aborted || session.bot.selfId !== account ||

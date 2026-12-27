@@ -1,4 +1,4 @@
-import { adapterLabel } from './ui/adapter-label.ts'
+import { adapterLabel, adapterSearchAlias } from './ui/adapter-label.ts'
 import { groupOrder } from './group-order.ts'
 import type { CanvasTree, CanvasGroup, CanvasInstance } from '../../src/core/config/canvas/types.ts'
 import { sandboxAdapterId } from '../../src/core/bot/sandbox.ts'
@@ -134,7 +134,7 @@ export function groupPlugins(tree: GroupCatalog, mods: any[], query: string, gro
   const label = row => isPlatformAdapter(row) ? adapterLabel(row) : row.name || row.id
   const rank = (name: string, id: string) => {
     if (!match) return 0
-    const keys = [name, id, id.split('/').pop() || ''].map(value => value.toLowerCase())
+    const keys = [name, id, id.split('/').pop() || '', adapterSearchAlias(id)].map(value => value.toLowerCase())
     if (keys.includes(match)) return 0
     if (keys.some(key => key.startsWith(match))) return 1
     if (keys.some(key => key.includes(match))) return 2
@@ -143,11 +143,13 @@ export function groupPlugins(tree: GroupCatalog, mods: any[], query: string, gro
   const matches = items.filter(row => {
     if (platforms && !isPlatformAdapter(row)) return false
     if (!match) return true
-    const text = [label(row), row.name, row.id, row.author, row.description].join(' ').toLowerCase()
+    const alias = isPlatformAdapter(row) ? adapterSearchAlias(row.id) : ''
+    const text = [label(row), alias, row.name, row.id, row.author, row.description].join(' ').toLowerCase()
     return terms.every(term => text.includes(term))
   }).map(row => ({
     id: row.id, name: label(row), description: row.description || '',
     kind: row.navigationKind || row.kind || 'plugin',
+    localDevelopment: !!row.localDevelopment,
     source: row.localDevelopment ? '本地插件' : row.community || !row.builtin ? '社区插件' : '内置插件',
     reason: rootSingleton(row.id) && groupId !== tree.rootId ? '仅限全局设置' : ((!row.reusable || rootSingleton(row.id)) && existing.has(row.id))
       ? '仅允许一份配置' : '',

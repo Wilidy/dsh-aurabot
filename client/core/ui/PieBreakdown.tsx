@@ -8,7 +8,7 @@ import { FlowNumber, CountText, exactCount as exact } from './CountText.tsx'
 
 type BreakdownMode = { label: string; unit: string; rows: Portion[] }
 
-function share(part: number, whole: number) {
+export function share(part: number, whole: number) {
   if (!whole) return '—'
   const pct = part * 100 / whole
   if (pct > 0 && pct < .1) return '<0.1%'
@@ -53,19 +53,30 @@ function PieContent({ rows, unit, limit, label }: BreakdownMode & { limit: numbe
   }
   const renderItem = (row: typeof items[number]) => {
     const summary = [row.label, exact(row.value) + ' ' + unit, share(row.value, total), row.note].filter(Boolean).join(' · ')
-    return (
-      <Button variant="plain" key={row.key} type="button" className="ab-plot-item" title={summary}
-        aria-pressed={row.open ? undefined : pinned === row.key}
-        aria-label={(row.open ? '打开插件配置，' : '') + summary}
-        data-link={row.open ? true : undefined}
-        data-active={(focused ? focused === row : active === row.arc) || undefined}
-        onFocus={() => highlight(row.key)} onBlur={() => highlight(null)}
-        onMouseEnter={() => highlight(row.key)} onMouseLeave={() => highlight(null)}
-        onClick={row.open || (() => toggle(row.key))}>
+    const content = (
+      <>
         <i aria-hidden="true" style={{ background: row.arc.color }} />
         <span>{row.label}</span>
         <b>{unit.endsWith('Token') ? <FlowNumber value={fmtUsageTokens(row.value)} /> : <CountText value={row.value} />}</b>
         <small><FlowNumber value={share(row.value, total)} /></small>
+      </>
+    )
+    const interaction = {
+      onFocus: () => highlight(row.key), onBlur: () => highlight(null),
+      onMouseEnter: () => highlight(row.key), onMouseLeave: () => highlight(null),
+      'data-active': (focused ? focused === row : active === row.arc) || undefined,
+    }
+    if (row.details) return (
+      <div key={row.key} {...interaction} className="ab-plot-group">
+        <Disclosure label={<span className="ab-plot-item" data-hint={summary} aria-label={summary}>{content}</span>}
+          children={row.details} />
+      </div>
+    )
+    return (
+      <Button variant="plain" key={row.key} type="button" className="ab-plot-item" title={summary}
+        aria-pressed={pinned === row.key} aria-label={summary} {...interaction}
+        onClick={() => toggle(row.key)}>
+        {content}
       </Button>
     )
   }

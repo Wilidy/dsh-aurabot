@@ -1,3 +1,4 @@
+import { VoicePreview } from './VoicePreview.tsx'
 import { DEFAULT_VOLCANO_CLONE_MODEL, VOLCANO_CLONE_MODELS } from '../../../../src/core/config/shape/volcano.ts'
 import React, { useState, useEffect, useRef } from '../../../../client/core/ui/react.ts'
 import { FieldControl } from '../../../../client/openaffectui/ui/FieldControl.tsx'
@@ -168,11 +169,9 @@ export function VolcanoVoice({ draft, setDraft }) {
   }
 
   const [startedAt, setStartedAt] = useState(0)
-  const [seconds, setSeconds] = useState('')
   const preview = async () => {
     const id = ++request.current
     setStartedAt(performance.now())
-    setSeconds('')
     setPv({ src: '', busy: true, err: '' })
     const r = await post('/voice/volcano-preview', {
       voiceSource: cv.voiceSource,
@@ -266,11 +265,17 @@ export function VolcanoVoice({ draft, setDraft }) {
         />
       </Row>
     ) : null,
-    <Row key="preview" label="试听">
+    <Row key="preview" className="ab-voice-preview-row" label="试听">
       <Btn small disabled={pv.busy || (clone && !cv.customVoiceType?.trim())} onClick={preview}>
         {pv.busy ? '念着呢…' : '试听这个'}
       </Btn>
     </Row>,
+    pv.err ? (
+      <div key="e" className="ab-small voice-error">
+        {pv.err}
+      </div>
+    ) : null,
+    pv.src ? <VoicePreview key="a" src={pv.src} start={startedAt} /> : null,
     <Row key="s" label="语速" hint="1.0 是原速；拖动调整，范围 0.5～2.0">
       <Range
         min={0.5}
@@ -281,25 +286,6 @@ export function VolcanoVoice({ draft, setDraft }) {
         onChange={(v) => setDraft(setPath(draft, 'voice.volcano.speedRatio', Number(v)))}
       />
     </Row>,
-    pv.err ? (
-      <div key="e" className="ab-small voice-error">
-        {pv.err}
-      </div>
-    ) : null,
-    pv.src ? (
-      <div key="a" className="voice-preview-result">
-        {seconds && <span>试听耗时 {seconds} 秒</span>}
-        <audio
-          onCanPlay={() =>
-            setSeconds((v) => v || ((performance.now() - startedAt) / 1000).toFixed(2))
-          }
-          src={pv.src}
-          controls
-          autoPlay
-          className="voice-player"
-        />
-      </div>
-    ) : null,
     <div key="n" className="ab-muted ab-small">
       {voices.length
         ? '共 ' +

@@ -140,8 +140,9 @@
   place-items: center;
 }
 .ab-feed .feed-asset + .feed-asset { margin-top: 6px }
-.ab-feed .feed-audio { height: 54px }
-.ab-feed .feed-video { aspect-ratio: 16/9; background: #101010 }
+.ab-feed .feed-video { min-height: min(174px, 27.56vw); background: #101010; border-radius: 14px }
+.ab-feed .feed-video .ab-player { width: 100% }
+.ab-feed .feed-video video { aspect-ratio: 16/9 }
 .ab-feed .feed-image {
   display: grid;
   place-items: center;
@@ -154,8 +155,6 @@
 .ab-feed .feed-image button, .ab-feed .feed-image img {
   width: 100%; height: 100%; min-height: 0; display: block; object-fit: contain; cursor: zoom-in;
 }
-.ab-feed .feed-asset :is(audio,video) { display: block; width: 100%; max-width: 100%; min-width: 0 }
-.ab-feed .feed-asset video { height: 100%; min-height: 0 }
 .ab-feed .feed-bubble .feed-retry { cursor: pointer; color: var(--sub); padding: 8px; font-size: 13px }
 .ab-feed .feed-bubble .feed-video .feed-retry { color: #fff }
 .ab-original {
@@ -179,19 +178,6 @@
 .ab-feed[data-compact=true] :is(header, footer, .feed-history) { padding-inline: 10px; gap: 6px }
 
 .ab-feed .feed-asset.feed-audio { width: min(176px, 49vw); height: 36px; }
-.ab-feed .feed-asset .feed-voice {
-  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px;
-  background: transparent; padding: 0; color: var(--ink); font: inherit;
-  cursor: pointer; font-variant-numeric: tabular-nums;
-}
-.ab-feed .feed-voice audio[hidden] { display: none }
-.ab-feed .feed-voice svg {
-  width: 28px; height: 28px; padding: 4px; box-sizing: border-box; border-radius: 50%;
-  background: var(--acc-wash); color: var(--acc); transition: transform .18s;
-}
-.ab-feed .feed-voice:hover svg { transform: scale(1.08) }
-.ab-feed .feed-wave { display: flex; align-items: center; gap: 3px; flex: 1; color: var(--acc); }
-.ab-feed .feed-wave i { flex: 1; background: currentColor; border-radius: 5px; transition: opacity .18s }
 .ab-feed .feed-quote {
   margin: 0 0 .5em; padding: .24em .8em; border-inline-start: 3px solid var(--hair2);
   font-size: .89em; color: var(--sub); white-space: pre-wrap; max-width: 32em;

@@ -94,6 +94,63 @@ export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }
     assert.ok(find(panel.render().tree, (n) => n.props?.['data-page'] === 'manage'))
   })
 
+  test('编辑人格单独记录历史，前进恢复原卡，页内返回不插入重复的卡包', async () => {
+    const panel = loadPanel('overview')
+    const { env } = panel
+    const stack = []
+    let cursor = 0
+    let pop
+    env.window.addEventListener = (name, listener) => {
+      if (name === 'popstate') pop = listener
+    }
+    const history = env.history = env.window.history = {
+      replaceState(state, _, url) {
+        stack[cursor] = { state, href: url.href }
+        this.state = state
+        env.location.href = url.href
+      },
+      pushState(state, title, url) {
+        stack.splice(++cursor)
+        this.replaceState(state, title, url)
+      },
+      go(delta) {
+        cursor += delta
+        const entry = stack[cursor]
+        this.state = entry.state
+        env.location.href = entry.href
+        pop({ state: entry.state })
+      },
+      back() { this.go(-1) },
+    }
+    const render = () => panel.render().tree
+    const click = async node => {
+      await node.props.onClick()
+      await flush()
+    }
+    render()
+    await flush()
+    await click(find(render(), node => node.props?.['data-tab'] === 'character'))
+    const button = label => find(render(), node => node.type === 'button' && text(node) === label)
+    await click(button('编辑人格'))
+    const editor = 'character:edit:dafeiyu'
+    assert.deepEqual(stack.map(entry => new URL(entry.href).searchParams.get('aurabotTab')),
+      ['overview', 'character', editor])
+    assert.ok(find(render(), node => node.props?.['data-page'] === editor))
+    assert.equal(find(render(), node => node.props?.['data-tab'] === 'character').props['aria-current'], 'page')
+    history.back()
+    await flush()
+    assert.ok(button('编辑人格'))
+    history.go(1)
+    await flush()
+    assert.ok(find(render(), node => node.props?.['data-page'] === editor))
+    await click(button('返回人格卡包'))
+    assert.equal(cursor, 1)
+    assert.ok(button('编辑人格'))
+    history.back()
+    await flush()
+    assert.ok(find(render(), node => node.props?.['data-page'] === 'overview'))
+  })
+
   test('从管理功能或概览进入工具调试均选中管理功能，不在侧栏新增工具项', async () => {
     for (const origin of ['manage', 'overview']) {
       const route = 'tool-debug:' + origin + ':weather@copy:aura-tool-forecast'

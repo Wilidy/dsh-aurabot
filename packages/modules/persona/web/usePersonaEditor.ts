@@ -1,3 +1,4 @@
+import { personaEditorRoute } from '../../../../client/core/console-view.ts'
 import { usePageEdit } from '../../../../client/core/ui/page-edits.ts'
 import { confirmAction } from '../../../../client/core/ui/dialog.ts'
 import { useState, useEffect, useRef } from '../../../../client/core/ui/react.ts'
@@ -8,7 +9,7 @@ import { importPersona, newPersona } from './drafts.ts'
 
 export const personaDraftKey = (id) => 'aurabot.persona.draft.' + id
 
-export function usePersonaEditor(st, toast, refreshConfig) {
+export function usePersonaEditor(st, toast, refreshConfig, personaId = '', go?) {
   const [list, setList] = useState(() => (Array.isArray(st.personas) ? st.personas : []))
   const [current, setCurrent] = useState(st.config.persona.current)
   const [switching, setSwitching] = useState(false)
@@ -37,13 +38,14 @@ export function usePersonaEditor(st, toast, refreshConfig) {
   }
 
   const [sel, setSel] = useState(() => {
+    if (personaId) return personaId
     try {
       return localStorage.getItem('aurabot.persona.sel') || st.config.persona.current
     } catch (e) {
       return st.config.persona.current
     }
   })
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(!!personaId)
   const [edit, setEdit] = useState(null)
   const [dirty, setDirty] = useState(false)
   const [restore, setRestore] = useState(null)
@@ -87,7 +89,7 @@ export function usePersonaEditor(st, toast, refreshConfig) {
       if (latest?.ok && Array.isArray(latest.list) && latest.list.length) {
         setList(latest.list)
         if (latest.current) setCurrent(latest.current)
-        if (!latest.list.some((p) => p.id === targetId)) {
+        if (!personaId && !latest.list.some((p) => p.id === targetId)) {
           const fallbackId = latest.list.some((p) => p.id === latest.current)
             ? latest.current
             : latest.list[0].id
@@ -220,7 +222,7 @@ export function usePersonaEditor(st, toast, refreshConfig) {
       const nextList = r.list
       setList(nextList)
       if (r.current) setCurrent(r.current)
-      if (nextList.length && !String(sel || '').startsWith('__draft__:')) {
+      if (!personaId && nextList.length && !String(sel || '').startsWith('__draft__:')) {
         const exists = nextList.some((p) => p.id === sel)
         if (!exists) {
           const fallbackId = nextList.some((p) => p.id === r.current) ? r.current : nextList[0].id
@@ -236,6 +238,7 @@ export function usePersonaEditor(st, toast, refreshConfig) {
   }, [])
   const retryLoad = async () => {
     const r = await refresh().catch(() => null)
+    if (personaId) return load(personaId)
     const nextList = Array.isArray(r?.list) ? r.list : list
     const fallbackId = nextList.some((p) => p.id === sel)
       ? sel
@@ -386,6 +389,7 @@ export function usePersonaEditor(st, toast, refreshConfig) {
     setDirty(changed)
   }
   const openCard = (card) => {
+    if (go && isValidPersonaId(card.id)) return go(personaEditorRoute(card.id))
     loadSeq.current++
     revision.current++
     skipLoadRef.current = false
@@ -397,6 +401,7 @@ export function usePersonaEditor(st, toast, refreshConfig) {
   }
   const showDeck = async () => {
     if (saving) return
+    if (personaId && go) return go('character')
     if (pageEdits && !(await pageEdits.confirmLeave())) return
     loadSeq.current++
     revision.current++
@@ -438,6 +443,7 @@ export function usePersonaEditor(st, toast, refreshConfig) {
     setEdit(null)
     setDirty(false)
     await refreshConfig?.()
+    if (personaId && go) await go('character')
   }
 
   return {

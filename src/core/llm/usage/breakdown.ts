@@ -1,5 +1,6 @@
 import type { ChatParts } from './context.ts'
 import { stripAuraToolPrefix } from '../../../tools/index.ts'
+import { roomOf, type Room } from '../../bot/room.ts'
 import { count } from './store.ts'
 
 export interface UsageRow {
@@ -153,33 +154,38 @@ export function totalsOf(rows: UsageRow[]) {
   t.cacheHitRate = t.promptTokens ? t.cachedTokens / t.promptTokens : null
   return t
 }
-export function groupBy(rows: UsageRow[], keyOf: (row: UsageRow) => string) {
+function grouped(rows: UsageRow[], keyOf: (row: UsageRow) => string) {
   const groups = new Map<string, UsageRow[]>()
   for (const r of rows) {
     const key = keyOf(r)
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(r)
   }
-  return [...groups]
+  return groups
+}
+
+export function groupBy(rows: UsageRow[], keyOf: (row: UsageRow) => string) {
+  return [...grouped(rows, keyOf)]
     .map(([key, rs]) => ({ key, ...totalsOf(rs) }))
     .sort((a, b) => b.totalTokens - a.totalTokens || a.key.localeCompare(b.key))
 }
 const moduleIds = new Map(Object.entries(MODULE_LABELS).map(([id, label]) => [label, id]))
 
-function chatBreakdown(rows: UsageRow[]) {
+function tokenParts(rows: UsageRow[]) {
   const result = {
     system: 0,
     persona: 0,
     speakers: 0,
     history: 0,
+    definitions: 0,
+    results: 0,
     tools: 0,
     other: 0,
     unknown: 0,
     output: 0,
   }
-  const keys = ['system', 'persona', 'speakers', 'history', 'tools', 'other'] as const
+  const keys = ['system', 'persona', 'speakers', 'history', 'definitions', 'results', 'tools', 'other'] as const
   for (const row of rows) {
-    if (moduleOf(row) !== '聊天') continue
     const input = count(row.in) + count(row.cached) + count(row.written)
     result.output += count(row.out)
     const total = keys.reduce((sum, key) => sum + count(row.parts?.[key]), 0)
@@ -199,10 +205,56 @@ function chatBreakdown(rows: UsageRow[]) {
   return result
 }
 
-export function breakdown(rows: UsageRow[]) {
-  const byModule = groupBy(rows, moduleOf).map((row) => ({
-    ...row,
-    moduleId: moduleIds.get(row.key) || row.key,
-  }))
-  return { byModule, chatParts: chatBreakdown(rows) }
+export const modelKey = (row: UsageRow) =>
+  [row.provider, row.model].filter(Boolean).join(' / ') || '未记录模型'
+
+export type RoomName = (room: Room) => string
+
+function roomDetails(rows: UsageRow[], chat: boolean, nameOf?: RoomName) {
+  const groups = grouped(rows, row =>
+    /^(group|private|channel):/.test(row.chat) ? row.chat : '')
+  return [...groups].map(([key, entries]) => {
+    const { runs, totalTokens } = totalsOf(entries)
+    const room = roomOf(key)
+    const legacy = /^(group|private|channel):([^#]+)$/.exec(key)
+    return {
+      key, runs, totalTokens,
+      parts: chat ? tokenParts(entries) : undefined,
+      kind: room?.kind || legacy?.[1] || '',
+      id: room?.id || legacy?.[2] || '',
+      name: room && nameOf ? nameOf(room) : '',
+      platform: room?.platform || '',
+      botId: room?.botId || '',
+    }
+  }).sort((a, b) => b.totalTokens - a.totalTokens || a.key.localeCompare(b.key))
+}
+
+function compact(rows: UsageRow[], keyOf: (row: UsageRow) => string) {
+  return groupBy(rows, keyOf).map(({ key, runs, totalTokens }) => ({ key, runs, totalTokens }))
+}
+
+export function breakdown(rows: UsageRow[], nameOf?: RoomName) {
+  const byModule = [...grouped(rows, moduleOf)].map(([key, entries]) => {
+    const moduleId = moduleIds.get(key) || key
+    const chat = moduleId === 'chat'
+    const rooms = roomDetails(entries, chat, nameOf)
+    const parts = tokenParts(chat ? [] : entries)
+    if (chat) {
+      for (const room of rooms) {
+        for (const [key, value] of Object.entries(room.parts)) parts[key] += value
+      }
+    }
+    const withRooms = chat || moduleId === 'purpose' || rooms.some(row => row.id)
+    return {
+      key, moduleId, ...totalsOf(entries),
+      details: {
+        rooms: withRooms ? rooms : [],
+        models: compact(entries, modelKey),
+        tasks: entries.some(row => row.task) ? compact(entries, row => row.task || '未细分任务') : [],
+        parts,
+      },
+    }
+  }).sort((a, b) => b.totalTokens - a.totalTokens || a.key.localeCompare(b.key))
+  const chatParts = byModule.find(row => row.moduleId === 'chat')?.details.parts ?? tokenParts([])
+  return { byModule, chatParts }
 }

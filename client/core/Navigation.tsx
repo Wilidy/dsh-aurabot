@@ -1,3 +1,4 @@
+import { LocalDevelopmentBadge } from './ui/LocalDevelopmentBadge.tsx'
 import { groupView, isPlatformAdapter } from './canvas.ts'
 import { hoverRowEvents, placeRowLight } from './ui/panel-motion.ts'
 import { GroupPicker, InstanceList } from './GroupPicker.tsx'
@@ -10,6 +11,7 @@ import { settingsIcon } from '../../packages/app/client.ts'
 import { icon as logIcon } from '../../packages/modules/logger/client.ts'
 import { navigationBrand } from '../tabs/system/theme-state.ts'
 import { BrandMark } from './ui/brand-mark.ts'
+import { navSections, readFolded, saveFolded, sectionForTab } from './nav-sections.ts'
 import { ordered } from './nav-order.ts'
 import { MoreApps } from './nav-more.ts'
 import { useNavOrdering } from './nav-drag.ts'
@@ -18,23 +20,13 @@ import { Button } from '../openaffectui/ui/Button.tsx'
 import { useNavMenu } from './nav-menu.ts'
 import { navIcon } from './ui/icons.ts'
 import {
-  pluginTab, instanceTab, pagePlugin, internalFeatures, footer, settingsGroupOfTab,
+  pluginTab, instanceTab, pagePlugin, internalFeatures, footer,
 } from './nav-tabs.ts'
 import { NavDrawer } from './NavDrawer.tsx'
 import { NavPalette } from './NavPalette.tsx'
 
-const readFolded = (): string[] => {
-  const defaults = ['canvas-root']
-  try {
-    const saved = JSON.parse(localStorage.getItem('aurabot.nav-folded') || 'null')
-    return Array.isArray(saved) ? saved : defaults
-  } catch {
-    return defaults
-  }
-}
-
 function revealNavEntry(scroll: HTMLElement, row: HTMLElement) {
-  if (!row?.offsetHeight || !scroll?.clientHeight) return false
+  if (!row?.offsetHeight || !scroll?.clientHeight || row.closest('[inert]')) return false
   const target = row.getBoundingClientRect()
   const body = row.closest<HTMLElement>('.v2-group-body')
 
@@ -58,6 +50,7 @@ export function NavBar({
   tour,
   tabs,
   cur,
+  route = cur.id,
   go,
   mark,
   runtimeStatus = null,
@@ -97,23 +90,11 @@ export function NavBar({
     return () => media.removeEventListener('change', update)
   }, [])
   const toggle = (id) =>
-    setFolded((prev) => {
-      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-      try {
-        localStorage.setItem('aurabot.nav-folded', JSON.stringify(next))
-      } catch {}
-      return next
-    })
+    setFolded(prev => saveFolded(prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]))
   const openGroup = (id) =>
-    setFolded((prev) => {
-      if (!prev.includes(id)) return prev
-      const next = prev.filter((x) => x !== id)
-      try {
-        localStorage.setItem('aurabot.nav-folded', JSON.stringify(next))
-      } catch {}
-      return next
-    })
+    setFolded(prev => prev.includes(id) ? saveFolded(prev.filter(x => x !== id)) : prev)
   const select = (t) => {
+    if (t.id === cur.id) revealSection()
     go(t.id)
     drawer.current?.close()
     palette.current?.close()
@@ -137,34 +118,40 @@ export function NavBar({
   const mapped = new Map<string, any>(tree?.instances.map(row => [instanceTab(row), row]) || [])
   const pages = tabs.filter((t) => t.page && t.id !== 'page:/sandbox').map((t) => t.id)
   const primaryWorkbench = ['overview', 'global']
-  const moreWorkbench = ['messages', 'database', ...pages]
+  const moreWorkbench = ['messages', ...pages]
   const workbench = [...primaryWorkbench, ...moreWorkbench, 'logs'].filter((id) => byId.has(id))
-  const defaults: Record<string, string[]> = { workbench, 控制台: [] }
-  const managementTabs: string[] = []
+  const defaults: Record<string, string[]> = { workbench, sections: [] }
+  for (const { id, tabs } of navSections) {
+    defaults[id] = tabs.filter(tab => byId.has(tab))
+    if (id === 'canvas-root' || defaults[id].length) defaults.sections.push(id)
+  }
   const rootTabs = new Set<string>()
   for (const t of tabs) {
-    if (t.id === 'bots' || defaults.workbench.includes(t.id) || footer.includes(t.id)) continue
+    if (t.id === 'bots' || workbench.includes(t.id) || footer.includes(t.id) || sectionForTab(t.id)) continue
     const entry = mapped.get(t.id)
-    if (entry) {
-      if (entry.groupId === tree.rootId) rootTabs.add(t.id)
-      continue
-    }
-    const group = settingsGroupOfTab(t)
-    if (t.ext || (group !== '控制台' && group !== '插件管理')) rootTabs.add(t.id)
-    else if (group === '插件管理') managementTabs.push(t.id)
-    else defaults['控制台'].push(t.id)
+    if (!entry || entry.groupId === tree.rootId) rootTabs.add(t.id)
   }
-  defaults['控制台'].push(...managementTabs, 'canvas-root')
   const sorting = useNavOrdering(root, defaults, canvas, openGroup)
   const { index } = sorting
   const arrange = (scope) => ordered(sorting.order, scope, defaults[scope])
 
-  const activeConfig = cur.id === 'global' || cur.id.startsWith('folder:') || mapped.has(cur.id) || rootTabs.has(cur.id)
-  React.useLayoutEffect(() => {
-    if (activeConfig) openGroup('canvas-root')
+  const activeSection = sectionForTab(cur.id)?.id ||
+    (cur.id === 'global' || cur.id.startsWith('folder:') || mapped.has(cur.id) || rootTabs.has(cur.id) ? 'canvas-root' : '')
+  const [lastRoute, setLastRoute] = useState(route)
+  const revealSection = () => {
+    if (!activeSection) return
     const id = canvas?.selected || mapped.get(cur.id)?.id
-    if (id && index) for (const parent of index.ancestors(id)) openGroup(parent)
-  }, [cur.id, activeConfig, tree?.revision])
+    const parents = activeSection === 'canvas-root' && id && index ? index.ancestors(id) : []
+    setFolded(prev => {
+      const next = prev.filter(key => key !== activeSection && !parents.includes(key))
+      return next.length === prev.length ? prev : saveFolded(next)
+    })
+  }
+  React.useLayoutEffect(() => {
+    if (route === lastRoute) return
+    revealSection()
+    if (activeSection !== 'canvas-root' || index || cur.id === 'global') setLastRoute(route)
+  }, [route, lastRoute, cur.id, activeSection, tree?.revision])
   const openPalette = () => {
     setQuery('')
     setPaletteIndex(0)
@@ -187,7 +174,7 @@ export function NavBar({
   const revealPending = useRef(false)
   React.useLayoutEffect(() => {
     revealPending.current = (!narrow || openDrawer) && !tour
-  }, [cur.id, activeConfig, tree?.revision, narrow, openDrawer, tour])
+  }, [cur.id, activeSection, tree?.revision, narrow, openDrawer, tour])
   React.useLayoutEffect(() => {
     const el = root.current
     if (!el) return
@@ -208,7 +195,7 @@ export function NavBar({
     el.querySelectorAll('[aria-current=page]').forEach((button) => observer.observe(button))
     el.querySelectorAll('.v2-group,.ab-nav-branch').forEach((group) => observer.observe(group))
     return () => observer.disconnect()
-  }, [cur.id, activeConfig, tree?.revision, narrow, folded, openDrawer, sorting.order, tabs, tour])
+  }, [cur.id, activeSection, tree?.revision, narrow, folded, openDrawer, sorting.order, tabs, tour])
   const icons = {
     overview: '◉',
     'page:/webqq': '◍',
@@ -226,7 +213,7 @@ export function NavBar({
     connect: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
     access: 'M4 4h16v16H4zM7 8h10M7 12h10M7 16h6',
     security: 'M12 2l9 4v6q0 7-9 10-9-3-9-10V6zM9 12l2 2 4-4',
-    backup: 'M3 6a9 4 0 1 0 18 0 9 4 0 1 0-18 0v12a9 4 0 1 0 18 0V6M3 12a9 4 0 1 0 18 0',
+    backup: 'M3 4v6h6M3.4 10a9 9 0 1 1 .8 6M12 7v5l3 2',
     market: 'M4 7h5V5a2.5 2.5 0 0 1 5 0v2h4v5h1.5a2.5 2.5 0 0 1 0 5H18v4H4v-5h1.5a2.5 2.5 0 0 0 0-5H4z',
     modules: 'M12 2v13m-5-5 5 5 5-5M3 15v5h18v-5',
     appearance: 'M12 2a10 10 0 0 0 0 20c4 0 1-4 2-6s8 1 8-5c0-5-5-9-10-9ZM7 10a1 1 0 1 0 0 .1M12 7a1 1 0 1 0 0 .1M17 10a1 1 0 1 0 0 .1',
@@ -256,7 +243,7 @@ export function NavBar({
     const path = t.page?.icon?.startsWith('M')
       ? t.page.icon
       : m?.sidebarIcon || workbenchIcons[id] || (!icons[id] && overviewIcon)
-    const row = mapped.get(id)
+    const row = sectionForTab(id) ? undefined : mapped.get(id)
     const binding = id === 'global' && tree ? sorting.bindings('canvas', GLOBAL_LINK) : row ? sorting.bindings('canvas', row.id)
       : scope ? sorting.bindings(scope, id) : {}
     return (
@@ -296,7 +283,7 @@ export function NavBar({
           <span className="v2-label v2-nav-name"><span>{t.compactAccount || label}</span></span>
           {t.accountOrder && <small className="v2-instance-index" aria-hidden="true">#{t.accountOrder}</small>}
           {m?.localDevelopment ? (
-            <small className="v2-community v2-local-dev" role="img" aria-label="本地开发" data-hint="本地开发">开发</small>
+            <LocalDevelopmentBadge />
           ) : community && <small className="v2-community">社区</small>}
           {!isEntry(id) && mark(t)}
         </Button>
@@ -328,7 +315,7 @@ export function NavBar({
             onContextMenu={menu.contextMenu({ id: 'folder:' + key, folder: group }, null)}
             onClick={() => select({ id: 'folder:' + key })}>
             <span className="v2-symbol" aria-hidden>{navIcon('M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z')}</span>
-            <b className="v2-label" data-overflow-label="">{group.label}</b>
+            <b className="v2-label v2-nav-name" data-overflow-label=""><span>{group.label}</span></b>
             {suspended && <i className="ab-dot v2-status" data-status="off"
               aria-label={group.enabled ? '上级分组已停用' : '分组已停用'} role="img"
               data-hint={group.enabled ? '上级分组已停用' : '分组已停用'} />}
@@ -339,7 +326,7 @@ export function NavBar({
             if ('parentId' in row) return folder(row, depth + 1, suspended)
             const tab = instanceTab(row)
             if (internalFeatures.has(row.moduleId)) return null
-            if (byId.has(tab)) return item(tab, key)
+            if (byId.has(tab) && !sectionForTab(tab)) return item(tab, key)
             return null
           })}
         </div></NavBranch>
@@ -348,8 +335,7 @@ export function NavBar({
   }
   const orderedApps = arrange('workbench')
   const topWorkbenchIds = ['overview', 'messages'].filter(id => byId.has(id))
-  const rootOpen = !folded.includes('canvas-root')
-  const consoleItems = arrange('控制台')
+  const sections = arrange('sections').map(id => navSections.find(section => section.id === id)!)
   const moreItems = orderedApps.filter((id) => id !== 'messages' && moreWorkbench.includes(id))
   const moreIconPath =
     'M4 5.5A1.5 1.5 0 0 1 5.5 4h4A1.5 1.5 0 0 1 11 5.5v4A1.5 1.5 0 0 1 9.5 11h-4A1.5 1.5 0 0 1 4 9.5zM13 5.5A1.5 1.5 0 0 1 14.5 4h4A1.5 1.5 0 0 1 20 5.5v4a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 13 9.5zM4 14.5A1.5 1.5 0 0 1 5.5 13h4a1.5 1.5 0 0 1 1.5 1.5v4A1.5 1.5 0 0 1 9.5 20h-4A1.5 1.5 0 0 1 4 18.5zM13 14.5a1.5 1.5 0 0 1 1.5-1.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a1.5 1.5 0 0 1-1.5-1.5z'
@@ -434,30 +420,37 @@ export function NavBar({
           {item('logs')}
         </section>
         <section data-region="settings">
-          <hr onContextMenu={(e) => toggleContext(e, '控制台')} />
-          {resetMenu('控制台')}
-          {consoleItems.map(id => id !== 'canvas-root' ? item(id, '控制台') : (
-            <React.Fragment key={id}>
-              <div className="v2-item canvas-root-link" {...sorting.bindings('控制台', id)}>
-                <Button variant="plain" type="button" aria-expanded={rootOpen} title={rootOpen ? '折叠插件配置' : '展开插件配置'}
-                  onClick={() => toggle(id)}>
-                  <span className="v2-symbol" aria-hidden>{navIcon('M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M3 9h18 M8 9v11')}</span>
-                  <span className="v2-label">插件配置</span>
+          <hr onContextMenu={(e) => toggleContext(e, 'sections')} />
+          {resetMenu('sections')}
+          {sections.map(({ id, label, icon }) => {
+            const open = !folded.includes(id)
+            const plugins = id === 'canvas-root'
+            const children = arrange(id)
+            const hint = children.map(tab => byId.get(tab).navLabel || byId.get(tab).label).join('、')
+            return <React.Fragment key={id}>
+              <div className={plugins ? 'v2-item canvas-root-link' : 'v2-item'} data-nav-section={id}
+                {...sorting.bindings('sections', id)}>
+                <Button variant="plain" type="button" aria-expanded={open}
+                  title={open ? '折叠' + label : hint || '展开' + label} onClick={() => toggle(id)}>
+                  <span className="v2-symbol" aria-hidden>{navIcon(icon)}</span>
+                  <span className="v2-label v2-nav-name"><span>{label}</span></span>
                   <span className="ab-branch-chevron" data-nosort="" aria-hidden>{navIcon('M6 9l6 6 6-6')}</span>
                 </Button>
               </div>
-              <NavBranch open={rootOpen}><div className="canvas-entries">
-                {!tree && item('global')}
-                {tree && index.children.get(tree.rootId).map(row => {
-                  if (row.id === GLOBAL_LINK) return item('global', tree.rootId)
-                  if ('parentId' in row) return folder(row, 0, false)
-                  const tab = instanceTab(row)
-                  return rootTabs.has(tab) ? item(tab, tree.rootId) : null
-                })}
-                {[...rootTabs].filter(tab => !mapped.has(tab)).map(tab => item(tab))}
+              <NavBranch open={open}><div className={plugins ? 'canvas-entries' : 'canvas-entries nav-section-entries'}>
+                {plugins ? <>
+                  {!tree && item('global')}
+                  {tree && index.children.get(tree.rootId).map(row => {
+                    if (row.id === GLOBAL_LINK) return item('global', tree.rootId)
+                    if ('parentId' in row) return folder(row, 0, false)
+                    const tab = instanceTab(row)
+                    return rootTabs.has(tab) ? item(tab, tree.rootId) : null
+                  })}
+                  {[...rootTabs].filter(tab => !mapped.has(tab)).map(tab => item(tab))}
+                </> : children.map(tab => item(tab, id))}
               </div></NavBranch>
             </React.Fragment>
-          ))}
+          })}
         </section>
       </div>
       <footer>

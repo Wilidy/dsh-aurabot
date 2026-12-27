@@ -36,6 +36,55 @@ const qq = {
 }
 const created = { id: 'reservation', groupId: 'top', moduleId: qq.id, instance: '', enabled: false }
 
+test('添加列表只为本地开发插件显示开发标记，搜索和不可重复添加时保留', () => {
+  const picker = mount('GroupPicker', {})
+  const mods = [
+    { id: 'author/balance', name: '查余额', localDevelopment: true, community: true },
+    { ...qq, localDevelopment: true },
+    { id: 'author/echo', name: '复读', community: true },
+    { id: 'voice', name: '语音', builtin: true },
+  ]
+  const canvas = { tree: { ...folder, instances: [created] }, picker: 'top', pick() {} }
+  const render = () => picker.render({ canvas, mods }).tree
+  const tree = render()
+  const badges = node => findAll(node, el => el.props['aria-label'] === '本地开发')
+  assert.equal(badges(tree).length, 2)
+  const disabled = find(tree, el => el.props['data-module'] === qq.id)
+  assert.ok(disabled.props.disabled)
+  assert.equal(text(badges(disabled)[0]), '开发')
+  assert.match(text(disabled), /仅允许一份配置/)
+  find(tree, el => el.type === 'input').props.onChange({ target: { value: '查余额' } })
+  const filtered = render()
+  assert.equal(badges(filtered).length, 1)
+  assert.match(badges(filtered)[0].props.className, /v2-local-dev/)
+})
+
+test('适配器标题统一显示英文包名，支持原名称搜索并保留完整插件 ID', async () => {
+  const picker = mount('GroupPicker', {})
+  const ids = ['adapter-onebot', 'adapter-bilibili', 'shangxueink/adapter-telegram', qq.id,
+    'adapter-iirose', 'adapter-yunhu', 'adapter-satori']
+  const mods = ids.map(id => ({ id, name: id.split('/').pop(), kind: 'adapter' }))
+  let added
+  const canvas = {
+    tree: folder, picker: 'top', pickerSearch: '适配器', pick() {},
+    apply: async change => { added = change.moduleId },
+  }
+  const render = () => picker.render({ canvas, mods }).tree
+  const tree = render()
+  const choices = findAll(tree, node => node.props['data-module'])
+  assert.equal(choices.length, ids.length)
+  for (const id of ids) {
+    const row = choices.find(node => node.props['data-module'] === id)
+    assert.equal(text(row), id.split('/').pop())
+  }
+  const telegram = choices.find(node => node.props['data-module'] === ids[2])
+  assert.equal(telegram.props['data-hint'], ids[2])
+  await telegram.props.onClick()
+  assert.equal(added, ids[2])
+  find(tree, node => node.props.type === 'search').props.onChange({ target: { value: '蔷薇花园' } })
+  assert.equal(text(find(render(), node => node.props['data-module'])), 'adapter-iirose')
+})
+
 test('旧二维码延迟返回时只撤销自己的扫码请求，不丢失新二维码的取消操作', async () => {
   const late = Promise.withResolvers()
   const updates = []
@@ -171,7 +220,7 @@ test('接入参数页取消与 Esc 只提交一次撤销，且不进入配置页
   guide.render(props)
   await flush()
   const { tree } = guide.render(props)
-  assert.match(text(tree), /QQ 官方开放平台/)
+  assert.match(text(tree), /接入 adapter-qq-official/)
   const progress = find(tree, el => el.props.role === 'progressbar')
   assert.equal(progress.props['aria-valuenow'], 1)
   assert.equal(progress.props['aria-valuemax'], 2)

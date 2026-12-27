@@ -116,7 +116,7 @@ export function renderPanelStartup({ data, preferences, navTabId, go, feedback }
     >
       {extensionCss && <style>{extensionCss}</style>}
       <PanelLayout
-        navigation={<NavBar brand={preferences.brand} tabs={shellTabs} cur={shellCur} go={go} mark={() => null} />}
+        navigation={<NavBar brand={preferences.brand} tabs={shellTabs} route={navTabId} cur={shellCur} go={go} mark={() => null} />}
       >
         <section className="ab-boot" aria-label="正在连接">
           <span className="ab-boot-mark" aria-hidden>

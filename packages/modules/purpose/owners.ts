@@ -161,6 +161,7 @@ export function openOwnerChannel(
     const generate = (publish: boolean) => {
       const model = ctx.chat.modelFor?.({ roomTarget: target })
       return ctx.llm.generate({
+        usageContext: { target, persona: card.body, task: publish ? '生成私聊' : '私聊决策' },
         model: model ?? undefined,
         system: [
           card.body,

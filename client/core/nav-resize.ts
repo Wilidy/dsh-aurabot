@@ -11,7 +11,7 @@ export function sidebarBounds(available: number, mobile = false) {
 
 export function sidebarWidth(available: number, preferred: number | null, mobile = false) {
   const { min, max } = sidebarBounds(available, mobile)
-  return Math.max(min, Math.min(max, Math.round(preferred ?? (mobile ? 280 : 266))))
+  return Math.max(min, Math.min(max, Math.round(preferred ?? (mobile ? 280 : 221))))
 }
 
 export function attachSidebarResize(handle: HTMLElement, mobile: boolean) {

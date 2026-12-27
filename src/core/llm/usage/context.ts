@@ -41,12 +41,12 @@ function contentTokens(content: unknown): number {
 }
 
 export type ChatParts = Record<
-  'system' | 'persona' | 'speakers' | 'history' | 'tools' | 'other',
+  'system' | 'persona' | 'speakers' | 'history' | 'other',
   number
->
+> & Partial<Record<'definitions' | 'results' | 'tools', number>>
 
-function measure(request: ChatRequest, registered: Set<string>, counts?: ToolCounts, persona = '') {
-  const parts: ChatParts = { system: 0, persona: 0, speakers: 0, history: 0, tools: 0, other: 0 }
+function measure(request: ChatRequest, registered: Set<string>, counts?: ToolCounts, persona = '', dialogue = true) {
+  const parts: ChatParts = { system: 0, persona: 0, speakers: 0, history: 0, results: 0, other: 0 }
   const countPersona = (text: unknown) => {
     if (persona && typeof text === 'string' && text.includes(persona))
       parts.persona += estimateText(persona)
@@ -71,11 +71,11 @@ function measure(request: ChatRequest, registered: Set<string>, counts?: ToolCou
     }
     messageTokens += size
     if (role === 'assistant') parts.history += size
-    else if (role === 'tool') parts.tools += size
+    else if (role === 'tool') parts.results += size
     else if (role === 'developer' || source === 'runtime-context' || source === 'time-context')
       parts.system += size
     else if (
-      role === 'user' &&
+      dialogue && role === 'user' &&
       (!source || source === 'aurabot' || source === 'plugin' || source === 'user')
     ) {
       const blocks = Array.isArray(message.content) ? message.content : [message.content]
@@ -105,7 +105,7 @@ function measure(request: ChatRequest, registered: Set<string>, counts?: ToolCou
   }
   parts.persona = Math.min(parts.persona, systemTokens)
   parts.system += systemTokens - parts.persona
-  parts.tools += toolTokens + otherToolTokens
+  parts.definitions = toolTokens + otherToolTokens
   const inputTokens = systemTokens + messageTokens + toolTokens + otherToolTokens
   return {
     at: Date.now(),
@@ -118,6 +118,14 @@ function measure(request: ChatRequest, registered: Set<string>, counts?: ToolCou
     messageTokens,
     inputTokens,
     toolShare: inputTokens ? toolTokens / inputTokens : null,
+  }
+}
+
+export function estimateRequestParts(request: ChatRequest, persona = '', dialogue = false) {
+  try {
+    return measure(request, new Set(), undefined, persona, dialogue).parts
+  } catch {
+    return undefined
   }
 }
 

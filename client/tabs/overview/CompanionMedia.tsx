@@ -1,3 +1,5 @@
+import { previewKind } from '../../../packages/adapters/sandbox/web/preview.ts'
+import { MediaPlayer } from '../../core/ui/MediaPlayer.tsx'
 import React from '../../core/ui/react.ts'
 import { API } from '../../core/api/api.ts'
 import { type SandboxMessage } from '../../../packages/adapters/sandbox/protocol.ts'
@@ -17,11 +19,12 @@ export function content(message: SandboxMessage, query: string) {
     const file = /^\/_sandbox\/assets\/([\w-]+)$/.exec(String(attrs.url || ''))
     if (file) {
       const src = API + '/companion/media?message=' + encodeURIComponent(message.id) + '&id=' + file[1] + '&' + query
-      if (type === 'image') return <a href={src} target="_blank" rel="noreferrer" key={index}>
+      const preview = previewKind(type, attrs, file[1])
+      if (preview === 'image') return <a href={src} target="_blank" rel="noreferrer" key={index}>
         <img src={src} loading="lazy" alt={attrs.title || '图片'} />
       </a>
-      if (type === 'voice') return <audio controls preload="none" key={index} src={src} />
-      if (type === 'video') return <video controls playsInline preload="none" key={index} src={src} />
+      if (preview === 'voice' || preview === 'video') return <MediaPlayer key={index} src={src}
+        label={String(attrs.name || attrs.title || '')} video={preview === 'video'} />
       return <a key={index} download={attrs.title || '附件'} href={src}>{attrs.title || '下载附件'}</a>
     }
     return node.children?.length ? node.children.map(part) : attrs.content || attrs.name || '[' + type + ']'

@@ -252,7 +252,7 @@
   font-size: 12px;
   color: var(--sub);
 }
-.ab-root[data-scheme] .ab-group-picker .ab-picker-list button > small {
+.ab-root[data-scheme] .ab-group-picker .ab-picker-list button > small:not(.v2-local-dev) {
   padding: 2px 9px;
   border-radius: 999px;
   background: var(--sunk);
@@ -264,7 +264,7 @@
   background: var(--sunk);
   opacity: 0.64;
 }
-.ab-root[data-scheme] .ab-group-picker .ab-picker-list button:disabled > small {
+.ab-root[data-scheme] .ab-group-picker .ab-picker-list button:disabled > small:not(.v2-local-dev) {
   background: var(--off-bg);
   color: var(--off);
 }

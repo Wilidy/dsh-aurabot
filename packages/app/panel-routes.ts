@@ -206,7 +206,11 @@ export function registerPanel(
     try {
       return {
         ok: true,
-        ...(await usageReport({ range, from, to })),
+        ...(await usageReport({
+          range, from, to,
+          nameOf: room => directory.displayName(room) ||
+            (room.kind === 'private' ? directory.displayName({ ...room, kind: 'user' }) : ''),
+        })),
         latestContext: contextUsage.latest(),
       }
     } catch (error) {

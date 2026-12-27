@@ -9,8 +9,8 @@ type MoveBatch = { controller: AbortController; saved: GroupCatalog; preview: Gr
 
 export function useGroups(ready: boolean, revision: unknown, navigation: unknown) {
   const [tree, setTree] = useState(null as GroupCatalog | null)
-  const [picker, setPicker] = useState({ id: '' as string | null, search: '' })
-  const pick = (id: string, search = '') => setPicker({ id, search })
+  const [picker, setPicker] = useState({ id: '' as string | null, search: '', moduleId: '' })
+  const pick = (id: string | null, search = '', moduleId = '') => setPicker({ id, search, moduleId })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [query, setQuery] = useState(0)
@@ -188,14 +188,15 @@ export function useGroups(ready: boolean, revision: unknown, navigation: unknown
       })
       if (result.action === 'accept') return apply({ type: 'remove', id: row.id })
     }
-    function pickRoot(search = '') {
+    function pickRoot(search = '', moduleId = '') {
       if (!tree && error) {
         toast('正在重新读取插件分组', 'ok')
         refresh()
       }
-      setPicker({ id: null, search })
+      pick(null, search, moduleId)
     }
-    return { tree, picker: picker.id ?? tree?.rootId, pickerSearch: picker.search, pick, pickRoot, selected, busy, moving: !!moves.current, move, error, dirty, refresh, locateCopy, apply, add, show, renameGroup, removeGroup, empty }
+    return { tree, picker: picker.id ?? tree?.rootId, pickerSearch: picker.search, pickerModule: picker.moduleId,
+      pick, pickRoot, selected, busy, moving: !!moves.current, move, error, dirty, refresh, locateCopy, apply, add, show, renameGroup, removeGroup, empty }
   }
   return { tree, connect }
 }

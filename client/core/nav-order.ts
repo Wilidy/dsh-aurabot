@@ -1,3 +1,5 @@
+import { navSections } from './nav-sections.ts'
+
 export type Order = { groups: string[]; items: Record<string, string[]>; workbench: string[] }
 export const emptyOrder = (): Order => ({ groups: [], items: {}, workbench: [] })
 export function mergedOrder(defaults: string[], saved: string[] = []) {
@@ -38,7 +40,10 @@ export function resetOrder(state: Order, scope?: string): Order {
   if (scope === 'groups' || scope === 'workbench') return { ...state, [scope]: [] }
   const items = { ...state.items }
   delete items[scope]
-  if (scope === '控制台')
+  if (scope === 'sections') {
+    for (const section of navSections) delete items[section.id]
+  }
+  if (scope === '控制台' || scope === 'sections')
     for (const key of Object.keys(items)) if (key.startsWith('global-position:')) delete items[key]
   return { ...state, items }
 }
@@ -64,6 +69,13 @@ export function readOrder(): Order {
     if ('人格与聊天' in items) {
       items['内置插件'] ??= items['人格与聊天']
       delete items['人格与聊天']
+    }
+    if (items['控制台']) {
+      for (const { id, tabs } of navSections) {
+        const previous = items['控制台'].filter(tab => tabs.includes(tab))
+        if (previous.length) items[id] ??= previous
+      }
+      delete items['控制台']
     }
     const workbench = strings(data.workbench)
     return {

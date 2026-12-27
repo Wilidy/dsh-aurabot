@@ -10,9 +10,6 @@
 .ab-voice-panel .voice-error {
   color: var(--ab-err, #d9534f);
 }
-.ab-voice-panel .voice-player {
-  height: 32px;
-}
 .ab-voice-panel .voice-warning {
   margin-bottom: 8px;
 }
@@ -28,12 +25,4 @@
   right: 8px;
   top: 8px;
   z-index: 2;
-}
-
-.voice-preview-result {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
 }

@@ -1,4 +1,4 @@
-export type Portion = { key: string; label: string; value: number; note?: string; open?: () => void }
+export type Portion = { key: string; label: string; value: number; note?: string; details?: () => import('react').ReactNode }
 
 const palette = [
   'var(--plot-main, var(--acc))', 'var(--plot-secondary, var(--ok))', 'var(--plot-third, var(--warn))',

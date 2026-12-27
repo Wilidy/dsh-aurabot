@@ -287,6 +287,7 @@ test('聊天请求只结算一次，分项含缓存与输出，区间加总守�
         ],
       },
       { role: 'assistant', content: '旧回答' },
+      { role: 'tool', content: [{ type: 'text', text: '工具私密结果' }] },
     ],
     tools: [{ name: 'shell' }],
   }
@@ -307,12 +308,12 @@ test('聊天请求只结算一次，分项含缓存与输出，区间加总守�
   assert.equal(after.runs - before.runs, 1)
   const r = await usage.usageReport()
   for (const range of [r.current, r.ranges.today]) {
-    assert.ok(range.chatParts.persona && range.chatParts.history && range.chatParts.tools)
+    assert.ok(range.chatParts.persona && range.chatParts.history && range.chatParts.definitions && range.chatParts.results)
     assert.equal(
       Object.values(range.chatParts).reduce((sum, n) => sum + n, 0),
       range.byModule.find((m) => m.key === '聊天').totalTokens,
     )
-    assert.doesNotMatch(JSON.stringify(range), /群友原文|独特人设/)
+    assert.doesNotMatch(JSON.stringify(range), /群友原文|独特人设|工具私密结果/)
   }
   const fallback = context.settle(
     {
@@ -380,4 +381,25 @@ test('工具后续调用按注册插件归属，旧聊天输入不补造分项',
   assert.equal(after.chatParts.unknown - before.chatParts.unknown, 45)
   assert.equal(after.chatParts.output - before.chatParts.output, 8)
   assert.equal(after.totalTokens - before.totalTokens, 129)
+})
+
+test('主动私聊按收件人记录决策和生成，不从系统会话或消息内容推断联系人', async () => {
+  const dsh = fakeDsh([
+    { type: 'text-delta', index: 0, text: '好' },
+    { type: 'usage', usage: { inputTokens: 90, outputTokens: 10 } },
+    { type: 'finish', reason: { kind: 'stop' } },
+  ])
+  const call = (id, task) => askModel(dsh, {
+    module: 'purpose', text: '私聊内容不应出现在用量里', system: '保密设定和指令',
+    usageContext: { target: { type: 'private', id, botId: 'test', platform: 'qq' }, task, persona: '保密设定' },
+    model: { provider: 'local', model: 'example' },
+  })
+  await Promise.all([call('100', '生成私聊'), call('200', '私聊决策'), call('100', '私聊决策')])
+  await usage.recordUsage({ module: 'purpose', chat: 'system:purpose:old#qq/test', usage: { inputTokens: 3 } })
+  const { details } = (await snap()).modules.find(m => m.moduleId === 'purpose')
+  assert.deepEqual(details.rooms.map(r => [r.id, r.totalTokens]), [['100', 200], ['200', 100], ['', 3]])
+  assert.equal(details.tasks[0].key, '私聊决策')
+  assert.ok(details.parts.persona > 0)
+  assert.equal(details.parts.unknown, 3)
+  assert.doesNotMatch(JSON.stringify(details), /私聊内容|保密设定|system:purpose/)
 })

@@ -42,3 +42,23 @@
 .ab-usage-days li>small {min-height: 14px;color: var(--sub);font-size: 11px;text-align: center;white-space: nowrap}
 .ab-usage-days li[data-on]>small {color: var(--ink);font-weight: 600}
 .ab-usage-days figcaption {position: absolute;inset: 20px 0 20px;display: grid;place-items: center;color: var(--sub);font-size: 12px;pointer-events: none}
+.ab-root .ab-usage-list {
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 10px;
+  margin: 5px 0 10px 14px; padding: 8px 10px 10px 14px; border-left: 2px solid var(--t-line);
+  font-size: .9em; line-height: 1.45;
+}
+.ab-usage-list > * { min-width: 0; }
+.ab-usage-list > button { justify-self: start; }
+.ab-usage-list ol { list-style: none; padding: 0; margin: 0; }
+.ab-usage-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 0; }
+.ab-usage-list li + li { border-top: 1px solid var(--t-line); }
+.ab-usage-list li > div:first-child { flex: 1 1 7em; min-width: 0; overflow-wrap: anywhere; }
+.ab-usage-list li > div:last-child { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
+.ab-usage-list small { display: block; color: var(--sub); font-size: .9em; }
+.ab-usage-list li b { color: var(--ink); font-weight: 600; }
+.ab-usage-pages { display: flex; gap: 6px; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+@container breakdown (max-width: 32em) {
+  .ab-root .ab-usage-list { margin-left: 0; padding-inline: 6px 0; }
+  .ab-root .ab-plot-body:has(.ab-plot-group) { grid-template-columns: minmax(0, 1fr); }
+  .ab-root .ab-plot-body:has(.ab-plot-group) figure > svg { max-width: 120px; }
+}

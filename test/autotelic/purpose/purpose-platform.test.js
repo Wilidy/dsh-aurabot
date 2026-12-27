@@ -160,6 +160,8 @@ test('主人私聊按平台、机器人登录身份及人格投递，失效的�
   assert.equal((await purpose.fire()).outcome, 'select-owner')
   assert.deepEqual(purpose.targets(), targets)
   assert.equal((await purpose.fire('手动', bob)).outcome, 'sent')
+  assert.deepEqual(prompts.at(-1).usageContext.target, bob)
+  assert.equal(prompts.at(-1).usageContext.task, '生成私聊')
   assert.match(prompts.at(-1).system, /你喜欢听音乐/)
   assert.doesNotMatch(prompts.at(-1).system, /表达设置 work/)
   assert.deepEqual(sent, [

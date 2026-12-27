@@ -55,7 +55,7 @@ export function adapterNavigation(
     fallback
   return {
     sidebarLabel: protocol + ' · ' + bot + (accountOrder ? '（实例 ' + accountOrder + '）' : ''),
-    compactAccount: bot === '未连接' ? protocol : (protocol === 'OneBot v11' ? 'OneBot' : protocol) + ' · ' + bot,
+    compactAccount: bot === '未连接' ? protocol : protocol + ' · ' + bot,
     accountOrder,
   }
 }

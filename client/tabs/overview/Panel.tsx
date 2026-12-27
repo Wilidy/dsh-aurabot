@@ -1,4 +1,5 @@
 import { platformSearch } from '../../core/canvas.ts'
+import { adapterLabel } from '../../core/ui/adapter-label.ts'
 import React from '../../core/ui/react.ts'
 import { Button } from '../../openaffectui/ui/Button.tsx'
 import {
@@ -237,7 +238,7 @@ export function Overview({
                             </span>
                             <small>
                               <span>
-                                {[row.instanceId?.startsWith('adapter-onebot') ? 'OneBot v11' : row.platformText,
+                                {[adapterLabel({ id: row.instanceId, name: row.platformText }),
                                   row.platform !== 'sandbox' && row.displayId].filter(Boolean).join(' · ')}
                               </span>
                               <span>人格：{row.personaName}</span>

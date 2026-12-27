@@ -35,7 +35,7 @@
 .ab-root[data-scheme] .ab-content>.ab-view:not(:has(>.ab-view-heading)) {padding-top: 18px}
 .ab-root[data-scheme] .ab-view:is([data-page=overview],[data-page=market])>:is(.ab-view-heading,.ab-capabilities) {display: none}
 .ab-root[data-scheme] .ab-content>.ab-view:is([data-page=overview],[data-page=market]) {padding-top: 0}
-.ab-root[data-scheme] .ab-wrap {position: relative;grid-template-columns: var(--ab-nav-width,266px) minmax(0,1fr);gap: 12px;padding: 12px;transition: grid-template-columns 220ms var(--t-ease)}
+.ab-root[data-scheme] .ab-wrap {position: relative;grid-template-columns: var(--ab-nav-width,221px) minmax(0,1fr);gap: 12px;padding: 12px;transition: grid-template-columns 220ms var(--t-ease)}
 .ab-root[data-scheme] .ab-wrap[data-nav-resizing] {transition: none}
 .ab-root [data-nav-resizing] {cursor: col-resize;user-select: none;-webkit-user-select: none}
 .ab-root .v2-nav-resize {
@@ -105,7 +105,7 @@
 @supports (width:1cqw){
     .ab-root .v2-nav button:focus-visible .v2-nav-name>span {width: max-content;animation: ab-nav-read 3s linear 2 alternate}
   @media (hover:hover) and (pointer:fine) {
-    .ab-root .v2-nav .v2-item:hover .v2-nav-name>span {width: max-content;animation: ab-nav-read 3s linear 2 alternate}
+    .ab-root .v2-nav :is(.v2-item,.v2-folder-link):hover .v2-nav-name>span {width: max-content;animation: ab-nav-read 3s linear 2 alternate}
   }
 }
 .ab-root .v2-nav .v2-item>button:first-child:hover,.ab-root .v2-nav .v2-group-head>button:hover {background: var(--t-tint);color: var(--ink)}

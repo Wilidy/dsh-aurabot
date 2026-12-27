@@ -1,3 +1,4 @@
+import { disposeMediaPlayers } from '../../../../client/core/ui/media-playback.ts'
 import type { SandboxMessage, SandboxSnapshot } from '../protocol.ts'
 import {
   log,
@@ -264,6 +265,7 @@ const earlier = document.querySelector<HTMLButtonElement>('#earlier')!
 function trim(row: Element) {
   if (view.menuTrigger && row.contains(view.menuTrigger)) closeMenu()
   rows.delete(row.getAttribute('data-id')!)
+  disposeMediaPlayers(row)
   row.remove()
 }
 latest.onclick = connect
@@ -298,7 +300,7 @@ earlier.onclick = async () => {
 let stream: EventSource
 function connect() {
   closeMenu()
-  log.querySelectorAll<HTMLMediaElement>('video,audio').forEach(node => node.pause())
+  disposeMediaPlayers(log)
   latest.hidden = true
   stream?.close()
   snapshotVersion++
@@ -313,6 +315,7 @@ function connect() {
     closeMenu()
     snapshotVersion++
     earlier.hidden = !state.hasEarlier
+    disposeMediaPlayers(log)
     log.replaceChildren()
     rows.clear()
     view.self = state.self

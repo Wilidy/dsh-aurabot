@@ -1,3 +1,4 @@
+import { VoicePreview } from './VoicePreview.tsx'
 import React, { useState } from '../../../../client/core/ui/react.ts'
 import { FieldControl } from '../../../../client/openaffectui/ui/FieldControl.tsx'
 import { post } from '../../../../client/core/api/api.ts'
@@ -17,7 +18,6 @@ function Voice({ st, draft, setDraft, toast, reload, go, extensions = [], runtim
   const [src, setSrc] = useState('')
   const [busy, setBusy] = useState(false)
   const [start, setStart] = useState(0)
-  const [seconds, setSeconds] = useState('')
   const [selectedExt, setSelectedExt] = useState('')
   const currentEngine = draft.voice.engine || 'voxcpm'
   const activeValue = selectedExt || currentEngine
@@ -144,51 +144,37 @@ function Voice({ st, draft, setDraft, toast, reload, go, extensions = [], runtim
             <VoiceKeyPool key={'pool:' + poolId} id={poolId} draft={draft} setDraft={setDraft} />
           </div>
         ) : null}
-        <Row label="试听" hint={runtimeHint || '试听当前设置，不会发到聊天中。'}>
-          <FieldControl
-            className="ab-input"
-            aria-label="试听文字"
-            value={txt}
-            onChange={(e) => setTxt(e.target.value)}
-          />
-          <Btn
-            disabled={!!runtimeHint || busy || !txt.trim()}
-            small
-            onClick={async () => {
-              setBusy(true)
-              setStart(performance.now())
-              setSeconds('')
-              setSrc('')
-              try {
-                const r = await post('/voice/test', { text: txt, voice: draft.voice })
-                if (!r.ok) throw Error(r.message || '试听失败')
-                setSrc('data:' + r.mime + ';base64,' + r.data)
-              } catch (error) {
-                toast(String(error.message || error))
-              } finally {
-                setBusy(false)
-              }
-            }}
-          >
-            {busy ? '正在生成…' : '播放试听'}
-          </Btn>
-        </Row>
-        {src && (
-          <div className="voice-preview-result">
-            {seconds && <span>试听耗时 {seconds} 秒</span>}
-            <audio
-              key={src}
-              src={src}
-              controls
-              autoPlay
-              className="voice-player"
-              onCanPlay={() =>
-                setSeconds((value) => value || ((performance.now() - start) / 1000).toFixed(2))
-              }
-              onError={() => toast('浏览器无法播放返回的音频')}
+        <Row className="ab-voice-preview-row" label="试听" hint={runtimeHint || '试听当前设置，不会发到聊天中。'}>
+          <div className="voice-preview-input">
+            <FieldControl
+              className="ab-input"
+              aria-label="试听文字"
+              value={txt}
+              onChange={(e) => setTxt(e.target.value)}
             />
+            <Btn
+              disabled={!!runtimeHint || busy || !txt.trim()}
+              small
+              onClick={async () => {
+                setBusy(true)
+                setStart(performance.now())
+                setSrc('')
+                try {
+                  const r = await post('/voice/test', { text: txt, voice: draft.voice })
+                  if (!r.ok) throw Error(r.message || '试听失败')
+                  setSrc('data:' + r.mime + ';base64,' + r.data)
+                } catch (error) {
+                  toast(String(error.message || error))
+                } finally {
+                  setBusy(false)
+                }
+              }}
+            >
+              {busy ? '正在生成…' : '播放试听'}
+            </Btn>
           </div>
-        )}
+        </Row>
+        {src && <VoicePreview src={src} start={start} />}
       </Card>
       <Card title="什么时候发语音" collapsible>
         <Row label="短回复变语音的概率">{f.percent('voice.autoChance')}</Row>

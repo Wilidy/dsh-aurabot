@@ -147,7 +147,7 @@
 .ab-root .companion-feed article[aria-busy=true] .chb-time {opacity: .72}
 .ab-root .companion-feed article[aria-busy=true] {border-style: dashed}
 .ab-root .companion-feed .chb-label {display: block;margin-bottom: .2em}
-.ab-root .companion-feed article :is(img,video,audio) {display: block;max-width: 100%;max-height: 34dvh;border-radius: 12px}
+.ab-root .companion-feed article img {display: block;max-width: 100%;max-height: 34dvh;border-radius: 12px}
 .ab-root .companion-feed article small {display: block;white-space: normal;border-left: 2px solid var(--acc);padding-left: 8px}
 .ab-root .companion-feed time {font: 12px/1.8 var(--ab-mono)}
 .ab-root .companion-room .companion-latest {position: absolute;right: 12px;bottom: 8px;border-radius: 50%;padding: 10px;background: var(--surface)}

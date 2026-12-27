@@ -1,4 +1,5 @@
-import { showOriginal } from './preview.ts'
+import { createMediaPlayer, disposeMediaPlayers } from '../../../../client/core/ui/media-playback.ts'
+import { showOriginal, previewKind } from './preview.ts'
 import { feedRow } from './feed-row.ts'
 import type { SandboxMessage } from '../protocol.ts'
 import type { Element as MessageElement } from '../../../../src/types/core/element.ts'
@@ -11,57 +12,6 @@ function markdownSource(node: MessageElement): string {
   if (node.type === 'text') return String(node.attrs.content ?? '')
   if (node.type === 'br') return '\n'
   return (node.children ?? []).map(markdownSource).join('')
-}
-
-function voicePlayer(audio: HTMLAudioElement, fallback: HTMLAnchorElement) {
-  const player = document.createElement('div')
-  player.className = 'voice-player'
-  const play = document.createElement('button')
-  play.type = 'button'
-  play.textContent = '▶'
-  play.setAttribute('aria-label', '播放语音')
-  const seek = document.createElement('input')
-  seek.type = 'range'
-  seek.min = '0'
-  seek.max = '0'
-  seek.step = '0.1'
-  seek.value = '0'
-  seek.setAttribute('aria-label', '语音播放进度')
-  seek.disabled = true
-  const elapsed = document.createElement('time')
-  const clock = (s: number) =>
-    Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0')
-  const refresh = () => {
-    const duration = Number.isFinite(audio.duration) ? audio.duration : 0
-    elapsed.textContent = clock(audio.currentTime) + ' / ' + clock(duration)
-    seek.disabled = !duration
-    seek.max = String(duration)
-    seek.value = String(audio.currentTime)
-    play.dataset.playing = String(!audio.paused)
-    play.textContent = ''
-    play.setAttribute('aria-label', audio.paused ? '播放语音' : '暂停语音')
-  }
-  audio.controls = false
-  audio.hidden = true
-  for (const ev of ['loadedmetadata', 'durationchange', 'timeupdate', 'play', 'pause', 'ended'])
-    audio.addEventListener(ev, refresh)
-  play.onclick = () => {
-    if (audio.paused)
-      audio.play().catch(() => {
-        status.textContent = '语音播放失败，请重试'
-      })
-    else audio.pause()
-  }
-  seek.oninput = () => {
-    audio.currentTime = Number(seek.value)
-  }
-  audio.onerror = () => {
-    fallback.textContent = '语音无法预览 · 打开附件'
-    player.replaceWith(fallback)
-  }
-  player.append(play, seek, elapsed, audio)
-  refresh()
-  return player
 }
 
 function bindImagePreview(image: HTMLImageElement) {
@@ -114,45 +64,32 @@ function renderMessage(bubble: HTMLElement, message: SandboxMessage) {
       link.target = '_blank'
       link.rel = 'noopener noreferrer'
       if (url.origin === location.origin) link.download = label
-      let preview = tag
-      if (tag === 'file') {
-        const mime = String(attrs.mime || attrs['mime-type'] || '')
-          .toLowerCase()
-          .split(';')[0]
-          .trim()
-        const videoName = /\.(?:mp4|m4v|webm|ogv|mov)$/i
-        const untyped = !mime || mime === 'application/octet-stream'
-        if (
-          mime.startsWith('video/') ||
-          (untyped && (videoName.test(label) || videoName.test(url.pathname)))
-        )
-          preview = 'video'
-        else if (mime.startsWith('image/') || (untyped && /\.(?:png|jpe?g|webp|gif|avif)$/i.test(label))) preview = 'image'
-        else if (mime.startsWith('audio/') || (untyped && /\.(?:mp3|wav|m4a|ogg|flac|aac)$/i.test(label))) preview = 'voice'
-        else {
-          bubble.append(link)
-          return
+      const preview = previewKind(tag, attrs, url.pathname)
+      if (preview === 'file') {
+        bubble.append(link)
+        return
+      }
+      if (preview === 'image') {
+        const image = document.createElement('img')
+        image.alt = label
+        bindImagePreview(image)
+        image.onerror = () => {
+          link.textContent = label + '无法预览 · 打开附件'
+          image.replaceWith(link)
         }
-      }
-      const media =
-        preview === 'image'
-          ? document.createElement('img')
-          : document.createElement(preview === 'video' ? 'video' : 'audio')
-      if (media instanceof HTMLImageElement) {
-        media.alt = label
-        bindImagePreview(media)
+        image.src = url.href
+        bubble.append(image)
       } else {
-        media.controls = true
-        media.preload = 'none'
-        media.setAttribute('aria-label', label)
+        const player = createMediaPlayer({
+          src: url.href, video: preview === 'video', label,
+          onError() {
+            link.textContent = label + '无法预览 · 打开附件'
+            player.root.replaceWith(link)
+            player.dispose()
+          },
+        })
+        bubble.append(player.root)
       }
-      if (media instanceof HTMLVideoElement) media.playsInline = true
-      media.onerror = () => {
-        link.textContent = label + '无法预览 · 打开附件'
-        media.replaceWith(link)
-      }
-      media.src = url.href
-      bubble.append(media instanceof HTMLAudioElement ? voicePlayer(media, link) : media)
     } else if (tag === 'sandbox:markdown' && message.direction === 'out') {
       const block = document.createElement('div')
       block.className = 'sandbox-markdown'
@@ -321,7 +258,10 @@ export function append(
   }
   const previous = rows.get(message.id)
   if (view.menuTrigger && previous?.contains(view.menuTrigger)) closeMenu()
-  if (previous) previous.replaceWith(row)
+  if (previous) {
+    disposeMediaPlayers(previous)
+    previous.replaceWith(row)
+  }
   else if (prepend) target.prepend(row)
   else target.append(row)
   rows.set(message.id, row)

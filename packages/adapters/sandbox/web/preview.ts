@@ -21,22 +21,17 @@ export function showOriginal(url: string, container: Element = document.body) {
   return () => dialog.close()
 }
 
-export function exclusivePlayback(root: HTMLElement) {
-  let active: HTMLMediaElement | null = null
-  function play(e: Event) {
-    if (!(e.target instanceof HTMLMediaElement)) return
-    if (active !== e.target) active?.pause()
-    active = e.target
+export function previewKind(type: string, attrs: Record<string, unknown>, pathname: string) {
+  if (type !== 'file') return type
+  const mime = String(attrs.mime || attrs['mime-type'] || '').toLowerCase().split(';')[0].trim()
+  if (mime.startsWith('video/')) return 'video'
+  if (mime.startsWith('image/')) return 'image'
+  if (mime.startsWith('audio/')) return 'voice'
+  if (mime && mime !== 'application/octet-stream') return 'file'
+  for (const name of [String(attrs.name || attrs.title || ''), pathname]) {
+    if (/\.(?:mp4|m4v|webm|ogv|mov)$/i.test(name)) return 'video'
+    if (/\.(?:png|jpe?g|webp|gif|avif)$/i.test(name)) return 'image'
+    if (/\.(?:mp3|wav|m4a|ogg|flac|aac)$/i.test(name)) return 'voice'
   }
-  function release(e: Event) {
-    if (active === e.target) active = null
-  }
-  root.addEventListener('play', play, true)
-  root.addEventListener('pause', release, true)
-  return () => {
-    active?.pause()
-    active = null
-    root.removeEventListener('play', play, true)
-    root.removeEventListener('pause', release, true)
-  }
+  return 'file'
 }

@@ -1,4 +1,4 @@
-import { exclusivePlayback } from './preview.ts'
+import { exclusivePlayback } from '../../../../client/core/ui/media-playback.ts'
 
 function applyAppearance(values: URLSearchParams) {
   const scheme = values.get('scheme') || 'default'

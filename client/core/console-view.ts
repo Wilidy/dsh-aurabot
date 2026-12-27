@@ -1,3 +1,4 @@
+import { isValidPersonaId } from '../../src/persona/frontmatter.ts'
 import { sandboxAdapterId } from '../../src/core/bot/sandbox.ts'
 import type { GroupCatalog } from './canvas.ts'
 
@@ -35,6 +36,15 @@ export function conversationPatch() {
   }
 }
 
+const editorPrefix = 'character:edit:'
+export const personaEditorRoute = (id: string) => editorPrefix + id
+
+export function personaEditorId(route: string) {
+  const id = route.startsWith(editorPrefix) ? route.slice(editorPrefix.length) : ''
+  return isValidPersonaId(id) ? id : ''
+}
+
 export function visibleRoute(id: string) {
+  if (id.startsWith(editorPrefix) && !personaEditorId(id)) return 'character'
   return id === 'page:/sandbox' || id === 'ext:' + sandboxAdapterId ? 'overview' : id
 }

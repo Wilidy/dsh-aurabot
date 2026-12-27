@@ -20,6 +20,7 @@ import segments from '../../affectui/segments.css'
 import dialog from '../../affectui/dialog.css'
 import themeBridge from '../../affectui/canvas.css'
 import coverFlow from '../../affectui/cover-flow.css'
+import mediaPlayer from './media-player.css'
 import visuals from './visuals.css'
 import chatBar from './chat-bar.css'
 import canvasTheme from './canvas-theme.css'
@@ -61,6 +62,7 @@ export const CSS = [
   coverFlow,
   themeBridge,
   chatBar,
+  mediaPlayer,
   dependencies,
   typographyCss('.ab-root'),
 ].join('\n')

@@ -1,10 +1,11 @@
+import { exclusivePlayback } from '../core/ui/media-playback.ts'
 import { CompanionStatus } from '../tabs/overview/Activity.tsx'
 import { platformSearch } from '../core/canvas.ts'
 import { useGroups } from '../core/use-groups.ts'
 import { Feedback } from '../core/ui/Feedback.tsx'
 import { PointerLight } from '../core/ui/PointerLight.tsx'
 import { createFeedback } from '../core/ui/feedback-channel.ts'
-import { visibleRoute } from '../core/console-view.ts'
+import { personaEditorId, visibleRoute } from '../core/console-view.ts'
 import React from '../core/ui/react.ts'
 import { Button } from '../openaffectui/ui/Button.tsx'
 import { CanvasArtwork } from '../core/ui/CanvasArtwork.tsx'
@@ -76,6 +77,7 @@ function AurabotPage() {
       return 'overview'
     }
   })
+  const personaId = personaEditorId(tab)
   const [feedback] = useState(createFeedback)
   const toast = feedback.toast
   const [startFailure, setStartFailure] = useState(
@@ -153,6 +155,11 @@ function AurabotPage() {
       if (focusId === 'ab-adapter-chat') setAdapterChatTab(id)
       return true
     }
+    const returningToDeck = !fromHistory && id === 'character' && !!personaId
+    if (returningToDeck && window.history?.state?.aurabotRoute?.from === 'character') {
+      history.back()
+      return true
+    }
     if (!(await confirmLeave())) return false
     if (id === 'manage' || id === 'commands') {
       manageEntry.current =
@@ -168,7 +175,8 @@ function AurabotPage() {
       const url = new URL(location.href)
       url.searchParams.set('aurabotTab', id)
       url.searchParams.delete('aurabotAccess')
-      history.pushState(
+      if (returningToDeck) history.replaceState(history.state, '', url)
+      else history.pushState(
         {
           ...history.state,
           aurabotRoute: { index: ++routeIndex.current, from: tab },
@@ -180,7 +188,7 @@ function AurabotPage() {
     if (guide !== 'tour') rememberPageCoverage(document.getElementById?.('aurabot-content'))
     setTab(id)
     try {
-      localStorage.setItem('aurabot.tab', id)
+      localStorage.setItem('aurabot.tab', personaEditorId(id) ? 'character' : id)
     } catch {}
     return true
   }
@@ -227,10 +235,15 @@ function AurabotPage() {
   const commandEditName = String(tab).startsWith('cmd:') ? tab.slice(4) : ''
   const debugRoute = /^tool-debug:(overview|manage):([^:]+):(.+)$/.exec(String(tab))
   const navTabId = commandEditName || tab === 'commands' || debugRoute ? 'manage'
-    : tab
+    : personaId ? 'character' : tab
 
   const [instanceList, setInstanceList] = useState('')
   const { tree: folderTree, connect: connectGroups } = useGroups(ready, configRevRef.current, boot?.navigationRevision)
+  const panel = useRef(null)
+  const loaded = !!(ready && st && draft)
+  useEffect(() => {
+    if (loaded && panel.current) return exclusivePlayback(panel.current)
+  }, [loaded])
   if (!ready || !st || !draft) {
     return renderPanelStartup({ data, preferences, navTabId, go, feedback })
   }
@@ -238,7 +251,7 @@ function AurabotPage() {
   const actions = createPluginActions({ data, edits, toast, go, setGuide, setStartFailure, setTransition })
   const { reloadAccounts, closeGuide } = actions
   const page = resolvePanelPage({
-    data, folderTree, tab, navTabId, commandEditName, debugRoute, startFailure, aliases, overviewMode,
+    data, folderTree, tab, navTabId, personaId, commandEditName, debugRoute, startFailure, aliases, overviewMode,
   })
   const {
     cfg, rows, mods, pageId, navTabs, selected, pageTitle, featuredPage, ambient, showCrumbTitle, group,
@@ -260,6 +273,7 @@ function AurabotPage() {
   }
   return (
     <div
+      ref={panel}
       className="ab-root"
       onClickCapture={rememberTrigger}
       data-theme-mark={preferences.brand.icon ? '' : undefined}
@@ -337,6 +351,7 @@ function AurabotPage() {
             tour={showTour ? tourSection(tourStep) : null}
             canvas={canvas}
             tabs={sidebarTabs}
+            route={navTabId}
             cur={activeSidebarId ? sidebarTabs.find(t => t.id === activeSidebarId) || selected : selected}
             go={go}
             mods={mods}

@@ -31,7 +31,7 @@ interface Options {
   isOwner: (session: SessionLike) => boolean
   authority?: (session: SessionLike) => number
   tools: (where: Where, options: { turn: symbol; current: () => boolean }) => TurnTool[]
-  generate: (prompt: SessionPrompt, tools: ToolTurn) => Promise<string>
+  generate: (prompt: SessionPrompt & { usageContext: { target: Target } }, tools: ToolTurn) => Promise<string>
 }
 export interface Dialogue {
   respond(
@@ -68,7 +68,7 @@ export function createDialogue(options: Options): Dialogue {
       const turn = Symbol()
       const owner = () => active() && options.isOwner(session)
       return withSessionOwner(sessionId, owner, (live) =>
-        options.generate(prompt, {
+        options.generate({ ...prompt, usageContext: { target: session.target } }, {
           active: () => live() && active(),
           beforeTool,
           available: () => {

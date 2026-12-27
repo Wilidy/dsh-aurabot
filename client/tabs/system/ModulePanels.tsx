@@ -4,6 +4,7 @@ import { dependencyRows } from '../../core/ui/database-status.ts'
 import { Disclosure } from '../../core/ui/Disclosure.tsx'
 import { DependencyActions } from './DependencyActions.tsx'
 import { instanceTab } from '../../core/nav-tabs.ts'
+import { adapterLabel } from '../../core/ui/adapter-label.ts'
 import React, { useState, useEffect, useRef } from '../../core/ui/react.ts'
 import { get, panelGet, post } from '../../core/api/api.ts'
 import { copy } from '../../core/ui/format.ts'
@@ -40,7 +41,7 @@ function ModuleRow({ m, st, toast, reload, go, canvas, rename, removeConfigurati
   const [open, setOpen] = useState(false)
   const [menu, setMenu] = useState(false)
   const config = canvas.tree?.instances.find(row => row.moduleId === m.id && row.instance === (m.instance || ''))
-  const label = (config && canvas.labelOf(config)) || m.name
+  const label = (config && canvas.labelOf(config)) || (m.kind === 'adapter' ? adapterLabel(m) : m.name)
   const settings = config ? instanceTab(config) : pluginSettingsTab(m.id, m.kind, st)
   const capabilities = [
     { label: '服务', rows: m.services?.filter(name => name !== 'database-backend') },

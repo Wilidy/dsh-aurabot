@@ -81,6 +81,7 @@ export interface LlmFacade {
   readonly generateVideo: GenerateVideo
   readonly config: { readonly model: ChatModelConfig }
   generate(options: {
+    usageContext?: { target: Target; task?: string; persona?: string }
     text: string
     system?: string
     sessionId?: string

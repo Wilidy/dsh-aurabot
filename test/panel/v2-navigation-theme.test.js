@@ -38,9 +38,10 @@ test('插件部件只作用于对应的主题，样式和 SVG 支持原有的校
     assert.equal(validTheme('ext-check', { ...candidate, styles }), false)
 })
 
-test('桌面侧栏默认 266px，拖动范围从 140px 到可用宽度的一半', () => {
+test('桌面侧栏默认 221px，拖动范围从 140px 到可用宽度的一半', () => {
   assert.deepEqual(sidebarBounds(1345), { min: 140, max: 672 })
-  assert.equal(sidebarWidth(1345, null), 266)
+  assert.equal(sidebarWidth(1345, null), 221)
+  assert.equal(sidebarWidth(1345, 266), 266)
   assert.equal(sidebarWidth(1345, -10), 140)
   assert.equal(sidebarWidth(1345, 900), 672)
   assert.equal(sidebarWidth(1345, 213), 213)

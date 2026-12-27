@@ -172,14 +172,21 @@
 .ab-root .ab-plot-item:is(:focus-visible,[data-active]) { background: var(--acc-wash); outline-offset: -2px; }
 .ab-root .ab-plot-item i { grid-area: swatch; width: 9px; height: 9px; border-radius: 50%; }
 .ab-root .ab-plot-item > span { grid-area: name; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ab-root .ab-plot-item[data-link] > span { color: var(--acc); }
+.ab-root .ab-plot-group .ab-disclosure-toggle {
+  width: 100%; gap: 0; margin: 0; padding: 0 6px 0 0; color: var(--ink); font-size: inherit;
+  transition: background-color .16s ease;
+}
+.ab-root .ab-plot-group[data-active] .ab-disclosure-toggle,
+.ab-root .ab-plot-group [data-expanded] > .ab-disclosure-toggle { background: var(--acc-wash); }
+.ab-root .ab-plot-group .ab-plot-item { box-sizing: border-box; min-width: 0; flex: 1; }
+.ab-root .ab-plot-group .acc-chev { color: var(--sub); }
 .ab-root .ab-plot-item b, .ab-root .ab-plot-item small { font-family: var(--ab-mono); text-align: right; font-variant-numeric: tabular-nums; }
 .ab-root .ab-plot b { white-space: nowrap; }
 .ab-root .ab-count-short { display: none; }
 .ab-root .ab-plot-item b { grid-area: value; font-weight: 550; }
 .ab-root .ab-plot-item small { grid-area: ratio; font-size: .87em; color: var(--sub); }
-.ab-root .ab-plot-more .ab-disclosure-toggle { margin-inline-start: auto; font-size: .9em; min-height: 36px; color: var(--acc); }
-.ab-root .ab-plot-more .ab-disclosure-body > div {
+.ab-root .ab-plot-more > .ab-disclosure-toggle { margin-inline-start: auto; font-size: .9em; min-height: 36px; color: var(--acc); }
+.ab-root .ab-plot-more > .ab-disclosure-body > div {
   max-height: min(19em, 44dvh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
 }
 .ab-root .ab-plot .ab-plot-caption {

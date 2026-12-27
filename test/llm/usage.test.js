@@ -178,3 +178,43 @@ test('记忆明细是合计的子集，不从旧的后台记录猜任务名', as
   assert.equal(r.totalTokens, 150)
   assert.equal(r.runs, 3)
 })
+
+test('插件内按会话、模型、任务和输入输出分别对账，跨账号同号群与旧数据分开', async () => {
+  const first = 'group:42#qq/a'
+  const second = 'group:42#qq/b'
+  const add = (chat, model, task, module = 'chat', at = now) =>
+    u.recordUsage({ module, chat, provider: 'local', model, task, at, usage: sample,
+      parts: { system: 2, tools: 5, speakers: 1, persona: 1, history: 0, other: 0 } })
+  add(first, 'one', '对话')
+  add(first, 'two', '对话')
+  add(second, 'one', '')
+  add('private:42#qq/a', 'one', '')
+  add('', 'one', '')
+  add(first, 'one', '提取', 'memory')
+  add(first, 'one', '对话', 'chat', now - 86400000)
+  const r = await u.usageReport({ now, nameOf: r => r.kind + r.botId })
+  for (const [range, n] of [[r.current, 6], [r.ranges.today, 5], [r.ranges.yesterday, 1]]) {
+    const source = range.byModule.find(row => row.moduleId === 'chat')
+    assert.equal(source.totalTokens, n * 1010)
+    assert.equal(source.details.parts.output, n * 10)
+    assert.ok(source.details.parts.tools > 0)
+    assert.equal(source.details.parts.definitions + source.details.parts.results, 0)
+    assert.deepEqual(range.chatParts, source.details.parts)
+    for (const [part, value] of Object.entries(range.chatParts))
+      assert.equal(source.details.rooms.reduce((sum, room) => sum + room.parts[part], 0), value)
+    for (const axis of ['rooms', 'models', 'tasks']) {
+      const rows = source.details[axis]
+      assert.equal(rows.reduce((sum, row) => sum + row.totalTokens, 0), source.totalTokens)
+      assert.equal(rows.reduce((sum, row) => sum + row.runs, 0), source.runs)
+    }
+    assert.equal(Object.values(source.details.parts).reduce((a, b) => a + b), source.totalTokens)
+  }
+  const { rooms, models } = r.ranges.today.byModule[0].details
+  assert.equal(rooms.length, 4)
+  assert.equal(rooms[0].name, 'groupa')
+  assert.equal(rooms[0].totalTokens, 2020)
+  assert.equal(rooms.find(row => row.key === second).name, 'groupb')
+  assert.equal(rooms.find(row => !row.key).totalTokens, 1010)
+  assert.equal(models[0].key, 'local / one')
+  assert.equal(models[0].runs, 4)
+})

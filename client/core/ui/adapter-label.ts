@@ -1,5 +1,4 @@
-const protocolLabels: Record<string, string> = {
-  'adapter-sandbox': '聊天沙盒',
+const searchAliases: Record<string, string> = {
   'adapter-onebot': 'OneBot v11',
   'adapter-onebot-notrainmeow': 'OneBot v11 · NotRainMeow',
   'adapter-qq-official': 'QQ 官方开放平台',
@@ -10,8 +9,16 @@ const protocolLabels: Record<string, string> = {
   'adapter-telegram': 'Telegram Bot API',
 }
 
-export function adapterLabel(adapter: { id: string; name: string }) {
-  const slug = adapter.id.split('/').pop()
-  if (slug && adapter.name === slug && protocolLabels[slug]) return protocolLabels[slug]
-  return protocolLabels[adapter.id] || adapter.name || adapter.id
+function adapterSlug(id: string) {
+  return id.split('/').pop()!.split('@')[0]
+}
+
+export function adapterSearchAlias(id: string) {
+  return searchAliases[adapterSlug(id)] || ''
+}
+
+export function adapterLabel(adapter: { id: string; name?: string }) {
+  const slug = adapterSlug(adapter.id)
+  if (slug === 'adapter-sandbox') return '聊天沙盒'
+  return slug.startsWith('adapter-') ? slug : adapter.name || adapter.id
 }

@@ -1,3 +1,4 @@
+import { sectionForTab } from '../core/nav-sections.ts'
 import { LocalApi } from '../tabs/system/local/Panel.tsx'
 import { Groups } from '../tabs/global/Groups.tsx'
 import { displayNameKey } from '../core/canvas.ts'
@@ -77,7 +78,7 @@ const nativePages = {
 }
 
 export function resolvePanelPage({
-  data, folderTree, tab, navTabId, commandEditName, debugRoute, startFailure, aliases, overviewMode,
+  data, folderTree, tab, navTabId, personaId, commandEditName, debugRoute, startFailure, aliases, overviewMode,
 }) {
   const { st, draft, boot, defaultsRef, draftBaseRef } = data
   const cfg = st.config
@@ -218,7 +219,7 @@ export function resolvePanelPage({
   const folderId = tab.startsWith('folder:') ? tab.slice(7) : ''
   if (folderId) tabs.push({ id: tab, label: folderTree?.groups.find(g => g.id === folderId)?.label || '分组' })
   const curTab = tabs.find((t) => t.id === navTabId) || tabs[0]
-  const pageId = commandEditName || debugRoute ? tab : curTab.id
+  const pageId = commandEditName || debugRoute || personaId ? tab : curTab.id
   const pageMod = mods.find(
     (m) => m.id === (curTab.page?.moduleId || curTab.ext || pagePlugin(curTab.id)),
   )
@@ -285,11 +286,11 @@ export function resolvePanelPage({
   const featuredPage = ['overview', 'appearance', 'about'].includes(pageId)
   const ambient = pageId === 'overview' && overviewMode === 'ambient'
   const showCrumbTitle = curTab.page || ['overview', 'market'].includes(pageId)
-  const group =
+  const group = sectionForTab(selected.id) || (
     (selected.page && !isLocalSandboxPage(selected.page)) ||
-    ['overview', 'global', 'messages', 'logs', 'database'].includes(selected.id)
+    ['overview', 'global', 'messages', 'logs'].includes(selected.id)
       ? { label: '工作台' }
-      : navGroupOf(selected)
+      : navGroupOf(selected))
   const voiceExtensions =
     curTab.id === 'voice' ? mods.filter((m) => hasUi(m) && tabOf(m) === 'voice') : []
   const PageView: React.ComponentType<any> = folderId ? Groups
@@ -305,7 +306,7 @@ export function resolvePanelPage({
 
   return {
     cfg, enabledAccounts, rows, online, status, mods, hasUi, tabOf, sandboxUrl, folderId,
-    curTab, pageId, pageMod, baseFieldDefaults, contributions, notice, pageConnection, selectedInstance,
+    curTab, pageId, personaId, pageMod, baseFieldDefaults, contributions, notice, pageConnection, selectedInstance,
     disabledPage, topStartupFailure, navTabs, selected, pageTitle, adapterTitle, featuredPage, ambient,
     showCrumbTitle, group, voiceExtensions, PageView,
   }

@@ -1,3 +1,4 @@
+import { UsageList, partRows, RoomPartList, type UsageSource } from './UsageList.tsx'
 import React from '../../core/ui/react.ts'
 import { PieBreakdown } from '../../core/ui/PieBreakdown.tsx'
 import { FlowNumber, exactCount as exact } from '../../core/ui/CountText.tsx'
@@ -30,8 +31,6 @@ export function usageSlices(t: Totals) {
   ]
 }
 
-type Source = Totals & { key: string; label?: string; open?: () => void }
-
 export function UsageBreakdown({
   totals,
   rows,
@@ -40,16 +39,17 @@ export function UsageBreakdown({
 }: {
   chatParts?: Record<string, number>
   totals: Totals
-  rows: Source[]
+  rows: UsageSource[]
   hitRate: string
 }) {
   const slices = usageSlices(totals)
+  const chat = rows.find(row => row.moduleId === 'chat')
   const sources = (calls: boolean) =>
     rows
       .map((r) => ({
         key: r.key,
         label: r.label || r.key,
-        open: r.open,
+        details: () => <UsageList row={r} calls={calls} />,
         value: count(calls ? r.runs : r.totalTokens),
         note: calls ? fmtUsageTokens(count(r.totalTokens)) + ' Token' : exact(count(r.runs)) + ' 次调用',
       }))
@@ -72,27 +72,19 @@ export function UsageBreakdown({
           { label: '调用', unit: '次调用', rows: sources(true) },
         ]}
       />
-      {chatParts && <ChatDetails parts={chatParts} />}
+      {chatParts && <ChatDetails parts={chatParts} chat={chat} />}
     </div>
   )
 }
 
-const partLabels = {
-  system: '系统提示词',
-  persona: '人设提示词',
-  speakers: '群友与私聊发言',
-  history: '历史回复',
-  tools: '工具定义与结果',
-  other: '其他上下文',
-  unknown: '未细分输入',
-  output: '模型输出',
-}
-
-function ChatDetails({ parts }: { parts: Record<string, number> }) {
-  const rows = Object.entries(partLabels)
-    .map(([key, label]) => ({ key, label, value: count(parts[key]) }))
-    .filter(row => row.value > 0)
-    .sort((a, b) => b.value - a.value)
+function ChatDetails({ parts, chat }: { parts: Record<string, number>; chat?: UsageSource }) {
+  const rooms = chat?.details?.rooms
+  const rows = partRows(parts).map(item => ({
+    ...item,
+    details: rooms?.some(room => room.parts?.[item.key] > 0)
+      ? () => <RoomPartList rooms={rooms} part={item} />
+      : undefined,
+  }))
   if (!rows.length) return null
   return (
     <PieBreakdown

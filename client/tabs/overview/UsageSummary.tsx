@@ -116,7 +116,7 @@ export function usageSources(rows, st, go) {
       known && !internalFeatures.has(id)
         ? () => go(pluginSettingsTab(id, mod?.kind, st))
         : undefined
-    return { ...row, label: id === 'chat' ? '聊天' : mod?.name || row.key, open }
+    return { ...row, label: id === 'chat' ? '聊天' : mod?.name || (id === 'purpose' ? '主动私聊' : row.key), open }
   })
 }
 

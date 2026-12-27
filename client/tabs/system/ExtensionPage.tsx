@@ -5,7 +5,7 @@ import { pluginInstanceValues } from './required-fields.ts'
 import { VoiceInstance } from '../../../packages/modules/voice/web/Instance.tsx'
 import { ScopedModel } from '../../../packages/modules/llm/web/Panel.tsx'
 import { PersonaChoice } from '../../core/ui/PersonaChoice.tsx'
-import { SubscriptionBoard } from '../../../packages/modules/subscriptions/web/Panel.tsx'
+import { SubscriptionBoard, type SourceActions } from '../../../packages/modules/subscriptions/web/Panel.tsx'
 import { SchemaRows } from './SchemaRows.tsx'
 import { offlineSetup } from './OfflineSetup.tsx'
 import { MailSetup } from './MailSetup.tsx'
@@ -183,6 +183,8 @@ function visibleSettings(m, values) {
 export function ExtPage({
   usage,
   st,
+  canvas = undefined,
+  openPlugin = undefined,
   boot = undefined,
   draft,
   setDraft,
@@ -202,6 +204,8 @@ export function ExtPage({
   toast: any
   reload: any
   mod: any
+  canvas?: SourceActions['canvas']
+  openPlugin?: SourceActions['openPlugin']
   usage?: React.ReactNode
   embedded?: boolean
   instance?: string
@@ -380,7 +384,8 @@ export function ExtPage({
       {m.id === 'subscriptions' && m.running && (
         <SubscriptionBoard
           go={go}
-          toast={toast}
+          canvas={canvas}
+          openPlugin={openPlugin}
           modules={st.modules}
         />
       )}

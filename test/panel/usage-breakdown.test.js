@@ -4,7 +4,9 @@ import { loadPanel, find, findAll, text } from '../helpers/panel-render.js'
 
 const plots = node => findAll(node, el => el.props?.['data-ui'] === 'breakdown')
 const rows = node => findAll(node, el => el.props?.className === 'ab-plot-item')
-const more = node => find(node, el => el.props?.className === 'ab-disclosure-toggle')
+const more = node => find(node, el => el.props?.className === 'ab-disclosure ab-plot-more')?.children[0] ?? null
+const groups = node => findAll(node, el => el.props.className === 'ab-plot-group')
+const toggle = group => find(group, el => el.props.className === 'ab-disclosure-toggle').props.onClick({ currentTarget: null })
 const button = (node, label) => find(node, el => el.type === 'button' && text(el) === label)
 
 test('概览三份用量共用左图右表，更多按需挂载，展开与收起互不干扰', () => {
@@ -44,7 +46,9 @@ test('概览三份用量共用左图右表，更多按需挂载，展开与收�
   more(first[1]).props.onClick({ currentTarget: null })
   const expanded = render()
   assert.deepEqual(expanded.map(el => rows(el).length), [3, 7, 4])
-  rows(expanded[1]).at(-1).props.onClick()
+  toggle(groups(expanded[1]).at(-1))
+  assert.equal(opened, '')
+  button(render()[1], '打开插件配置').props.onClick()
   assert.equal(opened, 'source-1')
   more(expanded[1]).props.onClick({ currentTarget: null })
   assert.deepEqual(render().map(el => rows(el).length), [3, 4, 4])
@@ -63,4 +67,50 @@ test('数字滚动的静态降级保留单位、精度、补零以及版本号�
   assert.equal(text(page.render('FlowNumber', { value: 8, minDigits: 2, group: false }).tree), '08')
   const value = 'v2.0.0-canvas.10+1a9ef5'
   assert.equal(text(page.render('VersionText', { value }).tree), value)
+})
+
+test('插件行按需展开，切换会话、模型、任务与构成，旧记录不伪造联系人', () => {
+  const page = loadPanel(['UsageBreakdown'])
+  const entries = [{ key: 'a', totalTokens: 1200, runs: 2 }, { key: '', totalTokens: 50, runs: 1 }]
+  const data = {
+    totals: { promptTokens: 1250, runs: 3 }, hitRate: '—',
+    rows: [{ key: '主动私聊', moduleId: 'purpose', totalTokens: 1250, runs: 3, details: {
+      rooms: [{ ...entries[0], kind: 'private', id: '999', name: '小鱼', platform: 'qq', botId: 'demo' }, entries[1]],
+      models: [{ key: 'local / ds', totalTokens: 1250, runs: 3 }],
+      tasks: [{ key: '私聊决策', totalTokens: 1250, runs: 3 }],
+      parts: { definitions: 100, results: 950, persona: 200 },
+    } }],
+  }
+  const render = () => plots(page.render('UsageBreakdown', data).tree)[1]
+  assert.doesNotMatch(text(render()), /小鱼/)
+  toggle(groups(render())[0])
+  assert.match(text(render()), /私聊 · 小鱼999 · qq · demo1.2K Token/)
+  assert.match(text(render()), /未记录对象/)
+  button(render(), '模型').props.onClick()
+  assert.match(text(render()), /local \/ ds/)
+  button(render(), '任务').props.onClick()
+  assert.match(text(render()), /私聊决策/)
+  button(render(), '构成').props.onClick()
+  assert.match(text(render()), /工具结果950 Token.*人设提示词200 Token.*工具定义100 Token/)
+  toggle(groups(render())[0])
+  assert.doesNotMatch(text(render()), /工具结果/)
+})
+
+test('聊天构成按分项展开会话，只展示该项非零的会话，百分比以该项为分母', () => {
+  const page = loadPanel(['UsageBreakdown'])
+  const rooms = [30, 70, 0].map((persona, i) => ({
+    key: 'group:' + i, id: String(i), kind: 'group', totalTokens: 200, runs: 1,
+    parts: { persona, output: 200 - persona },
+  }))
+  const parts = { persona: 100, output: 500 }
+  const data = {
+    totals: { promptTokens: 100, completionTokens: 500, runs: 3 }, hitRate: '—', chatParts: parts,
+    rows: [{ key: '聊天', moduleId: 'chat', totalTokens: 600, runs: 3,
+      details: { rooms, tasks: [], models: [], parts } }],
+  }
+  const render = () => plots(page.render('UsageBreakdown', data).tree)[2]
+  toggle(groups(render())[1])
+  const table = find(render(), el => el.type === 'ol')
+  assert.match(text(table), /群聊 · 170 Token70%群聊 · 030 Token30%/)
+  assert.doesNotMatch(text(table), /群聊 · 2/)
 })

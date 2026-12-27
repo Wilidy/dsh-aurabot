@@ -5,7 +5,9 @@ import { runToolTurn, type ToolTurn } from './tool-turn.ts'
 import { randomUUID } from 'node:crypto'
 import { cleanText } from '../support/util/text.ts'
 import { modelProxy } from './usage/proxy.ts'
-import type { ChatRequest } from './usage/context.ts'
+import { roomKey } from '../bot/room.ts'
+import type { Target } from '../../types/core/target.ts'
+import { estimateRequestParts, type ChatRequest } from './usage/context.ts'
 import { moduleLabel } from './usage/usage.ts'
 
 type ModelReasoningOptions = Partial<Record<'refresh', any>>
@@ -214,6 +216,7 @@ export interface AskModelOptions {
   model?: { provider: string; model: string }
   module?: string
   usageTask?: string
+  usageContext?: { target: Target; task?: string; persona?: string }
   sessionId?: string
 }
 
@@ -304,16 +307,18 @@ async function generateModel(dsh, llm, o: AskModelOptions, t): Promise<string> {
   let temperatureTried = false
   o.signal?.throwIfAborted()
 
+  const context = o.usageContext
+  const source = moduleLabel(caller.getStore() || o.module || 'background')
   const proxy = modelProxy(
     llm,
     {
-      ...(o.noTools && { chat: o.sessionId }),
-      module: moduleLabel(caller.getStore() || o.module || 'background'),
-      task: o.usageTask,
+      chat: context?.target ? roomKey(context.target) : o.noTools ? o.sessionId : undefined,
+      module: source,
+      task: context?.task || o.usageTask,
       provider: t.provider,
       model: t.model,
     },
-    o.observeChat,
+    o.observeChat ?? (request => estimateRequestParts(request, context?.persona, source === '聊天' && !o.usageTask)),
   )
   if (o.noTools && o.turn) throw Error('无工具回合禁止绑定工具')
   if (o.turn?.available().length) {

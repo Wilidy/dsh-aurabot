@@ -178,7 +178,7 @@ export function MoreApps({
             <span className="v2-symbol" aria-hidden>
               {icon}
             </span>
-            <span className="v2-label">{label}</span>
+            <span className="v2-label v2-nav-name"><span>{label}</span></span>
             {badge}
             <span
               className="v2-more-chevron"

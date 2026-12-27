@@ -23,6 +23,9 @@ const accents = readFileSync(
 const feedStyles = readFileSync(new URL(
   source ? '../../../client/tabs/system/message-feed.css' : './web/message-feed.css', import.meta.url,
 ), 'utf8')
+const playerStyles = readFileSync(new URL(
+  source ? '../../../client/core/ui/media-player.css' : './web/media-player.css', import.meta.url,
+), 'utf8')
 const buttonHints = readFileSync(new URL(
   source ? '../../../client/core/ui/button-hints.css' : './web/button-hints.css', import.meta.url,
 ), 'utf8')
@@ -40,6 +43,7 @@ const assets = new Map([
 ])
 
 if (source) {
+  assets.set('/client/core/ui/media-playback.ts', ['../../../../client/core/ui/media-playback.ts', 'text/javascript'])
   assets.set('/client/core/ui/button-hints.ts', ['../../../../client/core/ui/button-hints.ts', 'text/javascript'])
   for (const name of ['preview', 'feed-row', 'microphone', 'chat-view', 'chat-input', 'chat-message']) {
     assets.set('/' + name + '.ts', [name + '.ts', 'text/javascript'])
@@ -67,6 +71,7 @@ export async function servePage(
         accents +
         Object.entries(themes).map(paletteCss).join('\n') +
         feedStyles +
+        playerStyles +
         buttonHints +
         data +
         typographyCss(':root'),

@@ -11,13 +11,13 @@ import { personaDraftKey, usePersonaEditor } from './usePersonaEditor.ts'
 
 type PersonaCover = { id: string; label: string; tags?: string[]; chars?: number }
 
-function Persona({ st, toast, reload, reloadAccounts: refreshConfig = reload, draft, setDraft }) {
+function Persona({ st, toast, personaId, go, reload, reloadAccounts: refreshConfig = reload, draft, setDraft }) {
   const {
     list, sel, current, editing, shelfError, refresh, importError, createCard, importInputRef,
     handleImportMarkdown, openCard, switching, chooseDefault, loaded, saving, showDeck, edit,
     idConflict, trimmedEditId, idInvalid, restore, restoreDraft, discardDraft, patch, look, setLook,
     body, deleteCard, loadError, retryLoad,
-  } = usePersonaEditor(st, toast, refreshConfig)
+  } = usePersonaEditor(st, toast, refreshConfig, personaId, go)
   const cards: PersonaCover[] = React.useMemo(() => {
     const counts = new Map()
     for (const p of list) counts.set(p.name, (counts.get(p.name) || 0) + 1)

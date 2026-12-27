@@ -28,6 +28,7 @@ async function bundleSandboxWeb(root, source, target) {
   for (const file of ['index.html', 'chat.css']) {
     await copyFile(join(source, 'web', file), join(web, file))
   }
+  await copyFile(join(root, 'client/core/ui/media-player.css'), join(web, 'media-player.css'))
   await copyFile(join(root, 'client/core/ui/button-hints.css'), join(web, 'button-hints.css'))
   await copyFile(join(root, 'client/tabs/system/message-feed.css'), join(web, 'message-feed.css'))
   await copyFile(join(root, 'src/core/config/appearance.css'), join(web, 'appearance.css'))

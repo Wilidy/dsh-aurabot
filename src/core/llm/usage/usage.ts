@@ -13,6 +13,8 @@ import {
   totalsOf,
   groupBy,
   breakdown,
+  modelKey,
+  type RoomName,
 } from './breakdown.ts'
 
 export { type UsageRow, moduleOfTool, moduleLabel, OTHER_BACKGROUND, moduleOf } from './breakdown.ts'
@@ -153,7 +155,7 @@ async function persistUsage(
     !(id && (await store.module(id)) !== undefined)
   )
     return null
-  if (parts && moduleOf(row) === '聊天') row.parts = parts
+  if (parts) row.parts = parts
   if (task) row.task = task
   if (id) row.id = id
   await store.put(row, mayReplace)
@@ -282,6 +284,7 @@ function dayStart(date: string): number {
   return at
 }
 interface Query {
+  nameOf?: RoomName
   now?: number
   range?: string
   from?: string
@@ -289,6 +292,7 @@ interface Query {
 }
 export async function usageReport({
   now = Date.now(),
+  nameOf,
   range = '7',
   from = '',
   to = '',
@@ -329,7 +333,7 @@ export async function usageReport({
         key,
         {
           ...totalsOf(selected),
-          ...((id === 'today' || id === 'yesterday') && breakdown(selected)),
+          ...((id === 'today' || id === 'yesterday') && breakdown(selected, nameOf)),
         },
       ]
     }),
@@ -346,15 +350,12 @@ export async function usageReport({
       ...totalsOf(rows),
       byChat: groupBy(rows.filter(conversation), (row) => row.chat),
       background: totalsOf(rows.filter((row) => !conversation(row))),
-      ...breakdown(rows),
+      ...breakdown(rows, nameOf),
       byMemoryTask: groupBy(
         rows.filter((row) => moduleOf(row) === '记忆'),
         (row) => row.task || '未细分',
       ),
-      byModel: groupBy(
-        rows,
-        (row) => [row.provider, row.model].filter(Boolean).join(' / ') || '未记录模型',
-      ),
+      byModel: groupBy(rows, modelKey),
 
       byDay: groupBy(rows, (row) => beijingDayKey(row.at)).sort((a, b) =>
         a.key.localeCompare(b.key),

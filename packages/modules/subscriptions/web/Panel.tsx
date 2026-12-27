@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from '../../../../client/core/ui/r
 import { FieldControl } from '../../../../client/openaffectui/ui/FieldControl.tsx'
 import { Button } from '../../../../client/openaffectui/ui/Button.tsx'
 import { get } from '../../../../client/core/api/api.ts'
+import { instanceDirectory, type GroupCatalog } from '../../../../client/core/canvas.ts'
+import type { CanvasInstance } from '../../../../src/core/config/canvas/types.ts'
 import styles from './panel.css'
 
 type Target = {
@@ -73,23 +75,67 @@ type ModuleStatus = {
   name: string
   version?: string
   running?: string
-  enabled?: boolean
+  localDevelopment?: boolean
+  community?: boolean
+  builtin?: boolean
+  instances?: { id: string; startedAt?: number; error?: string }[]
   error?: string
   startedAt?: number
   usesSubscriptions?: boolean
 }
 
+export type SourceActions = {
+  canvas: {
+    tree: GroupCatalog | null
+    busy: boolean
+    error: string
+    refresh: () => void
+    pickRoot: (name: string, moduleId: string) => void
+    setInstanceList: (id: string) => void
+  }
+  openPlugin: (row: CanvasInstance) => void
+  go: (id: string) => Promise<boolean>
+}
+
+function PendingSource({ mod, canvas, openPlugin, go }: SourceActions & { mod: ModuleStatus }) {
+  const entries = instanceDirectory(canvas.tree, mod.id)
+  const first = entries[0]
+  const failure = first?.row.instance
+    ? mod.instances?.find(item => item.id === first.row.instance)?.error
+    : mod.error
+  const status = !first ? '还未配置'
+    : entries.length > 1 ? entries.length + ' 份配置，尚未注册来源'
+    : failure ? '启动失败，请检查配置和依赖'
+    : first.status === '已启用' ? '等待插件注册来源' : first.status
+  const origin = mod.localDevelopment ? '本地开发' : mod.community ? '社区插件' : mod.builtin ? '内置插件' : ''
+  async function configure() {
+    if (entries.length > 1) return canvas.setInstanceList(mod.id)
+    if (first) return openPlugin(first.row)
+    if (await go('global')) canvas.pickRoot(mod.name || mod.id, mod.id)
+  }
+  return (
+    <div className="sp-pending">
+      <div>
+        <b>{mod.name || mod.id}</b>
+        <small>{origin && origin + ' · '}{status}</small>
+      </div>
+      <Button variant="plain" disabled={canvas.busy} onClick={configure}>
+        {first ? '去设置' : '去配置'}
+      </Button>
+    </div>
+  )
+}
+
 export function SubscriptionBoard({
   go,
-  toast,
+  canvas,
+  openPlugin,
   modules = [],
-}: {
-  go: (id: string) => unknown
-  toast: (text: string, kind: string) => void
-  modules?: ModuleStatus[]
-}) {
+}: SourceActions & { modules?: ModuleStatus[] }) {
   const providers = modules.filter((m) => m.usesSubscriptions)
-  const generation = JSON.stringify(providers.map((m) => [m.id, m.version, m.running, m.startedAt]))
+  const generation = JSON.stringify(providers.map((m) => [
+    m.id, m.version, m.running, m.startedAt, m.instances?.map(row => [row.id, row.startedAt]),
+  ]))
   const [data, update] = useState(null),
     [query, search] = useState(''),
     [destination, filter] = useState(''),
@@ -167,7 +213,7 @@ export function SubscriptionBoard({
         <div>
           <strong>订阅一览</strong>
           <span>
-            {count} 个来源 · {receivers.length} 个接收会话
+            {count} 个订阅项 · {receivers.length} 个接收会话
           </span>
         </div>
         <Button variant="plain" disabled={busy} aria-label="刷新订阅" onClick={() => load()}>
@@ -179,8 +225,7 @@ export function SubscriptionBoard({
         <Icon id="feed" />
         <div>
           在聊天里 @机器人
-          管理订阅。同一来源可全部推送、每次随机选一个或更换目标。网上冲浪由主人订阅，默认发主人私聊。其他来源需权限
-          4 及以上。
+          管理订阅。同一来源可全部推送、每次随机选一个或更换目标。订阅权限和默认接收人以来源插件的说明为准。
           <small>
             群主或权限 4 及以上的用户可以引用播报说「以后别播这个了」，仅取消本群的对应来源。
           </small>
@@ -217,7 +262,7 @@ export function SubscriptionBoard({
         <section key={s.plugin} className="sp-source">
           <header>
             <strong>{s.name}</strong>
-            <span>{s.features.length} 个来源</span>
+            <span>{s.features.length} 个订阅项</span>
           </header>
           {!s.features.length && (
             <p>{s.emptyHint || '还没有订阅，在聊天里告诉机器人想订阅的内容。'}</p>
@@ -263,7 +308,7 @@ export function SubscriptionBoard({
           })}
         </section>
       ))}
-      {data && !visible.length && (
+      {data && !visible.length && (query || destination || !pending.length) && (
         <div className="sp-empty">
           {query || destination ? (
             <>
@@ -285,18 +330,14 @@ export function SubscriptionBoard({
           )}
         </div>
       )}
-      {data &&
-        pending.map((m) => (
-          <div className="sp-pending" key={m.id}>
-            <div>
-              <b>{m.name}</b>
-              <small>
-                {m.error ? '启动失败，请检查配置和依赖' : m.enabled ? '等待插件注册来源' : '已停用'}
-              </small>
-            </div>
-            <Button variant="plain" onClick={() => go('ext:' + m.id)}>去设置</Button>
-          </div>
-        ))}
+      {data && pending.length > 0 && !query && !destination && (
+        canvas?.tree ? pending.map(mod => (
+          <PendingSource key={mod.id} mod={mod} canvas={canvas} openPlugin={openPlugin} go={go} />
+        )) : <div className="sp-empty">
+          {canvas?.error || '正在读取插件配置…'}
+          {canvas?.error && <Button variant="plain" onClick={canvas.refresh}>重试</Button>}
+        </div>
+      )}
     </section>
   )
 }

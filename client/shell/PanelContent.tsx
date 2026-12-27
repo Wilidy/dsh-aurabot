@@ -238,6 +238,7 @@ export function PanelContent({
                 <PageView
                   {...props}
                   usage={usage}
+                  {...(page.personaId && { personaId: page.personaId })}
                   backupPreview={curTab.id === 'backup' ? backupPreview : undefined}
                   triggerFieldSpotlight={triggerFieldSpotlight}
                   debugRoute={debugRoute}
