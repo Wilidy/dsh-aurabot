@@ -238,14 +238,12 @@
   padding: 4px;
   display: grid;
   place-items: center;
-  border-radius: 7px;
-  background: var(--acc-wash);
+  background: transparent;
   color: var(--acc);
-  opacity: 0;
-  transition: opacity .18s, visibility .18s;
 }
-.ab-root[data-scheme] .v2-nav .v2-item:hover > .v2-grip { opacity: 1; }
-.ab-root[data-scheme] .v2-nav .canvas-root-link > .v2-grip { right: 39px; }
+.ab-root[data-scheme] .v2-nav:not([data-collapsed]) .v2-nav-scroll .v2-item:has(> .v2-grip) > button[aria-current=page]:first-child {
+  padding-inline-end: 28px;
+}
 .ab-root[data-scheme] .v2-nav-scroll {
   scrollbar-gutter: stable;
   scrollbar-color: color-mix(in srgb, var(--acc) 26%, transparent) transparent;

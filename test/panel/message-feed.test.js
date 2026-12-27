@@ -208,3 +208,66 @@ test('Telegram 只有文件 ID 时，按当前会话取回 data URL 并识别实
   assert.equal(result.mime, 'video/webm')
   assert.deepEqual(result.bytes, movie)
 })
+
+test('OneBot 实时预览区分平台表情、备注和正文，引用只读本群原文', () => {
+  const feed = createMessageFeed()
+  const qq = { ...bot, platform: 'qq' }
+  feed.receive(qq, { ...msg, memberName: '甲', content: '本群消息' })
+  feed.receive(qq, { ...msg, channelId: 'other', content: '其他群消息' })
+  const elements = fromOneBot([
+    { type: 'reply', data: { id: 'a' } },
+    { type: 'at', data: { qq: '2', name: '甲' } },
+    { type: 'face', data: { id: '74' } },
+    { type: 'image', data: { url: 'https://example.org/test.gif', sub_type: 1, summary: '[螳螂投手]' } },
+    { type: 'text', data: { text: '[螳螂投手]' } },
+  ])
+  feed.receive(qq, { ...msg, elements, messageId: 'b' })
+  const row = feed.read('', 0).rows.at(-1)
+  assert.deepEqual(row.parts.map(p => p.kind), ['quote', 'at', 'face', 'image'])
+  assert.equal(row.parts[0].text, '本群消息')
+  assert.equal(row.parts[0].sender, '甲')
+  assert.equal(row.parts[1].name, '甲')
+  assert.equal(row.parts[2].emoji, '🌞')
+  assert.doesNotMatch(JSON.stringify(row), /螳螂投手|其他群消息|example.org/)
+})
+
+test('群聊发送限定当前记录和所有者，按文本和附件发送，不能伪造目标或复用过期记录', async () => {
+  const feed = createMessageFeed()
+  const calls = []
+  const online = {
+    ...bot, status: 'online',
+    async sendMessage(id, nodes) { calls.push([id, nodes]); return { id: 'ok' } },
+    async getMessage(channelId, id) { return { id, channelId, userName: '甲', content: '旧消息' } },
+    async getUser(id) { return { id, name: '乙' } },
+  }
+  const actions = new Map()
+  registerMessageFeed({
+    route: (path, handler) => actions.set(path, handler), readRaw: req => Buffer.from(JSON.stringify(req.body)),
+    query: req => req.query,
+  }, { get: () => ({ admit: req => ({ peer: { principal: { kind: req.role } } }) }) }, feed, () => online)
+  feed.receive(bot, { ...msg, elements: fromOneBot([
+    { type: 'reply', data: { id: 'older' } }, { type: 'at', data: { qq: '2' } },
+  ]) })
+  const { epoch, seq } = feed.read('', 0)
+  const send = (extra, role = 'owner') => actions.get('/panel/messages/send')({
+    role, method: 'POST', body: { epoch, seq, room: '42', text: '<at id="123"/>', ...extra },
+  }, {})
+  const detail = index => actions.get('/panel/messages/detail')({ role: 'owner', query: { epoch, seq, index } }, {})
+  assert.equal((await detail(0)).text, '旧消息')
+  assert.equal((await detail(1)).name, '乙')
+  assert.equal((await send({}, 'guest')).ok, false)
+  assert.equal((await send({ room: '99' })).ok, false)
+  online.selfId = 'another'
+  assert.equal((await send({})).ok, false)
+  online.selfId = bot.selfId
+  const files = ['image/png', 'audio/mpeg', 'video/mp4', 'application/pdf'].map((mime, i) =>
+    ({ name: 'test' + i, data: 'data:' + mime + ';base64,YWJj' }))
+  assert.equal((await send({ files })).ok, true)
+  assert.equal(calls[0][0], '42')
+  assert.deepEqual(calls[0][1].map(n => n.type), ['text', 'image', 'voice', 'video', 'file'])
+  assert.equal(calls[0][1][0].attrs.content, '<at id="123"/>')
+  assert.match((await send({ files: [{ name: 'test', data: 'file:///test' }] })).message, /本地/)
+  feed.clear()
+  assert.equal((await send({})).ok, false)
+  assert.equal(calls.length, 1)
+})

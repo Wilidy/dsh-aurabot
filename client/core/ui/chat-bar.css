@@ -1,0 +1,62 @@
+.ab-root :is(.companion, .feed-compose) form input[hidden] {display: none}
+.ab-root :is(.companion, .feed-compose) form.ab-chat-bar {
+  display: flex;
+  align-items: center;
+  font-size: var(--body-size);
+  border: 1px solid var(--rim);
+  transition: box-shadow 180ms, border-color 180ms;
+  position: relative;
+  isolation: isolate;
+  gap: clamp(4px,1cqi,14px);
+  background: color-mix(in srgb,var(--surface) 64%,var(--glass));
+  padding: .5em .65em;
+  border-radius: 22px;
+  box-shadow: 0 5px 28px -18px #02091b4a, inset 0 1px 0 #ffffff10;
+}
+.ab-root :is(.companion, .feed-compose) form.ab-chat-bar:focus-within {
+  border-color: color-mix(in srgb,var(--acc) 76%,var(--rim));
+  box-shadow: 0 0 0 3px color-mix(in srgb,var(--acc) 10%,transparent),0 8px 24px -10px #02091b21;
+}
+.ab-root :is(.companion, .feed-compose) .cc-fill {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  z-index: -1;
+  background: color-mix(in srgb,var(--acc) 13%,transparent);
+  opacity: 0;
+  transition: transform 255ms var(--ab-ease),width 180ms,height 180ms,opacity 165ms;
+}
+.ab-root :is(.companion, .feed-compose) .cc-fill[data-snap] {transition: none}
+.ab-root :is(.companion, .feed-compose) .cc-fill[data-on="1"] {opacity: 1}
+.ab-root :is(.companion, .feed-compose) form .btn {border-radius: 11px;padding: 0;min-width: 36px}
+.ab-root :is(.companion, .feed-compose) form.ab-chat-bar .ab-fold-send[type=submit] {
+  border: none;border-radius: 50%;padding: 0;overflow: visible;flex: none;
+  color: var(--sub);background: var(--hair2);width: 38px;height: 38px;min-height: 38px;
+  transition: color 240ms,background-color 240ms,transform 350ms var(--ab-settle),opacity 200ms;
+}
+.ab-root :is(.companion, .feed-compose) form.ab-chat-bar .ab-fold-send:is(:enabled,[aria-busy=true]) {
+  background: var(--acc-fill);color: var(--acc-ink);
+}
+.ab-root :is(.companion, .feed-compose) form.ab-chat-bar button:not([type=submit]):enabled:hover {color: var(--acc);transform: none}
+.ab-root :is(.companion, .feed-compose) .ab-fold-send > span {display: grid;place-items: center}
+.ab-root :is(.companion, .feed-compose) .ab-fold-send svg {width: 21px;height: 21px}
+.ab-root :is(.companion, .feed-compose) form .ab-fold-send[aria-busy=true] {opacity: .92}
+.ab-root :is(.companion, .feed-compose) form [aria-expanded] svg {transition: rotate 320ms var(--ab-spring)}
+.ab-root :is(.companion, .feed-compose) form [aria-expanded=true] svg {rotate: -180deg}
+.ab-root :is(.companion, .feed-compose) form textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 1.5em;
+  max-height: min(25dvh,9em);
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.5;
+  border: 0;
+  outline: 0;
+  resize: none;
+  border-radius: 0;
+}
+.ab-root :is(.companion, .feed-compose) form textarea::placeholder {color: var(--sub)}
+.ab-root :is(.companion, .feed-compose) form button {justify-content: center;min-width: 36px;min-height: 36px}

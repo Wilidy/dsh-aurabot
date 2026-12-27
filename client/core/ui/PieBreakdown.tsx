@@ -3,6 +3,7 @@ import { Button } from '../../openaffectui/ui/Button.tsx'
 import { Seg } from './Controls.tsx'
 import { Disclosure } from './Disclosure.tsx'
 import { distribution, sector, type Portion } from './distribution.ts'
+import { fmtUsageTokens } from './format.ts'
 import { FlowNumber, CountText, exactCount as exact } from './CountText.tsx'
 
 type BreakdownMode = { label: string; unit: string; rows: Portion[] }
@@ -63,7 +64,7 @@ function PieContent({ rows, unit, limit, label }: BreakdownMode & { limit: numbe
         onClick={row.open || (() => toggle(row.key))}>
         <i aria-hidden="true" style={{ background: row.arc.color }} />
         <span>{row.label}</span>
-        <b><CountText value={row.value} /></b>
+        <b>{unit.endsWith('Token') ? <FlowNumber value={fmtUsageTokens(row.value)} /> : <CountText value={row.value} />}</b>
         <small><FlowNumber value={share(row.value, total)} /></small>
       </Button>
     )
@@ -83,7 +84,7 @@ function PieContent({ rows, unit, limit, label }: BreakdownMode & { limit: numbe
           ))}
         </svg>
         <figcaption aria-label={total ? exact(total) + ' ' + unit : '暂无记录'}>
-          <b><CountText value={total} /></b> {total ? unit : '暂无记录'}
+          <b title={exact(total)}>{unit.endsWith('Token') ? <FlowNumber value={fmtUsageTokens(total)} /> : <CountText value={total} />}</b> {total ? unit : '暂无记录'}
         </figcaption>
       </figure>
       <div className="ab-plot-list">

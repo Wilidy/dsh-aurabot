@@ -91,11 +91,14 @@ export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }
     }
   })
 
-  test('全局设置底部并列展示数据重置和版本回退，关于页不提供回退入口', async () => {
+  test('备份底部展示维护功能，全局设置和关于页移除维护入口，关于页不提供回退入口', async () => {
     const global = await readyPanel('global')
     assert.doesNotMatch(text(global), /管理分组/)
     assert.ok(find(global, n => n.props?.['aria-label'] === '添加配置' && n.type === 'button'))
-    const actions = find(global, (node) => node.props?.className === 'ab-maintenance')
+    assert.doesNotMatch(text(global), /重置全部数据|回退到 V1 版本|导入 V1 数据|V2 框架版本/)
+    const backup = await readyPanel('backup')
+    assert.match(text(backup), /历史回滚[\s\S]*V2 测试版[\s\S]*V2 框架版本[\s\S]*导入 V1 数据/)
+    const actions = find(backup, (node) => node.props?.className === 'ab-maintenance')
     assert.ok(actions)
     assert.match(text(actions), /重置全部数据[\s\S]*回退到 V1 版本/)
     assert.match(text(actions), /V2 新增的记忆和设置不会同步到 V1/)
@@ -143,7 +146,8 @@ export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }
     for (const [tab, expected] of Object.entries({
       appearance: '主题配色',
       logs: '实时更新',
-      global: '重置全部数据',
+      global: '群聊默认模型',
+      backup: '重置全部数据',
       about: '鸣谢与许可',
       overview: '点击接入机器人',
       bots: '添加机器人',

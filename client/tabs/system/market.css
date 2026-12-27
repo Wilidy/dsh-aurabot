@@ -213,6 +213,8 @@
 }
 .ab-market .ps-card .ps-title {text-align: start; text-wrap: pretty; overflow-wrap: anywhere}
 .ab-market .ps-card .ab-market-byline {flex-wrap: wrap; min-width: 0}
+.ab-market .ab-market-byline:has(> .ab-market-local) { flex-wrap: nowrap; }
+.ab-market-byline > .ab-market-local { white-space: nowrap; flex: none; }
 .ab-root[data-scheme] .ab-market-grid > .ab-card, .ab-market .ps-card {
   display: flex;
   flex-direction: column;

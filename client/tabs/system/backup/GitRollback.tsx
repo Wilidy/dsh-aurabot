@@ -41,8 +41,10 @@ export function GitRollback({ source, blocked, pending, call, toast, onRestored,
         仅显示最近 5 条提交。{source === 'gitee' && '读取记录时会从私有仓库下载备份数据，回滚时自动合并分卷。'}
         {pending && '已有待恢复的任务，请先完成或取消。'}
       </p>
-      <Btn small disabled={blocked} onClick={() => run()}>
-        {working === 'list' ? '读取中…' : records ? '刷新记录' : '读取备份记录'}
+      <Btn small disabled={blocked || !!working} trackBusy={false} onClick={() => run()}>
+        <span className="backup-record-label" aria-live="polite">
+          {working === 'list' ? '读取中…' : records || source === 'local' ? '刷新记录' : '读取备份记录'}
+        </span>
       </Btn>
       {error && <div role="alert" className="ab-note err">{error}</div>}
       {records?.length === 0 && <p className="ab-small ab-muted">还没有 Git 备份记录。</p>}

@@ -7,9 +7,10 @@ import { backupForm } from './method.ts'
 import { Btn, Card, RetryNotice, cx } from '../../../core/ui/ui.ts'
 import { LoadSkeleton } from '../../../core/ui/Pending.tsx'
 import styles from './panel.css'
+import { MaintenanceSection } from './MaintenanceSection.tsx'
 import { RemoteBackup } from './RemoteBackup.tsx'
 
-export function Backup({ toast, backupPreview }) {
+export function Backup({ toast, backupPreview, st, reloadAccounts, dirty = false }) {
   const fallback = useRef({})
   const preview = (backupPreview ?? fallback).current
   const [method, setMethod] = useState(() => preview.remoteState ? backupForm(preview.remoteState.remote).provider : '')
@@ -358,6 +359,7 @@ export function Backup({ toast, backupPreview }) {
         </ul>
         <p>ZIP 中的本地插件源码只会放到 <code>.backup/zips/imported-时间戳/modules</code>，请核对后手动接入。</p>
       </Card>
+      {st && <MaintenanceSection st={st} toast={toast} reloadAccounts={reloadAccounts} dirty={dirty} />}
       </div>
     </>
   )

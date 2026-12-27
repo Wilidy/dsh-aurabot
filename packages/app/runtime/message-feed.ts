@@ -1,70 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import { messageFeedLimit, type FeedAttachment, type FeedMessage } from '../../../src/types/core/feed-message.ts'
+import { messageFeedLimit, type FeedMessage } from '../../../src/types/core/feed-message.ts'
 import type { BotLike } from '../../../src/types/adapter/bot.ts'
 import type { InboundMessage } from '../../../src/types/adapter/adapter.ts'
-import type { Element } from '../../../src/types/core/element.ts'
 import type { SendEvent } from '../../../src/core/bot/send-events.ts'
 import { isSandboxBot } from '../../../src/core/config/owners.ts'
 import { isHostOwner } from '../../../src/core/runtime/host-owner.ts'
-import { redact } from '../../../src/core/support/log/redact.ts'
+import { clean, preview } from './feed-preview.ts'
+import { registerFeedActions } from './feed-actions.ts'
 import type { createHttp } from '../http.ts'
 import { createFeedMedia, type ResolveBot } from './feed-media.ts'
-
-const labels = new Map(Object.entries({
-  image: '图片', img: '图片', audio: '语音', voice: '语音', video: '视频',
-  record: '语音', mface: '表情包', json: '卡片', xml: '卡片',
-  file: '文件', face: '表情', sticker: '表情包', quote: '引用', forward: '合并转发',
-}))
-
-function clean(value: string, size = 120) {
-  const text = redact(String(value || '').slice(0, size + 256))
-    .replace(/AB-[a-f0-9]{20}/gi, '***')
-    .replace(/(?:data:[^,\s]*;base64,|base64:\/\/)\S*/gi, '[附件]')
-  return text.length > size ? text.slice(0, size) + '…' : text
-}
-
-function preview(msg: InboundMessage, attach: (node: Element) => FeedAttachment | undefined) {
-  if (!msg.elements?.length) return { text: clean(msg.content, 1024), parts: undefined }
-  const parts: (string | FeedAttachment)[] = []
-  let text = '', buffered = ''
-  let budget = 96, count = 0
-  function flush() {
-    if (buffered) {
-      const value = clean(buffered, Math.max(0, 1024 - text.length))
-      parts.push(value)
-      text += value
-      buffered = ''
-    }
-  }
-  function visit(nodes: Element[], depth: number) {
-    for (const node of nodes) {
-      if (--budget < 0 || text.length + buffered.length > 1024) return
-      const attachment = count < 12 ? attach(node) : undefined
-      const label = attachment ? { image: '图片', audio: '语音', video: '视频' }[attachment.kind] : labels.get(node.type)
-      if (label) {
-        const space = (buffered || text) && !/[\s\]]$/.test(buffered || text) ? ' ' : ''
-        const token = space + '[' + label + ']'
-        if (attachment) {
-          flush()
-          parts.push(attachment)
-          text += token
-          count++
-        } else buffered += token
-      } else if (node.type === 'text') buffered += String(node.attrs.content ?? '').slice(0, 1280)
-      else if (node.type === 'at') buffered += '@' + clean(node.attrs.name || node.attrs.id || '全体成员') + ' '
-      else if (node.type === 'br') buffered += '\n'
-      else if (node.children?.length && depth < 6) visit(node.children, depth + 1)
-      else buffered += '[消息]'
-    }
-  }
-  visit(msg.elements, 0)
-  flush()
-  if (budget < 0) {
-    parts.push('…')
-    text += '…'
-  }
-  return { text, parts: count ? parts : undefined }
-}
 
 type Account = Pick<BotLike, 'platform' | 'id' | 'selfId'>
 
@@ -73,7 +17,7 @@ export function createMessageFeed(ffmpegPath?: () => string) {
   let seq = 0
   const rows: FeedMessage[] = []
   const media = createFeedMedia(ffmpegPath)
-  const seen = new Set<string>()
+  const seen = new Map<string, FeedMessage>()
   const keys: string[] = []
 
   function record(bot: Account, msg: InboundMessage, outgoing: boolean) {
@@ -81,11 +25,13 @@ export function createMessageFeed(ffmpegPath?: () => string) {
       if (isSandboxBot(bot)) return
       const room = msg.type === 'private' ? msg.userId : msg.channelId
       if (!room) return
-      const key = msg.messageId && JSON.stringify(
-        [bot.platform, bot.id, bot.selfId, msg.type, room, msg.messageId].map((v) => String(v).slice(0, 256)),
+      const identity = (id: string) => JSON.stringify(
+        [bot.platform, bot.id, bot.selfId, msg.type, room, id].map((v) => String(v).slice(0, 256)),
       )
+      const key = msg.messageId && identity(msg.messageId)
       if (key && seen.has(key)) return
-      const { text, parts } = preview(msg, node => media.add(node, bot, room, msg.type))
+      const { text, parts } = preview(msg, bot.platform, node => media.add(node, bot, room, msg.type),
+        id => seen.get(identity(id)))
       if (!text.trim()) return
       const row: FeedMessage = {
         seq: seq + 1, time: Date.now(), outgoing, text, ...(parts && { parts }),
@@ -98,9 +44,11 @@ export function createMessageFeed(ffmpegPath?: () => string) {
       rows.push(row)
       seq = row.seq
       keys.push(key)
-      if (key) seen.add(key)
+      if (key) seen.set(key, row)
       if (rows.length > messageFeedLimit) {
-        for (const part of rows.shift()?.parts || []) if (typeof part !== 'string') media.remove(part.id)
+        for (const part of rows.shift()?.parts || []) {
+          if (typeof part !== 'string' && ['image', 'video', 'audio'].includes(part.kind)) media.remove(part.id)
+        }
         const expired = keys.shift()
         if (expired) seen.delete(expired)
       }
@@ -119,6 +67,10 @@ export function createMessageFeed(ffmpegPath?: () => string) {
         messageId: event.messageId,
       }, true)
     },
+    locate(token: string, number: number) {
+      if (token !== epoch || !Number.isSafeInteger(number)) return
+      return rows[number - (seq - rows.length) - 1]
+    },
     attachment: media.get,
     clear() {
       media.clear()
@@ -136,6 +88,7 @@ export function createMessageFeed(ffmpegPath?: () => string) {
 }
 
 export function registerMessageFeed(http: ReturnType<typeof createHttp>, ctx, feed: ReturnType<typeof createMessageFeed>, resolve: ResolveBot = () => undefined) {
+  registerFeedActions(http, ctx, feed.locate, resolve)
   http.route('/panel/messages/media', async (req, res) => {
     if (!isHostOwner(ctx, req)) return http.send(res, 403, '')
     const { id, thumb } = http.query(req)

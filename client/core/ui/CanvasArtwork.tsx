@@ -92,15 +92,10 @@ function useArtworkMotion(accent: string, dark: boolean) {
     const rotor = box.querySelector<SVGGElement>('.ab-knot-turn') ?? box
     let angle = 0
     const edges = traceEdges(root, box, accent, () => angle)
-    let lastMotion = -Infinity
     const play = () => {
-      const now = performance.now()
-      if (now - lastMotion < 18000) return
-      lastMotion = now
       const next = artworkFrames(accent, angle)
       angle = next.angle
       if (accent === 'mono' || accent === 'coffee') edges.pause(next.duration)
-      motion?.cancel()
       motion = rotor.animate(next.transforms.map(transform => ({
         transform, easing: 'cubic-bezier(.4,0,.25,1)',
       })), { duration: next.duration, fill: 'forwards' })
@@ -108,11 +103,12 @@ function useArtworkMotion(accent: string, dark: boolean) {
         if (accent === 'mono') angle = 0
         rotor.style.transform = angle ? 'rotate(' + angle + 'deg)' : ''
         motion?.cancel()
+        motion = undefined
       }
     }
     const idle = artworkIdle(box.ownerDocument, play)
     const react = (event: MouseEvent) => {
-      if (document.hidden || !tapped(performance.now(), backgroundClick(event))) return
+      if (box.ownerDocument.hidden || motion || !tapped(performance.now(), backgroundClick(event))) return
       play()
       idle.schedule()
     }

@@ -29,3 +29,13 @@
 .ab-root .ab-backup-exclusions ul { padding-inline-start: 1.25em; margin: .8em 0; }
 .ab-root .ab-backup-exclusions li::marker { color: var(--err); }
 .ab-root .ab-backup-exclusions p:last-child { margin-bottom: 0; color: var(--sub); }
+
+.ab-root .backup-record-label { display: inline-block; min-inline-size: 6.5em; white-space: nowrap; }
+
+.ab-maintenance { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; align-items: start; }
+.ab-maintenance > .ab-card { min-width: 0; }
+.ab-maintenance input[type=checkbox] { flex: none; accent-color: var(--ab-brand); }
+
+.ab-maintenance { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; align-items: start; }
+.ab-maintenance > .ab-card { min-width: 0; }
+.ab-maintenance input[type=checkbox] { flex: none; accent-color: var(--ab-brand); }

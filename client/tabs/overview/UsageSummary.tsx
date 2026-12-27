@@ -5,7 +5,7 @@ import { panelGet, CACHE_TTL } from '../../core/api/api.ts'
 import { Btn, Card, Pending, RetryNotice, Seg, FlowNumber, ValueSwap } from '../../core/ui/ui.ts'
 import { DailyColumns, UsageBreakdown, dayKeys } from './UsageCharts.tsx'
 import { pluginSettingsTab, internalFeatures, pluginTab } from '../../core/nav.ts'
-import { fmtTokens } from '../../core/ui/format.ts'
+import { fmtUsageTokens } from '../../core/ui/format.ts'
 import styles from './usage.css'
 
 const choices = [
@@ -19,6 +19,7 @@ const today = () => reportDate.format(new Date())
 
 function ChatContextUsage({ sample }) {
   const number = (n: number) => <FlowNumber value={n} />
+  const tokens = (n: number) => <FlowNumber value={fmtUsageTokens(n)} />
   const time =
     sample &&
     new Date(sample.at).toLocaleString('zh-CN', {
@@ -51,15 +52,15 @@ function ChatContextUsage({ sample }) {
             </div>
             <div>
               <dt>工具定义</dt>
-              <dd>{number(sample.toolTokens)}</dd>
+              <dd>{tokens(sample.toolTokens)}</dd>
             </div>
             <div>
               <dt>系统提示词</dt>
-              <dd>{number(sample.systemTokens)}</dd>
+              <dd>{tokens(sample.systemTokens)}</dd>
             </div>
             <div>
               <dt>聊天记录</dt>
-              <dd>{number(sample.messageTokens)}</dd>
+              <dd>{tokens(sample.messageTokens)}</dd>
             </div>
             {sample.eligible != null && (
               <>
@@ -81,17 +82,17 @@ function ChatContextUsage({ sample }) {
                 </div>
                 <div>
                   <dt>概览 Token</dt>
-                  <dd>{number(sample.summaryTokens)}</dd>
+                  <dd>{tokens(sample.summaryTokens)}</dd>
                 </div>
                 <div>
                   <dt>{sample.savedTokens < 0 ? '多用' : '节省'} Token</dt>
-                  <dd>{number(Math.abs(sample.savedTokens))}</dd>
+                  <dd>{tokens(Math.abs(sample.savedTokens))}</dd>
                 </div>
               </>
             )}
           </dl>
           <small className="ab-muted">
-            工具仅统计 AuraBot 已声明或已识别的工具。输入约 {number(sample.inputTokens)}{' '}
+            工具仅统计 AuraBot 已声明或已识别的工具。输入约 {tokens(sample.inputTokens)}{' '}
             Token，含本轮消息及其他工具定义，按文本估算。
             {sample.eligible != null &&
               '本次提供包含加载入口。节省量按同一请求全量提供工具估算，已扣除入口与概览，不含后续请求。'}
@@ -200,7 +201,7 @@ export function UsageSummary({ st, go }) {
               <Seg sliding value={range} onChange={setRange}
                 options={choices.map(([value, label]) => ({ value, label }))} />
               {current && !invalid && <p>合计 <ValueSwap title={current.totalTokens?.toLocaleString()}
-                value={fmtTokens(current.totalTokens ?? 0)} /> Token</p>}
+                value={fmtUsageTokens(current.totalTokens ?? 0)} /> Token</p>}
             </div>
           </div>
           {range === 'custom' && (

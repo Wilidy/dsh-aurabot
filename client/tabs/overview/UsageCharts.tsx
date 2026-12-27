@@ -2,7 +2,7 @@ import React from '../../core/ui/react.ts'
 import { PieBreakdown } from '../../core/ui/PieBreakdown.tsx'
 import { FlowNumber, exactCount as exact } from '../../core/ui/CountText.tsx'
 export { distribution } from '../../core/ui/distribution.ts'
-import { fmtTokens } from '../../core/ui/format.ts'
+import { fmtUsageTokens } from '../../core/ui/format.ts'
 
 interface Totals {
   runs?: number
@@ -24,7 +24,7 @@ export function usageSlices(t: Totals) {
       key: 'fresh',
       label: '未命中输入',
       value: fresh,
-      note: count(t.cacheWriteTokens) ? '其中写入缓存 ' + fmtTokens(t.cacheWriteTokens) : '',
+      note: count(t.cacheWriteTokens) ? '其中写入缓存 ' + fmtUsageTokens(t.cacheWriteTokens) : '',
     },
     { key: 'output', label: '输出', value: output },
   ]
@@ -51,7 +51,7 @@ export function UsageBreakdown({
         label: r.label || r.key,
         open: r.open,
         value: count(calls ? r.runs : r.totalTokens),
-        note: calls ? exact(count(r.totalTokens)) + ' Token' : exact(count(r.runs)) + ' 次调用',
+        note: calls ? fmtUsageTokens(count(r.totalTokens)) + ' Token' : exact(count(r.runs)) + ' 次调用',
       }))
       .sort((a, b) => b.value - a.value)
   return (
@@ -153,7 +153,7 @@ export function DailyColumns({
                   height: max ? Math.max(d.value ? 3 : 0, (d.value / max) * 100) + '%' : '0%',
                 }}
               />
-              <b className="ab-usage-tip">{exact(d.value)}</b>
+              <b className="ab-usage-tip">{fmtUsageTokens(d.value)} Token</b>
             </span>
             <small aria-hidden>{!marks || marks.has(i) ? label(d.key) : ''}</small>
           </li>

@@ -1,0 +1,291 @@
+packages\modules\asr\index.ts-55-      !service.active() ||
+packages\modules\asr\index.ts-56-      (!ctx.root.config.enabled && !isSandboxAccount(draft.platform, draft.botId)) ||
+packages\modules\asr\index.ts:57:      ctx.root.config.debug
+packages\modules\asr\index.ts-58-    )
+packages\modules\asr\index.ts-59-      return
+--
+packages\modules\asr\index.ts-66-      bot.selfId === self &&
+packages\modules\asr\index.ts-67-      (ctx.root.config.enabled || isSandboxAccount(draft.platform, draft.botId)) &&
+packages\modules\asr\index.ts:68:      !ctx.root.config.debug &&
+packages\modules\asr\index.ts-69-      ctx.chat.canReadMedia(bot, draft)
+packages\modules\asr\index.ts-70-    for (const el of draft.elements) {
+--
+src\chat\policy\rules\group-settings.ts-60-  }
+src\chat\policy\rules\group-settings.ts-61-  state.can_reply_by_settings =
+src\chat\policy\rules\group-settings.ts:62:    state.response_mode === 'chat' && cfg.enabled === true && !cfg.debug && !state.reply_paused
+src\chat\policy\rules\group-settings.ts-63-  const on = (value) => (value ? '开' : '关')
+src\chat\policy\rules\group-settings.ts-64-  const lines = [
+--
+src\chat\policy\rules\group-settings.ts-79-  else notices.push('白名单群的记忆另按原有设置处理，移出旁听名单不等于停止记录。')
+src\chat\policy\rules\group-settings.ts-80-  if (!cfg.enabled) notices.push('总开关已关闭：不会回复，也不新增旁听记录。')
+src\chat\policy\rules\group-settings.ts:81:  else if (cfg.debug) notices.push('调试模式：不发消息，也不新增旁听记录。')
+src\chat\policy\rules\group-settings.ts-82-  if (state.reply_paused)
+src\chat\policy\rules\group-settings.ts-83-    notices.push('这个群已暂停聊天；在该群发 /active 恢复。修改接话开关不会解除暂停。')
+--
+src\chat\policy\rules\access.ts-44-  return (
+src\chat\policy\rules\access.ts-45-    cfg.enabled === true &&
+src\chat\policy\rules\access.ts:46:    !cfg.debug &&
+src\chat\policy\rules\access.ts-47-    cfg.memory?.enabled === true &&
+src\chat\policy\rules\access.ts-48-    msg.kind === 'group' &&
+--
+src\core\module\subscription-target.ts-60-    return !!(
+src\core\module\subscription-target.ts-61-      ctx.root.config.enabled &&
+src\core\module\subscription-target.ts:62:      !ctx.root.config.debug &&
+src\core\module\subscription-target.ts-63-      session?.platformTurn &&
+src\core\module\subscription-target.ts-64-      session.bot &&
+--
+packages\adapters\iirose\src\plugin.ts-360-          () => {
+packages\adapters\iirose\src\plugin.ts-361-            if (bot.status !== 'online') bot.connection.cancel()
+packages\adapters\iirose\src\plugin.ts:362:            if (cfg.debugMode || (!cfg.silentRetry && bot.status === 'offline'))
+packages\adapters\iirose\src\plugin.ts-363-              runtime.log?.('蔷薇连接状态：' + bot.status)
+packages\adapters\iirose\src\plugin.ts-364-            runtime.statusChanged?.()
+--
+packages\app\runtime\persona-memory.ts-20-    const personaId = safeId(cfg.persona?.current)
+packages\app\runtime\persona-memory.ts-21-    const selfId = String(selfIdOf(chatId) || '')
+packages\app\runtime\persona-memory.ts:22:    if (cfg.safeMode || cfg.debug || !personaId || !isOwnerRoom(cfg, chatId))
+packages\app\runtime\persona-memory.ts-23-      return null
+packages\app\runtime\persona-memory.ts-24-    return { chatId, personaId, selfId }
+--
+packages\modules\chat-tools\group-settings.ts-100-        ]
+packages\modules\chat-tools\group-settings.ts-101-        if (!current.enabled) notes.push('总开关已关闭，不发消息，也不新增旁听记录。')
+packages\modules\chat-tools\group-settings.ts:102:        else if (current.debug) notes.push('调试模式：不发消息，也不新增旁听记录。')
+packages\modules\chat-tools\group-settings.ts-103-        return {
+packages\modules\chat-tools\group-settings.ts-104-          ok: true,
+--
+packages\modules\chat-tools\group-settings.ts-115-      if (!plan.ok) return plan
+packages\modules\chat-tools\group-settings.ts-116-      if (args.action === 'get') return { ok: true, changed: false, ...report(cfg, plan.id) }
+packages\modules\chat-tools\group-settings.ts:117:      if (cfg.debug)
+packages\modules\chat-tools\group-settings.ts-118-        return {
+packages\modules\chat-tools\group-settings.ts-119-          ok: true,
+--
+src\chat\memory-sharing.ts-56-  const room = roomOf(chatId)
+src\chat\memory-sharing.ts-57-  const mode = sharingMode(cfg)
+src\chat\memory-sharing.ts:58:  if (!room || mode === 'off' || cfg.debug || cfg.memory?.enabled === false) return false
+src\chat\memory-sharing.ts-59-  return isOwnerRoom(cfg, chatId)
+src\chat\memory-sharing.ts-60-}
+--
+src\chat\memory-sharing.ts-63-export function sharedGroup(cfg: SharingPolicy, source: string, selfId: string, persona: string) {
+src\chat\memory-sharing.ts-64-  const target = targetOfRoom(source)
+src\chat\memory-sharing.ts:65:  return !!target && target.type !== 'private' && !!selfId && !!persona && !cfg.debug &&
+src\chat\memory-sharing.ts-66-    cfg.memory?.enabled !== false && sharingMode(cfg) !== 'off' &&
+src\chat\memory-sharing.ts-67-    authorizedGroup(cfg, target.platform, target.botId, target.id) &&
+--
+src\chat\memory-sharing.ts-81-export function privacyScope(cfg: SharingPolicy) {
+src\chat\memory-sharing.ts-82-  return JSON.stringify([cfg.owners, cfg.memory?.enabled, sharingMode(cfg), cfg.memory?.sharedGroups,
+src\chat\memory-sharing.ts:83:    cfg.memory?.chatImpression, cfg.adapterRanges, cfg.inboundAccess, cfg.persona?.current, cfg.debug])
+src\chat\memory-sharing.ts-84-}
+--
+packages\adapters\qq\onebot-v11\src\runtime.ts-237-            draft.botId !== botId ||
+packages\adapters\qq\onebot-v11\src\runtime.ts-238-            !ctx.root.config.enabled ||
+packages\adapters\qq\onebot-v11\src\runtime.ts:239:            ctx.root.config.debug ||
+packages\adapters\qq\onebot-v11\src\runtime.ts-240-            !ctx.chat.canReadMedia(ctx.bots.get(botId, 'qq'), draft)
+packages\adapters\qq\onebot-v11\src\runtime.ts-241-          )
+--
+src\core\module\kernel\command-tool.ts-45-    !messageId ||
+src\core\module\kernel\command-tool.ts-46-    !cfg.enabled ||
+src\core\module\kernel\command-tool.ts:47:    cfg.debug ||
+src\core\module\kernel\command-tool.ts-48-    bot.status !== 'online' ||
+src\core\module\kernel\command-tool.ts-49-    !target ||
+--
+packages\modules\subscriptions\records.ts-96-  ctx.on('message', (s) => {
+packages\modules\subscriptions\records.ts-97-    const id = s.quote?.id ?? s.elements?.find((e) => e.type === 'quote')?.attrs.id
+packages\modules\subscriptions\records.ts:98:    if (!s.target || s.userId === s.bot.selfId || !ctx.root.config.enabled || ctx.root.config.debug)
+packages\modules\subscriptions\records.ts-99-      return
+packages\modules\subscriptions\records.ts-100-    const text = s.content?.trim()
+--
+packages\modules\subscriptions\records.ts-160-        !ctx.signal.aborted &&
+packages\modules\subscriptions\records.ts-161-        ctx.root.config.enabled &&
+packages\modules\subscriptions\records.ts:162:        !ctx.root.config.debug &&
+packages\modules\subscriptions\records.ts-163-        listed(ctx, target) &&
+packages\modules\subscriptions\records.ts-164-        (t.type !== 'private' || t.id === msg.userId)
+--
+packages\modules\subscriptions\index.ts-324-      ctx.signal.aborted ||
+packages\modules\subscriptions\index.ts-325-      !ctx.root.config.enabled ||
+packages\modules\subscriptions\index.ts:326:      ctx.root.config.debug
+packages\modules\subscriptions\index.ts-327-    )
+packages\modules\subscriptions\index.ts-328-      return fail()
+--
+packages\modules\subscriptions\index.ts-341-      !signal?.aborted &&
+packages\modules\subscriptions\index.ts-342-      ctx.root.config.enabled &&
+packages\modules\subscriptions\index.ts:343:      !ctx.root.config.debug &&
+packages\modules\subscriptions\index.ts-344-      sources.get(plugin) === source &&
+packages\modules\subscriptions\index.ts-345-      (n.expiresAt ?? Infinity) > Date.now()
+--
+packages\modules\mood\state.ts-143-    const cfg = getConfig()
+packages\modules\mood\state.ts-144-    const moodCfg = getMoodConfig()
+packages\modules\mood\state.ts:145:    if (cfg.debug) return null
+packages\modules\mood\state.ts-146-    if (!moodCfg?.enabled) return null
+packages\modules\mood\state.ts-147-    const list = emotions()
+--
+packages\modules\mood\state.ts-193-
+packages\modules\mood\state.ts-194-    s.emotionsAt = Number(s.emotionsAt) || Number(at) || now
+packages\modules\mood\state.ts:195:    if (!cfg.debug) save(s)
+packages\modules\mood\state.ts-196-    return s.emotions
+packages\modules\mood\state.ts-197-  }
+--
+packages\app\panel\platform\diagnostics.ts-43-    const cfg = getConfig()
+packages\app\panel\platform\diagnostics.ts-44-    if (!cfg.enabled) return { ok: false, message: '先打开总开关' }
+packages\app\panel\platform\diagnostics.ts:45:    if (cfg.debug) return { ok: false, message: '调试模式下不会发送自测消息' }
+packages\app\panel\platform\diagnostics.ts-46-    const accounts = connections()
+packages\app\panel\platform\diagnostics.ts-47-    const destination = onlineOwnerTargets(cfg.owners, accounts).find(
+--
+packages\app\panel\platform\diagnostics.ts-65-      return (
+packages\app\panel\platform\diagnostics.ts-66-        current.enabled &&
+packages\app\panel\platform\diagnostics.ts:67:        !current.debug &&
+packages\app\panel\platform\diagnostics.ts-68-        account?.selfId === selfId &&
+packages\app\panel\platform\diagnostics.ts-69-        account?.status === 'online' &&
+--
+packages\app\index.ts-1019-    wirePolicySources()
+packages\app\index.ts-1020-    bridge.refresh()
+packages\app\index.ts:1021:    if (cfg.debug)
+packages\app\index.ts-1022-      hub.ensureDebugSession().catch((error) => log.warn('建调试会话失败：', error.message))
+packages\app\index.ts-1023-    void restorePending(current.signal).catch((error) => log.warn('恢复模块失败：', error.message))
+--
+packages\modules\autotelic\revisit.ts-47-    const cfg = ctx.root.config
+packages\modules\autotelic\revisit.ts-48-    const target = targetOfRoom(plan.room)
+packages\modules\autotelic\revisit.ts:49:    if (!ctx.scope.isActive || !cfg.enabled || cfg.debug || !target || isSandboxBot(target) || ctx.chat.muted(plan.room))
+packages\modules\autotelic\revisit.ts-50-      return false
+packages\modules\autotelic\revisit.ts-51-    const bot = ctx.bots.get(target.botId, target.platform)
+--
+packages\modules\autotelic\index.ts-181-            !active() ||
+packages\modules\autotelic\index.ts-182-            !cfg.enabled ||
+packages\modules\autotelic\index.ts:183:            cfg.debug ||
+packages\modules\autotelic\index.ts-184-            !isOwnerRoom(cfg, room)
+packages\modules\autotelic\index.ts-185-          )
+--
+packages\modules\chat\delivery\outbound.ts-219-    }
+packages\modules\chat\delivery\outbound.ts-220-    const deliveryScope =
+packages\modules\chat\delivery\outbound.ts:221:      !sensitive && !cfg.debug ? hooks?.deliveryScope?.(chatId, pnow(), botOf()?.selfId) : null
+packages\modules\chat\delivery\outbound.ts-222-    try {
+packages\modules\chat\delivery\outbound.ts-223-      // 网关已开始发送时，普通补充消息排到下一轮。回执仍然是成功的唯一依据。
+--
+packages\modules\bilibili\feed.ts-158-      let delay = 60000
+packages\modules\bilibili\feed.ts-159-      try {
+packages\modules\bilibili\feed.ts:160:        if (ctx.root.config.enabled && !ctx.root.config.debug) {
+packages\modules\bilibili\feed.ts-161-          await poll(
+packages\modules\bilibili\feed.ts-162-            uid,
+--
+packages\modules\bilibili\feed.ts-171-                state === entry.state &&
+packages\modules\bilibili\feed.ts-172-                ctx.root.config.enabled &&
+packages\modules\bilibili\feed.ts:173:                !ctx.root.config.debug
+packages\modules\bilibili\feed.ts-174-              )
+packages\modules\bilibili\feed.ts-175-                await ctx.parallel('bilibili/feed-update', { ...item, sourceInstance: ctx.instanceUuid ?? ctx.instanceId })
+--
+packages\modules\chat\session\manager.ts-345-    const entry = map().chats[chat.chatId]
+packages\modules\chat\session\manager.ts-346-
+packages\modules\chat\session\manager.ts:347:    const mode = cfg.debug ? 'debug' : 'live'
+packages\modules\chat\session\manager.ts-348-    const account = accountFor(chat)
+packages\modules\chat\session\manager.ts-349-    // 正式和调试会话已按 mode 分开保存。私聊放行名单只影响私聊，不能重置群会话。
+--
+packages\modules\chat\subagent\coordination.ts-58-    const target = targetForAccount(room, bot)
+packages\modules\chat\subagent\coordination.ts-59-    return available() && target?.type === 'group' && bot?.status === 'online' && bot.selfId &&
+packages\modules\chat\subagent\coordination.ts:60:      cfg.enabled && !cfg.debug && !muted?.(room) &&
+packages\modules\chat\subagent\coordination.ts-61-      inRange(cfg.adapterRanges?.[target.botId], 'group', target.id) &&
+packages\modules\chat\subagent\coordination.ts-62-      !cfg.group?.moduleOnlyGroups?.includes(target.id) &&
+--
+packages\modules\memory\index.ts-595-    if (!chat || chat.kind === 'system') return ''
+packages\modules\memory\index.ts-596-    const cfg = memoryConfig()
+packages\modules\memory\index.ts:597:    if (!cfg.enabled || ctx.root.config.debug) return ''
+packages\modules\memory\index.ts-598-    if (chat.kind === 'private') return isOwnerRoom(ctx.root.config, chat.chatId)
+packages\modules\memory\index.ts-599-      ? '主人私聊可以谈授权群的具体见闻。问近况时优先说自己认识了谁、相处如何。需要核实时用 chat_history 查原文。不要主动转述密码、令牌、验证码。'
+--
+packages\modules\memory\index.ts-604-  ctx.on('activity', async a => {
+packages\modules\memory\index.ts-605-    const source = a?.impressionSource
+packages\modules\memory\index.ts:606:    if (!source || a.kind !== 'out' || !a.rawReply?.includes('<glimpse') || ctx.root.config.debug) return
+packages\modules\memory\index.ts-607-    const room = roomOf(a.chatId)
+packages\modules\memory\index.ts-608-    if (!room || room.kind === 'private' || !source.selfId ||
+--
+packages\modules\memory\index.ts-739-          ]
+packages\modules\memory\index.ts-740-        : []),
+packages\modules\memory\index.ts:741:      ...(!isSandboxRoom(current) && !ctx.root.config.debug && cfg.dailyConsolidate !== false && cfg.extractDailyBatches !== 0
+packages\modules\memory\index.ts-742-        ? [
+packages\modules\memory\index.ts-743-            defineTool({
+--
+packages\modules\memory\super-agent.ts-68-  })
+packages\modules\memory\super-agent.ts-69-  const enabled = (cfg: SharingPolicy) =>
+packages\modules\memory\super-agent.ts:70:    !cfg.debug && cfg.memory?.enabled !== false && sharingMode(cfg) !== 'off'
+packages\modules\memory\super-agent.ts-71-  async function remember(event: SendEvent, persona: string) {
+packages\modules\memory\super-agent.ts-72-    const cfg = config()
+--
+packages\modules\chat\turn\background.ts-102-    assertActive()
+packages\modules\chat\turn\background.ts-103-    const cfg = getConfig()
+packages\modules\chat\turn\background.ts:104:    if (!cfg.debug) return { ok: false, message: '没开调试模式' }
+packages\modules\chat\turn\background.ts-105-    if (!ownerId(cfg)) return { ok: false, message: '还没填主人 QQ' }
+packages\modules\chat\turn\background.ts-106-    const chat = {
+--
+packages\modules\chat\turn\background.ts-129-    assertActive()
+packages\modules\chat\turn\background.ts-130-    const cfg = getConfig()
+packages\modules\chat\turn\background.ts:131:    if (!cfg.debug) return { ok: false, message: '没开调试模式' }
+packages\modules\chat\turn\background.ts-132-    if (!ownerId(cfg)) return { ok: false, message: '还没填主人 QQ' }
+packages\modules\chat\turn\background.ts-133-    const say = String(text || '')
+--
+packages\modules\chat\turn\turn-state.ts-31-    const cfg = getConfig()
+packages\modules\chat\turn\turn-state.ts-32-    const level = policyLevel(cfg, chatId)
+packages\modules\chat\turn\turn-state.ts:33:    return `${cfg.debug ? 'debug' : 'live'}:${level}:${presetFor(level, cfg)}`
+packages\modules\chat\turn\turn-state.ts-34-  }
+packages\modules\chat\turn\turn-state.ts-35-  function isCurrentSession(chatId, key) {
+--
+packages\modules\chat\turn\turn-state.ts-39-      !cur ||
+packages\modules\chat\turn\turn-state.ts-40-      sessionKey(cur.sessionId) !== key ||
+packages\modules\chat\turn\turn-state.ts:41:      (cur.mode || 'live') !== (cfg.debug ? 'debug' : 'live')
+packages\modules\chat\turn\turn-state.ts-42-    )
+packages\modules\chat\turn\turn-state.ts-43-      return false
+--
+packages\modules\memory\engine\consolidate.ts-643-      !shared.closed() &&
+packages\modules\memory\engine\consolidate.ts-644-      cfg.enabled !== false &&
+packages\modules\memory\engine\consolidate.ts:645:      !cfg.debug &&
+packages\modules\memory\engine\consolidate.ts-646-      cfg.memory.enabled &&
+packages\modules\memory\engine\consolidate.ts-647-      cfg.memory.dailyConsolidate !== false
+--
+packages\modules\purpose\scheduler.ts-146-
+packages\modules\purpose\scheduler.ts-147-  async function tickAppointments() {
+packages\modules\purpose\scheduler.ts:148:    if (!ctx.scope.isActive || !ctx.root.config.enabled || ctx.root.config.debug) return
+packages\modules\purpose\scheduler.ts-149-    await Promise.all(entries().map(({ engine }) => engine.tickAppointments()))
+packages\modules\purpose\scheduler.ts-150-  }
+packages\modules\purpose\scheduler.ts-151-
+packages\modules\purpose\scheduler.ts-152-  async function tick() {
+packages\modules\purpose\scheduler.ts:153:    if (!ctx.scope.isActive || working || !ctx.root.config.enabled || ctx.root.config.debug) return
+packages\modules\purpose\scheduler.ts-154-    working = true
+packages\modules\purpose\scheduler.ts-155-    try {
+--
+packages\modules\purpose\scheduler.ts-182-
+packages\modules\purpose\scheduler.ts-183-  async function fire(reason = '手动', target?: Target) {
+packages\modules\purpose\scheduler.ts:184:    if (!ctx.scope.isActive || !ctx.root.config.enabled || ctx.root.config.debug)
+packages\modules\purpose\scheduler.ts-185-      return { outcome: 'disabled' }
+packages\modules\purpose\scheduler.ts-186-    if (working) return { outcome: 'skipped-busy' }
+--
+packages\modules\purpose\owners.ts-113-    ctx.root.config.enabled &&
+packages\modules\purpose\owners.ts-114-    inRange(ctx.root.config.adapterRanges?.[bot.id], target.type, target.id) &&
+packages\modules\purpose\owners.ts:115:    !ctx.root.config.debug &&
+packages\modules\purpose\owners.ts-116-    accountSettings(ctx.root.config, { ...target, selfId: self }).enabled &&
+packages\modules\purpose\owners.ts-117-    !ctx.chat.muted(roomKey(target)) &&
+--
+packages\modules\gif-to-grid\video-input.ts-158-      ctx.bots.get(draft.botId, draft.platform) === bot &&
+packages\modules\gif-to-grid\video-input.ts-159-      bot.selfId === self &&
+packages\modules\gif-to-grid\video-input.ts:160:      !ctx.root.config.debug &&
+packages\modules\gif-to-grid\video-input.ts-161-      (ctx.root.config.enabled || isSandboxAccount(draft.platform, draft.botId)) &&
+packages\modules\gif-to-grid\video-input.ts-162-      ctx.chat.canReadMedia(bot, draft)
+--
+packages\modules\gif-to-grid\video-input.ts-276-          const current = () =>
+packages\modules\gif-to-grid\video-input.ts-277-            enabled() &&
+packages\modules\gif-to-grid\video-input.ts:278:            !ctx.root.config.debug &&
+packages\modules\gif-to-grid\video-input.ts-279-            (ctx.root.config.enabled || isSandboxAccount(target.platform, target.botId)) &&
+packages\modules\gif-to-grid\video-input.ts-280-            ctx.bots.get(target.botId, target.platform)?.selfId === where.selfId
+--
+packages\modules\purpose\impl\module\reminders.ts-146-    const cfg = getConfig()
+packages\modules\purpose\impl\module\reminders.ts-147-    return (
+packages\modules\purpose\impl\module\reminders.ts:148:      cfg.enabled && !cfg.debug && isOn(cfg.ext?.purpose) && cfg.speakUp?.reminderEnabled === true
+packages\modules\purpose\impl\module\reminders.ts-149-    )
+packages\modules\purpose\impl\module\reminders.ts-150-  }
+--
+packages\modules\purpose\impl\module\reminders.ts-156-  function makeEntry(value: unknown, noteText: unknown): Entry | { ok: false; message: string } {
+packages\modules\purpose\impl\module\reminders.ts-157-    const cfg = getConfig()
+packages\modules\purpose\impl\module\reminders.ts:158:    if (!cfg.enabled || cfg.debug) return { ok: false, message: '插件总开关没开启或正在调试' }
+packages\modules\purpose\impl\module\reminders.ts-159-    if (!isOn(cfg.ext?.purpose)) return { ok: false, message: '目的引擎没开启' }
+packages\modules\purpose\impl\module\reminders.ts-160-    if (!cfg.speakUp?.reminderEnabled) return { ok: false, message: '预约与计划功能没开启' }
+--
+packages\modules\purpose\impl\module\index.ts-678-        careCancelled ||
+packages\modules\purpose\impl\module\index.ts-679-        !live.enabled ||
+packages\modules\purpose\impl\module\index.ts:680:        live.debug ||
+packages\modules\purpose\impl\module\index.ts-681-        (!channel && !friend && ownerId(cfg) !== ownerId(live))
+packages\modules\purpose\impl\module\index.ts-682-      ) {

@@ -59,7 +59,6 @@ export function NavBar({
   go,
   mark,
   runtimeStatus = null,
-  onlineLabel,
   mods = [],
   canvas,
   rename,
@@ -203,6 +202,8 @@ export function NavBar({
     update()
     const observer = new ResizeObserver(update)
     observer.observe(el)
+    if (scroll) observer.observe(scroll)
+    el.querySelectorAll('[aria-current=page]').forEach((button) => observer.observe(button))
     el.querySelectorAll('.v2-group,.ab-nav-branch').forEach((group) => observer.observe(group))
     return () => observer.disconnect()
   }, [cur.id, activeConfig, tree?.revision, narrow, folded, openDrawer, sorting.order, tabs, tour])
@@ -294,11 +295,11 @@ export function NavBar({
           <span className="v2-label v2-nav-name"><span>{t.compactAccount || label}</span></span>
           {t.accountOrder && <small className="v2-instance-index" aria-hidden="true">#{t.accountOrder}</small>}
           {m?.localDevelopment ? (
-            <small className="v2-community">开发</small>
+            <small className="v2-community v2-local-dev" title="本地开发">开发</small>
           ) : community && <small className="v2-community">社区</small>}
           {!isEntry(id) && mark(t)}
         </Button>
-        {scope && !row && !(tree && id === 'global') && grip}
+        {scope && cur.id === id && grip}
       </div>
     )
   }
@@ -379,17 +380,25 @@ export function NavBar({
         <Button variant="plain"
           type="button"
           className="v2-brand-btn"
-          title={narrow ? '关闭导航' : '返回概览'}
-          aria-label={narrow ? '关闭导航' : '返回概览'}
-          onClick={() => (narrow ? drawer.current.close() : go('overview'))}
+          title="将导航滚动到顶部"
+          aria-label="将导航滚动到顶部"
+          onClick={() => {
+            revealPending.current = false
+            root.current?.querySelector('.v2-nav-scroll')?.scrollTo({ top: 0, behavior: 'smooth' })
+          }}
         >
           <BrandMark size={34} />
         </Button>
         <b>
           AuraBot
-          <small title={onlineLabel}>Canvas</small>
+          <small>Canvas</small>
         </b>
-        {runtimeStatus}
+        {narrow && (
+          <Button variant="plain" type="button" className="v2-close-nav" aria-label="关闭导航"
+            onClick={() => drawer.current?.close()}>
+            {navIcon('M6 6l12 12M18 6L6 18')}
+          </Button>
+        )}
       </header>
       <Button variant="plain"
         type="button"
@@ -433,7 +442,6 @@ export function NavBar({
                   <span className="v2-label">插件配置</span>
                   <span className="ab-branch-chevron" data-nosort="" aria-hidden>{navIcon('M6 9l6 6 6-6')}</span>
                 </Button>
-                {grip}
               </div>
               <NavBranch open={rootOpen}><div className="canvas-entries">
                 {!tree && item('global')}
@@ -457,6 +465,7 @@ export function NavBar({
           {item('about')}
         </div>
       </footer>
+      {runtimeStatus}
     </nav>
   )
   return (

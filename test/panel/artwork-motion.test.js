@@ -15,31 +15,54 @@ test('空白区域连点门槛在 2 到 10 之间，操作控件或暂停打断�
   assert.equal(trigger(21400, true), true)
 })
 
-test('背景待机间隔每次重新取样，手动触发后重排，隐藏和卸载时停止', t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] })
+test('不点击也会自动播放，首次等 12–24 秒，之后每次重新取样且手动播放后重新计时', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   const doc = new EventTarget()
   const samples = [0, .8, .2, 0, 0]
   let count = 0
   const idle = artworkIdle(doc, () => count++, () => samples.shift())
   const tick = ms => t.mock.timers.tick(ms)
-  tick(35000)
+  tick(11999)
+  assert.equal(count, 0)
+  tick(1)
   assert.equal(count, 1)
-  tick(78000)
-  assert.equal(count, 1)
-  idle.schedule()
-  tick(45999)
+  tick(78999)
   assert.equal(count, 1)
   tick(1)
   assert.equal(count, 2)
+  tick(45000)
+  idle.schedule()
+  tick(34999)
+  assert.equal(count, 2)
+  tick(1)
+  assert.equal(count, 3)
+  idle.dispose()
+})
+
+test('手动触发替换首次待机任务，隐藏期间暂停倒计时，卸载后不再播放', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const doc = new EventTarget()
+  const tick = ms => t.mock.timers.tick(ms)
+  let count = 0
+  const idle = artworkIdle(doc, () => count++, () => 0)
+  tick(11000)
+  idle.schedule()
+  tick(30000)
+  assert.equal(count, 0)
   doc.hidden = true
   doc.dispatchEvent(new Event('visibilitychange'))
   tick(100000)
-  assert.equal(count, 2)
+  assert.equal(count, 0)
   doc.hidden = false
   doc.dispatchEvent(new Event('visibilitychange'))
+  tick(4999)
+  assert.equal(count, 0)
+  tick(1)
+  assert.equal(count, 1)
   idle.dispose()
+  doc.dispatchEvent(new Event('visibilitychange'))
   tick(100000)
-  assert.equal(count, 2)
+  assert.equal(count, 1)
 })
 
 test('两套旋转图案始终顺向前进，转满一圈不回摆，鱼尾和滑梯回到初始姿态', () => {

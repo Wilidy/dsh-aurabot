@@ -262,7 +262,7 @@
 }
 .ab-root .ab-row>.ab-ctl>textarea.ab-textarea,
 .ab-root .ab-row>.ab-ctl>.ab-setting-actions>textarea.ab-textarea {
-  display: block;width: 100%;min-width: 0;max-width: none;box-sizing: border-box;field-sizing: content;resize: vertical
+  display: block;width: 100%;min-width: 0;max-width: none;box-sizing: border-box;field-sizing: content;resize: vertical;max-height: calc(8lh + 14px);overflow-y: auto
 }
 .ab-root .ab-row .ab-ctl textarea.wide {width: 100%;min-height: 5.2em}
 .ab-voice-service .ab-row:has(textarea) textarea {width: 100%;max-width: 100%;box-sizing: border-box}

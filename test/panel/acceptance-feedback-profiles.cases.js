@@ -328,10 +328,17 @@ export function registerProfilesTests() {
       ],
     }
     const nav = render('NavBar', {
-      tabs, cur: tabs[1], go() {}, mods: [], mark: () => null, canvas: { tree, dirty: new Set() },
+      tabs, cur: tabs[1], go() {}, mods: [
+        { id: 'ffmpeg', localDevelopment: true },
+        { id: 'adapter-qq-official', community: true },
+      ], mark: () => null, canvas: { tree, dirty: new Set() },
     }).tree
     const entries = find(nav, n => n.props?.className === 'canvas-entries')
     const links = findAll(entries, n => n.props?.['data-tab'])
+    const badges = findAll(entries, n => n.props?.className?.includes('v2-community'))
+    assert.deepEqual(badges.map(badge => text(badge)), ['开发', '社区'])
+    assert.match(badges[0].props.className, /v2-local-dev/)
+    assert.doesNotMatch(badges[1].props.className, /v2-local-dev/)
     const icon = n => find(n, el => el.props?.className === 'v2-symbol')
     assert.deepEqual(links.map(n => n.props['data-tab']), [
       'global', 'browser', 'folder:folder', 'voice', 'ext:ffmpeg', 'mood', 'ext:adapter-qq-official',
@@ -340,6 +347,12 @@ export function registerProfilesTests() {
     assert.ok(icon(find(nav, n => n.props?.['data-tab'] === 'database')))
     const menu = findAll(nav, n => ['backup', 'market', 'modules'].includes(n.props?.['data-tab']))
     assert.deepEqual(menu.map(n => n.props['data-tab']), ['backup', 'market', 'modules'])
+    const grip = n => n.props?.className === 'v2-grip'
+    assert.equal(findAll(nav, grip).length, 1)
+    const selected = find(nav, n => n.props?.className === 'v2-item' && find(n, grip))
+    assert.equal(find(selected, n => n.props?.['aria-current'] === 'page').props['data-tab'], 'global')
+    assert.equal(find(find(nav, n => n.props?.className === 'v2-item canvas-root-link'), grip), null)
+    assert.equal(find(nav, n => n.props?.className === 'v2-brand-btn').props['aria-label'], '将导航滚动到顶部')
   })
 
   test('侧栏等待分组展开，只在当前入口超出视口时滚动导航列表', () => {

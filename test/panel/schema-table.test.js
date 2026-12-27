@@ -51,3 +51,17 @@ test('基础类型表格可以从空表添加，遵守数组长度限制', () =>
   const limited = table({ item, min: 1 }, ['one'])
   assert.equal(limited.button('删除第 1 行').disabled, true)
 })
+
+test('多行字符串默认最多八行，插件指定的行数优先', () => {
+  const panel = loadPanel(['ScalarInput'])
+  for (const [rows, min, max] of [[undefined, 3, 8], [[2, 4], 2, 4]]) {
+    const { tree } = panel.render('ScalarInput', {
+      field: { key: 'note', type: 'string', role: 'textarea', rows },
+      value: '长文本\n'.repeat(60), onChange() {},
+    })
+    const input = find(tree, n => n.type === 'textarea')
+    assert.equal(input.props.rows, min)
+    assert.equal(input.props.style.maxHeight, 'calc(' + max * 1.5 + 'em + 14px)')
+    assert.equal(input.props.style.overflowY, 'auto')
+  }
+})

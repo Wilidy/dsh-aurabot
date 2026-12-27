@@ -24,21 +24,38 @@ export function artworkClicks(random = Math.random) {
 }
 
 export function artworkIdle(doc: Document, play: () => void, random = Math.random) {
-  let timer: ReturnType<typeof setTimeout>
-  const schedule = () => {
-    clearTimeout(timer)
-    if (!doc.hidden) timer = setTimeout(() => {
-      if (!doc.hidden) play()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let remaining = 12_000 + Math.floor(random() * 12_000)
+  let started = 0
+  function resume() {
+    if (doc.hidden || timer !== undefined) return
+    started = Date.now()
+    timer = setTimeout(() => {
+      timer = undefined
       schedule()
-    }, 35000 + Math.floor(random() * 55000))
+      if (!doc.hidden) play()
+    }, remaining)
   }
-  doc.addEventListener('visibilitychange', schedule)
-  schedule()
+  function schedule() {
+    clearTimeout(timer)
+    timer = undefined
+    remaining = 35_000 + Math.floor(random() * 55_000)
+    resume()
+  }
+  function visibility() {
+    if (!doc.hidden) return resume()
+    if (timer === undefined) return
+    clearTimeout(timer)
+    timer = undefined
+    remaining = Math.max(0, remaining - Math.max(0, Date.now() - started))
+  }
+  doc.addEventListener('visibilitychange', visibility)
+  resume()
   return {
     schedule,
     dispose() {
       clearTimeout(timer)
-      doc.removeEventListener('visibilitychange', schedule)
+      doc.removeEventListener('visibilitychange', visibility)
     },
   }
 }

@@ -28,14 +28,14 @@ test('模型测速仅按按钮时发送草稿选项，单飞且不会把旧模�
   assert.equal(calls.length, 1)
 })
 
-test('模型测速标明直达正文时的 API 上限，失败后不残留上次结果', async () => {
+test('模型测速独立显示 Ping 不可用与正文延迟，失败后不残留上次结果', async () => {
   const ui = loadPanel(['ModelLatency'])
   ui.env.AbortSignal = AbortSignal
   const draw = () => ui.render('ModelLatency', { model: {}, disabled: false }).tree
   const run = () => find(draw(), node => node.type === 'button').props.onClick()
-  ui.setReply({ ok: true, apiMs: 14.5, firstTextMs: 14.5, apiUpperBound: true, provider: 'fake', model: 'host' })
+  ui.setReply({ ok: true, apiMs: null, firstTextMs: 14.5, provider: 'fake', model: 'host' })
   await run()
-  assert.match(text(draw()), /≤ 14.5 ms.*默认模型.*fake.*host.*上限/)
+  assert.match(text(draw()), /—.*14.5 ms.*默认模型.*fake.*host.*Ping/)
   ui.setReply({ ok: false, message: '请求超时' })
   await run()
   assert.match(text(draw()), /请求超时/)

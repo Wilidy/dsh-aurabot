@@ -1,3 +1,4 @@
+import { pingProvider } from './provider-latency.ts'
 import { defaultModel, type AskModelOptions, type StreamMilestone } from '../../../../src/core/llm/index.ts'
 import { modelCatalog, ModelUnavailable } from '../../../../src/core/llm/availability.ts'
 
@@ -18,17 +19,19 @@ function failure(error) {
   return '模型请求失败，请检查 DSH 中的模型配置和服务状态。'
 }
 
-export function createModelPing({ ctx, generate, readBody }, now = () => performance.now()) {
+export function createModelPing({ ctx, generate, readBody }, now = () => performance.now(), probe = pingProvider) {
   let running = false
   return async (req) => {
     if (req.method !== 'POST') return { ok: false, message: '请使用 POST' }
     if (running) return { ok: false, message: '已有模型正在测速，请稍后重试。' }
     running = true
     let start: number | undefined
-    let apiMs: number | null = null
+    let network: ReturnType<typeof pingProvider> | undefined
     let firstTextMs: number | null = null
-    let apiUpperBound = false
-    const timing = () => ({ apiMs, firstTextMs, apiUpperBound })
+    const timing = async () => {
+      const ping = await network
+      return { apiMs: ping?.apiMs ?? null, ...(ping?.belowResolution && { belowResolution: true }), firstTextMs }
+    }
     const observeStream = (event: StreamMilestone) => {
       if (event === 'request') {
         start = now()
@@ -36,10 +39,6 @@ export function createModelPing({ ctx, generate, readBody }, now = () => perform
       }
       if (start == null || firstTextMs != null) return
       const ms = Math.round((now() - start) * 10) / 10
-      if (apiMs == null) {
-        apiMs = ms
-        apiUpperBound = event === 'text'
-      }
       if (event === 'text') firstTextMs = ms
     }
     try {
@@ -59,12 +58,16 @@ export function createModelPing({ ctx, generate, readBody }, now = () => perform
         text: '你好', system: '只回复“你好”。', maxTokens: 256,
         noTools: true, singleAttempt: true, signal: AbortSignal.timeout(30_000), observeStream,
       }
+      network = new Promise(resolve => {
+        const timeout = setTimeout(() => resolve(null), 4500)
+        probe(ctx, target).then(resolve, () => resolve(null)).finally(() => clearTimeout(timeout))
+      })
       await generate(options)
       if (firstTextMs == null)
-        return { ok: false, ...timing(), message: '模型未返回非空正文，请检查模型或降低思考强度。' }
-      return { ok: true, ...timing(), provider: target.provider, model: target.model }
+        return { ok: false, ...await timing(), message: '模型未返回非空正文，请检查模型或降低思考强度。' }
+      return { ok: true, ...await timing(), provider: target.provider, model: target.model }
     } catch (error) {
-      return { ok: false, ...timing(), message: failure(error) }
+      return { ok: false, ...await timing(), message: failure(error) }
     } finally {
       running = false
     }

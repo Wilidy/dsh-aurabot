@@ -133,20 +133,21 @@ export function ScalarInput({ field, value, onChange, accounts }: Props) {
     )
   } else {
     const number = field.type === 'number'
+    const [minRows, maxRows] = field.rows ?? [3, 8]
     const Control = field.type === 'textarea' || field.role === 'textarea' ? 'textarea' : 'input'
     input = (
       <Control
         data-empty={value == null || value === '' || undefined}
         className={Control === 'textarea' ? 'ab-textarea wide' : 'ab-input'}
-        rows={Control === 'textarea' ? field.rows?.[0] : undefined}
+        rows={Control === 'textarea' ? minRows : undefined}
         style={
-          Control === 'textarea' && field.rows
+          Control === 'textarea'
             ? {
                 fieldSizing: 'content',
                 lineHeight: '1.5em',
                 paddingBlock: '6px',
-                minHeight: 'calc(' + field.rows[0] * 1.5 + 'em + 14px)',
-                maxHeight: 'calc(' + field.rows[1] * 1.5 + 'em + 14px)',
+                minHeight: 'calc(' + minRows * 1.5 + 'em + 14px)',
+                maxHeight: 'calc(' + maxRows * 1.5 + 'em + 14px)',
                 overflowY: 'auto',
                 resize: 'none',
                 boxSizing: 'border-box',

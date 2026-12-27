@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { find, text, loadPanel } from '../helpers/panel-render.js'
 
-test('全局设置回退需确认，取消不提交，不调用数据重置或迁移接口', async () => {
+test('备份页回退需确认，取消不提交，不调用数据重置或迁移接口', async () => {
   const ui = loadPanel(['MaintenanceActions'])
   ui.env.AbortController = AbortController
   const render = () => ui.render('MaintenanceActions', { toast() {} }).tree

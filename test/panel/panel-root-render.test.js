@@ -358,7 +358,8 @@ test('直达全局设置时状态先返回、配置后返回也能完成挂载�
   assert.ok(p.calls.some(call => call.url.endsWith('/panel/state')))
   release()
   await flush()
-  assert.match(text(p.render().tree), /重置全部数据/)
+  assert.match(text(p.render().tree), /群聊默认模型/)
+  assert.doesNotMatch(text(p.render().tree), /重置全部数据/)
   assert.ok(!p.calls.some(call => call.url.endsWith('/save')))
 })
 

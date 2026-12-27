@@ -34,12 +34,36 @@
   scroll-snap-type: y mandatory;
   padding-bottom: 0;
 }
-.ab-root .about-storage {
-  margin: 14px 0 0;
-  line-height: 1.65;
-  font-size: .8em;
+.ab-root .canvas-about .environment-value {
+  position: relative;
+  min-width: 0;
+}
+.ab-root .canvas-about .environment-value > button {
+  display: block;
+  max-width: 100%;
+  padding: .4em 0;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  white-space: normal;
   overflow-wrap: anywhere;
-  color: var(--sub);
+  background: transparent;
+  border: 0;
+}
+.ab-root .canvas-about .environment-value > button:enabled:hover {
+  color: var(--acc);
+  cursor: copy;
+}
+.ab-root .canvas-about .environment-value > [role=status] {
+  position: absolute;
+  right: 0;
+  bottom: 85%;
+  background: var(--panel);
+  color: var(--acc);
+  padding: .25em .6em;
+  border-radius: 6px;
+  border: 1px solid var(--rim);
+  pointer-events: none;
 }
 .ab-root .about-resources a.ab-btn {
   text-decoration: none;
@@ -151,7 +175,7 @@
 }
 .ab-root .canvas-about dl div {
   display: grid;
-  grid-template-columns: 38% auto;
+  grid-template-columns: 38% minmax(0, 1fr);
   align-items: center;
   min-height: 2.55em;
   overflow-wrap: anywhere;

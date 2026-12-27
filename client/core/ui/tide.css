@@ -328,7 +328,7 @@
 
 .ab-root .v2-drawer .v2-nav {padding-inline: 6px 22px}
 @container ab-nav (max-width:208px){
-  .ab-root .v2-nav :is(.v2-community,.v2-search kbd,.v2-avatar,.v2-group-head small) {display: none}
+  .ab-root .v2-nav :is(.v2-search kbd,.v2-avatar,.v2-group-head small) {display: none}
   .ab-root .v2-nav .v2-group .v2-item>button:first-child {padding-inline: 16px 2px;gap: 4px}
   .ab-root .v2-nav .v2-group .v2-item::before {left: 6px}
   .ab-root .v2-nav .v2-item>button:first-child,.ab-root .v2-nav .v2-group-head>button:first-child {padding-inline: 4px;gap: 5px}

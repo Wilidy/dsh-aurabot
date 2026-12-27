@@ -281,11 +281,11 @@ function PluginMarket({ st, toast, reload, go }) {
       <div key={m.id} className="ab-card">
         <div className="ab-market-byline">
           <h3>{displayName}</h3>
-          {m.localDevelopment && <span className="ab-badge" title="使用本地源码，市场不会覆盖或卸载它">本地开发</span>}
+          {m.localDevelopment && <span className="ab-badge ab-market-local" title="使用本地源码，市场不会覆盖或卸载它">本地开发</span>}
           {m.update && (
             <span className="ab-badge" title={'已安装 v' + m.installed}>可更新</span>
           )}
-          {login && (
+          {!m.localDevelopment && login && (
             <Button variant="plain" type="button" className="ab-market-author" title={'@' + login}
               aria-label={'筛选作者 ' + login} onClick={() => selectAuthor(login)}>
               @{login}
@@ -328,13 +328,13 @@ function PluginMarket({ st, toast, reload, go }) {
                 {busy === m.id ? '安装中' : '安装'}
               </Btn>
             )}
+            {!m.localDevelopment && m.installed && (
+              <Btn small kind="ghost" disabled={Boolean(busy)} onClick={() => remove(m)}>卸载</Btn>
+            )}
             {!m.localDevelopment && m.installed && !m.foreign && !m.modified && (
               <Btn small kind="primary" disabled={Boolean(busy)} onClick={() => install(m)}>版本</Btn>
             )}
             {settings && <Btn small onClick={settings}>配置</Btn>}
-            {!m.localDevelopment && m.installed && (
-              <Btn small kind="ghost" disabled={Boolean(busy)} onClick={() => remove(m)}>卸载</Btn>
-            )}
           </div>
         </div>
       </div>

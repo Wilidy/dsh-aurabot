@@ -184,14 +184,20 @@ function About({ st, openLayoutTour }) {
       <Surface as="section" className="window-card">
         <h3>环境信息</h3>
         <dl>
-          {environment.map(([label, value]) => (
+          {[...environment, ['存储位置', storage]].map(([label, value]) => (
             <div key={label}>
               <dt>{label}</dt>
-              <dd>{label === '框架版本' ? <VersionText value={value} /> : value}</dd>
+              <dd className="environment-value">
+                <Button variant="plain" type="button" disabled={value === '—'}
+                  aria-label={'复制' + label + ' ' + value} title={'复制' + label}
+                  onClick={() => copyText(label, value)}>
+                  {label === '框架版本' ? <VersionText value={value} /> : value}
+                </Button>
+                {feedback(label) && <span role="status">{feedback(label)}</span>}
+              </dd>
             </div>
           ))}
         </dl>
-        <p className="about-storage">存储位置　<code>{storage}</code></p>
       </Surface>
       </div>
       <section className="ab-grid about-resources" ref={resources} aria-label="导览与社区">

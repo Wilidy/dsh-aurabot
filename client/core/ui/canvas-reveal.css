@@ -6,6 +6,13 @@
   min-height: 0;
   flex: 1;
 }
+.ab-root .ab-page-surfaces {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
 .ab-root .ab-reveal-mask {
   position: absolute;
   inset: 0;

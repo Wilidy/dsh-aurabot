@@ -1,3 +1,4 @@
+import { releasePageSurfaces } from './page-surfaces.ts'
 import { motionAllowed, playMotion } from './interaction.ts'
 import { revealContent } from '../../react-bits/AnimatedContent.ts'
 
@@ -131,15 +132,20 @@ const sweeps = new WeakMap<HTMLElement, () => void>()
 export function revealPage(content: HTMLElement, switchingMode: boolean) {
   sweeps.get(content)?.()
   const panel = content.querySelector<HTMLElement>(':scope > .ab-view')
-  if (!panel || !motionAllowed(panel)) return
+  if (!panel || !motionAllowed(panel)) {
+    releasePageSurfaces(content)
+    return
+  }
   if (switchingMode) {
     const enter = revealContent(panel, { distance: 16, initialOpacity: .12, scale: .987, duration: 420 })
+    releasePageSurfaces(content, enter)
     return () => enter?.cancel()
   }
   const mask = content.parentElement
   if (!mask?.classList.contains('ab-reveal-mask') || !content.animate ||
       !globalThis.CSS?.supports?.('mask-image', 'linear-gradient(black,transparent)')) {
     const enter = playMotion(panel, [{ opacity: 0 }, { opacity: 1 }], { duration: 300 })
+    releasePageSurfaces(content, enter)
     return () => enter?.cancel()
   }
   const timing = { duration: 525, easing: 'cubic-bezier(.22,.55,.28,1)' }
@@ -160,6 +166,7 @@ export function revealPage(content: HTMLElement, switchingMode: boolean) {
     hold.cancel()
   }
   sweeps.set(content, clear)
+  releasePageSurfaces(content, sweep)
   void sweep.finished.then(clear, clear)
   return clear
 }

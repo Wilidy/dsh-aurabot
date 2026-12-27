@@ -10,6 +10,7 @@ import { Button } from '../openaffectui/ui/Button.tsx'
 import { CanvasArtwork } from '../core/ui/CanvasArtwork.tsx'
 import { ThemeArtwork } from '../core/ui/ThemeArtwork.tsx'
 import { IconButton } from '../affectui/IconButton.tsx'
+import { retainPageSurfaces } from '../core/ui/page-surfaces.ts'
 import { rememberTrigger, revealPage } from '../core/ui/panel-motion.ts'
 import { playMotion } from '../core/ui/interaction.ts'
 import { SaveBar } from '../core/ui/SaveBar.tsx'
@@ -175,6 +176,7 @@ function AurabotPage() {
         url,
       )
     }
+    if (guide !== 'tour') retainPageSurfaces(document.getElementById?.('aurabot-content'))
     setTab(id)
     try {
       localStorage.setItem('aurabot.tab', id)
@@ -238,7 +240,7 @@ function AurabotPage() {
     data, folderTree, tab, navTabId, commandEditName, debugRoute, startFailure, aliases, overviewMode,
   })
   const {
-    cfg, rows, online, mods, pageId, navTabs, selected, pageTitle, featuredPage, ambient, showCrumbTitle, group,
+    cfg, rows, mods, pageId, navTabs, selected, pageTitle, featuredPage, ambient, showCrumbTitle, group,
   } = page
   const sidebar = createPanelSidebar({
     data, edits, page, actions, tab, folderTree, connectGroups, instanceList, setInstanceList,
@@ -335,10 +337,7 @@ function AurabotPage() {
             go={go}
             mods={mods}
             rename={rename}
-            onlineLabel={
-              rows.length ? online.length + ' / ' + rows.length + ' 个实例在线' : '暂无启用的实例'
-            }
-            runtimeStatus={<RuntimeStatus rows={rows} toast={toast} />}
+            runtimeStatus={<RuntimeStatus rows={rows} />}
             remove={removeConfiguration}
             add={copyConfiguration}
             mark={renderTabMark}

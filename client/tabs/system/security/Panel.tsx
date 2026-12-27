@@ -12,9 +12,9 @@ function Security({ st, draft, setDraft }) {
       {st?.sourceCheckout ? (
         <Card title="更新推送" desc="本地源码跟随 GitHub v2 分支。可在概览检查提交，在全局设置复制更新命令。" />
       ) : isCanvas(st?.version) ? (
-        <Card title="更新推送" desc="Canvas 实验版只检查同一通道的发行版本。可在概览检查更新，在全局设置重装或回退到其他 Canvas 版本。" />
+        <Card title="更新推送" desc="Canvas 实验版只检查同一通道的发行版本。可在概览检查更新，在备份页重装或回退到其他 Canvas 版本。" />
       ) : (
-        <Card title="更新推送" desc="在概览中检查更新，确认后才安装。可在全局设置中重装可用版本。">
+        <Card title="更新推送" desc="在概览中检查更新，确认后才安装。可在备份页重装可用版本。">
           <Row
             label="更新通道"
             hint="开发版按通过检查的代码提交更新，版本号可能不变。稳定版只提示正式版和 Candy 版本。"

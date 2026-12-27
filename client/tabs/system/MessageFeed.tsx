@@ -9,6 +9,8 @@ import { platformSearch } from '../../core/canvas.ts'
 import { messageFeedLimit, type FeedMessage, type FeedAttachment } from '../../../src/types/core/feed-message.ts'
 import { groupMessages, isPlatformConnection, matchingMessages, type FeedBot, type FeedRoom } from './feed-model.ts'
 import { exclusivePlayback, showOriginal } from '../../../packages/adapters/sandbox/web/preview.ts'
+import { FeedComposer } from './FeedComposer.tsx'
+import { VoiceBar, Quote, Mention, observeMedia } from './FeedParts.tsx'
 import styles from './message-feed.css'
 
 const pageSize = 50
@@ -17,6 +19,7 @@ function useFeed(paused: boolean) {
   const [loaded, setLoaded] = useState(false)
   const [rows, setRows] = useState([] as FeedMessage[])
   const [error, setError] = useState('')
+  const refreshNow = useRef(null)
   const cursor = useRef({ epoch: '', seq: 0, baseline: 0 })
 
   useEffect(() => {
@@ -48,16 +51,18 @@ function useFeed(paused: boolean) {
       }
       if (!document.hidden) timer = setTimeout(refresh, result.ok ? 1500 : 6000)
     }
+    refreshNow.current = refresh
     refresh()
     document.addEventListener('visibilitychange', refresh)
     return () => {
+      refreshNow.current = null
       stopped = true
       clearTimeout(timer)
       registry.forEach((controller) => controller.abort())
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [paused])
-  return { rows, error, loaded, ...cursor.current }
+  return { rows, error, loaded, refreshNow, ...cursor.current }
 }
 
 const roomType = { group: '群聊', private: '私聊', channel: '频道' }
@@ -80,34 +85,6 @@ function Avatar({ bot, room, message }: { bot: FeedBot; room?: FeedRoom; message
   </span>
 }
 
-const watchers = new WeakMap<Element, {
-  observer: IntersectionObserver
-  listeners: Map<Element, (visible: boolean) => void>
-}>()
-function observeMedia(node: Element, update: (visible: boolean) => void) {
-  const root = node.closest('.feed-history')!
-  let watcher = watchers.get(root)
-  if (!watcher) {
-    const listeners = new Map<Element, (visible: boolean) => void>()
-    const observer = new IntersectionObserver(entries => {
-      for (const item of entries) listeners.get(item.target)?.(item.isIntersecting)
-    }, { root, rootMargin: '240px' })
-    watcher = { listeners, observer }
-    watchers.set(root, watcher)
-  }
-  const { listeners, observer } = watcher
-  listeners.set(node, update)
-  observer.observe(node)
-  return () => {
-    observer.unobserve(node)
-    listeners.delete(node)
-    if (!listeners.size) {
-      observer.disconnect()
-      watchers.delete(root)
-    }
-  }
-}
-
 function Attachment({ part }: { part: FeedAttachment }) {
   const [failed, setFailed] = useState(false)
   const [playing, setPlaying] = useState(false)
@@ -127,7 +104,6 @@ function Attachment({ part }: { part: FeedAttachment }) {
     setPlaying(false)
     setFailed(true)
   }
-  const Player = part.kind
   return <span ref={ref} className={'feed-asset feed-' + part.kind}>
     {failed ? <Button variant="plain" className="feed-retry" onClick={() => setFailed(false)}>
       {label}无法加载，点击重试
@@ -135,12 +111,13 @@ function Attachment({ part }: { part: FeedAttachment }) {
       ? <Button variant="plain" aria-label="查看原图" onClick={() => { close.current = showOriginal(url) }}>
           <img alt="图片" decoding="async" src={url + '&thumb=1'} onError={onError} />
         </Button>
-      : <Player aria-label={label} src={url} controls playsInline preload="none" onError={onError}
+      : part.kind === 'audio' ? <VoiceBar url={url} onError={onError} onPlaying={setPlaying} />
+      : <video aria-label={label} src={url} controls playsInline preload="none" onError={onError}
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />)}
   </span>
 }
 
-function MessageBody({ bot, room, message: m }: { bot: FeedBot; room: FeedRoom; message: FeedMessage }) {
+function MessageBody({ bot, room, message: m, epoch }: { bot: FeedBot; room: FeedRoom; message: FeedMessage; epoch: string }) {
   return <article className={m.outgoing ? 'message me right' : 'message'}>
     <Avatar bot={bot} room={room} message={m} />
     <div>
@@ -148,13 +125,20 @@ function MessageBody({ bot, room, message: m }: { bot: FeedBot; room: FeedRoom; 
         <span title={m.userId}>{m.outgoing ? bot.name : m.sender}</span>
         <time title={new Date(m.time).toLocaleString()}>{clock.format(m.time)}</time>
       </div>
-      <div className="feed-bubble">{m.parts?.map(part =>
-        typeof part === 'string' ? part : <Attachment key={part.id} part={part} />) ?? m.text}</div>
+      <div className="feed-bubble">{m.parts?.map((part, index) => {
+        if (typeof part === 'string') return part
+        const detail = '/panel/messages/detail?epoch=' + encodeURIComponent(epoch) + '&seq=' + m.seq + '&index=' + index
+        if (part.kind === 'quote') return <Quote key={index} part={part} detail={detail} />
+        if (part.kind === 'at') return <Mention key={index} part={part} detail={detail} room={room} />
+        if (part.kind === 'face') return <span key={index} className="feed-face" role="img" title={part.name}
+          aria-label={part.name} data-emoji={!!part.emoji} data-alone={m.parts.length === 1}>{part.emoji || '[' + part.name + ']'}</span>
+        return <Attachment key={part.id} part={part} />
+      }) ?? m.text}</div>
     </div>
   </article>
 }
 
-function Conversation({ bot, room, matches, paused, pause, back }) {
+function Conversation({ bot, room, matches, paused, pause, back, epoch, refreshNow }) {
   const [page, setPage] = useState(0)
   const log = useRef(null)
   useEffect(() => exclusivePlayback(log.current), [])
@@ -182,20 +166,25 @@ function Conversation({ bot, room, matches, paused, pause, back }) {
       if (!paused && el.scrollHeight - el.clientHeight - el.scrollTop > 60) pause(true)
     }}>
       {matches.slice(start, end).map((message: FeedMessage) =>
-        <MessageBody key={message.seq} bot={bot} room={room} message={message} />)}
+        <MessageBody key={message.seq} epoch={epoch} bot={bot} room={room} message={message} />)}
     </div>
     <footer>
-      <span>{paused ? '已暂停' : '实时'} · 只读</span>
+      <span>{paused ? '已暂停' : '实时'}{room.type !== 'group' && ' · 只读'}</span>
       <Button variant="plain" disabled={start === 0} onClick={() => { pause(true); setPage(page + 1) }}>更早</Button>
       <span><FlowNumber value={start + 1} />–<FlowNumber value={end} /> / <FlowNumber value={matches.length} /></span>
       <Button variant="plain" disabled={!page} onClick={() => setPage(page - 1)}>较新</Button>
     </footer>
+    {room.type === 'group' && <FeedComposer bot={bot} room={room} epoch={epoch} onSent={() => {
+      setPage(0)
+      pause(false)
+      refreshNow.current?.()
+    }} />}
   </section>
 }
 
 export function MessageFeed({ st, onAddBot, go }) {
   const [paused, setPaused] = useState(false)
-  const { rows, error, loaded, epoch, baseline } = useFeed(paused)
+  const { rows, error, loaded, epoch, baseline, refreshNow } = useFeed(paused)
   const root = useRef(null)
   const [compact, setCompact] = useState(false)
   React.useLayoutEffect(() => {
@@ -337,7 +326,7 @@ export function MessageFeed({ st, onAddBot, go }) {
         <footer>内存中保留最近 {messageFeedLimit} 条预览</footer>
       </aside>
       {showing && current && active ?
-        <Conversation key={JSON.stringify([epoch, active.key, query])} bot={current} room={active}
+        <Conversation key={JSON.stringify([epoch, active.key, query])} bot={current} room={active} epoch={epoch} refreshNow={refreshNow}
           matches={filtered.get(active.key)} paused={paused} pause={setPaused} back={() => setInChat(false)} /> :
         <div className="feed-empty">{query ? '没有匹配的消息' : current && !rooms.length ? (
           <div className="feed-wait">

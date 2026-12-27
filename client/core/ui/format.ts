@@ -16,6 +16,8 @@ const setPath = (obj, path, value) => {
   return next
 }
 
+export const fmtUsageTokens = (n: number) => n >= 1_000_000 ? Number((n / 1e6).toFixed(2)) + 'M' : fmtTokens(n)
+
 const fmtTokens = (n) => {
   const v = Math.max(0, Math.round(Number(n) || 0))
   const units = ['', 'K', 'M', 'B']

@@ -7,6 +7,11 @@ export interface FeedAttachment {
   id: string
 }
 
+export type FeedPart = string | FeedAttachment
+  | { kind: 'quote'; id: string; sender?: string; text?: string }
+  | { kind: 'at'; id: string; name: string }
+  | { kind: 'face'; id: string; name: string; emoji?: string }
+
 export interface FeedMessage {
   seq: number
   time: number
@@ -20,5 +25,5 @@ export interface FeedMessage {
   userId: string
   outgoing: boolean
   text: string
-  parts?: (string | FeedAttachment)[]
+  parts?: FeedPart[]
 }

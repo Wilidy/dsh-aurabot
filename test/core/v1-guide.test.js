@@ -361,7 +361,7 @@ test('补全超限时保留完整原文，重复导入不会叠加', async (t) =
   assert.equal(readPersona('lan').supplement, text)
 })
 
-test('全局设置可在没有 V1 旧文件时回退，限制所有者、明确确认和互斥执行', async (t) => {
+test('备份页可在没有 V1 旧文件时回退，限制所有者、明确确认和互斥执行', async (t) => {
   const { preview, app, rollback, progress, put, root } = fixture(t)
   put('v2/user.txt', 'V2 数据')
   assert.equal((await preview()).detected, false)

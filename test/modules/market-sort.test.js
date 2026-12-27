@@ -127,6 +127,33 @@ test('插件市场不足一页时按原顺序展示全部 16 项，上下翻页�
   }
 })
 
+test('本地开发标记与作者互斥，普通插件仍可按作者筛选', async () => {
+  const list = [true, false].map(localDevelopment => ({
+    id: localDevelopment ? 'local' : 'published',
+    version: '1.0.0', author: 'dev', localDevelopment,
+  }))
+  const { Market } = await loadMarketTest({ list })
+  const tree = Market({ st: { modules: [] } })
+  const component = tree.children.find(child => child?.type?.name === 'PluginGrid')
+  const [, grid] = component.type(component.props).children
+  for (const card of grid.children[0]) {
+    const local = card.props.key === 'local'
+    const byline = card.children[0]
+    assert.equal(byline.children.some(child => child?.props?.className?.includes('ab-market-local')), local)
+    assert.equal(byline.children.some(child => child?.props?.className === 'ab-market-author'), !local)
+  }
+})
+
+test('已安装的社区插件从左到右显示卸载、版本和配置', async () => {
+  const { Market } = await loadMarketTest({ list: [{ id: 'demo', version: '1.0.0', installed: '1.0.0' }] })
+  const tree = Market({ st: { modules: [] } })
+  const component = tree.children.find(child => child?.type?.name === 'PluginGrid')
+  const [, grid] = component.type(component.props).children
+  const footer = grid.children[0][0].children.find(child => child?.props?.className === 'ab-market-footer')
+  const actions = footer.children.find(child => child?.props?.className === 'ab-market-actions')
+  assert.deepEqual(actions.children.filter(Boolean).map(action => action.children[0]), ['卸载', '版本', '配置'])
+})
+
 test('市场面板源码契约：提供最新发布/最近更新两个排序入口和缺时间提示', async () => {
   const source = readClientSource()
   assert.match(source, />\s*最新发布\s*<\/option>/)

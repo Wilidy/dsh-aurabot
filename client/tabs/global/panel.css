@@ -19,10 +19,6 @@
 .ab-permission-matrix td {position: relative}
 .ab-permission-matrix button::after {content: '';position: absolute;inset: 0}
 
-.ab-maintenance { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; align-items: start; }
-.ab-maintenance > .ab-card { min-width: 0; }
-.ab-maintenance input[type=checkbox] { flex: none; accent-color: var(--ab-brand); }
-
 .ab-canvas-path, .ab-canvas-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }
 .ab-canvas-path button, .ab-canvas-name { background: none; border: none; color: inherit; cursor: pointer; font: inherit; text-align: left; padding: 6px 0 }
 .ab-canvas-path button+button::before { content: '›'; margin-right: 8px; color: var(--ab-sub) }

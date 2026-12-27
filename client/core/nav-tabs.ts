@@ -220,7 +220,7 @@ export const navOrder = (g, t) => {
 
 export const NAV_ALIAS = {
   appearance: '外观 主题 配色',
-  global: '主人 称呼 指令前缀 指令处理后继续执行中间件 全局设置 重置全部数据 回退到 V1 版本 降级',
+  global: '主人 称呼 指令前缀 指令处理后继续执行中间件 全局设置',
   overview: '首页 状态',
   manage: '管理功能 功能管理 聊天命令 指令管理 指令配置 别名 权限 冷却 禁用 AI 工具 调试 XML 渲染器 适配器元素',
   bots: '机器人 适配器 平台 在线 多平台 接入 连接 重连 诊断 主人',
@@ -250,5 +250,5 @@ export const NAV_ALIAS = {
   logs: '日志 报错',
   messages: '实时消息 聊天 收发 私聊 群聊',
   about: '关于 关于我们 版本 许可 鸣谢 开源',
-  backup: '备份 恢复 换电脑 迁移 导入 导出',
+  backup: '备份 恢复 换电脑 迁移 导入 导出 历史回滚 V2 测试版数据 重置全部数据 框架版本 导入 V1 数据 回退到 V1 版本 降级',
 }

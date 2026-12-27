@@ -26,18 +26,6 @@
   display: block;
   font-weight: 400;
 }
-.ab-root .v2-nav header .ab-runtime {
-  position: static;
-  margin-left: auto;
-}
-.ab-root .v2-nav header .ab-runtime button {
-  background: transparent;
-  padding: 7px;
-  opacity: 1;
-}
-.ab-root .v2-nav header .ab-runtime button > :not(.ab-dot) {
-  display: none;
-}
 .ab-root[data-scheme] .v2-search {
   background: var(--glass);
   color: var(--ink);
@@ -120,7 +108,7 @@
   background: var(--acc-soft);
   border-color: transparent;
 }
-.ab-root .ab-branch-chevron { display: inline-grid; place-items: center; flex: none; width: 22px; height: 24px; margin-inline-start: auto; border-radius: 7px; color: var(--acc); background: var(--acc-wash); }
+.ab-root .ab-branch-chevron { display: inline-grid; place-items: center; flex: none; width: 22px; height: 24px; margin-inline-start: auto; color: inherit; background: transparent; }
 .ab-root .ab-branch-chevron svg { width: 18px; height: 18px; transform: rotate(-90deg); transition: transform .24s var(--t-spring); }
 .ab-root .canvas-root-link > button[aria-expanded=true] .ab-branch-chevron svg { transform: rotate(0); }
 .ab-root[data-scheme] .v2-nav:not([data-collapsed]) .v2-nav-scroll .canvas-entries > .v2-item > button:first-child {
@@ -280,15 +268,12 @@
   .ab-root[data-scheme] .ab-wrap > .v2-nav:not([data-collapsed]) > .v2-nav-scroll {
     padding-inline-end: 0;
   }
-  .ab-root[data-scheme] .v2-nav .canvas-root-link .v2-symbol { display: none; }
-  .ab-root[data-scheme] .v2-nav:not([data-collapsed]) > header .ab-runtime {
-    position: absolute;
-    inset: auto auto 0 20px;
-    background: var(--panel);
-    border-radius: 50%;
-  }
-  .ab-root[data-scheme] .v2-nav:not([data-collapsed]) > header .ab-runtime button {
-    padding: 4px;
+  .ab-root[data-scheme] .v2-nav .canvas-root-link .v2-symbol {
+    flex-basis: 0;
+    min-width: 0;
+    opacity: 0;
+    overflow: hidden;
+    margin-inline-end: -6px;
   }
   .ab-root[data-scheme] .v2-nav .v2-item .v2-label {
     white-space: nowrap;
@@ -318,7 +303,6 @@
     padding-inline: 0;
     gap: 6px;
   }
-  .ab-root[data-scheme] .v2-nav header .ab-runtime button { padding-inline: 4px; }
 }
 @media (max-width: 640px) {
   .ab-root[data-scheme] .ab-wrap {
@@ -445,6 +429,37 @@
 .ab-root[data-scheme] :is(.ab-topbar-controls, .canvas-effects) .ab-switch:active:after {
   scale: 1.13 0.93;
 }
-.ab-root[data-scheme] .v2-nav:not([data-collapsed]) header .ab-runtime {
-  flex: none;
+.ab-root .v2-nav .v2-close-nav {
+  margin-inline-start: auto;
+  width: 32px;
+  height: 32px;
+  color: inherit;
+  background: transparent;
+}
+.ab-root .v2-nav .v2-community {
+  overflow: hidden;
+  max-width: 5em;
+  transition: max-width .18s ease-out, opacity .15s, padding .18s, margin .18s;
+}
+@container ab-nav (max-width: 208px) {
+  .ab-root .v2-nav .v2-community:not(.v2-local-dev) {
+    max-width: 0;
+    padding-inline: 0;
+    margin-right: -5px;
+    opacity: 0;
+  }
+}
+.ab-root[data-scheme] .v2-nav:not([data-collapsed]) :is(
+  header, .v2-brand-btn, .ab-brand-mark, .v2-nav-scroll, .v2-search, .v2-search svg,
+  .v2-item > button, .v2-symbol, .v2-symbol svg, hr, footer
+) {
+  transition-property: padding, margin, gap, width, height, min-width, min-height, flex-basis, opacity, stroke-width, color, background-color, border-color, box-shadow, transform;
+  transition-duration: .18s;
+  transition-timing-function: ease-out;
+}
+
+.ab-root .v2-nav .v2-item .v2-local-dev {
+  background: #3178c6;
+  color: #fff;
+  font-weight: 600;
 }

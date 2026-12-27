@@ -95,3 +95,50 @@ test('切页只移动固定渐变和内容层，连续切换回收旧动画并�
   assert.ok(animations.every(a => a.cancelled))
   assert.equal('revealing' in mask.dataset, false)
 })
+
+test('切页保留可见卡片底色，等新内容就绪后淡出且不复制旧表单', async () => {
+  const { env, panelTest } = loadPanel(['retainPageSurfaces', 'releasePageSurfaces'])
+  let layer, notify, busy = true
+  const fade = Promise.withResolvers()
+  env.MutationObserver = class {
+    constructor(callback) { notify = callback }
+    observe() {}
+    disconnect() { notify = null }
+  }
+  env.getComputedStyle = () => ({ backgroundColor: 'rgb(32, 32, 32)', borderRadius: '16px' })
+  env.document.createElement = () => ({
+    style: {}, children: [], setAttribute() {},
+    append(item) { this.children.push(item) },
+    get childElementCount() { return this.children.length },
+    animate() { return { finished: fade.promise } },
+    remove() { layer = null },
+  })
+  const frame = {
+    classList: { contains: key => key === 'ab-reveal-window' },
+    getBoundingClientRect: () => ({ top: 50, left: 200, width: 800, height: 600, bottom: 650, right: 1000 }),
+  }
+  const card = top => ({
+    textContent: '旧表单',
+    getBoundingClientRect: () => ({ top, left: 240, width: 720, height: 300, right: 960, bottom: top + 300 }),
+  })
+  const content = {
+    parentElement: { parentElement: frame, before(el) { layer = el } },
+    querySelectorAll: () => [card(50), card(720)],
+    querySelector: () => busy,
+  }
+  panelTest.retainPageSurfaces(content)
+  assert.equal(layer.children.length, 1)
+  assert.equal(layer.children[0].textContent, undefined)
+  assert.equal(layer.children[0].style.height, '50%')
+  assert.equal(layer.children[0].style.backgroundColor, 'rgb(32, 32, 32)')
+  panelTest.releasePageSurfaces(content, { finished: Promise.resolve() })
+  await Promise.resolve()
+  assert.ok(layer)
+  busy = false
+  notify()
+  assert.ok(layer)
+  assert.equal(notify, null)
+  fade.resolve()
+  await Promise.resolve()
+  assert.equal(layer, null)
+})

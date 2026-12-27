@@ -20,6 +20,7 @@ import dialog from '../../affectui/dialog.css'
 import themeBridge from '../../affectui/canvas.css'
 import coverFlow from '../../affectui/cover-flow.css'
 import visuals from './visuals.css'
+import chatBar from './chat-bar.css'
 import canvasTheme from './canvas-theme.css'
 import canvasReveal from './canvas-reveal.css'
 import canvasPanels from './canvas-panels.css'
@@ -57,6 +58,7 @@ export const CSS = [
   dialog,
   coverFlow,
   themeBridge,
+  chatBar,
   dependencies,
   typographyCss('.ab-root'),
 ].join('\n')
