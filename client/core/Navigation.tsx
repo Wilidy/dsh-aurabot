@@ -242,7 +242,7 @@ export function NavBar({
     const path = t.page?.icon?.startsWith('M')
       ? t.page.icon
       : m?.sidebarIcon || workbenchIcons[id] || (!icons[id] && overviewIcon)
-    const row = sectionForTab(id) ? undefined : mapped.get(t.id)
+    const row = sectionForTab(id) ? undefined : mapped.get(id)
     const binding = id === 'global' && tree ? sorting.bindings('canvas', GLOBAL_LINK) : row ? sorting.bindings('canvas', row.id)
       : scope && t.id === id ? sorting.bindings(scope, id) : {}
     return (

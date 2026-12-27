@@ -1,7 +1,7 @@
 const API = '/aurabot/api'
 
-const get = (p) =>
-  fetch(API + p, { cache: 'no-store' })
+const get = (p, signal?: AbortSignal) =>
+  fetch(API + p, { cache: 'no-store', signal })
     .then((r) => r.json())
     .catch((e) => ({ ok: false, message: '连不上插件：' + e.message }))
 

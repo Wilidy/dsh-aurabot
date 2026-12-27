@@ -29,6 +29,34 @@ function mount(name, replies) {
 }
 
 const button = (tree, label) => find(tree, el => el.type === 'button' && text(el) === label)
+
+test('适配器轮询不重叠，手动刷新后丢弃晚到的状态和错误', async () => {
+  const page = loadPanel(['useAdapters'])
+  const requests = []
+  page.env.AbortController = AbortController
+  page.env.fetch = async (_url, { signal }) => {
+    const reply = Promise.withResolvers()
+    requests.push({ signal, reply })
+    return { json: () => reply.promise }
+  }
+  const { load } = page.panelTest.useAdapters()
+  await page.intervals[0].fn()
+  assert.equal(requests.length, 1)
+  const obsolete = load()
+  const latest = load()
+  assert.ok(requests[0].signal.aborted && requests[1].signal.aborted)
+  requests[2].reply.resolve({ ok: true, connections: [{ status: 'online' }] })
+  await latest
+  requests[1].reply.resolve({ ok: false, message: '旧请求失败' })
+  requests[0].reply.resolve({ ok: true, connections: [{ status: 'offline' }] })
+  await obsolete
+  await flush()
+  page.React.reset()
+  page.React.beginRender()
+  const { data, error } = page.panelTest.useAdapters()
+  assert.equal(data.connections[0].status, 'online')
+  assert.equal(error, '')
+})
 const folder = {
   ok: true, rootId: 'top', revision: 39, groups: [
     { id: 'top', parentId: null, label: '全局设置', enabled: true },

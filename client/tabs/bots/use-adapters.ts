@@ -42,9 +42,17 @@ export function useAdapters(poll = true) {
   )
   const [error, setError] = useState('')
   const lastSnap = useRef('')
+  const pending = useRef(null as AbortController | null)
   const load = async (force = false) => {
-    if (!force && document.hidden) return
-    const r = await get('/panel/adapters')
+    if (!force && (document.hidden || pending.current)) return
+    pending.current?.abort()
+    const request = new AbortController()
+    pending.current = request
+    const timeout = setTimeout(() => request.abort(), 12000)
+    const r = await get('/panel/adapters', request.signal).finally(() => clearTimeout(timeout))
+    if (pending.current !== request) return
+    pending.current = null
+    if (request.signal.aborted) return setError('读取适配器超时，请重试')
     if (r.ok === false) return setError(String(r.message || '读不到适配器列表'))
     setError('')
     const next = {
@@ -59,10 +67,13 @@ export function useAdapters(poll = true) {
     }
   }
   useEffect(() => {
-    load(true)
-    if (!poll) return
-    const timer = setInterval(() => load(false), 4000)
-    return () => clearInterval(timer)
+    void load(true)
+    const timer = poll ? setInterval(() => load(false), 4000) : undefined
+    return () => {
+      clearInterval(timer)
+      pending.current?.abort()
+      pending.current = null
+    }
   }, [poll])
   return { data, error, load: () => load(true) }
 }
