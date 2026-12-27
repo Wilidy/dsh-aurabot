@@ -58,7 +58,7 @@ export const TABS: TabDef[] = [
     flag: 'modules.autotelic.enabled',
     flagDefault: true,
   },
-  { id: 'mood', label: '心情', flag: 'mood.enabled' },
+  { id: 'mood', label: '心情', flag: 'modules.mood.enabled' },
   { id: 'memory', label: '记忆', flag: 'memory.enabled' },
   { id: 'local', label: '自定义服务', navGroup: 'services' },
   { id: 'song', label: '翻唱', flag: 'song.enabled' },
@@ -81,7 +81,7 @@ export const TAB_MODS = {
   video: ['video'],
   speakup: ['speakup', 'purpose'],
   'meme-wiki': ['meme-wiki'],
-  mood: ['mood', 'memory'],
+  mood: ['mood'],
   memory: ['memory', 'persona'],
   song: ['song'],
   autotelic: ['autotelic'],
@@ -123,7 +123,8 @@ export const pluginEnabled = (mod) => Boolean(mod.enabled)
 export const togglePlugin = (mod, enabled) => ({
   modules: { [mod.id]: { enabled } },
 })
-export const modOn = (st, id) => (st.modules || []).some((m) => m.id === id && m.running)
+export const modOn = (st, id) => (st.modules || []).some((m) =>
+  m.id === id && m.enabled !== false && m.running)
 
 export const NAV_GROUPS = [
   {

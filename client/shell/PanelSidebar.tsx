@@ -9,7 +9,7 @@ import { getPath } from '../core/ui/format.ts'
 import { pluginEnabled, pluginTab, instanceTab, pagePlugin } from '../core/nav.ts'
 
 export function createPanelSidebar({
-  data, edits, page, actions, tab, folderTree, connectGroups, instanceList, setInstanceList,
+  data, edits, page, actions, activeTab, folderTree, connectGroups, instanceList, setInstanceList,
   setReserved, transition, toast, go, rename,
 }) {
   const { st, draft, draftBaseRef } = data
@@ -47,7 +47,8 @@ export function createPanelSidebar({
     local: ['local'],
     speakup: ['speakUp', 'ext'],
     autotelic: [],
-    mood: ['mood', 'memory'],
+    mood: ['mood'],
+    memory: ['memory'],
     song: ['song'],
     browser: ['browser'],
     security: ['security', 'update'],
@@ -121,7 +122,7 @@ export function createPanelSidebar({
     }).map(row => row.id)
   }
   const canvas = {
-    ...connectGroups({ reloadAccounts, dirtyIds, toast, go, tab }),
+    ...connectGroups({ reloadAccounts, dirtyIds, toast, go, tab: activeTab.current }),
     connect: setReserved, instanceList, setInstanceList,
     labelOf: row => navTabs.find(t => t.id === instanceTab(row))?.navLabel,
     pluginActions: mod => {
@@ -200,7 +201,7 @@ export function createPanelSidebar({
     rename(name, null)
     await reloadAccounts()
     canvas.refresh()
-    await go('modules')
+    if (activeTab.current === instanceTab(row)) await go('modules')
     toast(adapter ? '机器人已移除' : '已删除这份配置', 'ok')
   }
   const openPlugin = ({ moduleId, instance }) => {

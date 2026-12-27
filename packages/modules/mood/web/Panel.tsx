@@ -12,7 +12,6 @@ import {
   readStoredMoodBotKey,
   writeStoredMoodBotKey,
 } from '../../../../client/core/ui/bot-mood.ts'
-import { StyleEditor } from '../../memory/web/MemoryCards.tsx'
 
 const EMOTION_DEFAULTS = [
   { key: 'happy', label: '开心', icon: '😄', valence: 0.8, arousal: 0.8 },
@@ -24,7 +23,7 @@ const EMOTION_DEFAULTS = [
 
 const EMOTION_KEY_RE = /^[a-z][a-z0-9_-]{0,23}$/
 
-function EmotionEditor({ value, onChange, disabled }) {
+function EmotionEditor({ value, onChange, disabled = false }) {
   const list = Array.isArray(value) && value.length ? value : EMOTION_DEFAULTS
   const setItem = (i, patch) =>
     onChange(list.map((item, j) => (j === i ? { ...item, ...patch } : item)))
@@ -161,14 +160,9 @@ function EmotionEditor({ value, onChange, disabled }) {
   )
 }
 
-function Mood({ st, draft, setDraft, toast }) {
+function Mood({ st, draft, setDraft }) {
   const f = useField(draft, setDraft)
 
-  const [styles, setStyles] = useState({})
-  const loadIns = () => get('/insights').then((r) => setStyles(r.styles || {}))
-  useEffect(() => {
-    if (modOn(st, 'memory')) loadIns()
-  }, [modOn(st, 'memory')])
   const moodEnabled = modOn(st, 'mood')
   const [fetchedMoodBots, setFetchedMoodBots] = useState(null)
   const [selectedBotKey, setSelectedBotKey] = useState(readStoredMoodBotKey)
@@ -186,6 +180,7 @@ function Mood({ st, draft, setDraft, toast }) {
     }
   }, [moodEnabled, st.connections, st.mood, st.moodBots])
 
+  if (!moodEnabled) return <ModOff name="心情" />
   const botRows = buildBotMoodRows(st, draft, fetchedMoodBots)
   const selectedBot = botRows.find((row) => row.key === selectedBotKey) || botRows[0] || null
   const chooseBot = (key: string) => {
@@ -193,29 +188,8 @@ function Mood({ st, draft, setDraft, toast }) {
     writeStoredMoodBotKey(key)
   }
 
-  const stylesCard = (
-    <Card
-      title="ta自己的说话方式"
-      desc="聊久了慢慢养成的说法。不会变成另一个人，只是越来越像「你们的」大肥鱼。对每个人和每个群的相处经验、说话习惯在「人物记忆」页。"
-    >
-      <Row
-        label="使用学来的语气与相处建议"
-        hint="对所有群和私聊生效。关闭后不带入回复；学习和存档继续，事实记忆不受影响。改完请保存设置。"
-      >
-        {f.sw('memory.adaptStyle', { title: '使用学来的语气与相处建议' })}
-      </Row>
-      <StyleEditor
-        k="self"
-        label="ta自己养成的说法"
-        list={styles.self || []}
-        toast={toast}
-        onSaved={loadIns}
-      />
-    </Card>
-  )
-
   const botSelectorCard =
-    !moodEnabled || !botRows.length || !selectedBot ? null : (
+    !botRows.length || !selectedBot ? null : (
       <Card title="查看机器人心情" className="ab-mood-bot-card">
         <Seg
           tabs={{ label: '选择要查看心情的机器人' }}
@@ -264,7 +238,7 @@ function Mood({ st, draft, setDraft, toast }) {
   const emotionSource = selectedBot ? selectedBot.mood : st.mood || {}
   const emotionItems = Array.isArray(emotionSource.emotionsItems) ? emotionSource.emotionsItems : []
   const topEmotion = emotionSource.emotionTop || null
-  const emotionCard = !modOn(st, 'mood') ? null : (
+  const emotionCard = (
     <Card
       title="此刻的情绪"
       desc="每种心情现在的强弱；会随时间淡去（下面「多久回到平常」就是它的半衰期），最近发生的事最明显。这一栏和上面的心情数值是同一份状态：数值是她整体高不高兴，这些是她具体在为什么情绪起伏。"
@@ -306,18 +280,14 @@ function Mood({ st, draft, setDraft, toast }) {
               ? draft.mood.emotions
               : EMOTION_DEFAULTS
           }
-          disabled={!modOn(st, 'mood')}
           onChange={(list) => setDraft(setPath(draft, 'mood.emotions', list))}
         />
       </Card>
     </Card>
   )
-  const moodCard = !modOn(st, 'mood') ? (
-    <ModOff name="心情" />
-  ) : (
+  const moodCard = (
     <Card
       title="心情"
-      right={f.sw('mood.enabled')}
       desc="由对话主模型在回复末尾自动附带内部 <mood ... /> 标签实时更新一维心情分与五个主情绪态（零额外回合、不发给对方），随时间按半衰期慢慢回到平常。心情好时话多、更爱发表情和语音；低落或烦躁时话少、回得慢。"
     >
       <div className="ab-flex summary">
@@ -337,18 +307,6 @@ function Mood({ st, draft, setDraft, toast }) {
         <Row label="平常是多少" hint="基线：没人说话时心情会慢慢往这个值靠（默认 60）">
           {f.range('mood.base', 10, 90, 1, (v) => v + ' / 100')}
         </Row>
-        <Row
-          label="聊天流水留多久"
-          hint="默认留 7 天，刚说过的话靠它想起来；0 = 整理完就删；-1 = 永久保留；其他数字 = 留这么多天。留得越久，本机存的聊天原文越多"
-        >
-          {f.num('memory.keepChatlogDays', { min: -1, max: 3650 })}
-        </Row>
-        <Row
-          label="整理时合并重复记忆"
-          hint="同一个人名下说的是一件事的条目并成一条。每个人多一次模型调用，默认关"
-        >
-          {f.sw('memory.mergeGroups')}
-        </Row>
       </div>
       <MoodHistory bot={selectedBot} />
     </Card>
@@ -360,7 +318,6 @@ function Mood({ st, draft, setDraft, toast }) {
       {botSelectorCard}
       {moodCard}
       {emotionCard}
-      {stylesCard}
     </div>
   )
 }

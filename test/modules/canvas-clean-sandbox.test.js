@@ -72,12 +72,12 @@ test('空档案只装入框架预设，按分组添加、删除本地配置，�
   const ids = initial.instances.map((row) => row.moduleId)
   for (const id of ['hook', 'http', 'browser', 'ffmpeg', 'voice', 'asr', 'subscriptions', 'adapter-sandbox', 'outbound-filter'])
     assert.ok(ids.includes(id), id + JSON.stringify(ids))
-  for (const id of ['llm', 'persona', 'chat', 'stickers', 'gallery', 'memory', 'mood', 'purpose',
+  for (const id of ['llm', 'persona', 'chat', 'gallery',
     'module-wish', 'python', 'server-satori', 'example/probe'])
     assert.ok(!ids.includes(id), id)
   for (const id of ['imagegen', 'video', 'song', 'meme-wiki'])
     assert.equal(initial.instances.find(row => row.moduleId === id)?.enabled, false, id)
-  for (const id of ['gif-to-grid', 'autotelic'])
+  for (const id of ['gif-to-grid', 'autotelic', 'stickers', 'memory', 'mood', 'purpose', 'owner-commands'])
     assert.equal(initial.instances.find(row => row.moduleId === id)?.enabled, true, id)
   assert.equal(loadConfig().ext.http.mode, 'direct')
   assert.equal(loadConfig().ext.http.githubProxy, true)
@@ -99,7 +99,7 @@ test('空档案只装入框架预设，按分组添加、删除本地配置，�
   const workingCopy = await call('/gallery/checkout?id=' + archive.id, {})
   assert.ok(workingCopy.ok, workingCopy.message)
   assert.match(workingCopy.path, /sample\.zip$/)
-  for (const id of ['llm', 'persona', 'chat', 'owner-commands']) {
+  for (const id of ['llm', 'persona', 'chat']) {
     const capability = defaults.find(row => row.id === id)
     assert.equal(capability?.configured, false, id)
     assert.ok(capability?.running, id + ': ' + capability?.error + debug())
@@ -245,8 +245,14 @@ test('空档案只装入框架预设，按分组添加、删除本地配置，�
   assert.equal(app.modules.chatInstances().length, 1)
   assert.equal(loadConfig().chat.maxInputWaitSec, 60)
   const reversible = ['stickers', 'gallery', 'mood', 'memory', 'purpose', 'autotelic']
+  const mood = app.modules.use('mood')
+  assert.match(mood.contextLine('private:1#qq/one'), /<mood delta=/)
   for (const enabled of [false, true]) {
     await set(Object.fromEntries(reversible.map((id) => [id, { enabled }])))
+    assert.equal(loadConfig().mood.enabled, enabled)
+    assert.equal(Boolean(app.modules.use('mood')), enabled)
+    assert.equal(Boolean((await call('/state')).mood), enabled)
+    if (!enabled) assert.equal(mood.contextLine('private:1#qq/one'), '')
     const entries = await list()
     for (const id of reversible) {
       const entry = entries.find((item) => item.id === id)

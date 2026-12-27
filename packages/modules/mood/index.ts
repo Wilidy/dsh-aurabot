@@ -171,15 +171,13 @@ export function apply(ctx, config) {
     })
   }
 
-  ctx.prompt.context('mood', ({ chat }) => {
-    if (!chat || chat.kind === 'system') return ''
-    return moodFor(chat).contextLine(chat)
-  })
+  const active = () => ctx.scope?.isActive !== false && ctx.root.config.mood?.enabled !== false
+  const contextLine = (chat) => active() ? moodFor(chat).contextLine(chat) : ''
+  ctx.prompt.context('mood', ({ chat }) => !chat || chat.kind === 'system' ? '' : contextLine(chat))
   ctx.on('activity', (a) => {
-    if (!a || String(a.chatId || '').startsWith('system:')) return
-    const m = moodFor(a.chatId)
+    if (!active() || !a || String(a.chatId || '').startsWith('system:')) return
     if ((a.kind === 'out' || a.kind === 'mood') && (a.rawReply || a.reply)) {
-      m.applyReplyTag(a.rawReply || a.reply, { chatId: a.chatId })
+      moodFor(a.chatId).applyReplyTag(a.rawReply || a.reply, { chatId: a.chatId })
     }
   })
 
@@ -217,6 +215,6 @@ export function apply(ctx, config) {
     emotionProfile: (key, bot?: BotRef) => moodFor(bot).emotionProfile(key),
     applyReplyTag: (rawReply: string, opts: Record<string, any> = {}) =>
       moodFor(opts?.bot ?? opts?.chatId).applyReplyTag(rawReply, opts),
-    contextLine: (chat) => moodFor(chat).contextLine(chat),
+    contextLine,
   }
 }

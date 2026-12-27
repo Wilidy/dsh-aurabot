@@ -142,7 +142,7 @@ export function createPurpose({
   const saveState = (state, friend = '') => writeJson(stateFile(friend), state)
 
   const { prepare, promptFor, personaOf, preview } = createPurposeContext({
-    channel, memoryOf, chatIdOf, hub, personaText, emotionItems, getConfig,
+    channel, memoryOf, moodOf, chatIdOf, hub, personaText, emotionItems, getConfig,
     log, use, ownerId, lastPrivateAt, loadState,
   })
   const runOnce = createPurposeRunner({

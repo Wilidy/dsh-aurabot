@@ -45,13 +45,19 @@ export function Overview({
   }, [overviewVisit, ambient])
   const cfg = st.config
   const moodEnabled = modOn(st, 'mood')
+  const purposeEnabled = modOn(st, 'purpose')
   const [fetchedMoodBots, setFetchedMoodBots] = useState(null)
   const [selectedOwners, setSelectedOwners] = useState({})
   const [busyKey, setBusyKey] = useState('')
   const [usageRevision, resetUsageView] = useState(0)
 
   useEffect(() => {
-    if (ambient || !moodEnabled) return
+    if (!moodEnabled) {
+      setMoodKey('')
+      setFetchedMoodBots(null)
+      return
+    }
+    if (ambient) return
     let alive = true
     get('/mood/bots')
       .then((res) => {
@@ -63,7 +69,9 @@ export function Overview({
     }
   }, [ambient, moodEnabled, st.connections, st.mood, st.moodBots])
 
-  const botRows = buildBotMoodRows(st, cfg, fetchedMoodBots)
+  const botRows = moodEnabled
+    ? buildBotMoodRows(st, cfg, fetchedMoodBots)
+    : buildBotMoodRows({ ...st, moodBots: [] }, cfg)
   const targets = resetTargets(st.connections || [])
   const [resetReport, setResetReport] = useState([] as string[])
   const restartAll = async () => {
@@ -274,7 +282,7 @@ export function Overview({
                           ) : null}
                         </Button>}
                         <div className="ab-ov-bot-actions">
-                          {owners.length > 1 ? (
+                          {purposeEnabled && owners.length > 1 ? (
                             <Select
                               ariaLabel={'选择 ' + row.displayName + ' 联系的主人'}
                               value={selectedOwner?.key || ''}
@@ -301,7 +309,7 @@ export function Overview({
                             >
                               {busyKey === 'reset:' + row.key ? '处理中…' : '重新开始会话'}
                             </Btn>
-                            {row.platform !== 'sandbox' && <Btn
+                            {purposeEnabled && row.platform !== 'sandbox' && <Btn
                               small
                               kind="primary"
                               disabled={Boolean(pokeDisabledReason) || Boolean(busyKey)}
@@ -314,7 +322,7 @@ export function Overview({
                               {busyKey === 'fire:' + row.key ? '发送中…' : '主动私聊'}
                             </Btn>}
                           </div>
-                          {row.platform !== 'sandbox' && pokeDisabledReason ? (
+                          {purposeEnabled && row.platform !== 'sandbox' && pokeDisabledReason ? (
                             <small className="ab-ov-bot-reason">{pokeDisabledReason}</small>
                           ) : null}
                         </div>

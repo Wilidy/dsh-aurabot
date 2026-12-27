@@ -51,6 +51,36 @@ test('旧档案仅补齐一次新预设，保留手动停用、启用和删除�
   assert.equal(loadConfig(undefined, defaults).modules['meme-wiki'], undefined)
 })
 
+test('已完成前一轮预设的档案补齐心情等插件，保留设置、停用、删除，后续不重复添加', t => {
+  profile(t)
+  const defaults = initialSwitches(['mood', 'memory', 'stickers', 'purpose', 'owner-commands', 'video'].map(id => ({ id })))
+  writeSettings({
+    canvasInitialized: true, canvasPluginPresetsV2: true,
+    mood: { base: 72 }, modules: { memory: { enabled: false }, stickers: { removed: true } },
+  }, {})
+  const cfg = loadConfig(undefined, defaults)
+  assert.equal(cfg.modules.mood.enabled, true)
+  assert.equal(cfg.mood.base, 72)
+  assert.equal(cfg.modules.memory.enabled, false)
+  assert.equal(cfg.modules.stickers.removed, true)
+  assert.equal(cfg.modules.purpose.enabled, true)
+  assert.equal(cfg.modules.video, undefined)
+  const previous = readSettings()
+  const next = structuredClone(previous)
+  delete next.modules.mood
+  writeSettings(next, previous)
+  assert.equal(loadConfig(undefined, defaults).modules.mood, undefined)
+})
+
+test('旧档案内单独关闭的心情开关迁移为插件停用', t => {
+  profile(t)
+  const defaults = initialSwitches([{ id: 'mood' }])
+  writeSettings({ canvasInitialized: true, mood: { enabled: false, base: 36 } }, {})
+  const cfg = loadConfig(undefined, defaults)
+  assert.equal(cfg.modules.mood.enabled, false)
+  assert.equal(cfg.mood.base, 36)
+})
+
 test('入口与包清单的两项声明独立，错误的类型、不同的声明都不能放宽多开限制', async t => {
   const dir = profile(t)
   const file = join(dir, 'index.js')

@@ -428,6 +428,7 @@ export function normalize(raw: RawConfig | null | undefined): AurabotConfig {
   if (raw?.canvasInitialized === true) {
     for (const id of Object.keys(c.modules))
       if (!Object.hasOwn(isObj(raw.modules) ? raw.modules : {}, id)) delete c.modules[id]
+    if (c.canvasPluginPresetsV3) c.mood.enabled = !!c.modules.mood?.enabled && !c.modules.mood.removed
   }
   c.chatRooms = normalizeRoomSettings(c.chatRooms)
   return c

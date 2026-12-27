@@ -30,6 +30,8 @@ export type Preview = { bytes: Buffer; note?: string }
 
 const policies = new WeakMap<object, () => ImagePolicy>()
 
+export const convertsGif = (host: object) => Boolean(policies.get(host)?.().grid)
+
 export function registerImagePolicy(host: object, read: () => ImagePolicy) {
   policies.set(host, read)
   return () => {
@@ -99,7 +101,8 @@ export async function modelPreviews(
     const gif = mime === 'image/gif'
     let input = source
     let note = ''
-    if (gif && gifFrameCount(source) > 1) {
+    const originalGif = gif && !policy?.grid && !options.forceJpeg
+    if (gif && !originalGif && gifFrameCount(source) > 1) {
       note = '动图仅提供首帧，不能据此推断动作。'
       if (policy?.grid) {
         try {
@@ -125,6 +128,10 @@ export async function modelPreviews(
         Math.max(size.width, size.height) <= side &&
         size.width * size.height <= pixels
       )
+    }
+    if (originalGif) {
+      if (!fits(source)) throw Error('原始 GIF 超出图片预算')
+      return [{ bytes: source }]
     }
     if (!cuts.length && !options.forceJpeg && mimeOf(input) !== 'image/gif' && fits(input))
       return [{ bytes: input, note }]

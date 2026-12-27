@@ -18,7 +18,7 @@ import { resolveEmotion } from '../../../../../src/persona/emotions.ts'
 import { MINUTE, SILENCE, clip, purposeConfig } from './config.ts'
 
 export function createPurposeContext({
-  channel, memoryOf, chatIdOf, hub, personaText, emotionItems, getConfig,
+  channel, memoryOf, moodOf, chatIdOf, hub, personaText, emotionItems, getConfig,
   log, use, ownerId, lastPrivateAt, loadState,
 }) {
   async function memoryRecords(friend = '') {
@@ -131,12 +131,14 @@ export function createPurposeContext({
     const list = materials.slice(0, 28)
     const lines = list.map((m, i) => `${i + 1}. ${formatMaterialLine(m, now)}`)
 
-    const emotionItemsList = emotionItems()
+    const emotionItemsList = moodOf() ? emotionItems() : null
     const prompt = [
       `下面是 AI 伙伴「${selfName(getConfig())}」最近看到/经历的事情列表（已脱敏）。给每一条判断：`,
-      `① 它最指向哪种内心需要（只能是：${PURPOSE_NEEDS.join('/')}）；`,
-      `② 它让${selfName(getConfig())}产生什么情绪（只能是：${emotionItemsList.map((e) => e.key).join('/')}）。`,
-      '只输出一个 JSON 数组，不要解释：[{"i":1,"need":"play","emotion":"curious"}, …]，i 对应条目序号。',
+      `它最指向哪种内心需要（只能是：${PURPOSE_NEEDS.join('/')}）。`,
+      ...(emotionItemsList ? [
+        `它让${selfName(getConfig())}产生什么情绪（只能是：${emotionItemsList.map((e) => e.key).join('/')}）。`,
+        '只输出一个 JSON 数组，不要解释：[{"i":1,"need":"play","emotion":"curious"}, …]，i 对应条目序号。',
+      ] : ['只输出一个 JSON 数组，不要解释：[{"i":1,"need":"play"}, …]，i 对应条目序号。']),
       '',
       ...lines,
     ].join('\n')
@@ -155,6 +157,7 @@ export function createPurposeContext({
         hit += 1
         m.needAffinity = Object.fromEntries(PURPOSE_NEEDS.map((n) => [n, n === item.need ? 1 : 0]))
 
+        if (!emotionItemsList) continue
         const emotion = emotionItemsList.some((e) => e.key === item?.emotion)
           ? item.emotion
           : resolveEmotion(emotionItemsList, item?.emotion)
@@ -298,7 +301,7 @@ export function createPurposeContext({
         history: state.history,
         stats: ctx.materials.stats,
         drives: ctx.drives,
-        emotions: emotionItems(),
+        emotions: moodOf() ? emotionItems() : null,
       }) +
       `\n6) 这一轮不能用任何工具：直接输出你要发的那句话即可（会自动转发给${name}）。不想说就整段只输出 ${SILENCE}。`
     const body = friend ? prompt.replaceAll('主人', name) : prompt

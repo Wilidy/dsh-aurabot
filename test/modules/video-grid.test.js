@@ -141,9 +141,14 @@ test('视频入站按场景分镜，同会话只下载一次，放大不跨群�
   ctx.config.processVideo = false
   assert.equal((await read.execute({ source: share })).ok, false)
   assert.equal(biliDownloads, 2)
-  assert.equal((await incoming()).text, '[视频]')
+  const original = await incoming()
+  assert.equal(original.text, '[视频]')
+  assert.deepEqual(original.images, [])
   assert.equal(build({ target, selfId: bot.selfId }).length, 0)
   assert.equal(downloads, 1)
   await hooks.dispose()
+  ctx.config.processVideo = true
+  assert.deepEqual((await incoming()).images, [])
+  assert.equal(downloads, 1)
   assert.ok(existsSync(file))
 })

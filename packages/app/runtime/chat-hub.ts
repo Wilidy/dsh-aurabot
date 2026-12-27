@@ -92,7 +92,10 @@ export function createChatHub({
     getConfig: () => {
       const cfg = getConfig()
       const scoped = binding?.instance ? { ...cfg, ext: { ...cfg.ext, chat: binding.settings() } } : cfg
-      return adapterChatSettings(scoped, binding?.adapterChatFor?.(scope.platform, scope.botId))
+      const settings = adapterChatSettings(scoped, binding?.adapterChatFor?.(scope.platform, scope.botId))
+      if (settings.stickers?.enabled && !use('stickers'))
+        return { ...settings, stickers: { ...settings.stickers, enabled: false } }
+      return settings
     },
     log: logger.child('chat'),
     bot,

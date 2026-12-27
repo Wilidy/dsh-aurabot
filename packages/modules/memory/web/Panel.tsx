@@ -14,10 +14,12 @@ import { Btn, Card, Empty, FieldSaved, Fold, Row, Seg, Select, useField } from '
 import { BotPersonaMemory, RecallLog } from './People.tsx'
 import { MemoryImport, MemoryInherit } from './MemoryTransfer.tsx'
 import { MemoryRecallSettings } from './MemoryRecallSettings.tsx'
+import { StyleEditor } from './MemoryCards.tsx'
 import { MemoryTuning } from './MemoryTuning.tsx'
 
 function MemoryTab({ memoryView, setMemoryView, st, draft, setDraft, toast }) {
   const edits = React.useContext(PageEdits)
+  if (!modOn(st, 'memory')) return <ModOff name="记忆" />
   const view = memoryView || 'person'
   const seg = (
     <Seg tabs={{ label: '记忆子视图', id: 'ab-memory', panel: 'ab-memory-view' }}
@@ -38,6 +40,30 @@ function MemoryTab({ memoryView, setMemoryView, st, draft, setDraft, toast }) {
         </BotPersonaMemory>
       </div>
     </div>
+  )
+}
+
+function MemoryStyleCard({ draft, setDraft, styles, toast, loadIns }) {
+  const f = useField(draft, setDraft)
+  return (
+    <Card
+      title="说话方式"
+      desc="这里记录机器人在聊天中学到的表达习惯。与特定用户或群聊有关的记录可在「人物墙」或「群印象」中查看。"
+    >
+      <Row
+        label="使用学来的语气与相处建议"
+        hint="对所有群和私聊生效。关闭后不带入回复；学习和存档继续，事实记忆不受影响。改完请保存设置。"
+      >
+        {f.sw('memory.adaptStyle', { title: '使用学来的语气与相处建议' })}
+      </Row>
+      <StyleEditor
+        k="self"
+        label="机器人学到的说法"
+        list={styles.self || []}
+        toast={toast}
+        onSaved={loadIns}
+      />
+    </Card>
   )
 }
 
@@ -288,6 +314,7 @@ function MemoryPage({ st, draft, setDraft, toast }) {
           {mergeRow}
         </div>
       </Card>
+      <MemoryStyleCard {...{ draft, setDraft, styles, toast, loadIns }} />
       <MemoryRecallSettings f={f} draft={draft} more={more} stats={stats} toast={toast} />
       <MemoryTuning {...{ more, stats, f, draft, toast, setDraft, post, load, q }} />
       <Fold title="手动加一条" icon="✍️" summary="你想让她一定记住的事">

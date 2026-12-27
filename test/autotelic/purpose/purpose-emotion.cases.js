@@ -305,6 +305,11 @@ export function registerEmotionTests({ MIN, OWNER, makePurpose, stateFile, makeH
     })
     assert.ok(promptLoud.includes('强烈地有点开心'), '高 arousal 用「强烈地」')
     assert.ok(promptSoft.includes('隐约有点低落'), '低 arousal 用「隐约」')
+    const withoutMood = fixture.engine.buildPurposePrompt({
+      selected: { emotion: 'down', emotionLabel: '低落', need: 'share', action: 'share' },
+      emotions: null,
+    })
+    assert.doesNotMatch(withoutMood, /低落|【情绪】/)
   })
 
   test('素材打分：配了模型就批量打分，模型覆盖与 JSON 围栏解析都走通', async () => {

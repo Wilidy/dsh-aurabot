@@ -280,6 +280,7 @@ export function registerMoodTests({ withTempDataDir, loadPanelComponents }) {
       ],
       modules: [
         { id: 'mood', running: 'builtin' },
+        { id: 'purpose', running: 'builtin' },
         { id: 'memory', running: 'builtin' },
       ],
       mood: moodBotsPayload[0],
@@ -362,6 +363,13 @@ export function registerMoodTests({ withTempDataDir, loadPanelComponents }) {
     assert.equal(resetBtnC.props.disabled, true)
     assert.equal(fireBtnC.props.disabled, true)
     assert.match(text(rows[2]), /机器人当前离线/)
+
+    fetchCalls.length = 0
+    const off = render('Overview', { ...overviewProps, st: { ...sharedState, modules: [] } }, { clear: true })
+    React.runEffects()
+    assert.doesNotMatch(text(off), /主动私聊|心情|A 被夸可爱/)
+    assert.match(text(off), /重新开始会话/)
+    assert.ok(!fetchCalls.some(c => c.url.includes('/mood/')))
 
     fetchCalls.length = 0
     const moodProps = {

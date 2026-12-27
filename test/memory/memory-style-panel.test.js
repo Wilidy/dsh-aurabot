@@ -11,7 +11,7 @@ const label = '使用学来的语气与相处建议'
 function harness(initial) {
   const source = clientBundleText()
   let loader
-  new PanelScript(injectExports(source, '{ styleTest: Mood }')).runInNewContext({
+  new PanelScript(injectExports(source, '{ styleTest: MemoryStyleCard }')).runInNewContext({
     window: {
       __ModuleLoader__: {
         load: (value) => {
@@ -32,7 +32,7 @@ function harness(initial) {
     useCallback: (fn) => fn,
     useMemo: (fn) => fn(),
   }
-  const Mood = loader.factory(() => React).styleTest
+  const MemoryStyleCard = loader.factory(() => React).styleTest
   let draft = normalize(initial)
   const find = (node, predicate) => {
     if (!node || typeof node !== 'object') return null
@@ -40,8 +40,8 @@ function harness(initial) {
     return predicate(node) ? node : find(node.children, predicate)
   }
   const render = () =>
-    Mood({
-      st: { modules: [{ id: 'memory', running: true }] },
+    MemoryStyleCard({
+      styles: {},
       draft,
       setDraft: (next) => {
         draft = next

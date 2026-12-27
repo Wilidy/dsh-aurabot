@@ -77,6 +77,7 @@ function AurabotPage() {
       return 'overview'
     }
   })
+  const activeTab = useRef(tab)
   const personaId = personaEditorId(tab)
   const [feedback] = useState(createFeedback)
   const toast = feedback.toast
@@ -186,6 +187,7 @@ function AurabotPage() {
       )
     }
     if (guide !== 'tour') rememberPageCoverage(document.getElementById?.('aurabot-content'))
+    activeTab.current = id
     setTab(id)
     try {
       localStorage.setItem('aurabot.tab', personaEditorId(id) ? 'character' : id)
@@ -257,7 +259,7 @@ function AurabotPage() {
     cfg, rows, mods, pageId, navTabs, selected, pageTitle, featuredPage, ambient, showCrumbTitle, group,
   } = page
   const sidebar = createPanelSidebar({
-    data, edits, page, actions, tab, folderTree, connectGroups, instanceList, setInstanceList,
+    data, edits, page, actions, activeTab, folderTree, connectGroups, instanceList, setInstanceList,
     setReserved, transition, toast, go, rename,
   })
   const {

@@ -156,7 +156,7 @@ export function createBridge({
         online: o.connections.some((row) => row.stage === 'connected'),
         bots: o.connections,
         enabled: o.config.enabled,
-        mood: o.mood?.label || '',
+        ...(o.mood && { mood: o.mood.label }),
         modules: mods.status().map((m) => ({ id: m.id, name: m.name, running: m.running })),
       }
     },
@@ -254,7 +254,7 @@ export function createBridge({
       }),
       defineTool({
         name: 'aurabot_status',
-        description: `看看 QQ 上的「${name}」现在的状态：在不在线、心情、开着哪些模块。`,
+        description: `看看 QQ 上的「${name}」是否在线、正在运行哪些模块。`,
         execute: async () => ops.info(),
       }),
       defineTool({

@@ -9,6 +9,7 @@ function mount(name, replies) {
   const page = loadPanel([name])
   const requests = []
   Object.assign(page.env, {
+    URL,
     crypto: webcrypto,
     AbortController,
     ResizeObserver: class { observe() {} disconnect() {} },
@@ -20,7 +21,11 @@ function mount(name, replies) {
       return { status: 200, ok: true, json: async () => replies[path] }
     },
   })
-  return { render: props => page.render(name, props), requests }
+  const shallow = props => {
+    page.React.reset()
+    return page.panelTest[name](props)
+  }
+  return { render: props => page.render(name, props), shallow, requests }
 }
 
 const button = (tree, label) => find(tree, el => el.type === 'button' && text(el) === label)
@@ -208,6 +213,77 @@ test('OneBot 开始接入和下载期间不创建停用配置，退出草稿无�
   await button(guide.render(props).tree, '取消').props.onClick()
   assert.equal(result, false)
   assert.ok(guide.requests.every(r => r.path === '/panel/adapters'))
+})
+
+test('OneBot 核对账号时不能跳过绑定页面，匹配上线后才开放完成入口', async () => {
+  const instance = 'adapter-onebot'
+  const account = { instance, id: instance, platform: 'qq', status: 'connecting', selfId: '123' }
+  const replies = {
+    '/panel/connect': { ok: true, instance },
+    '/panel/adapters': { ok: true, connections: [account], owners: [] },
+    '/panel/connect/owner': { ok: true, code: 'AB-example', expires: Date.now() + 300000 },
+  }
+  const completed = []
+  const guide = mount('ConnectGuide', replies)
+  const props = {
+    reserved: { ...created, moduleId: instance },
+    adapters: [{ ...qq, id: instance, fields: [] }],
+    initialId: instance, initialPlatform: 'qq',
+    initialSettings: { wsUrl: 'ws://localhost:3001', selfId: '123' },
+    st: { config: { enabled: true } }, onDone: (...args) => completed.push(args),
+  }
+  const action = label => find(guide.shallow(props), el => text(el) === label)
+  const connect = action('连接并继续')
+  assert.equal(connect.props.disabled, false)
+  await connect.props.onClick()
+  const waiting = guide.render(props).tree
+  assert.equal(button(waiting, '上一步').props.disabled, false)
+  for (const label of ['设置对话', '等待核对']) {
+    const control = button(waiting, label)
+    assert.equal(control.props.disabled, true)
+    await control.props.onClick()
+  }
+  assert.deepEqual(completed, [])
+  props.st.config.enabled = false
+  assert.equal(action('稍后检查').props.disabled, false)
+  props.st.config.enabled = true
+  const pairing = mount('PairNewBot', replies)
+  const pair = async row => {
+    replies['/panel/adapters'].connections = [row]
+    const pairingProps = find(guide.shallow(props), el => el.props.onOnlineChange).props
+    pairing.render(pairingProps)
+    await flush()
+    return pairing.render(pairingProps).tree
+  }
+  const mismatch = await pair({ ...account, status: 'online', selfId: '456' })
+  assert.match(text(mismatch), /不符/)
+  assert.equal(action('设置对话').props.disabled, true)
+  const issues = () => pairing.requests.filter(r => r.path === '/panel/connect/owner')
+  assert.equal(issues().length, 0)
+  const online = { ...account, status: 'online' }
+  assert.match(text(await pair(online)), /正在生成绑定验证码/)
+  await flush()
+  const ready = await pair(online)
+  assert.match(text(ready), /AB-example.*复制验证码.*重新生成验证码/s)
+  assert.deepEqual(issues().map(r => r.body.action), ['issue'])
+  assert.equal(issues()[0].body.selfId, '123')
+  await button(ready, '重新生成验证码').props.onClick()
+  assert.deepEqual(issues().map(r => r.body.action), ['issue', 'issue'])
+  assert.equal(action('设置对话').props.disabled, false)
+  assert.equal(action('暂不绑定').props.disabled, false)
+  await action('暂不绑定').props.onClick()
+  assert.deepEqual(completed, [[instance]])
+})
+
+test('已绑定主人和列表内的绑定入口不会自动生成验证码', () => {
+  const row = { platform: 'qq', instance: 'adapter-onebot', id: 'bot', selfId: '123', status: 'online' }
+  const owner = { platform: 'qq', botId: row.id, userId: '456' }
+  for (const props of [{ owners: [owner] }, { owners: [], inline: true }]) {
+    const pairing = mount('BindOwner', {})
+    const { tree } = pairing.render({ row, ...props })
+    assert.equal(pairing.requests.length, 0)
+    if (props.inline) assert.equal(button(tree, '生成绑定验证码').props.disabled, false)
+  }
 })
 
 test('接入参数页取消与 Esc 只提交一次撤销，且不进入配置页', async () => {

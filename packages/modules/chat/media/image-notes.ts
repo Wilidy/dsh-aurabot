@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto'
+import { mimeOf } from '../../../../src/core/message/media/inspect.ts'
 import {
   createStickerLabels,
   stickerLabel as safe,
 } from '../../../../src/core/message/media/sticker-label.ts'
 
 interface ReviewOptions {
+  preserveGif?: boolean
   labels?: ReturnType<typeof createStickerLabels>
   mode?: 'description' | 'both' | 'original'
   recognize?: (raw: Buffer, hint: string) => Promise<{ name: string }> | undefined
@@ -55,7 +57,7 @@ export function createImageNotes(file?: string) {
   async function prepare(
     content,
     library?,
-    { mode = 'description', recognize, signal, labels = fallback }: ReviewOptions = {},
+    { mode = 'description', preserveGif, recognize, signal, labels = fallback }: ReviewOptions = {},
   ) {
     const pending: Fingerprint[] = []
     const labeled = galleryLabels(library)
@@ -71,6 +73,11 @@ export function createImageNotes(file?: string) {
         continue
       }
       const bytes = Buffer.isBuffer(block.data) ? block.data : Buffer.from(block.data, 'base64')
+      if (preserveGif && mimeOf(bytes) === 'image/gif') {
+        pending.push({ hash: '', md5: '', hint: '' })
+        blocks.push(block)
+        continue
+      }
       const key = digest(bytes)
       const item = fingerprints.get(key) ?? { hash: key, md5: digest(bytes, 'md5'), hint: '' }
       let description =

@@ -107,6 +107,7 @@ export function pluginChange(mod, enabled, baseline, draft, instance = '') {
     reconcile(current, saved) {
       return {
         ...current,
+        ...(id === 'mood' && saved.mood && { mood: { ...current.mood, enabled: saved.mood.enabled } }),
         modules: {
           ...current.modules,
           [id]: {

@@ -1,6 +1,6 @@
 import React from '../../core/ui/react.ts'
 import { SegmentedControl } from '../../affectui/SegmentedControl.tsx'
-import { useEffect, useState } from '../../core/ui/react.ts'
+import { useEffect, useRef, useState } from '../../core/ui/react.ts'
 import { post } from '../../core/api/api.ts'
 import { copy } from '../../core/ui/format.ts'
 import { Btn } from '../../core/ui/ui.ts'
@@ -107,16 +107,16 @@ function FavoriteImport({ row, toast }) {
 export function PairNewBot({ instance, selfId, toast, offerImport, enabled, onOnlineChange, onBoundChange = undefined, onPaired = undefined }) {
   const { data, error, load } = useAdapters()
   const row = data?.connections.find((bot) => bot.instance === instance)
-  const mismatch = row?.status === 'online' && selfId && String(selfId) !== row.selfId
-  const online = enabled && !error && !mismatch && row?.status === 'online'
+  const mismatch = row?.status === 'online' && row.selfId && selfId && String(selfId) !== row.selfId
+  const online = enabled && !error && !mismatch && row?.status === 'online' && Boolean(row.selfId)
   const paired = data?.owners.some(owner => owner.botId && (owner.botId === instance || owner.botId === row?.id))
   useEffect(() => {
     if (paired) onPaired?.(true)
   }, [paired, onPaired])
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     onOnlineChange(Boolean(online))
     if (!online) onBoundChange?.(false)
-  }, [online])
+  }, [online, onOnlineChange, onBoundChange])
   if (!enabled) return <p role="status">配置已保存。请在运行概览开启机器人总开关后检查连接。</p>
   if (mismatch)
     return (
@@ -125,13 +125,13 @@ export function PairNewBot({ instance, selfId, toast, offerImport, enabled, onOn
   if (!row || !online)
     return (
       <p role="status">
-        {error || row?.reason || '正在核对登录账号。可以返回修改连接参数，或稍后绑定。'}
+        {error || row?.reason || '正在核对登录账号，核对通过后可绑定主人。'}
       </p>
     )
   return (
     <div className="ab-guide-pair">
       <BindOwner
-        key={row.selfId}
+        key={JSON.stringify([row.instance, row.platform, row.id, row.selfId])}
         row={row}
         owners={data.owners}
         toast={toast}
@@ -149,11 +149,13 @@ export function BindOwner({ row, owners, toast, reload, onBoundChange = undefine
   const [recipient, setRecipient] = useState('')
   const [code, setCode] = useState('')
   const manual = method === 'manual'
-  const [busy, setBusy] = useState(false)
   const current = owners.filter(
     (o) => o.platform === row.platform && (o.botId === row.id || (!row.instanceScoped && !o.botId)),
   )
   const hasOwner = current.some((o) => (o.role ?? 5) === 5)
+  const autoIssue = !inline && !hasOwner && manual
+  const issuedOnEntry = useRef(false)
+  const [busy, setBusy] = useState(autoIssue)
   useEffect(() => {
     onBoundChange?.(hasOwner)
   }, [hasOwner])
@@ -181,22 +183,34 @@ export function BindOwner({ row, owners, toast, reload, onBoundChange = undefine
         setTicket(null)
         toast('已绑定主人', 'ok')
       } else setTicket({ ...result, count: current.length })
-      await reload()
+      if (action !== 'issue') await reload()
     } finally {
       setBusy(false)
     }
   }
+  useEffect(() => {
+    if (!autoIssue) {
+      issuedOnEntry.current = false
+      return
+    }
+    if (issuedOnEntry.current || ticket) return
+    issuedOnEntry.current = true
+    void bind('issue')
+  }, [autoIssue])
   const activeTicket = !hasOwner && ticket && ticket.count === current.length && ticket.expires > Date.now()
+  const issueLabel = busy ? '生成中…' : activeTicket ? '重新生成验证码' : '生成绑定验证码'
   return (
     <div className="ab-grid">
       {!inline && <b>{platformLabel(row.platform) + ' · ' + adapterAccountName(row, '', row.id)}</b>}
-      {!inline && !hasOwner && !activeTicket && <span className="ab-muted">机器人已上线。可通过私聊验证码绑定主人，也可以稍后再绑定。</span>}
+      {!inline && !hasOwner && !activeTicket && <span className="ab-muted" role="status">
+        {manual && busy ? '正在生成绑定验证码…' : '机器人已上线。可通过私聊验证码绑定主人，也可以稍后再绑定。'}
+      </span>}
       {current.map((o) => (
         <small key={o.userId}>{(o.role === 4 ? '管理员' : '拥有者') + ' · ' + o.userId}</small>
       ))}
       {!hasOwner && <SegmentedControl aria-label="绑定主人方式" fullWidth disabled={busy}
         options={[{ value: 'manual', label: '手动私聊验证' }, { value: 'send', label: '机器人主动私聊验证' }]}
-        value={method} onChange={value => { if (!busy) { setTicket(null); setCode(''); setMethod(value) } }} />}
+        value={method} onChange={value => { if (!busy && value !== method) { setTicket(null); setCode(''); setMethod(value) } }} />}
       {!manual && !hasOwner && <>
         <label>你的平台用户 ID
           <input className="ab-input wide" value={recipient} disabled={busy} placeholder="请输入自己的用户 ID"
@@ -221,7 +235,7 @@ export function BindOwner({ row, owners, toast, reload, onBoundChange = undefine
             onClick={() => copy(ticket.code, toast, '验证码已复制，请私聊发送给机器人')}>复制验证码</Btn>}
           {!manual && activeTicket && <Btn kind="primary" small disabled={busy || !code.trim()} onClick={() => bind('verify')}>验证并绑定</Btn>}
           <Btn small disabled={busy || (!manual && !recipient.trim())} onClick={() => bind(manual ? 'issue' : 'send')}>
-            {manual ? activeTicket ? '重新生成验证码' : '生成绑定验证码' : activeTicket ? '重新发送验证码' : '发送私聊验证码'}
+            {manual ? issueLabel : activeTicket ? '重新发送验证码' : '发送私聊验证码'}
           </Btn>
         </div>
       )}

@@ -5,8 +5,6 @@ import { createArchive } from './archive.ts'
 
 export { Config, Config as config } from './config.ts'
 export const name = '日志'
-export const usage =
-  '选择日志级别，查看对应的运行记录。排查插件启动问题时，可按插件名查找出错前后的消息。'
 export const version = '3.0.0'
 export const description = '按级别查看运行日志，日志文件按日期和大小轮转'
 export const inject = ['log-stream']

@@ -65,14 +65,9 @@ export function registerPanel(
     const memory = use('memory')
     const { root, chat, tools } = workspaceLayout(app.cfg)
     const connections = connectionRows(Boolean(app.cfg.enabled), configuredConnections())
-    const moodState = use('mood')?.state?.() ?? {
-      value: 0,
-      label: '心情模块关着',
-      reason: '',
-      history: [],
-    }
-    const { history: _moodHistory, ...moodSummary } = moodState
-    const moodBots = use('mood')?.listBots?.(connections) ?? []
+    const mood = use('mood')
+    const { history: _moodHistory, ...moodSummary } = mood?.state?.() ?? {}
+    const moodBots = mood?.listBots?.(connections) ?? []
     return {
       ok: true,
       version: VERSION,
@@ -100,7 +95,7 @@ export function registerPanel(
       problem: connectionProblem(),
       stats: { ...messageCounts.snapshot(), errors: hub.stats().errors || 0 },
 
-      mood: moodSummary,
+      mood: mood ? moodSummary : null,
       moodBots,
       stickers: { count: use('stickers')?.count?.() ?? 0 },
 

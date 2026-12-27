@@ -14,8 +14,7 @@ import { accountName, isAccountEnabled, platformLabel } from '../../core/ui/bot-
 import { get } from '../../core/api/api.ts'
 import { useState, useEffect } from '../../core/ui/react.ts'
 import { Btn, Card, Select, Switch } from '../../core/ui/ui.ts'
-import { BindOwner } from '../bots/BotPairing.tsx'
-import { useAdapters } from '../bots/use-adapters.ts'
+import { OwnerVerification } from '../bots/OwnerVerification.tsx'
 
 type ListKey = 'groups' | 'privateUsers' | 'blockedUsers' | 'blockedGroups'
 interface Account {
@@ -154,22 +153,6 @@ function RuleList({ rules, setRules, accounts, platform, target, names, users, b
       )}
     </div>
   )
-}
-
-function OwnerVerification({ account, toast, reloadAccounts }) {
-  const { data, error, load } = useAdapters()
-  const row = data?.connections.find(bot => bot.id === account.id &&
-    bot.platform === account.platform && bot.instance === (account.instanceId || account.instance))
-  const changed = account.selfId && row?.selfId && account.selfId !== row.selfId
-  const bound = row && data.owners.some(o => o.platform === row.platform &&
-    (o.botId === row.id || (!row.instanceScoped && !o.botId)) && (o.role ?? 5) === 5)
-  useEffect(() => {
-    if (bound) void reloadAccounts().catch(() => toast('绑定已完成，请刷新页面同步名单。', 'err'))
-  }, [bound])
-  if (error || !data || !row || changed || row.status !== 'online' || !row.selfId)
-    return <p role="status">{error || (!data ? '正在核对机器人账号…' : changed
-      ? '登录账号已变化，请刷新后重新确认。' : '请先让此机器人上线，再绑定主人。')}</p>
-  return <BindOwner key={row.selfId} row={row} owners={data.owners} toast={toast} reload={load} inline />
 }
 
 export function InboundAccessPage({ st, draft, setDraft, blacklist, toast, reloadAccounts, dirty }) {

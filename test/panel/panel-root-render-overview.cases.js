@@ -270,7 +270,9 @@ export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }
     assert.match(html, /<strong>保存<\/strong>/)
     assert.match(html, /href="https:\/\/example.com"/)
     assert.doesNotMatch(html, /<script>/)
-    assert.match(markup(await readyPanel('logs')), /<strong>级别<\/strong>/)
+    const logs = text(await readyPanel('logs'))
+    assert.match(logs, /实时日志/)
+    assert.doesNotMatch(logs, /使用说明/)
     assert.doesNotMatch(text(await readyPanel('ext:heybox')), /使用说明|仅用于市场列表/)
   })
 

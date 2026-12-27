@@ -138,6 +138,7 @@ test('聊天沙盒：原图保留，长图切片、动图抽帧，坏图不会�
   assert.equal(shared.images.length, 0)
   assert.ok(shared.toolNames.includes('aura-tool-read_bilibili_video'))
   const ffmpeg = findFfmpeg()
+  let video
   if (ffmpeg) {
     const bytes = execFileSync(ffmpeg, [
       '-loglevel',
@@ -156,6 +157,7 @@ test('聊天沙盒：原图保留，长图切片、动图抽帧，坏图不会�
       'mp4',
       'pipe:1',
     ])
+    video = bytes
     const seen = traces.length
     const response = await fetch(url + '/_sandbox/send', {
       method: 'POST',
@@ -193,4 +195,30 @@ test('聊天沙盒：原图保留，长图切片、动图抽帧，坏图不会�
       JSON.stringify({ sandbox: room, bytes: raw.length, received: result.images.length }),
     )
   }
+  if (!video) return
+  const stopped = (await fake.call('/save', { modules: { 'gif-to-grid': { enabled: false } } })).json()
+  assert.ok(stopped.ok, stopped.message)
+  const rawGif = animation()
+  const before = traces.length
+  const original = await fetch(url + '/_sandbox/send', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      kind: 'private', userId: '10001', userName: '测试', text: '检查原始附件',
+      files: [
+        { name: 'raw.gif', data: 'data:image/gif;base64,' + rawGif.toString('base64') },
+        { name: 'raw.mp4', data: 'data:video/mp4;base64,' + video.toString('base64') },
+      ],
+    }),
+  })
+  assert.ok(original.ok, await original.text())
+  const rawTurn = await wait(() => traces[before])
+  assert.doesNotMatch(rawTurn.text, /视频分镜|动图已按画面变化|动图仅提供首帧/)
+  assert.ok(!rawTurn.toolNames.some(name => /gif_to_grid|video_frame|read_bilibili_video/.test(name)))
+  assert.equal(batches.at(-1).length, 1)
+  assert.ok(batches.at(-1)[0].equals(rawGif))
+  const clips = await wait(() => {
+    const rows = app.hub.listAssets(room).filter(row => row.kind === 'video')
+    return rows.length >= 2 && rows
+  })
+  assert.ok((await app.hub.readAsset(room, clips[0].id)).equals(video))
 })

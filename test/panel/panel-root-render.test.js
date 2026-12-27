@@ -3,11 +3,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate as flush } from 'node:timers/promises'
 import { normalize } from '../../src/core/config/index.ts'
+import * as logger from '../../packages/modules/logger/index.ts'
 import { clientBundleText, injectExports, PanelScript } from '../helpers/client-bundle.js'
 import { find } from '../helpers/panel-render.js'
 
 const CLIENT = () =>
-  injectExports(clientBundleText(), '{ panelTest: { AurabotPage, TABS, nativePages, UsageSummary, UsageBreakdown, distribution, usageSources } }')
+  injectExports(clientBundleText(), '{ panelTest: { AurabotPage, AdapterChatCard, AdapterOwnerNotice, TABS, nativePages, UsageSummary, UsageBreakdown, distribution, usageSources } }')
 
 function makeReact() {
   let slots = []
@@ -246,7 +247,7 @@ const minimalSt = {
   personas: PERSONAS,
   persona: { current: 'dafeiyu', dataOwner: 'dafeiyu' },
   modules: [
-    { id: 'logger', name: '日志', enabled: true, running: 'builtin', usage: '按 **级别** 筛选' },
+    { id: 'logger', name: logger.name, enabled: true, running: 'builtin', usage: logger.usage },
     { id: 'adapter-sandbox', name: '聊天沙盒', enabled: true, configured: true, running: 'builtin', kind: 'adapter' },
     ...['persona', 'chat', 'llm'].map((id) => ({
       id,
@@ -407,22 +408,80 @@ async function readyPanel(tab, archived = []) {
   return panel.render().tree
 }
 
-test('未手动添加聊天时，适配器页直接提供四组折叠设置，聊天停用时可前往检查', async () => {
+test('适配器连接成功后仅为未绑定的当前账号提供绑定入口', async () => {
+  const { connections, config } = minimalSt
+  const owners = config.owners
+  const account = { ...connections[0], id: 'bot1', selfId: '1001', status: 'online', stage: 'online' }
+  minimalSt.modules.push({ id: 'adapter-onebot', name: 'OneBot', kind: 'adapter', enabled: true, running: 'builtin' })
+  try {
+    minimalSt.connections = [account]
+    config.owners = [
+      { platform: 'qq', userId: '21', botId: 'bot2', role: 5 },
+      { platform: 'qq', userId: '22', botId: 'bot1', role: 4 },
+    ]
+    const render = () => readyPanel('ext:adapter-onebot')
+    const tree = await render()
+    assert.match(text(tree), /连接成功.*当前机器人尚未绑定主人。.*绑定主人.*对话与回复/s)
+    assert.doesNotMatch(text(tree), /正在核对机器人账号/)
+    const panel = loadPanel()
+    const notice = () => panel.render('AdapterOwnerNotice', { account, dirty: false }).tree
+    const toggle = find(notice(), n => n.type === 'button' && text(n) === '绑定主人')
+    await toggle.props.onClick({ currentTarget: {} })
+    assert.match(text(notice()), /收起验证.*正在核对机器人账号/s)
+    config.owners[1].role = 5
+    assert.doesNotMatch(text(await render()), /尚未绑定主人/)
+    config.owners = []
+    account.status = 'offline'
+    assert.doesNotMatch(text(await render()), /尚未绑定主人/)
+    minimalSt.connections = [{ ...account, status: 'online', instanceId: 'adapter-sandbox' }]
+    assert.doesNotMatch(text(await readyPanel('ext:adapter-sandbox')), /尚未绑定主人/)
+  } finally {
+    minimalSt.modules.pop()
+    minimalSt.connections = connections
+    config.owners = owners
+  }
+})
+
+test('适配器页将四组设置收进一个入口，聊天停用时可前往检查', async () => {
   const chat = minimalSt.modules.find(m => m.id === 'chat')
   const previous = { ...chat }
   minimalSt.modules.push({ id: 'adapter-onebot', name: 'OneBot', kind: 'adapter', enabled: true, running: 'builtin' })
   try {
     chat.configured = false
-    const content = text(await readyPanel('ext:adapter-onebot'))
-    assert.match(content, /对话设置.*回复触发.*群聊接话.*消息处理.*适配器范围过滤/s)
+    const tree = await readyPanel('ext:adapter-onebot')
+    const content = text(tree)
+    const group = find(tree, n => n.props?.id === 'ab-adapter-chat')
+    assert.match(text(group), /对话与回复.*对话设置.*回复触发.*群聊接话.*消息处理/s)
+    assert.doesNotMatch(text(group), /适配器范围过滤/)
+    assert.match(content, /适配器范围过滤/)
     assert.doesNotMatch(content, /查看聊天配置|语音设置|语音合成服务|语音识别服务/)
     Object.assign(chat, { configured: true, enabled: false, running: null })
-    assert.match(text(await readyPanel('ext:adapter-onebot')), /聊天插件当前未运行.*查看聊天配置/s)
+    assert.match(text(await readyPanel('ext:adapter-onebot')), /聊天插件未运行.*聊天插件当前未运行.*查看聊天配置/s)
   } finally {
     minimalSt.modules.pop()
     delete chat.configured
     Object.assign(chat, previous)
   }
+})
+
+test('对话与回复默认折叠，点击展开或收起，接入引导可以直接展开对话设置', () => {
+  const props = { instance: 'adapter-onebot', draft: minimalSt.config, initialOpen: false }
+  const panel = loadPanel()
+  const render = () => panel.render('AdapterChatCard', props).tree
+  const toggle = tree => find(tree, n => n.type === 'button' && text(n).includes('对话与回复'))
+  const body = tree => find(tree, n => n.props?.role === 'region')
+  const closed = render()
+  assert.equal(toggle(closed).props['aria-expanded'], false)
+  assert.equal(body(closed).props.inert, true)
+  toggle(closed).props.onClick({ currentTarget: {} })
+  const expanded = render()
+  assert.equal(body(expanded).props.inert, false)
+  assert.match(text(body(expanded)), /对话设置.*回复触发.*群聊接话.*消息处理/s)
+  toggle(expanded).props.onClick({ currentTarget: {} })
+  assert.equal(body(render()).props.inert, true)
+  const guided = loadPanel().render('AdapterChatCard', { ...props, initialOpen: true }).tree
+  assert.equal(toggle(guided).props['aria-expanded'], true)
+  assert.match(text(body(guided)), /提供当前时间/)
 })
 
 registerOverviewTests({ loadPanel, text, minimalSt, readyPanel })

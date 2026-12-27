@@ -134,6 +134,12 @@
 }
 .ab-root .ab-disclosure-body > div { overflow: hidden; min-width: 0; min-height: 0; }
 .ab-root .ab-disclosure[data-expanded] > .ab-disclosure-body { grid-template-rows: 1fr; opacity: 1; }
+.ab-root .ab-adapter-dialogue > .ab-disclosure-toggle { width: 100%; min-height: 42px; }
+.ab-root .ab-adapter-dialogue > .ab-disclosure-toggle > svg { margin-inline-start: auto; }
+.ab-root .ab-adapter-dialogue-sections {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding-top: 12px;
+}
+.ab-root[data-scheme] .ab-adapter-dialogue-sections > .ab-card { padding-block: 10px; }
 
 .ab-root .ab-plot {
   container: breakdown / inline-size; min-width: 0; padding: clamp(12px, 2cqi, 22px);

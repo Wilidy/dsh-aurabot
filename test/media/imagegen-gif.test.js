@@ -222,7 +222,7 @@ test('服务内部报错不进入聊天，也不发送错误图片', async (t) =
   assert.doesNotMatch(out.message, /secret-token|Users|root|stack.js/)
   assert.equal(s.sent.length, 0)
 })
-test('即使很小的 GIF，模型也只能得到静态 JPEG 预览或无预览', async () => {
+test('未开启预处理时保留原始 GIF，明确要求静态预览的工具仍只输出一帧 JPEG 或无预览', async () => {
   let admitted
   const dsh = {
     attachments: {
@@ -232,7 +232,12 @@ test('即使很小的 GIF，模型也只能得到静态 JPEG 预览或无预览'
       },
     },
   }
-  const result = await imageToolBlock(dsh, GIF)
+  const raw = await imageToolBlock(dsh, GIF)
+  assert.equal(admitted.mediaType, 'image/gif')
+  assert.deepEqual(Buffer.from(admitted.data, 'base64'), GIF)
+  assert.equal(raw.data, undefined)
+  admitted = undefined
+  const result = await imageToolBlock(dsh, GIF, { forceJpeg: true })
   if (!result) {
     assert.equal(admitted, undefined)
     return

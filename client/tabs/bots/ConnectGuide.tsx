@@ -120,6 +120,11 @@ export function ConnectGuide({
     notrainmeow: Boolean(created),
     '4': true,
   }
+  const checkingAccount = step === '4' && st.config.enabled !== false && !online
+  const forwardDisabled = busy || !stepValid[step] || checkingAccount
+  const finishLabel = online
+    ? ownerBound ? '完成' : '暂不绑定'
+    : checkingAccount ? '等待核对' : '稍后检查'
   const changeAdapter = (id: string) => {
     if (id !== adapterId) {
       setAdapterId(id)
@@ -385,22 +390,20 @@ export function ConnectGuide({
           </Btn>
         )}
         {reserved && step === '4' && created && (
-          <Btn disabled={busy} onClick={() => onDone(created, true)}>设置对话</Btn>
+          <Btn disabled={forwardDisabled} onClick={() => onDone(created, true)}>设置对话</Btn>
         )}
         <Btn
           kind="primary"
-          disabled={busy || !stepValid[step]}
+          disabled={forwardDisabled}
           onClick={step === '4' ? () => onDone(created) : advance}
         >
           {busy
             ? '正在保存…'
             : step === '4'
-              ? !online ? '稍后检查' : ownerBound
-                ? '完成'
-                : '暂不绑定'
+              ? finishLabel
               : step === '2' && !scanning && !onebotAuto
-                  ? '连接并继续'
-                  : '下一步'}
+                ? '连接并继续'
+                : '下一步'}
         </Btn>
       </div>
     </div>

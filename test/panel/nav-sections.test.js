@@ -1,6 +1,43 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { loadPanel, find, findAll, text } from '../helpers/panel-render.js'
+import { dialogDocument } from '../helpers/dialog-document.js'
+
+test('删除配置仅在当前页对应被删实例时跳转，刷新期间切换的页面保留', async () => {
+  const { env, panelTest, calls } = loadPanel(['createPanelSidebar'])
+  env.document = dialogDocument(() => true)
+  async function remove(tab, instance, nextTab = tab, adapter = false) {
+    const moduleId = adapter ? 'adapter-onebot' : 'voice'
+    const activeTab = { current: tab }
+    const tree = {
+      rootId: 'root', revision: 1, groups: [{ id: 'root', enabled: true }],
+      instances: ['', 'one', 'three'].map(id => ({
+        id: 'row-' + id, groupId: 'root', moduleId, instance: id,
+      })),
+    }
+    const events = []
+    const sidebar = panelTest.createPanelSidebar({
+      activeTab, folderTree: tree, data: {}, edits: {}, page: { navTabs: [] },
+      actions: { reloadAccounts: async () => { activeTab.current = nextTab } },
+      connectGroups: () => ({ tree, refresh: () => events.push('refresh') }),
+      go: id => events.push(id), rename() {}, toast() {},
+    })
+    await sidebar.removeConfiguration({ id: moduleId, instance, kind: adapter ? 'adapter' : 'service' })
+    const { url, body } = calls.at(-1)
+    assert.equal(url, adapter ? '/aurabot/api/panel/connect/remove' : '/aurabot/api/modules/instance/remove')
+    assert.equal(body.instance, adapter ? moduleId + '@' + instance : instance)
+    return events
+  }
+  assert.deepEqual(await remove('ext:voice@one', 'three'), ['refresh'])
+  assert.deepEqual(await remove('ext:voice@one', 'one'), ['refresh', 'modules'])
+  assert.deepEqual(await remove('voice', 'three'), ['refresh'])
+  assert.deepEqual(await remove('ext:voice@one', ''), ['refresh'])
+  assert.deepEqual(await remove('voice', ''), ['refresh', 'modules'])
+  assert.deepEqual(await remove('ext:voice@one', 'one', 'overview'), ['refresh'])
+  const account = 'ext:adapter-onebot@one'
+  assert.deepEqual(await remove(account, 'three', account, true), ['refresh'])
+  assert.deepEqual(await remove(account, 'one', account, true), ['refresh', 'modules'])
+})
 
 function sidebar(legacy) {
   const { env, render, store, panelTest } = loadPanel(['NavBar', 'TABS'])

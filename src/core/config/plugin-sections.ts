@@ -1,7 +1,8 @@
 export const frameworkDefaults: ReadonlySet<string> = new Set([
-  'llm', 'persona', 'chat', 'owner-commands', 'chat-tools', 'image-recovery',
-  'memory', 'mood', 'stickers', 'purpose', 'gallery',
+  'llm', 'persona', 'chat', 'chat-tools', 'image-recovery', 'gallery',
 ])
+
+export const visiblePluginDefaults = ['mood', 'memory', 'stickers', 'purpose', 'owner-commands'] as const
 
 export const sectionsByPlugin: Record<string, string[]> = {
   browser: ['browser'],

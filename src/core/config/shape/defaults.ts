@@ -419,6 +419,7 @@ export const DEFAULTS = {
 
   canvasInitialized: false,
   canvasPluginPresetsV2: false,
+  canvasPluginPresetsV3: false,
   modules: {
     autotelic: { enabled: true },
     'server-satori': { enabled: false },

@@ -45,8 +45,7 @@ export function createBroker(deps: Record<string, any>) {
         if (!m) return ''
 
         if (typeof m.contextLine === 'function') {
-          const line = String(m.contextLine({ chatId: target }) || '').trim()
-          if (line) return line
+          return String(m.contextLine({ chatId: target }) || '').trim()
         }
         if (typeof m.state === 'function') {
           const st = m.state()
@@ -193,7 +192,7 @@ export function createBroker(deps: Record<string, any>) {
       memLine ? `${memLine}\n` : '',
       recentLine ? `【${recentLine}】\n` : '',
       `你要决定的是：这条消息要不要以你的名义发给${ownerName}。`,
-      '- 判断依据：像不像你说话、值不值得说、会不会让 TA 觉得烦或者误会（结合上面的人格、心情、记忆与最近聊天）。',
+      '- 判断依据：像不像你说话、值不值得说、会不会让 TA 觉得烦或者误会（结合上面提供的背景与最近聊天）。',
       '- 觉得没必要、时机不对、口吻不像你、容易引起误会，就不发。',
       '',
       '【重要：关于「是不是已经说过了」】',

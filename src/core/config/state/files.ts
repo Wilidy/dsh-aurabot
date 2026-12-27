@@ -29,7 +29,7 @@ import { sandboxAdapterId } from '../../bot/sandbox.ts'
 import { migrateSandbox } from './sandbox.ts'
 import { legacyOneBot, oneBotModule } from './onebot.ts'
 import { migrateOneBot } from './migrate-onebot.ts'
-import { frameworkDefaults, instanceSections, sectionsByPlugin } from '../plugin-sections.ts'
+import { frameworkDefaults, instanceSections, sectionsByPlugin, visiblePluginDefaults } from '../plugin-sections.ts'
 import {
   type Parts,
   migrateLocalPath,
@@ -280,15 +280,26 @@ export function readSettings(
       parts = next
       config = combine(parts)
     }
-    if (defaults && !config.canvasPluginPresetsV2) {
+    if (defaults && (!config.canvasPluginPresetsV2 || !config.canvasPluginPresetsV3)) {
       const first = !config.canvasInitialized
       const initial = defaults(config)
       config.canvasInitialized = true
+      if (!config.canvasPluginPresetsV3) {
+        for (const id of visiblePluginDefaults) {
+          if (!initial.has(id)) continue
+          const state = config.modules[id] ??= { enabled: initial.get(id) }
+          if (id === 'mood' && config.mood?.enabled === false) state.enabled = false
+        }
+        config.canvasPluginPresetsV3 = true
+      }
+      const upgrade = !config.canvasPluginPresetsV2
       config.canvasPluginPresetsV2 = true
       if (!first) {
-        for (const id of ['autotelic', 'gif-to-grid', 'meme-wiki', 'video', 'song']) {
-          if (initial.has(id) && !Object.hasOwn(config.modules, id) && !Object.hasOwn(config.ext, id))
-            config.modules[id] = { enabled: initial.get(id) }
+        if (upgrade) {
+          for (const id of ['autotelic', 'gif-to-grid', 'meme-wiki', 'video', 'song']) {
+            if (initial.has(id) && !Object.hasOwn(config.modules, id) && !Object.hasOwn(config.ext, id))
+              config.modules[id] = { enabled: initial.get(id) }
+          }
         }
         apply(delta(parts, split(config)))
         return config

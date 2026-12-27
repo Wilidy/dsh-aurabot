@@ -1,4 +1,4 @@
-import { frameworkDefaults } from '../../config/plugin-sections.ts'
+import { frameworkDefaults, visiblePluginDefaults } from '../../config/plugin-sections.ts'
 import { sandboxAdapterId } from '../../bot/sandbox.ts'
 import { sep } from 'node:path'
 import { packageName, type ReusablePolicy } from '../../config/canvas/tree.ts'
@@ -40,6 +40,7 @@ export function restorePolicy(builtins: ModuleDef[]): ReusablePolicy {
 }
 
 const initialPlugins = new Set([
+  ...visiblePluginDefaults,
   'hook', 'logger', 'database-sqlite', 'database', 'subscriptions', 'http', 'browser', 'ffmpeg',
   'voice', 'imagegen', 'asr', 'outbound-filter', sandboxAdapterId,
   'autotelic', 'gif-to-grid', 'meme-wiki', 'video', 'song',

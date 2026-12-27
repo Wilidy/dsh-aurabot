@@ -1,4 +1,6 @@
-import React from '../../core/ui/react.ts'
+import React, { useState } from '../../core/ui/react.ts'
+import { Disclosure } from '../../openaffectui/ui/Disclosure'
+import { Surface } from '../../openaffectui/ui/Surface'
 import { Btn, Card, FieldDefaults, FieldSaved, Row, Select, useField } from '../../core/ui/ui.ts'
 import { PersonaChoice } from '../../core/ui/PersonaChoice.tsx'
 import { ScopedModelFields } from '../../../packages/modules/llm/web/Panel.tsx'
@@ -16,6 +18,30 @@ function reset(custom, onClick) {
 }
 
 export function AdapterChatCard({ instance, personas, draft, setDraft, initialOpen, saved, chatModule, openChat }) {
+  const [open, setOpen] = useState(initialOpen)
+  const stopped = chatModule?.configured && !chatModule.running && !chatModule.baseDisabled &&
+    !chatModule.instances?.some(row => row.running)
+  return (
+    <Surface id="ab-adapter-chat" tabIndex={-1} className="ab-card">
+      <Disclosure inline className="ab-adapter-dialogue" open={open} onOpenChange={setOpen}
+        title={<>
+          <strong>对话与回复（4 项）</strong>
+          {stopped && !open && <small style={{ color: 'var(--warn)' }}>聊天插件未运行</small>}
+        </>}>
+        <div className="ab-adapter-dialogue-sections">
+          {stopped && <div role="status" className="ab-note warn">
+            聊天插件当前未运行，回复规则需启用聊天插件后生效。
+            <Btn small onClick={openChat}>查看聊天配置</Btn>
+          </div>}
+          <DialogueSections instance={instance} personas={personas} draft={draft}
+            setDraft={setDraft} initialOpen={initialOpen} saved={saved} />
+        </div>
+      </Disclosure>
+    </Surface>
+  )
+}
+
+function DialogueSections({ instance, personas, draft, setDraft, initialOpen, saved }) {
   const values: AdapterChat = draft.adapterChat?.[instance] ?? {}
   const change = (patch: Partial<AdapterChat>) => setDraft(prev => {
     const adapterChat = { ...prev.adapterChat }
@@ -37,8 +63,6 @@ export function AdapterChatCard({ instance, personas, draft, setDraft, initialOp
   const f = useField(current, update)
   const fields = { f, draft: current, setDraft: update }
   const { group, triggers, calls, messages } = splitReplies(values)
-  const stopped = chatModule?.configured && !chatModule.running && !chatModule.baseDisabled &&
-    !chatModule.instances?.some(row => row.running)
   const waitChoice = <Select<NonNullable<AdapterChat['waitMode']> | ''> ariaLabel="私聊回复前等待"
     value={values.waitMode ?? ''}
     options={[{ value: '', label: inherit }, { value: 'adaptive', label: '跟随语速' },
@@ -46,26 +70,20 @@ export function AdapterChatCard({ instance, personas, draft, setDraft, initialOp
     onChange={mode => change({ waitMode: mode || undefined })} />
 
   return <>
-    <div id="ab-adapter-chat" tabIndex={-1}>
-      <Card title="对话设置" collapsible defaultOpen={initialOpen}
-        desc="仅对这份适配器生效。保存后从下一轮对话开始使用，会话中单独指定的模型仍然优先。"
-        right={reset(values.model || values.personaId || values.timeContext !== undefined,
-          () => change({ model: undefined, personaId: undefined, timeContext: undefined }))}>
-        <ScopedModelFields scope="适配器" inherit={inherit} values={values.model ?? {}}
-          change={patch => change({ model: { ...values.model, ...patch } })} />
-        <PersonaChoice cards={personas} value={values.personaId} inherit={inherit}
-          onChange={personaId => change({ personaId })} />
-        <Row label="提供当前时间" hint="每轮对话向模型提供本机时间。">
-          <Select ariaLabel="提供当前时间" value={values.timeContext === undefined ? '' : String(values.timeContext)}
-            options={[{ value: '', label: inherit }, { value: 'true', label: '开启' }, { value: 'false', label: '关闭' }]}
-            onChange={value => change({ timeContext: value === '' ? undefined : value === 'true' })} />
-        </Row>
-      </Card>
-    </div>
-    {stopped && <div role="status" className="ab-note warn">
-      聊天插件当前未运行，以下回复规则需启用聊天插件后生效。
-      <Btn small onClick={openChat}>查看聊天配置</Btn>
-    </div>}
+    <Card title="对话设置" collapsible defaultOpen={initialOpen}
+      desc="仅对这份适配器生效。保存后从下一轮对话开始使用，会话中单独指定的模型仍然优先。"
+      right={reset(values.model || values.personaId || values.timeContext !== undefined,
+        () => change({ model: undefined, personaId: undefined, timeContext: undefined }))}>
+      <ScopedModelFields scope="适配器" inherit={inherit} values={values.model ?? {}}
+        change={patch => change({ model: { ...values.model, ...patch } })} />
+      <PersonaChoice cards={personas} value={values.personaId} inherit={inherit}
+        onChange={personaId => change({ personaId })} />
+      <Row label="提供当前时间" hint="每轮对话向模型提供本机时间。">
+        <Select ariaLabel="提供当前时间" value={values.timeContext === undefined ? '' : String(values.timeContext)}
+          options={[{ value: '', label: inherit }, { value: 'true', label: '开启' }, { value: 'false', label: '关闭' }]}
+          onChange={value => change({ timeContext: value === '' ? undefined : value === 'true' })} />
+      </Row>
+    </Card>
     <style>{styles}</style>
     <FieldDefaults.Provider value={base}>
       <FieldSaved.Provider value={baseline}>

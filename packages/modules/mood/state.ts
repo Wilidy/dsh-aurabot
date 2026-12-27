@@ -143,7 +143,7 @@ export function createMood({
     const cfg = getConfig()
     const moodCfg = getMoodConfig()
     if (cfg.debug) return null
-    if (!moodCfg?.enabled) return null
+    if (!active() || !moodCfg?.enabled) return null
     const list = emotions()
     const s = load()
     const boost =
@@ -178,7 +178,7 @@ export function createMood({
 
   function importEmotions(raw, { at = 0, now = Date.now() }: ImportEmotionsOptions = {}) {
     const cfg = getConfig()
-    if (!raw || typeof raw !== 'object') return null
+    if (!active() || !getMoodConfig()?.enabled || !raw || typeof raw !== 'object') return null
     const list = emotions()
     const known = emotionKeys(list)
     const s = load()
@@ -216,7 +216,9 @@ export function createMood({
         emotionTop: es.top,
       }
     },
-    effects: () => (getMoodConfig().enabled ? moodEffects(current()) : moodEffects(base())),
+    effects: () => active() && getMoodConfig().enabled
+      ? moodEffects(current())
+      : { sticker: 1, voice: 1, delay: 1, chatty: 1 },
     nudge,
     feel,
     importEmotions,
@@ -246,7 +248,7 @@ export function createMood({
     },
 
     contextLine(chat) {
-      if (!getMoodConfig().enabled) return ''
+      if (!active() || !getMoodConfig().enabled) return ''
       const s = load()
       const v = current()
       const label = moodLabel(v)

@@ -14,7 +14,7 @@ import { gifBufferToGrid } from '../../packages/modules/gif-to-grid/engine.ts'
 import { askModel } from '../../src/core/llm/index.ts'
 import { admitModelImages } from '../../src/core/message/media/admission.ts'
 import { imageSize, mimeOf } from '../../src/core/message/media/inspect.ts'
-import { modelPreviews, previewLimits, regions } from '../../src/core/message/media/preview.ts'
+import { convertsGif, modelPreviews, previewLimits, regions } from '../../src/core/message/media/preview.ts'
 import {
   findFfmpeg,
   findSharp,
@@ -245,18 +245,37 @@ test('网格最终产物仍然超限时拒绝交付，即便 FFmpeg 命令成功
   )
 })
 
-test('禁用抽帧或抽帧失败只降级当前图，卸载插件后不再切片', { skip: !findFfmpeg() }, async () => {
+test('未启用、关闭抽帧或卸载图片预处理时，原始 GIF 交给宿主，不附带首帧提示', { skip: !findFfmpeg() }, async () => {
   const raw = animation()
-  for (const config of [{}, { autoConvertInbound: false }]) {
+  const disabled = enable(echo, { autoConvertInbound: false })
+  const unloaded = enable()
+  assert.equal(convertsGif(unloaded.harness), true)
+  unloaded.dispose()
+  const notes = createImageNotes()
+  notes.remember(raw, raw, true, '动图')
+  for (const host of [{ attachments: echo }, disabled.harness, unloaded.harness]) {
+    const review = await notes.prepare([block(raw)], undefined, {
+      preserveGif: !convertsGif(host),
+      recognize: async () => ({ name: '小猫打招呼' }),
+    })
+    assert.equal(review.needsReview, false)
+    const out = await admitModelImages(host, review.blocks)
+    assert.deepEqual(out.blocks, [block(raw)])
+  }
+})
+
+test('抽帧失败只降级当前图，卸载插件后不再切片', { skip: !findFfmpeg() }, async () => {
+  const raw = animation()
+  {
     let calls = 0
-    const { harness, dispose } = enable(echo, config, {
+    const { harness, dispose } = enable(echo, {}, {
       async run() {
         calls++
         throw Error('转换失败')
       },
     })
     const out = await admitModelImages(harness, [block(raw), block(png(24, 32))])
-    assert.equal(calls, config.autoConvertInbound === false ? 0 : 1)
+    assert.equal(calls, 1)
     assert.match(out.blocks[0].text, /首帧/)
     assert.deepEqual(
       images(out).map((b) => b.mediaType),

@@ -121,7 +121,7 @@ export function buildPurposePrompt({
     .slice(0, 2)
     .filter((item) => item.score >= 0.25)
     .map((item) => NEED_LABELS[item.need] || item.need)
-  const emotionText = selected?.emotion ? emotionLabelFor(emotions, selected.emotion) : ''
+  const emotionText = emotions && selected?.emotion ? emotionLabelFor(emotions, selected.emotion) : ''
 
   const intensityWord = (emotion) => {
     const a = emotionProfile(emotion, emotions).arousal
@@ -195,7 +195,7 @@ export function buildPurposePrompt({
     if (Number.isFinite(selected.confidence))
       bits.push(`置信${Math.round(selected.confidence * 100)}%`)
     lines.push(`【这次先冒出来的目标假设】${bits.filter(Boolean).join('/')}：${selected.text}`)
-    if (selected.emotionLabel)
+    if (emotions && selected.emotionLabel)
       lines.push(
         selected.emotion === 'content'
           ? '（说这句话时你心里挺平静的，不用直接说出来。）'
@@ -258,7 +258,7 @@ export function buildPurposePrompt({
   lines.push('5) 发完在回合最后另起一段写「内部备忘」——这段只供内部使用，千万别写进 message：')
   lines.push('【目的】一句话说清你这次想做什么')
   lines.push('【需求】玩 / 学 / 装 / 陪 / 关心 / 分享 / 自我 / 创作 / 体验')
-  lines.push('【情绪】一句话（可选；不用硬编）')
+  if (emotions) lines.push('【情绪】一句话（可选；不用硬编）')
   lines.push(
     '【感受】这件事让你哪个想要变强/变弱了多少，如「玩+0.10 欲+0.12 喜-0.05」（可选：玩学装陪关心分享自我创作体验或喜/欲/意，幅度 0~0.5）',
   )

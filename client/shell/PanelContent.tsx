@@ -8,6 +8,7 @@ import { timeAgo } from '../core/ui/format.ts'
 import { TabBoundary } from '../core/nav.ts'
 import { Btn, FieldDefaults, FieldSaved, Seg, cx } from '../core/ui/ui.ts'
 import { AccountCards } from '../tabs/bots/client.ts'
+import { AdapterOwnerNotice, needsOwner } from '../tabs/bots/OwnerVerification.tsx'
 import { PluginUsage } from '../tabs/system/plugin-usage.ts'
 import { ExtPage } from '../tabs/system/modules.ts'
 import { CapabilityNotice, NotRainMeowUsageLink } from './PluginNotices.tsx'
@@ -181,10 +182,8 @@ export function PanelContent({
             正在启用适配器，等待连接…
           </p>
         )}
-        {!contributions?.configError &&
-          pageConnection &&
-          startingAdapter !== pageMod?.id &&
-          !disabledPage && (
+        {!contributions?.configError && pageConnection && startingAdapter !== pageMod?.id && !disabledPage && (
+          <>
             <p
               role="status"
               className={
@@ -206,7 +205,14 @@ export function PanelContent({
                     ? '正在启用适配器，等待连接…'
                     : pageConnection.reason || '正在连接') + '。可在下方修改连接参数并保存。'}
             </p>
-          )}
+            {needsOwner(pageConnection, cfg) && (
+              <AdapterOwnerNotice
+                key={JSON.stringify([pageConnection.instanceId, pageConnection.platform, pageConnection.id, pageConnection.selfId])}
+                account={pageConnection} dirty={dirty} toast={toast} reloadAccounts={reloadAccounts}
+              />
+            )}
+          </>
+        )}
         {!curTab.page && curTab.id !== 'database' && !disabledPage && !pathView?.frozen && notice && (
           <p className={cx('ab-note', notice.tone)} role="status">{notice.text}</p>
         )}

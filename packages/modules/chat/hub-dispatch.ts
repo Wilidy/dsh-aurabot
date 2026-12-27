@@ -1,6 +1,7 @@
 import { createModelAlerts } from './turn/model-alerts.ts'
 import { accountOwners } from '../../../src/core/config/owners.ts'
 import { createTurnSubmission } from './turn/submit.ts'
+import { convertsGif } from '../../../src/core/message/media/preview.ts'
 
 export function createHubDispatch({
   mounted, mount, applyGroupGate, turnSendersAllOwner, store, chatLog, groupRefs, scenes,
@@ -56,10 +57,12 @@ export function createHubDispatch({
       const account = currentMedia()
       if (!account) return
       const settings = getConfig().stickers
+      if (!settings?.enabled) return
       const review = await account.imageNotes.prepare(content, stickers?.library?.(), {
         mode: settings?.receiveMode,
+        preserveGif: !convertsGif(dsh),
         labels: stickers?.labels?.(),
-        recognize: settings?.enabled && settings.caption ? stickers?.recognize : undefined,
+        recognize: settings.caption ? stickers?.recognize : undefined,
         signal: account.signal,
       })
       if (account !== currentMedia()) throw Error('图片识别期间机器人账号已切换')
