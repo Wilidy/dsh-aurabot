@@ -11,6 +11,8 @@ export type SharingPolicy = {
   adapterRanges?: Record<string, AdapterRange>
   owners?: Owner[]
   inboundAccess?: InboundAccess
+  canvasPluginPresetsV3?: boolean
+  modules?: Record<string, { enabled?: boolean; removed?: boolean }>
   memory?: { enabled?: boolean; chatImpression?: boolean; sharing?: string; sharedGroups?: string[] }
   group?: { ownerBrief?: { enabled?: boolean; groups?: string[] } }
   debug?: boolean
@@ -51,17 +53,23 @@ export function sharingMode(cfg: SharingPolicy) {
   return cfg.memory?.sharing ?? (cfg.group?.ownerBrief?.enabled === false ? 'off' : 'owner')
 }
 
+export function memoryEnabled(cfg: SharingPolicy) {
+  const plugin = cfg.modules?.memory
+  if (plugin?.removed || plugin?.enabled === false || (cfg.canvasPluginPresetsV3 && !plugin)) return false
+  return cfg.memory?.enabled
+}
+
 export function receivesGroupMemory(cfg: SharingPolicy, chatId: string) {
   const room = roomOf(chatId)
   const mode = sharingMode(cfg)
-  if (!room || mode === 'off' || cfg.debug || cfg.memory?.enabled === false) return false
+  if (!room || mode === 'off' || cfg.debug || memoryEnabled(cfg) === false) return false
   return isOwnerRoom(cfg, chatId)
 }
 
 export function sharedGroup(cfg: SharingPolicy, source: string, selfId: string, persona: string) {
   const target = targetOfRoom(source)
   return !!target && target.type !== 'private' && !!selfId && !!persona && !cfg.debug &&
-    cfg.memory?.enabled !== false && sharingMode(cfg) !== 'off' &&
+    memoryEnabled(cfg) !== false && sharingMode(cfg) !== 'off' &&
     authorizedGroup(cfg, target.platform, target.botId, target.id) &&
     matches(cfg, target, selfId, persona)
 }
@@ -77,6 +85,6 @@ export function canReadGroup(cfg: SharingPolicy, destination: string, source: st
 }
 
 export function privacyScope(cfg: SharingPolicy) {
-  return JSON.stringify([cfg.owners, cfg.memory?.enabled, sharingMode(cfg), cfg.memory?.sharedGroups,
+  return JSON.stringify([cfg.owners, memoryEnabled(cfg), sharingMode(cfg), cfg.memory?.sharedGroups,
     cfg.memory?.chatImpression, cfg.adapterRanges, cfg.inboundAccess, cfg.persona?.current, cfg.debug])
 }

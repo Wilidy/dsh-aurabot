@@ -10,6 +10,7 @@ import { DEFAULT_GROUP_POLICY, decideGroupReply, policyFor } from '../../src/cha
 import { chatSettingsKey, roomSettings } from '../../src/chat/policy/room-settings.ts'
 import { runBuiltin } from '../helpers/community-command-functions.js'
 import { hostCtx } from '../helpers/chat-facade.js'
+import { receivesGroupMemory, privacyScope } from '../../src/chat/memory-sharing.ts'
 
 const OWNER = '10000001',
   OTHER = '10000002',
@@ -63,6 +64,21 @@ function setup(patch = {}, { allOwner = true, beforeSave, failSave = false } = {
 }
 const call = (s, args = {}) => s.tool.execute({ action: 'set', group_id: G, ...args })
 const read = (s) => call(s, { action: 'get' })
+
+test('停用或移除记忆插件后，群设置与跨群回忆同步关闭', async () => {
+  const s = setup({ canvasInitialized: true, canvasPluginPresetsV3: true,
+    modules: { memory: { enabled: true } }, memory: { enabled: true, sharing: 'owner' } })
+  assert.equal(receivesGroupMemory(s.cfg(), chat.chatId), true)
+  const active = privacyScope(s.cfg())
+  for (const modules of [{ memory: { enabled: false } }, { memory: { removed: true } }, {}]) {
+    s.set({ modules })
+    const { state } = await read(s)
+    assert.equal(state.memory_enabled, false)
+    assert.equal(state.memory_scope, 'none')
+    assert.equal(receivesGroupMemory(s.cfg(), chat.chatId), false)
+    assert.notEqual(privacyScope(s.cfg()), active)
+  }
+})
 
 test('只挂主人私聊；名单权限 all 也不开放给别人或群，旧 off 不再关闭主人管理', () => {
   const s = setup({ whitelistLevel: 'all' })

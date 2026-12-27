@@ -6,6 +6,7 @@ import {
   proactiveAccountKey,
 } from '../../../../src/chat/proactive-settings.ts'
 import { ownerChoices } from '../../../../client/core/ui/bot-account.ts'
+import { modOn } from '../../../../client/core/nav.ts'
 import React, { useState, useEffect } from '../../../../client/core/ui/react.ts'
 import { get, post } from '../../../../client/core/api/api.ts'
 import {
@@ -284,7 +285,7 @@ export function SpeakUp({ st, draft, setDraft, toast }) {
           </Card>
         )}
         {target && st.purpose?.available && (
-          <PurposeStatus key={key} target={target} toast={toast} />
+          <PurposeStatus key={key} target={target} toast={toast} showMood={modOn(st, 'mood')} />
         )}
       </div>
     </FieldSaved.Provider>

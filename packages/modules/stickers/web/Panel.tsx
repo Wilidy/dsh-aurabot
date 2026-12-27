@@ -2,6 +2,7 @@ import styles from './panel.css'
 import { accountName } from '../../../../client/core/ui/bot-account.ts'
 import React, { useState, useEffect } from '../../../../client/core/ui/react.ts'
 import { getCached } from '../../../../client/core/api/api.ts'
+import { modOn } from '../../../../client/core/nav.ts'
 import { pct, setPath } from '../../../../client/core/ui/format.ts'
 import {
   Card,
@@ -62,6 +63,7 @@ function Stickers(props) {
 }
 
 function StickerPreferences({ st, draft, setDraft }) {
+  const moodEnabled = modOn(st, 'mood')
   const f = useField(draft, setDraft)
 
   const [models, setModels] = useState(null)
@@ -194,7 +196,7 @@ function StickerPreferences({ st, draft, setDraft }) {
       >
         <Row
           label="主动贴表情的概率"
-          hint="默认 0%，与自动配表情独立。调高后，实际概率会随心情变化。"
+          hint={'默认 0%，与自动配表情独立。' + (moodEnabled ? '调高后，实际概率会随心情变化。' : '')}
         >
           <Range
             min={0}
@@ -204,7 +206,7 @@ function StickerPreferences({ st, draft, setDraft }) {
             fmt={(v) => v + '%'}
           />
         </Row>
-        <Row
+        {moodEnabled && <Row
           label="概率表"
           hint="实际概率 = 拖拽条的值 × 心情系数（心情越高越爱贴；超过 100% 就是必贴）"
         >
@@ -231,7 +233,7 @@ function StickerPreferences({ st, draft, setDraft }) {
               </table>
             )
           })()}
-        </Row>
+        </Row>}
         <Row label="每小时上限" hint="每个会话单独算，免得在热闹的群里刷屏">
           {f.range('stickers.reactMaxPerHour', 0, 60, 1, (v) => v + ' 次')}
         </Row>

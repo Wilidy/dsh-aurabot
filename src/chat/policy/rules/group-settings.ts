@@ -2,6 +2,7 @@ import { chatSettingsKey, withRoomGroup } from '../room-settings.ts'
 import { isChannelId } from '../../../core/bot/id.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { listMembership } from '../../inbound/filter/global-access.ts'
+import { memoryEnabled } from '../../memory-sharing.ts'
 import { DEFAULT_GROUP_POLICY, policyFor, inQuietHours } from './group.ts'
 
 const switches = ['proactive', 'engaged']
@@ -29,6 +30,7 @@ export function readSettings(cfg, id, platform: string, pausedUntil?, botId = ''
       { platform, id: botId },
       { type: 'group', channelId: id, userId: '' },
     ) === 'whitelisted'
+  const memory = memoryEnabled(cfg) === true
   const state: Record<string, any> = {
     group_id: id,
     chat_whitelisted: whitelisted,
@@ -46,8 +48,8 @@ export function readSettings(cfg, id, platform: string, pausedUntil?, botId = ''
         ? policy.engagedEnabled
         : policy.interjectChance > 0,
     interject_chance: policy.interjectChance,
-    memory_enabled: cfg.memory?.enabled === true,
-    memory_scope: whitelisted ? 'whitelist' : 'none',
+    memory_enabled: memory,
+    memory_scope: memory && whitelisted ? 'whitelist' : 'none',
     proactive_max_per_hour: policy.maxPerHour,
     proactive_cooldown_seconds: policy.cooldownSec,
     engaged_max: policy.engagedMax,

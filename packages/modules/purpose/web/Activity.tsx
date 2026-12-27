@@ -65,7 +65,7 @@ const PACING_PRESETS = [
   },
 ]
 
-function PurposeStatus({ target, toast }) {
+function PurposeStatus({ target, toast, showMood }) {
   const [d, setD] = useState(null)
   const [busy, setBusy] = useState('')
   const [preview, setPreview] = useState(null)
@@ -141,7 +141,7 @@ function PurposeStatus({ target, toast }) {
           </div>
         </Row>
       ) : null}
-      {p.enabled ? (
+      {p.enabled && showMood ? (
         <Row
           label="上一轮的情绪"
           hint="这轮主动搭话时她的情绪（影响措辞的强弱）；跨轮的心情在「心情」页"

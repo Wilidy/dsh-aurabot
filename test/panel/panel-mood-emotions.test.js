@@ -301,7 +301,7 @@ test('目的引擎页：不再画心情进度条，只留「上一轮的情绪�
   render('PurposeStatus', { toast: () => {}, part: 'view' })
   await new Promise((resolve) => setImmediate(resolve))
   React.reset()
-  const props = { toast: () => {}, part: 'view' }
+  const props = { toast: () => {}, part: 'view', showMood: true }
   const card = expand(panelTest.PurposeStatus(props))
   const toggle = findAll(card, (n) => n.type === 'button' && 'aria-expanded' in n.props)[0]
   assert.equal(toggle.props['aria-expanded'], true, '主动私聊中的目的引擎默认展开')
@@ -310,4 +310,8 @@ test('目的引擎页：不再画心情进度条，只留「上一轮的情绪�
   assert.match(all, /寂寞/, '上一轮的瞬时情绪照常显示（提示词/桌宠辉光用）')
 
   assert.match(all, /驱力/)
+  React.reset()
+  const off = text(expand(panelTest.PurposeStatus({ ...props, showMood: false })))
+  assert.match(off, /驱力/)
+  assert.doesNotMatch(off, /上一轮的情绪|寂寞|心情/)
 })

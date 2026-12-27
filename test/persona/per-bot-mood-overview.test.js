@@ -159,6 +159,7 @@ function loadPanelComponents(fetchHandler) {
     URLSearchParams,
     setTimeout,
     clearTimeout,
+    AbortController,
     setInterval: () => 0,
     clearInterval() {},
     console,

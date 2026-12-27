@@ -13,7 +13,7 @@ test('面板源码契约：「关于」在独立侧栏底部，全局设置固�
   assert.ok(
     src.includes("const primaryWorkbench = ['overview', 'global']"),
   )
-  assert.ok(src.includes("const moreWorkbench = ['messages', 'database', ...pages]"))
+  assert.ok(src.includes("const moreWorkbench = ['messages', ...pages]"), '数据库仅在系统管理中展示')
   assert.match(src, /<\/MoreApps>\s*\)\}\s*\{item\('logs'\)\}/)
   assert.ok(about.includes('about-first-screen') && about.includes('about-resources'))
   assert.doesNotMatch(about, /<details|QQ 交流群|项目链接/)
