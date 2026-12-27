@@ -429,10 +429,11 @@ test('概览忽略当前提交，刷新后仍隐藏，手动检查或新提交�
   assert.ok(button((await renderUpdate('bbb', key)).draw(), '忽略此版本'))
 })
 
-for (const current of ['2.0.0-canvas.1', '2.0.0-canvas.2']) {
-  test('Canvas 拒绝非规范版本，支持重装或回退，当前 ' + current, async t => {
+for (const current of ['2.0.0-canvas.1', '2.0.0-canvas.2', '2.0.0-dive.1']) {
+  test('预览版拒绝非规范版本，支持重装或回退，当前 ' + current, async t => {
     const { start, finish, manager, commit, version } = setup(t, '2.0.0-canvas.1', current)
     await assert.rejects(start({ version: '2.0.0-beta.067' }), /通道/)
+    await assert.rejects(start({ version: '2.0.0-dive.01', commit }), /通道/)
     await assert.rejects(start({ version: '2.0.0-canvas.01', commit }), /通道/)
     assert.equal(manager.installBundle.mock.callCount(), 0)
     await start()

@@ -1,4 +1,4 @@
-import { CANVAS_DATA_FOLDER, V2_DATA_FOLDER } from '../core/store/version-root.ts'
+import { STORAGE_FOLDERS } from '../core/store/version-root.ts'
 import { TOKEN_RE, unquote, baseName, splitSegments, commandIndex } from './shell-words.ts'
 
 const EXEC_RULES = [
@@ -51,7 +51,7 @@ const MENTION_WORDS = {
 }
 
 const AURABOT_MODULES_PATH_RE = new RegExp(
-  String.raw`plugins-data[\\/]+aurabot[\\/]+(?:(?:v2|${CANVAS_DATA_FOLDER}|${V2_DATA_FOLDER})[\\/]+)?(?:modules(?:-data)?|data[\\/]+(?:modules|plugins|homes|instances))(?:[\\/]|["'\s;]|$)`, 'i',
+  String.raw`plugins-data[\\/]+aurabot[\\/]+(?:(?:v2|${STORAGE_FOLDERS.join('|')})[\\/]+)?(?:modules(?:-data)?|data[\\/]+(?:modules|plugins|homes|instances))(?:[\\/]|["'\s;]|$)`, 'i',
 )
 const AURABOT_MODULES_ACTION_RE =
   /\b(?:Remove-Item|Move-Item|Rename-Item|rm|del|erase|rd|rmdir|mv|move|ren|rename)\b/i

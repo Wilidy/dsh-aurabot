@@ -14,7 +14,7 @@ import { homedir } from 'node:os'
 import { parse } from 'node:path'
 import { storageRoot, organized } from '../../../src/core/store/layout.ts'
 import { verifyInstanceOwner } from '../../../src/core/store/instance-data.ts'
-import { isCanvas } from '../../../src/core/runtime/release-policy.ts'
+import { usesCanvasLayout } from '../../../src/core/runtime/release-policy.ts'
 import { type ReusablePolicy, packageName, UUID } from '../../../src/core/config/canvas/tree.ts'
 import { backupSettings, validateCanvasBackup } from '../../../src/core/config/state/files.ts'
 import { dshHome } from '../../../src/core/store/index.ts'
@@ -160,13 +160,13 @@ function preparedFile(data: Boundary, rel: string, content: string): FileRef {
 }
 
 export function validateRestore(text: string, version: string | undefined, paths: string[], reusable?: ReusablePolicy) {
-  if (sidecars.some(name => paths.includes(name)) && isCanvas(version ?? ''))
-    throw Error('Canvas 备份中不应包含 SQLite 独立日志，请重新导出')
+  if (sidecars.some(name => paths.includes(name)) && usesCanvasLayout(version ?? ''))
+    throw Error('分组备份中不应包含 SQLite 独立日志，请重新导出')
   if (!organized()) return
   const saved = JSON.parse(text)
   if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw Error('备份配置格式无效')
   const files = paths.filter(rel => rel.split('/')[0].toLowerCase() === 'instances')
-  if (!Object.hasOwn(saved, '$canvas') && !files.length && !isCanvas(version ?? '')) return
+  if (!Object.hasOwn(saved, '$canvas') && !files.length && !usesCanvasLayout(version ?? '')) return
   const owners = new Map<string, string>()
   for (const row of validateCanvasBackup(saved, reusable)) {
     verifyInstanceOwner(storageRoot(), row.id, row.uuid)

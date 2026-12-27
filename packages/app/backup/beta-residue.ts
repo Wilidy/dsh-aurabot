@@ -5,7 +5,7 @@ import {
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { dshHome } from '../../../src/core/store/index.ts'
-import { CANVAS_DATA_FOLDER, storageBase, storageRoot, V2_DATA_FOLDER } from '../../../src/core/store/version-root.ts'
+import { storageBase, storageRoot, STORAGE_FOLDERS } from '../../../src/core/store/version-root.ts'
 import { ROOT } from '../../../src/core/support/util/root.ts'
 
 const folders = new Set(['config', 'data', 'mappings', 'logs', '.backup'])
@@ -91,15 +91,15 @@ export function inspectBetaData(workspaces: string[]) {
     if (!relative(path, active) || !relative(path, storageBase()))
       return protect('该目录正在使用或被明确指定为数据目录，不能清理。')
     const sourceId = identity(path)
-    if (activeId === sourceId || ![CANVAS_DATA_FOLDER, V2_DATA_FOLDER].includes(basename(active).toLowerCase()))
+    if (activeId === sourceId || !STORAGE_FOLDERS.includes(basename(active).toLowerCase()))
       return protect('无法确认当前版本的独立目录。')
     if (relative(parent, resolve(dshHome(), 'plugins-data', 'aurabot')))
       return protect('此安装使用自定义数据目录，请手动核对，面板不会移动它。')
-    for (const name of [CANVAS_DATA_FOLDER, V2_DATA_FOLDER]) {
+    for (const name of STORAGE_FOLDERS) {
       const reserved = join(parent, name)
       if (!stat(reserved)) continue
       if (identity(reserved) === sourceId)
-        return protect('该目录与正式版或 Canvas 共用，不能清理。')
+        return protect('该目录与正式版、Canvas 或 Dive 共用，不能清理。')
       for (const folder of ['config', 'data', 'mappings', 'logs']) {
         const current = join(reserved, folder)
         if (stat(current) && overlaps(path, current))

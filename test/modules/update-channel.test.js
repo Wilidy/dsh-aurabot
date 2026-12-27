@@ -192,8 +192,11 @@ function release(version) {
     assets: [{ name, size: 123, digest: 'sha256:' + next.sha256, state: 'uploaded', browser_download_url: url }] }
 }
 
-test('Beta 和 Canvas 从同一开发清单检查更新，跨预览版按发布提交顺序判断', async () => {
+test('Beta、Canvas 和 Dive 从同一开发清单检查更新，跨预览版按发布提交顺序判断', async () => {
   for (const [version, latest] of [
+    ['2.0.0-beta.67', '2.0.0-dive.1'],
+    ['2.0.0-canvas.7', '2.0.0-dive.1'],
+    ['2.0.0-dive.1', '2.0.0-dive.2'],
     ['2.0.0-beta.56', '2.0.0-canvas.6'],
     ['2.0.0-beta.67', '2.0.0-canvas.6'],
     ['2.0.0-canvas.6', '2.0.0-beta.68'],
@@ -231,7 +234,7 @@ test('Beta 可列出可校验的 Canvas 发行包，拒绝非规范标签和不�
   const version = '2.0.0-canvas.3'
   const malformed = release('2.0.0-canvas.11')
   malformed.assets[0].digest = ''
-  const rows = [release(version), release('2.0.0-canvas.x'), release('2.0.0-canvas.012'), malformed,
+  const rows = [release(version), release('2.0.0-canvas.x'), release('2.0.0-canvas.012'), release('2.0.0-dive.01'), malformed,
     { ...release('2.0.0-canvas.13'), draft: true }, release(pkg.version)]
   const check = createUpdateChecker({ pkg, readJson: async () => ({ ...next, version: '2.0.0-canvas.x' }) })
   assert.equal((await check()).ok, false)

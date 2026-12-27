@@ -37,12 +37,14 @@ function fixture(t) {
   })
   return base
 }
-test('正式版和 Canvas 独立定位，不嵌套也不继承旧数据', t => {
+test('正式版、Dive 和 Canvas 独立定位，不嵌套也不继承旧数据', t => {
   const base = fixture(t)
   const canvas = join(base, 'canvas')
+  const dive = join(base, 'dive')
   const stable = join(base, V2_DATA_FOLDER)
-  for (const path of [base, canvas, stable]) {
+  for (const path of [base, canvas, dive, stable]) {
     assert.equal(versionStorageRoot(path, '2.0.0-canvas.4'), canvas)
+    assert.equal(versionStorageRoot(path, '2.0.0-dive.1'), dive)
     assert.equal(versionStorageRoot(path, '2.0.0'), stable)
     assert.equal(versionStorageRoot(path, '2.1.3+build.2'), stable)
     assert.equal(versionStorageRoot(path, '2.1.0-candy.2'), stable)
@@ -52,6 +54,8 @@ test('正式版和 Canvas 独立定位，不嵌套也不继承旧数据', t => {
     mkdirSync(join(path, 'config'), { recursive: true })
     writeFileSync(join(path, 'config/.layout-v2'), '2')
   }
+  importPreviousV2(dive)
+  assert.equal(existsSync(join(dive, 'config')), false)
   importPreviousV2(stable)
   assert.equal(existsSync(join(stable, 'config')), false)
 })

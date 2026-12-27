@@ -52,7 +52,7 @@ export function BetaResidue({ dirty, toast }) {
   }
   return (
     <Card title="V2 测试版数据"
-      desc="旧 Beta 的 v2 目录与 Canvas 的 canvas、正式版和 Candy 的 harbor 分开存放。检测只读，不会迁移数据。">
+      desc="旧 Beta 的 v2 目录与 Canvas 的 canvas、Dive 的 dive、正式版和 Candy 的 harbor 分开存放。检测只读，不会迁移数据。">
       <Btn small disabled={busy} onClick={scan}>
         {busy ? '处理中…' : result ? '重新检测' : '检测 V2 测试版数据'}
       </Btn>

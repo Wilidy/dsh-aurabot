@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { v2ReleaseKind } from '../../src/core/runtime/release-policy.ts'
+import { sameFrameworkChannel, usesCanvasLayout, v2ReleaseKind } from '../../src/core/runtime/release-policy.ts'
 import { createUpdateChecker } from '../../src/core/runtime/update.ts'
 import { obsoleteBetas } from '../../.github/scripts/prune-betas.mjs'
 
@@ -59,9 +59,19 @@ test('V2 beta retention compares minor, patch and build numbers across all 2.x v
   ]
   assert.deepEqual(obsoleteBetas(rows, latest).map(r => r.id), [44, 45, 46, 47])
   assert.deepEqual(obsoleteBetas([...rows, row('v2.10.1-beta.1')], latest), [])
-  for (const protectedTag of ['v2.10.0', 'v2.10.0-candy.1', 'v1.3.4', 'v2.0.0-canvas.1', 'v2-latest']) {
+  for (const protectedTag of ['v2.10.0', 'v2.10.0-candy.1', 'v1.3.4', 'v2.0.0-canvas.1', 'v2.0.0-dive.1', 'v2-latest']) {
     assert.deepEqual(obsoleteBetas(rows, protectedTag), [])
   }
+})
+
+test('Dive 沿用 Canvas 备份格式，正式版和 Candy 不会收到 Dive 更新', () => {
+  const dive = '2.0.0-dive.1'
+  assert.ok(usesCanvasLayout(dive))
+  assert.ok(usesCanvasLayout('2.0.0-canvas.7'))
+  assert.ok(!usesCanvasLayout('2.0.0-beta.67'))
+  assert.ok(!sameFrameworkChannel('2.0.0', dive))
+  assert.ok(!sameFrameworkChannel('2.0.0-candy.1', dive))
+  assert.ok(!sameFrameworkChannel(dive, '2.0.0-dive.x'))
 })
 
 test('V2 stable channel includes Candy and final releases, never V1 or other previews', async () => {
@@ -72,10 +82,13 @@ test('V2 stable channel includes Candy and final releases, never V1 or other pre
   assert.equal(v2ReleaseKind('v2.0.0-canvas.1'), 'canvas')
   assert.equal(v2ReleaseKind('v2.0.0-canvas.x'), 'preview')
   assert.equal(v2ReleaseKind('v2.0.0-canvas.01'), 'preview')
+  assert.equal(v2ReleaseKind('v2.0.0-dive.1'), 'dive')
+  assert.equal(v2ReleaseKind('v2.0.0-dive.01'), 'preview')
+  assert.equal(v2ReleaseKind('v2.0.0-dive.x'), 'preview')
   assert.equal(v2ReleaseKind('v2.1.0-rc.1'), 'preview')
   const rows = [
     'v1.3.4', 'v2.0.0', 'v2.1.0-candy.1', 'v2.1.0-candy.12', 'v2.1.0-candy.9',
-    'v2.2.0-beta.1', 'v2.4.0-canvas.1', 'v2.2.0-rc.1', 'v2.3.0-candy.bad', 'v2-latest',
+    'v2.2.0-beta.1', 'v2.4.0-canvas.1', 'v2.4.0-dive.1', 'v2.2.0-rc.1', 'v2.3.0-candy.bad', 'v2-latest',
   ].map(tag_name => ({ tag_name, prerelease: false, draft: false }))
   const check = createUpdateChecker({
     pkg: { name: 'dsh-aurabot-qq', version: '2.0.0' },
