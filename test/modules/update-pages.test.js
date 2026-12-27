@@ -66,6 +66,31 @@ test('Pages 只发布清单和下载页，保留旧客户端的提交历史、�
   assert.deepEqual((await frameworkVersions()).map((r) => r.version), [pkg.version, '2.0.0'])
 })
 
+test('Canvas 发版将 Beta 固定入口和开发版清单一起切到同一个发行包', async () => {
+  const version = '2.1.0-canvas.1'
+  const canvas = release(version, true)
+  const sha256 = 'a'.repeat(64)
+  canvas.assets[0].digest = 'sha256:' + sha256
+  const fixed = { ...alias, assets: [{ ...canvas.assets[0], name: 'aurabot.tgz' }] }
+  const target = { ...source, version, package: { size: 456, sha256 } }
+  assert.throws(() => buildIndexes(target, [canvas, ...rows], commit), /fixed installer/)
+  const { development, catalog } = buildIndexes(target, [fixed, canvas, beta], commit)
+  assert.equal(development.installer.url, canvas.assets[0].browser_download_url)
+  assert.equal(development.installer.sha256, sha256)
+  assert.equal(catalog.version, version)
+  for (const legacy of [false, true]) {
+    const verify = createUpdateChecker({ pkg, commit: previous, readJson: async url => {
+      if (legacy && url === developmentManifest) throw Error('Pages 不可用')
+      assert.equal(url, legacy ? legacyManifest : developmentManifest)
+      return development
+    } })
+    const result = await verify()
+    assert.equal(result.newer, true)
+    assert.equal(result.latest, version)
+    assert.equal(result.sha256, sha256)
+  }
+})
+
 test('发布前拒绝错配的源码、固定安装包或发行地址', () => {
   assert.throws(() => buildIndexes(source, rows, previous), /snapshot/)
   assert.throws(() => buildIndexes(source, [beta, stable], commit), /installer/)

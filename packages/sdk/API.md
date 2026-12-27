@@ -138,7 +138,7 @@ export function apply(ctx: Ctx, config: { reply: string }) {
 
 Canvas 的默认数据目录为 `DSH_HOME/plugins-data/aurabot/canvas`，V2 正式版使用同级的 `harbor`，目录名由 `src/core/store/version-root.ts` 中的 `V2_DATA_FOLDER` 指定。两者均不自动导入旧版档案。`AURABOT_DATA_DIR` 指向父目录时自动选择当前版本的子目录，指向另一版本的完整档案路径时会使用同级的当前版本目录。Canvas 仍兼容显式指定的 Beta `v2` 路径。之前在 v2 目录中试用的用户，请保留原档案，先导出 ZIP 再到新档案中恢复。
 
-已安装的 Canvas 只检查同一通道的 GitHub 发行包。概览可检查更新，备份页可重装或回退到指定 Canvas 版本。源码开发环境仍跟随 v2 分支。
+Beta 和 Canvas 共用 v2-latest 安装入口和开发版更新清单。概览可检查更新，备份页可选择已发布的版本。源码开发环境仍跟随 v2 分支。
 
 换机时导出 ZIP，导入后重启 DSH。请保护备份中的凭据、聊天记录和工作区数据。恢复保留分组、实例 UUID 与业务数据。与实例绑定的插件仍须在目标端可用。市场插件按包名重新安装，本地源码留在 .backup/zips/imported-时间戳/modules，确认来源后再手动接入。浏览器登录可能需要重新扫码。
 

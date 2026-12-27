@@ -16,7 +16,7 @@ AuraBot 是运行在 DeepSeek Harness 上的跨平台聊天机器人框架。你
 https://github.com/aureth-labs/dsh-aurabot/releases/download/v2-latest/aurabot.tgz
 ```
 
-可在「备份 → V2 框架版本」重装已发布的版本。上述固定入口保留在 Beta。Canvas 是分阶段重构的实验版，请在独立档案中测试，安装前先备份数据。可从 [GitHub Releases](https://github.com/aureth-labs/dsh-aurabot/releases) 选择带有 `canvas` 的版本附件，或通过 npm 安装 `dsh-aurabot-qq@canvas`。
+可在「备份 → V2 框架版本」重装已发布的版本。Beta 和 Canvas 共用上述固定入口，始终指向最新发布的 V2 安装包。已安装 Beta 可在开发版通道检查 Canvas 更新。Canvas 是分阶段重构的实验版，请在独立档案中测试，安装前先备份数据。可从 [GitHub Releases](https://github.com/aureth-labs/dsh-aurabot/releases) 选择带有 `canvas` 的版本附件，或通过 npm 安装 `dsh-aurabot-qq@canvas`。
 
 Canvas 首版将 Silk 编码放入 QQ 适配器。内置和外接 OneBot 自动编码本地文件、网络音频与 Base64 数据，无需安装 Silk 插件。没有匹配的语音渲染器时，`<voice>` 的正文不会作为文字发出。管理功能新增 XML 渲染器目录。
 

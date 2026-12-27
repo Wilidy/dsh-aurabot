@@ -192,45 +192,56 @@ function release(version) {
     assets: [{ name, size: 123, digest: 'sha256:' + next.sha256, state: 'uploaded', browser_download_url: url }] }
 }
 
-test('Canvas 从 GitHub 分页选择同通道的最新有效资产，忽略旧的通道设置和不完整的发行包', async () => {
-  const malformed = release('2.0.0-canvas.11')
-  malformed.assets[0].digest = ''
-  const rows = [release('2.0.0-canvas.9'), release('2.0.0-canvas.10'),
-    release('2.0.0-canvas.012'), malformed, { ...release('2.0.0-canvas.13'), draft: true }, release('2.1.0')]
-  for (const channel of ['stable', 'development']) {
-    const pages = []
-    const check = createUpdateChecker({
-      pkg: { ...pkg, version: '2.0.0-canvas.9' }, channel: () => channel,
-      readJson: async url => {
-        pages.push(url)
-        return pages.length === 1 ? Array(100).fill(release('2.1.0-beta.8')) : rows
-      },
-    })
+test('Beta 和 Canvas 从同一开发清单检查更新，跨预览版按发布提交顺序判断', async () => {
+  for (const [version, latest] of [
+    ['2.0.0-beta.56', '2.0.0-canvas.6'],
+    ['2.0.0-beta.67', '2.0.0-canvas.6'],
+    ['2.0.0-canvas.6', '2.0.0-beta.68'],
+    ['2.0.0-canvas.6', '2.0.0-canvas.10'],
+  ]) {
+    const file = release(latest).assets[0]
+    const manifest = { ...next, version: latest, installer: { ...installer, url: file.browser_download_url },
+      history: [{ sha: next.commit }, { sha: commit }] }
+    const check = createUpdateChecker({ pkg: { ...pkg, version }, commit, readJson: async url => {
+      assert.equal(url, developmentManifest)
+      return manifest
+    } })
     const result = await check()
-    assert.deepEqual(pages, [1, 2].map(n => 'https://api.github.com/repos/aureth-labs/dsh-aurabot/releases?per_page=100&page=' + n))
-    assert.equal(result.channel, 'canvas')
-    assert.equal(result.latest, '2.0.0-canvas.10')
+    assert.equal(result.channel, 'development')
     assert.equal(result.newer, true)
-    assert.equal(result.commit, undefined)
-    assert.equal(result.download, rows[1].assets[0].browser_download_url)
-    assert.equal(result.sha256, next.sha256)
+    assert.equal(result.latest, latest)
+    assert.equal(result.commit, next.commit)
+    assert.equal(result.download, file.browser_download_url)
   }
 })
 
-test('Canvas 无可用资产也不回退 Beta，源码检出仍按 v2 提交检查', async () => {
-  const local = { ...pkg, version: '2.0.0-canvas.2' }
-  const check = createUpdateChecker({ pkg: local, readJson: async () => [release(pkg.version)] })
-  assert.equal((await check()).ok, false)
+test('Canvas 不把旧 Beta 当作更新，源码检出仍跟随 v2，稳定通道不推送预览版', async () => {
+  const local = { ...pkg, version: '2.0.0-canvas.6' }
+  const check = createUpdateChecker({ pkg: local, commit, readJson: async url =>
+    url.includes('/compare/') ? { status: 'behind' } : next })
+  assert.equal((await check()).newer, false)
   const source = createUpdateChecker({ pkg: local, commit, channel: () => 'source', sourceHead: async () => commit })
   assert.equal((await source()).channel, 'source')
+  const stable = createUpdateChecker({ pkg: local, channel: () => 'stable',
+    readJson: async () => ({ ...pkg, releases: [release('2.0.0-canvas.7'), release(pkg.version)] }) })
+  assert.equal((await stable()).newer, false)
 })
 
-test('Beta 的历史版本和开发快照都不接收 Canvas', async t => {
+test('Beta 可列出可校验的 Canvas 发行包，拒绝非规范标签和不完整的附件', async t => {
   const version = '2.0.0-canvas.3'
-  const check = createUpdateChecker({ pkg, readJson: async () => ({ ...next, version }) })
+  const malformed = release('2.0.0-canvas.11')
+  malformed.assets[0].digest = ''
+  const rows = [release(version), release('2.0.0-canvas.x'), release('2.0.0-canvas.012'), malformed,
+    { ...release('2.0.0-canvas.13'), draft: true }, release(pkg.version)]
+  const check = createUpdateChecker({ pkg, readJson: async () => ({ ...next, version: '2.0.0-canvas.x' }) })
   assert.equal((await check()).ok, false)
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ ...pkg, releases: [
-    release(version), release('2.0.0-canvas.x'), release(pkg.version),
-  ] }))
-  assert.deepEqual((await frameworkVersions(undefined, {}, pkg.version)).map(row => row.version), [pkg.version])
+  const pages = []
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url === releaseManifest) return new Response(null, { status: 404 })
+    pages.push(url)
+    return Response.json(pages.length === 1 ? Array(100).fill(release('1.3.4')) : rows)
+  })
+  assert.deepEqual((await frameworkVersions(AbortSignal.timeout(5000), { proxyEnabled: false }, pkg.version)).map(row => row.version),
+    [version, pkg.version])
+  assert.deepEqual(pages, [1, 2].map(n => 'https://api.github.com/repos/aureth-labs/dsh-aurabot/releases?per_page=100&page=' + n))
 })

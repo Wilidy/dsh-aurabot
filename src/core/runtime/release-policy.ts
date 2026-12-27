@@ -20,7 +20,11 @@ export function isCanvas(version: string) {
 }
 
 export function sameFrameworkChannel(current: string, target: string) {
-  return isCanvas(current) ? isCanvas(target) : !/-canvas(?:\.|$)/i.test(target)
+  const source = v2ReleaseKind('v' + current)
+  const destination = v2ReleaseKind('v' + target)
+  if (source === 'canvas') return destination !== 'preview'
+  if (destination === 'canvas') return source === 'beta'
+  return !/-canvas(?:\.|$)/i.test(target)
 }
 
 export function compareVersions(a: string, b: string) {

@@ -2,7 +2,7 @@ import { updateJson } from '../net/update-fetch.ts'
 import type { GithubMirrorOptions } from '../config/github-mirrors.ts'
 import type { DownloadTransport } from '../net/github-download.ts'
 import { legacyManifest, releaseManifest, releaseRows, withFallback } from './update-index.ts'
-import { compareVersions, isCanvas } from './release-policy.ts'
+import { compareVersions } from './release-policy.ts'
 import { frameworkPackages, frameworkRepo, githubRows, packagesOf } from './release-assets.ts'
 export { packagesOf, type PackageRelease } from './release-assets.ts'
 
@@ -36,7 +36,6 @@ async function github(
 export async function frameworkVersions(signal?: AbortSignal, mirrors: GithubMirrorOptions = {}, current = '') {
   const repo = frameworkRepo
   const parse = (rows: any[]) => frameworkPackages(rows, current)
-  if (isCanvas(current)) return parse(await github(repo, signal, mirrors))
   return withFallback(signal,
     async () => parse(releaseRows(await updateJson(releaseManifest, timeout(signal), mirrors))),
     () => withFallback(signal, async () => parse(await github(repo, signal, mirrors)), async () => {

@@ -14,6 +14,10 @@ for path in index.mjs lib/packages/app/index.js dist/client.js cordis.patch.yml;
 done
 tar xOf aurabot.tgz package/package.json | jq -e --arg v "$version" '.name == "dsh-aurabot-qq" and .version == $v'
 digest="sha256:$(sha256sum aurabot.tgz | cut -d' ' -f1)"
+gh api "$repo/releases/tags/$TAG" | jq -e --arg file "$file" --arg digest "$digest" \
+  '.draft == false and any(.assets[]; .name == $file and .digest == $digest and .state == "uploaded")' >/dev/null
+revision=$(gh api "$repo/commits/$TAG" --jq .sha)
+[[ "$(tar -xOf aurabot.tgz package/lib/revision.txt)" == "$revision" ]]
 current=$(gh api "$repo/contents/package.json?ref=v2" --jq .content | base64 -d | jq -er .version)
 if [[ "$version" != "$current" ]]; then
   echo "Skipping superseded release $TAG (v2 is now $current)"
@@ -23,7 +27,7 @@ fi
 title="AuraBot V2 固定安装入口"
 notes="这是文档和旧链接使用的固定下载入口。安装请使用附件 aurabot.tgz，页面自动提供的 Source code 对应旧标签。在 DeepSeek Harness 添加插件时粘贴 https://github.com/$GITHUB_REPOSITORY/releases/download/$alias_tag/aurabot.tgz 。此地址随 V2 发版更新，当前版本的源码和更新记录见 [$TAG](https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG)。"
 if ! gh release view "$alias_tag" >/dev/null; then
-  gh release create "$alias_tag" aurabot.tgz --target "$GITHUB_SHA" --prerelease --latest=false --title "$title" --notes "$notes"
+  gh release create "$alias_tag" aurabot.tgz --target "$revision" --prerelease --latest=false --title "$title" --notes "$notes"
 else
   release=$(gh api "$repo/releases/tags/$alias_tag")
   id=$(jq -er '.id' <<<"$release")

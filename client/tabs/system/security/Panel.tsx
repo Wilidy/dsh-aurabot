@@ -1,4 +1,3 @@
-import { isCanvas } from '../../../../src/core/runtime/release-policy.ts'
 import React from '../../../core/ui/react.ts'
 import { setPath } from '../../../core/ui/format.ts'
 import { Card, Row, Select, useField } from '../../../core/ui/ui.ts'
@@ -10,14 +9,12 @@ function Security({ st, draft, setDraft }) {
     <div className="ab-grid ab-security">
       <style>{styles}</style>
       {st?.sourceCheckout ? (
-        <Card title="更新推送" desc="本地源码跟随 GitHub v2 分支。可在概览检查提交，在全局设置复制更新命令。" />
-      ) : isCanvas(st?.version) ? (
-        <Card title="更新推送" desc="Canvas 实验版只检查同一通道的发行版本。可在概览检查更新，在备份页重装或回退到其他 Canvas 版本。" />
+        <Card title="更新推送" desc="本地源码跟随 GitHub v2 分支。可在概览检查提交，在备份页复制更新命令。" />
       ) : (
         <Card title="更新推送" desc="在概览中检查更新，确认后才安装。可在备份页重装可用版本。">
           <Row
             label="更新通道"
-            hint="开发版按通过检查的代码提交更新，版本号可能不变。稳定版只提示正式版和 Candy 版本。"
+            hint="开发版跟随最新发布的 Beta 或 Canvas。稳定版只提示正式版和 Candy 版本。"
           >
             <Select
               value={draft.update?.channel || 'development'}

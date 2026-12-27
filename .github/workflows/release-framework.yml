@@ -68,7 +68,6 @@ jobs:
           echo "package_version=$version" >> "$GITHUB_OUTPUT"
           release=$(jq -c --arg tag "v$version" 'add[] | select(.tag_name == $tag)' "$RUNNER_TEMP/releases.json")
           if [[ -n "$release" ]]; then
-            if [[ "$kind" == canvas && "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then exit 0; fi
             if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
               file="aurabot-$version.tgz"
               digest=$(jq -r --arg file "$file" '.assets[] | select(.name == $file and .state == "uploaded") | .digest' <<<"$release")
@@ -226,8 +225,7 @@ jobs:
 
   installer:
     needs: [build, attach-model]
-    # Canvas 使用独立的版本化附件，保留 Beta 的 v2-latest 和更新索引。
-    if: ${{ !cancelled() && needs.build.outputs.kind != 'canvas' && needs.attach-model.result == 'success' }}
+    if: ${{ !cancelled() && needs.attach-model.result == 'success' }}
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -244,7 +242,7 @@ jobs:
   indexes:
     needs: [build, installer]
     if: >-
-      ${{ !cancelled() && needs.build.result == 'success' && needs.build.outputs.kind != 'canvas' &&
+      ${{ !cancelled() && needs.build.result == 'success' &&
           (!needs.build.outputs.tag || needs.installer.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
@@ -276,6 +274,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          EXISTING_RELEASE: ${{ !needs.build.outputs.version }}
         run: bash .github/scripts/publish-development.sh
       - name: Check GitHub Pages source
         id: pages

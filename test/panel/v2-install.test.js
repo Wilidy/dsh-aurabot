@@ -430,10 +430,10 @@ test('概览忽略当前提交，刷新后仍隐藏，手动检查或新提交�
 })
 
 for (const current of ['2.0.0-canvas.1', '2.0.0-canvas.2']) {
-  test('Canvas 只允许同通道重装或回退，当前 ' + current, async t => {
+  test('Canvas 拒绝非规范版本，支持重装或回退，当前 ' + current, async t => {
     const { start, finish, manager, commit, version } = setup(t, '2.0.0-canvas.1', current)
-    await assert.rejects(start({ version: '2.0.0-beta.67' }), /通道/)
-    await assert.rejects(start({ commit }), /通道/)
+    await assert.rejects(start({ version: '2.0.0-beta.067' }), /通道/)
+    await assert.rejects(start({ version: '2.0.0-canvas.01', commit }), /通道/)
     assert.equal(manager.installBundle.mock.callCount(), 0)
     await start()
     const task = await finish()
@@ -443,8 +443,16 @@ for (const current of ['2.0.0-canvas.1', '2.0.0-canvas.2']) {
   })
 }
 
-test('Beta 禁止直接提交 Canvas 版本', async t => {
-  const { start, manager } = setup(t)
-  await assert.rejects(start({ version: '2.0.0-canvas.1' }), /通道/)
+test('Beta 经开发版提交复核后可升级 Canvas，手动安装也需真实发行包', async t => {
+  const { start, finish, manager, commit, write } = setup(t, '2.0.0-canvas.6', '2.0.0-beta.67')
+  write('lib/revision.txt', commit)
+  await start({ version: '2.0.0-canvas.7', commit })
+  assert.equal((await finish()).phase, 'failed')
+  await start({ version: '2.0.0-canvas.7' })
+  assert.equal((await finish()).phase, 'failed')
   assert.equal(manager.installBundle.mock.callCount(), 0)
+  await start({ commit })
+  const task = await finish()
+  assert.equal(task.phase, 'done', task.message)
+  assert.equal(manager.installBundle.mock.callCount(), 1)
 })

@@ -14,9 +14,9 @@ In DeepSeek Harness, open **Plugins → Add plugin**, paste the address below, t
 https://github.com/aureth-labs/dsh-aurabot/releases/download/v2-latest/aurabot.tgz
 ```
 
-Use **Global settings → V2 framework version** to reinstall a release. Installed Canvas builds check for updates in the Canvas channel. Source checkouts follow the v2 branch.
+Use **Backup → V2 framework version** to reinstall a release. The development channel follows both Beta and Canvas releases. Source checkouts follow the v2 branch.
 
-The fixed download above stays on Beta. Test Canvas in a separate profile with a backup. Install `dsh-aurabot-qq@canvas` or choose a versioned Canvas asset from GitHub Releases. Both OneBot modes now handle Silk encoding inside the QQ adapter. Unhandled voice blocks are omitted. The development channel downloads verified builds by commit. Reinstalling a numbered release restores its original build. The [source archive](https://github.com/aureth-labs/dsh-aurabot/archive/refs/heads/v2.tar.gz) remains available and builds the panel on first launch.
+The fixed URL above points to the latest V2 release across Beta and Canvas. Test Canvas in a separate profile with a backup. Install `dsh-aurabot-qq@canvas` or choose a versioned Canvas asset from GitHub Releases. Both OneBot modes now handle Silk encoding inside the QQ adapter. Unhandled voice blocks are omitted. The development channel downloads verified builds by commit. Reinstalling a numbered release restores its original build. The [source archive](https://github.com/aureth-labs/dsh-aurabot/archive/refs/heads/v2.tar.gz) remains available and builds the panel on first launch.
 
 [Installation guide](https://aureth-labs.github.io/dsh-aurabot-qq-docs/guide/install-aurabot) · [Try the chat sandbox](https://aureth-labs.github.io/dsh-aurabot-qq-docs/guide/platforms/sandbox) · [Connect a platform](https://aureth-labs.github.io/dsh-aurabot-qq-docs/guide/platforms/)
 

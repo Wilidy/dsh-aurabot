@@ -80,5 +80,5 @@ export function writePages(folder, snapshot, rows, sha) {
 
 if (import.meta.main) {
   const read = (path) => JSON.parse(readFileSync(path, 'utf8'))
-  writePages(process.argv[2] || '_site', read('development.json'), read('release-pages.json').flat(), process.env.GITHUB_SHA)
+  writePages(process.argv[2] || '_site', read('development.json'), read('release-pages.json').flat(), process.argv[3] || process.env.GITHUB_SHA)
 }

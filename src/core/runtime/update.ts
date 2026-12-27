@@ -1,8 +1,8 @@
 import { developmentManifest, legacyManifest, releaseManifest, releaseRows, withFallback } from './update-index.ts'
 export { developmentManifest } from './update-index.ts'
-import { frameworkPackages, frameworkRepo as repo, githubRows } from './release-assets.ts'
+import { frameworkRepo as repo } from './release-assets.ts'
 export { compareVersions } from './release-policy.ts'
-import { compareVersions, isCanvas, isStableV2Tag, sameFrameworkChannel } from './release-policy.ts'
+import { compareVersions, isStableV2Tag, sameFrameworkChannel, v2ReleaseKind } from './release-policy.ts'
 
 const VERSION = /^\d+\.\d+\.\d+(?:-[\da-z-]+(?:\.[\da-z-]+)*)?(?:\+[\da-z.-]+)?$/i
 
@@ -11,7 +11,7 @@ const api = 'https://api.github.com/repos/' + repo
 class InstallerUnavailable extends Error {}
 
 export const validCommit = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{40}$/.test(v)
-type Channel = 'development' | 'stable' | 'source' | 'canvas'
+type Channel = 'development' | 'stable' | 'source'
 interface Options {
   pkg: { name: string; version: string }
   log?: { debug(...args: unknown[]): void }
@@ -64,7 +64,7 @@ export function createUpdateChecker({
       }
       if (diff.status === 'behind') return { ...result, message: mode === 'source' ? '本地提交领先于 GitHub v2' : '本地提交领先于已验证的开发版' }
       if (diff.status !== 'ahead' || !Number.isSafeInteger(diff.ahead_by) || diff.ahead_by < 1)
-        return { ...result, message: mode === 'source' ? '本地历史与 GitHub v2 已分叉，无法自动快进' : '无法确认提交先后，请在全局设置中选择发行版本' }
+        return { ...result, message: mode === 'source' ? '本地历史与 GitHub v2 已分叉，无法自动快进' : '无法确认提交先后，请在备份页选择发行版本' }
       return {
         ...next, newer: true, releases: web + '/compare/' + range, count: diff.ahead_by,
         changes: (diff.commits || []).slice(0, 3).map((row) =>
@@ -94,14 +94,6 @@ export function createUpdateChecker({
             ...result, ok: false, commit: sha, releases: web + '/compare/' + currentCommit + '...' + sha,
             message: 'GitHub v2 提交为 ' + sha.slice(0, 8) + '，暂时无法确认提交先后',
           }
-        }
-      }
-      if (mode === 'canvas') {
-        const [asset] = frameworkPackages(await githubRows(repo, read), pkg.version)
-        return {
-          ...result, latest: asset.version, newer: compareVersions(asset.version, pkg.version) > 0,
-          releases: web + '/releases/tag/v' + asset.version, download: asset.url,
-          size: asset.size, sha256: asset.sha256,
         }
       }
       if (mode === 'stable') {
@@ -150,7 +142,9 @@ export function createUpdateChecker({
         releases: web + '/commit/' + target,
       }
       if (target === currentCommit) return { ...next, message: '已是最新开发版' }
-      if (compareVersions(version, pkg.version) < 0)
+      const switchesPreview = v2ReleaseKind('v' + pkg.version) === 'canvas' && v2ReleaseKind('v' + version) === 'beta' &&
+        version.split('-')[0] === pkg.version.split('-')[0]
+      if (!switchesPreview && compareVersions(version, pkg.version) < 0)
         return { ...result, message: '本地版本领先于已验证的开发版' }
       if (!currentCommit)
         return { ...next, switchable: true, message: '当前包没有提交标识，可手动切换至已验证的开发版' }
@@ -172,8 +166,7 @@ export function createUpdateChecker({
     }
   }
   return async function check({ force = false, signal }: { force?: boolean; signal?: AbortSignal } = {}) {
-    const requested = channel()
-    const mode = requested !== 'source' && isCanvas(pkg.version) ? 'canvas' : requested
+    const mode = channel()
     if (signal) return lookup(mode, signal)
     const old = cache.get(mode)
     if (old && (old.until === Infinity || (!force && old.until > Date.now()))) return old.value
