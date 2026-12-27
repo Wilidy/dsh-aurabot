@@ -107,7 +107,7 @@ const panelGet = (p, opts) => {
         return done({
           ok: false,
           code: 'CONNECT',
-          message: API + p + ' 返回 HTTP 404。请确认 AuraBot 已启用，刚安装或更新后请重启 Harness。',
+          message: API + p + ' 返回 HTTP 404。请在 Harness 的「插件」中确认 AuraBot 已启用。如果刚升级了 Harness，请更新 AuraBot 后重启 Harness。',
         })
       const data = await r.json().catch(() => null)
       if (r.status === 503 && data?.code === 'BOOTSTRAPPING')

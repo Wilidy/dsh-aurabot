@@ -214,7 +214,10 @@
 .ab-root .ab-home-status button:hover {background: var(--acc-wash);transform: translateY(-1px)}
 .ab-root .ab-home-status button[data-off] {opacity: .48}
 .ab-root .ab-home-status svg {width: 21px;height: 21px;fill: none;stroke: currentColor;stroke-width: 1.7;stroke-linejoin: round;stroke-linecap: round}
-.ab-activity-empty {display: grid;justify-items: center;text-align: center;gap: 16px;padding: 28px 12px}
+.ab-activity-empty {
+  display: grid;justify-items: center;text-align: center;gap: 16px;
+  margin-block: auto;padding: 28px 12px;overflow: auto;
+}
 .ab-activity-empty p {margin: 0;color: var(--sub);font-size: 14px;line-height: 1.7}
 .ab-root .companion-welcome .ab-stage-lead:has(.ab-activity) {min-height: 0;overflow: visible;gap: 0}
 .ab-activity {

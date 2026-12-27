@@ -1,6 +1,6 @@
 {
   "name": "dsh-aurabot-qq",
-  "version": "2.0.0-canvas.6",
+  "version": "2.0.0-canvas.7",
   "description": "基于 DeepSeek Harness 的跨平台 AI 伙伴框架，提供 TypeScript 插件、平台适配器与人格和记忆服务",
   "license": "MIT",
   "private": true,

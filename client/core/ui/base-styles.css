@@ -16,8 +16,6 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark {--ab-deep:#9cc4f5;--ab-sea:#
 .ab-hero .ab-sub {color: var(--ab-sub);margin-top: 2px}
 .ab-hero-main {flex: 1;min-width: 0;position: relative;z-index: 1}
 .ab-hero-side {display: flex;flex-direction: column;gap: 8px;align-items: flex-end;position: relative;z-index: 1}
-.ab-skel {border-radius: 10px;background: linear-gradient(90deg,var(--ab-card-2),var(--ab-foam),var(--ab-card-2));background-size: 200% 100%;animation: ab-skel 1.4s ease-in-out infinite;min-height: 14px}
-@keyframes ab-skel{0% {background-position: 200% 0}100% {background-position: -200% 0}}
 .ab-boot-note {display: flex;align-items: center;gap: 10px;flex-wrap: wrap;padding: 14px 18px;border: 1px solid var(--ab-line);border-radius: 14px;background: var(--ab-card)}
 .ab-boot-note.err {border-color: var(--ab-line-2)}
 .ab-pills {display: flex;gap: 6px;flex-wrap: wrap;margin-top: 8px}

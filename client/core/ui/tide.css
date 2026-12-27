@@ -301,7 +301,19 @@
   background: var(--surface);color: var(--sub);font-size: 13px;
 }
 .ab-root[data-scheme] .ab-boot-note b {color: var(--ink)}
-.ab-root[data-scheme] .ab-skel {border-radius: 10px;background: var(--t-tint);animation: none}
+.ab-root .ab-boot-cards > .ab-card {
+  padding: clamp(16px, 2vw, 28px);
+  gap: 0;
+}
+.ab-root .ab-boot-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32%;
+  gap: 10px 16px;
+  border-top: 1px solid var(--t-line);
+  margin-top: 18px;
+  padding-top: 18px;
+}
+.ab-root .ab-boot-row > :nth-child(2) {grid-area: 1 / 2 / 3;place-self: center end}
 @media(max-width:980px){
   .ab-root[data-scheme] .ab-content {padding-inline: 22px}
   .ab-root .v2-search kbd {display: none}

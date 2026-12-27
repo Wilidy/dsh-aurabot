@@ -9,6 +9,7 @@ import { activeAccent, appearanceScale } from '../tabs/system/theme-state.ts'
 import { useState, useEffect, useRef, Fragment } from '../core/ui/react.ts'
 import { BrandMark } from '../core/ui/brand-mark.ts'
 import { NavBar, TABS } from '../core/nav.ts'
+import { Skeleton } from '../affectui/ShimmerLoader.tsx'
 import { Btn } from '../core/ui/ui.ts'
 
 export function PluginAlerts({ modules, go }) {
@@ -69,6 +70,25 @@ export function ViewTitle({ text }: { text: string }) {
 }
 
 
+function StartupSkeleton() {
+  return (
+    <div className="ab-load-skeleton ab-boot-cards" role="status" aria-label="正在加载面板配置">
+      {[2, 3].map(rows => (
+        <div className="ab-card" key={rows}>
+          <Skeleton height={18} width="24%" />
+          {Array.from({ length: rows }, (_, i) => (
+            <div className="ab-boot-row" key={i}>
+              <Skeleton height={14} width={i % 2 ? '52%' : '36%'} />
+              <Skeleton height={32} width={i % 2 ? '48px' : '100%'} />
+              <Skeleton height={10} width={i % 2 ? '84%' : '68%'} />
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function renderPanelStartup({ data, preferences, navTabId, go, feedback }) {
   const { boot, bootErr, retryRef } = data
   const { appearance, schemeKey, schemeDark, extension, extensionCss } = preferences
@@ -111,7 +131,7 @@ export function renderPanelStartup({ data, preferences, navTabId, go, feedback }
             </p>
           </div>
         </section>
-        <div className="ab-boot-note">
+        <div className="ab-boot-note" role="status">
           {bootErr ? (
             <Fragment>
               <b>{hint}</b>
@@ -128,25 +148,10 @@ export function renderPanelStartup({ data, preferences, navTabId, go, feedback }
               </span>
             </Fragment>
           ) : (
-            <Fragment>
-              <span>大肥鱼正在游过来…</span>
-              <i className="ab-spin" />
-            </Fragment>
+            <span>大肥鱼正在游过来…</span>
           )}
         </div>
-        <div
-          className="ab-card"
-          style={{
-            marginTop: 14,
-            padding: '18px 20px',
-            display: 'grid',
-            gap: 10,
-          }}
-        >
-          <div className="ab-skel" style={{ height: 18, width: '38%' }} />
-          <div className="ab-skel" style={{ height: 96 }} />
-          <div className="ab-skel" style={{ height: 96 }} />
-        </div>
+        {!bootErr && <StartupSkeleton />}
       </PanelLayout>
       <Feedback channel={feedback} />
     </div>

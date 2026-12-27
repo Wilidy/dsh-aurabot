@@ -342,6 +342,9 @@ test('AurabotPage 首帧（!ready 骨架）：不抛异常、返回元素树、�
   const { tree } = p.render()
   assert.ok(tree && typeof tree === 'object' && tree.type, '首帧要返回元素树')
   assert.match(text(tree), /正在读取面板/, '骨架帧要有加载占位文案')
+  assert.match(text(tree), /大肥鱼正在游过来/)
+  assert.ok(find(tree, n => n.props?.['aria-label'] === '正在加载面板配置'))
+  assert.ok(!find(tree, n => n.props?.className === 'ab-spin'))
 })
 
 test('直达全局设置时状态先返回、配置后返回也能完成挂载，不访问保存请求', async () => {
