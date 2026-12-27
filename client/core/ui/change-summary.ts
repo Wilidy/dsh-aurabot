@@ -1,3 +1,5 @@
+import { splitReplies } from '../../tabs/system/adapter-reply-draft.ts'
+
 interface PluginInfo {
   id: string
   name?: string
@@ -19,7 +21,22 @@ export function describeChanges(
     if (changes.size >= 12 || JSON.stringify(before) === JSON.stringify(after)) return
     const [namespace, id, ...fieldPath] = path
     if (namespace === 'adapterChat' && id) {
-      changes.add((pageName(id.split('@')[0]) || id) + ' › 对话设置 · 已更改')
+      const name = pageName(id) || pageName(id.split('@')[0]) || id
+      const sections = (entry: unknown) => {
+        const value = isRecord(entry) ? entry : {}
+        const { group, triggers, calls, messages } = splitReplies(value)
+        return {
+          对话设置: [value.model, value.personaId, value.timeContext],
+          回复触发: [triggers, calls],
+          群聊接话: group,
+          消息处理: [messages, value.waitMode],
+        }
+      }
+      const previous = sections(before)
+      const next = sections(after)
+      for (const key of Object.keys(next))
+        if (JSON.stringify(previous[key]) !== JSON.stringify(next[key]))
+          changes.add(name + ' › ' + key + ' · 已更改')
       return
     }
     const scoped = namespace === 'ext' || namespace === 'modules'

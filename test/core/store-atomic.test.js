@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { closeSync, openSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, dirname } from 'node:path'
+import { join, dirname, basename } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { writeJson } from '../../src/core/store/index.ts'
 import { createSessionStore } from '../../packages/modules/chat/store/sessions.ts'
@@ -53,7 +53,7 @@ test('写入失败保留原文件并清理临时文件，释放占用后可以�
     }
     assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { old: true })
     assert.deepEqual(readdirSync(root), ['sessions.json'])
-    assert.deepEqual(readdirSync(dirname(root)), ['v2'])
+    assert.deepEqual(readdirSync(dirname(root)), [basename(root)])
   } finally {
     closeSync(fd)
   }

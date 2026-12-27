@@ -28,6 +28,7 @@ export interface CanvasTree {
 }
 
 export interface AddInstance {
+  preserveRunningChat?: boolean
   moduleId: string
   groupId: string
   revision: number

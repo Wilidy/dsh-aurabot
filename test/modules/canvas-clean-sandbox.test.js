@@ -240,6 +240,10 @@ test('空档案只装入框架预设，按分组添加、删除本地配置，�
     assert.equal(change.ok, true, change.message)
   }
   await change({ type: 'instance', moduleId: 'chat', groupId: root })
+  assert.equal((await tree()).instances.find(row => row.moduleId === 'chat').enabled, true)
+  assert.equal((await list()).find(row => row.id === 'chat').running, 'builtin')
+  assert.equal(app.modules.chatInstances().length, 1)
+  assert.equal(loadConfig().chat.maxInputWaitSec, 60)
   const reversible = ['stickers', 'gallery', 'mood', 'memory', 'purpose', 'autotelic']
   for (const enabled of [false, true]) {
     await set(Object.fromEntries(reversible.map((id) => [id, { enabled }])))

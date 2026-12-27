@@ -1,7 +1,8 @@
+import { adapterReplies, type AdapterReplies } from './adapter-replies.ts'
 import { normalizeSelection } from './chat-model.ts'
 import type { ChatPolicy } from '../module/context/chat-policy.ts'
 
-export type AdapterChat = {
+export type AdapterChat = AdapterReplies & {
   model?: NonNullable<ChatPolicy['model']>
   personaId?: string
   timeContext?: boolean
@@ -19,7 +20,7 @@ export function adapterChatPatch(input: unknown): AdapterChat {
   if (typeof input.personaId === 'string' && input.personaId.trim()) result.personaId = input.personaId.trim()
   if (typeof input.timeContext === 'boolean') result.timeContext = input.timeContext
   if (['adaptive', 'fixed', 'off'].includes(input.waitMode)) result.waitMode = input.waitMode
-  return result
+  return { ...result, ...adapterReplies(input) }
 }
 
 export function normalizeAdapterChats(raw: unknown): Record<string, AdapterChat> {
@@ -38,16 +39,24 @@ export function adapterChatPolicy(base: ChatPolicy, patch?: AdapterChat, roomMod
   const policy = { ...base }
   if (base.modelInstance && patch.model && !roomModel) policy.model = patch.model
   if (base.personaInstance && patch.personaId) policy.personaId = patch.personaId
-  policy.signature = JSON.stringify([base.signature, policy.model, policy.personaId, patch.waitMode, patch.timeContext])
+  policy.signature = JSON.stringify([base.signature, policy.model, policy.personaId, patch.waitMode, patch.timeContext, patch.group, patch.chat])
   return policy
 }
 
 export function adapterChatSettings<T extends Values>(cfg: T, patch?: AdapterChat): T {
-  if (!patch || (!patch.waitMode && patch.timeContext === undefined)) return cfg
+  if (!patch || (!patch.waitMode && patch.timeContext === undefined && !patch.group && !patch.chat)) return cfg
+  const chat = patch.chat
+  const wait = { ...cfg.chat?.inputWait, ...chat?.inputWait, ...(patch.waitMode && { mode: patch.waitMode }) }
+  if (wait.incompleteSec < wait.quietSec) wait.incompleteSec = wait.quietSec
   return {
     ...cfg,
-    ...(patch.waitMode && {
-      chat: { ...cfg.chat, inputWait: { ...cfg.chat?.inputWait, mode: patch.waitMode } },
+    ...(patch.group && { group: { ...cfg.group, ...patch.group } }),
+    ...((chat || patch.waitMode) && {
+      chat: {
+        ...cfg.chat, ...chat,
+        ...(chat?.triggers && { triggers: { ...cfg.chat?.triggers, ...chat.triggers } }),
+        ...((chat?.inputWait || patch.waitMode) && { inputWait: wait }),
+      },
     }),
     ...(patch.timeContext !== undefined && {
       ext: { ...cfg.ext, chat: { ...cfg.ext?.chat, timeContext: patch.timeContext } },

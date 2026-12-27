@@ -56,7 +56,7 @@ export function GroupPicker({ canvas, mods, onAdded }) {
   return (
     <Dialog open data-oa-dialog="" width={560} className="ab-picker-modal" title={`添加到「${parent.label}」`}
       closeLabel="关闭" closeButton={!busy} onOpenChange={open => { if (!open) dismiss() }}
-      description={pluginQuery(query).platforms ? '选择平台适配器开始接入。取消接入将撤销本次添加。' : '新配置默认关闭，填写好设置后再开启。'}>
+      description={pluginQuery(query).platforms ? '选择平台适配器开始接入。取消接入将撤销本次添加。' : '新配置默认关闭，首次在全局添加聊天会保留其运行状态。'}>
       <div className="ab-group-picker" ref={dialog}>
       <FieldControl className="ab-input wide" type="search" autoFocus aria-label="搜索插件" placeholder="搜索名称、包名、作者或功能"
         value={query} onKeyDownCapture={onSearchKeyDown} onChange={event => {
@@ -91,6 +91,7 @@ export function InstanceList({ canvas, select, tabOf }) {
   return <Dialog open data-oa-dialog="" title="管理多份配置" width={560} className="ab-picker-modal" closeLabel="关闭"
     onOpenChange={open => { if (!open) close() }}>
     <div className="ab-group-picker" ref={dialog}>
+    {instanceList === 'chat' && <p className="ab-muted">这里只列出手动添加的聊天配置。每个机器人的回复规则可直接在对应适配器中设置。</p>}
     <div className="ab-picker-list" {...hoverRowEvents}>
       <i className="ab-hover-track" aria-hidden="true" />
       {rows.map(({ row, path, status }) => (

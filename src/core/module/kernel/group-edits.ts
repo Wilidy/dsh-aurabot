@@ -127,7 +127,8 @@ export function createModuleEdits(
       throw Error('此插件不可添加')
     const adapter = moduleId !== sandboxAdapterId && installedDefinition(moduleId, installed.get(moduleId)).kind === 'adapter'
     const wasInternal = !modCfg(moduleId).configured && live.has(moduleId)
-    const uuid = insertInstance({ moduleId, groupId, revision, adapter }, isReusable)
+    const preserveRunningChat = moduleId === 'chat' && wasInternal && groupId === readGroups().rootId
+    const uuid = insertInstance({ moduleId, groupId, revision, adapter, preserveRunningChat }, isReusable)
     if (wasInternal) stop(moduleId, { quiet: true })
     runtime.groups = groupState(readGroups())
     runtime.selectPolicy = undefined

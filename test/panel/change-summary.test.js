@@ -49,3 +49,12 @@ test('总开关和功能开关分别命名，社区插件沿用显示名并隐�
     ].join('\n'),
   )
 })
+
+test('适配器未保存提示按回复卡片分开，不显示机器人 ID 和具体规则', () => {
+  const base = { adapterChat: {} }
+  const config = { adapterChat: { 'adapter-onebot@secret-id': {
+    chat: { triggers: { name: false } }, group: { engagedMax: 1 }, waitMode: 'fixed',
+  } } }
+  const summary = describeChanges(base, config, [], id => id.includes('@') ? '机器人甲' : undefined)
+  assert.equal(summary, ['回复触发', '群聊接话', '消息处理'].map(name => '机器人甲 › ' + name + ' · 已更改').join('\n'))
+})

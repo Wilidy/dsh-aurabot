@@ -314,7 +314,7 @@ export function createIncomingMessages({
       const effectiveWakeWords = personaWakeWords(cfg, pnow())
       const personaGroup = personaGroupPolicy(cfg, pnow())
       const basePolicy = policyFor(
-        { ...cfg.group, ...personaGroup, wakeWords: effectiveWakeWords },
+        { ...personaGroup, ...cfg.group, wakeWords: effectiveWakeWords },
         cfg.group.overrides,
         msg.groupId,
       )

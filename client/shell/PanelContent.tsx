@@ -215,7 +215,8 @@ export function PanelContent({
             key={'chat:' + curTab.id + (adapterChatTab === curTab.id ? ':open' : ':closed')}
             instance={curTab.instance ? pageMod.id + '@' + curTab.instance : pageMod.id}
             initialOpen={adapterChatTab === curTab.id}
-            personas={st.personas} draft={draft} setDraft={setDraft}
+            personas={st.personas} draft={draft} setDraft={setDraft} saved={cfg}
+            chatModule={mods.find(m => m.id === 'chat')} openChat={() => go('group')}
           />
         )}
         {!curTab.page && pageMod?.kind === 'adapter' && (

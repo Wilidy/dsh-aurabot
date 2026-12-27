@@ -407,4 +407,22 @@ async function readyPanel(tab, archived = []) {
   return panel.render().tree
 }
 
+test('未手动添加聊天时，适配器页直接提供四组折叠设置，聊天停用时可前往检查', async () => {
+  const chat = minimalSt.modules.find(m => m.id === 'chat')
+  const previous = { ...chat }
+  minimalSt.modules.push({ id: 'adapter-onebot', name: 'OneBot', kind: 'adapter', enabled: true, running: 'builtin' })
+  try {
+    chat.configured = false
+    const content = text(await readyPanel('ext:adapter-onebot'))
+    assert.match(content, /对话设置.*回复触发.*群聊接话.*消息处理.*适配器范围过滤/s)
+    assert.doesNotMatch(content, /查看聊天配置|语音设置|语音合成服务|语音识别服务/)
+    Object.assign(chat, { configured: true, enabled: false, running: null })
+    assert.match(text(await readyPanel('ext:adapter-onebot')), /聊天插件当前未运行.*查看聊天配置/s)
+  } finally {
+    minimalSt.modules.pop()
+    delete chat.configured
+    Object.assign(chat, previous)
+  }
+})
+
 registerOverviewTests({ loadPanel, text, minimalSt, readyPanel })
