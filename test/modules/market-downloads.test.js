@@ -100,7 +100,9 @@ test('市场面板连续滚动时延迟视口外卡片布局', () => {
   assert.match(css, /\.ab-market-grid\s*>\s*\.ab-card\s*\{[^}]*contain-intrinsic-block-size:\s*auto\s+\d+px/)
 })
 test('市场面板版本链接使用 GitHub 清单来源', () => {
-  assert.match(panel, /title="在 GitHub 查看 package.json"/)
+  assert.match(panel, /data-hint="在 GitHub 查看 package\.json"/)
+  assert.match(panel, /aria-description="在 GitHub 查看 package\.json"/)
+  assert.doesNotMatch(panel, /\btitle="在 GitHub 查看 package\.json"/)
   assert.doesNotMatch(modulePanels, /查看清单/)
   assert.match(panel, /href=\{url\}\s+target="_blank"\s+rel="noreferrer"/)
 })
