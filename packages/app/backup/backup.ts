@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { open, mkdir } from 'node:fs/promises'
 import { constants, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import type { FileHandle } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, basename, join } from 'node:path'
+import { CANVAS_DATA_FOLDER, DIVE_DATA_FOLDER } from '../../../src/core/store/version-root.ts'
+import { v2ReleaseKind } from '../../../src/core/runtime/release-policy.ts'
 import { storageRoot } from '../../../src/core/store/layout.ts'
 import { dataDir } from '../../../src/core/store/index.ts'
 import { readLegacyMemory } from '../../../src/core/store/migrations/persona-memory.ts'
@@ -104,6 +106,7 @@ async function stageBackup(
   path: string,
   received?: { data: Boundary } & FileRef,
   beforePublish?: () => void,
+  canvasOnly = false,
 ): Promise<{ ok: true; files: number } & BackupManifest> {
   const flags =
     constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (received ? (constants.O_NOFOLLOW ?? 0) : 0)
@@ -122,6 +125,8 @@ async function stageBackup(
     if (!entries.some((entry) => entry.name === 'data/config.json'))
       throw new Error('备份里没有配置文件')
     const manifest = JSON.parse((await readEntry(fh, head)).toString('utf8')) as BackupManifest
+    if (canvasOnly && (v2ReleaseKind('v' + manifest.version) !== 'canvas' || manifest.configOnly))
+      throw Error('请选择 Canvas 导出的完整备份。')
     if (manifest.schema !== SCHEMA || manifest.app !== 'aurabot')
       throw new Error('这个备份的格式认不出来，先更新插件')
     const {
@@ -249,6 +254,45 @@ async function stageBackup(
     if (job && !keepJob) removeChecked(data, job, true)
     await fh.close()
   }
+}
+
+function canvasArchive() {
+  const root = storageRoot()
+  if (basename(root).toLowerCase() !== DIVE_DATA_FOLDER) return
+  const data = dataBoundary(dirname(root))
+  const folder = CANVAS_DATA_FOLDER + '/.backup/zips'
+  const dir = checkPath(data, folder, { directory: true })
+  if (!dir.info) return
+  const name = readdirSync(dir.path).filter(n => /^aurabot-backup-\d{8}-\d{4}\.zip$/.test(n)).sort().pop()
+  if (!name) return
+  const rel = folder + '/' + name
+  const file = checkPath(data, rel)
+  if (!file.info || file.info.nlink !== 1n || !file.key) throw unsafePath(rel)
+  return {
+    file: { data, rel, key: file.key },
+    path: file.path,
+    summary: { name, bytes: Number(file.info.size), at: Number(file.info.mtimeMs) },
+  }
+}
+
+export function latestCanvasBackup() {
+  try {
+    return canvasArchive()?.summary
+  } catch {
+    return undefined
+  }
+}
+
+export function stageCanvasBackup(selected: { name: string; bytes: number; at: number }, check: () => void) {
+  return withRestoreStage(async () => {
+    const archive = canvasArchive()
+    if (!archive || archive.summary.name !== selected?.name || archive.summary.at !== selected.at ||
+        archive.summary.bytes !== selected.bytes) throw Error('Canvas 备份已变化，请刷新后重新确认。')
+    return stageBackup(archive.path, archive.file, () => {
+      verifyFile(archive.file.data, archive.file)
+      check()
+    }, true)
+  })
 }
 
 export function stageRestore(path: string, beforePublish?: () => void): Promise<{ ok: true; files: number } & BackupManifest> {

@@ -28,7 +28,7 @@ function fixture(t) {
   const workspace = join(home, 'chats')
   const settings = { workspaceDir: workspace }
   const workspaces = []
-  const dirs = ['canvas', 'harbor']
+  const dirs = ['dive', 'canvas', 'harbor']
   mkdirSync(workspace)
   writeFileSync(join(workspace, 'keep'), 'user')
   for (const dir of dirs) {
@@ -140,7 +140,7 @@ test('当前目录、自定义目录、未知文件、运行标志和分组配�
   assert.equal((await scan()).status, 'protected')
   const custom = join(home, 'custom')
   process.env.AURABOT_DATA_DIR = custom
-  for (const name of ['canvas', 'harbor']) mkdirSync(join(custom, name), { recursive: true })
+  for (const name of ['dive', 'canvas', 'harbor']) mkdirSync(join(custom, name), { recursive: true })
   createBeta(join(custom, 'v2'))
   assert.equal((await scan()).status, 'protected')
   delete process.env.AURABOT_DATA_DIR

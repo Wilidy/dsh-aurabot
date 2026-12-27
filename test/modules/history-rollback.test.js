@@ -16,16 +16,16 @@ import {
 } from '../../packages/app/backup/reset.ts'
 
 function snapshotTest(title, run) {
-  for (const leaf of ['canvas', 'v2']) {
+  for (const leaf of ['dive', 'canvas', 'v2']) {
     test(title + ' · ' + leaf, t => run(t, leaf))
   }
 }
 
 snapshotTest('历史回滚：先归档当前数据再从历史快照恢复，且原始快照完整保留可重复回滚', (t, leaf) => {
   const root = mkdtempSync(join(tmpdir(), 'aurabot-rollback-test-'))
-  const profile = join(root, leaf)
+  const profile = join(root, 'dive')
   const prev = process.env.AURABOT_DATA_DIR
-  process.env.AURABOT_DATA_DIR = leaf === 'canvas' ? root : profile
+  process.env.AURABOT_DATA_DIR = leaf === 'dive' ? root : join(root, leaf)
   t.after(() => {
     if (prev === undefined) delete process.env.AURABOT_DATA_DIR
     else process.env.AURABOT_DATA_DIR = prev
@@ -82,9 +82,9 @@ snapshotTest('历史回滚：先归档当前数据再从历史快照恢复，且
 
 snapshotTest('共享完整快照备份：手动完整备份与重置前备份共用同一目录结构且支持直接回滚', (t, leaf) => {
   const root = mkdtempSync(join(tmpdir(), 'aurabot-full-snapshot-test-'))
-  const profile = join(root, leaf)
+  const profile = join(root, 'dive')
   const prev = process.env.AURABOT_DATA_DIR
-  process.env.AURABOT_DATA_DIR = leaf === 'canvas' ? root : profile
+  process.env.AURABOT_DATA_DIR = leaf === 'dive' ? root : join(root, leaf)
   t.after(() => {
     if (prev === undefined) delete process.env.AURABOT_DATA_DIR
     else process.env.AURABOT_DATA_DIR = prev
@@ -133,9 +133,9 @@ snapshotTest('共享完整快照备份：手动完整备份与重置前备份共
 
 snapshotTest('防嵌套膨胀：连续多次完整备份与重置均跳过 .backup，绝不出现递归嵌套备份', (t, leaf) => {
   const root = mkdtempSync(join(tmpdir(), 'aurabot-no-nesting-test-'))
-  const profile = join(root, leaf)
+  const profile = join(root, 'dive')
   const prev = process.env.AURABOT_DATA_DIR
-  process.env.AURABOT_DATA_DIR = leaf === 'canvas' ? root : profile
+  process.env.AURABOT_DATA_DIR = leaf === 'dive' ? root : join(root, leaf)
   t.after(() => {
     if (prev === undefined) delete process.env.AURABOT_DATA_DIR
     else process.env.AURABOT_DATA_DIR = prev

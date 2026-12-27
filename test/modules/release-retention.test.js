@@ -72,6 +72,9 @@ test('Dive 沿用 Canvas 备份格式，正式版和 Candy 不会收到 Dive 更
   assert.ok(!sameFrameworkChannel('2.0.0', dive))
   assert.ok(!sameFrameworkChannel('2.0.0-candy.1', dive))
   assert.ok(!sameFrameworkChannel(dive, '2.0.0-dive.x'))
+  assert.ok(sameFrameworkChannel(dive, '2.0.0-ember.2'))
+  assert.ok(!sameFrameworkChannel(dive, '2.0.0-ember.02'))
+  assert.ok(!sameFrameworkChannel('2.0.0', '2.0.0-ember.2'))
 })
 
 test('V2 stable channel includes Candy and final releases, never V1 or other previews', async () => {

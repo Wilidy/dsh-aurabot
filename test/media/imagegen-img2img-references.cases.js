@@ -179,8 +179,8 @@ export function registerReferencesTests({ config, log, result, PNG, unsupported,
     const gen = createImageGen({ getConfig: () => cfg, log, local })
     await assert.rejects(gen.generate('猫', { image: PNG }), unsupported)
 
-    process.env.AURABOT_DATA_DIR = join(dir, 'adapted', 'v2')
-    mkdirSync(join(dir, 'adapted', 'v2', 'local'), { recursive: true })
+    process.env.AURABOT_DATA_DIR = join(dir, 'adapted', 'dive')
+    mkdirSync(join(dir, 'adapted', 'dive', 'local'), { recursive: true })
     writeFileSync(
       local.pathOf('image'),
       'export const supportsImage = true; export default async ({ image }) => ({ base64: image })',

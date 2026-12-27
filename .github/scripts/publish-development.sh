@@ -1,7 +1,7 @@
 set -euo pipefail
 tag=v2-development
 title='AuraBot 更新清单（客户端兼容入口）'
-notes='供已发布的 V2 客户端读取 development.json，包含已验证的开发提交和可安装的发行版本。安装 AuraBot 请使用 README 中的安装地址。'
+notes='最新清单为 latest.json。development.json 保留 Canvas.8 供无法识别 Dive 的旧版客户端升级。安装 AuraBot 请使用 README 中的安装地址。'
 repo="repos/$GH_REPO"
 current=$(gh api "$repo/contents/package.json?ref=v2" --jq .content | base64 -d | jq -er .version)
 if [[ "$current" != "$(jq -er .version development.json)" ]]; then
@@ -26,8 +26,8 @@ if [[ "${EXISTING_RELEASE:-false}" == true ]]; then
   fi
 fi
 if release=$(gh release view "$tag" --json assets,name); then
-  if jq -e 'any(.assets[]; .name == "development.json")' <<<"$release" >/dev/null; then
-    gh release download "$tag" --pattern development.json --output previous.json
+  if jq -e 'any(.assets[]; .name == "latest.json")' <<<"$release" >/dev/null; then
+    gh release download "$tag" --pattern latest.json --output previous.json
     before=$(jq -er '.commit | select(test("^[a-f0-9]{40}$"))' previous.json)
     if [[ "$before" != "$revision" ]]; then
       status=$(gh api "$repo/compare/$before...$revision?per_page=1" --jq .status)
@@ -56,20 +56,21 @@ fi
 gh api "$repo/releases?per_page=100" --paginate --slurp > release-pages.json
 site=$(mktemp -d "$RUNNER_TEMP/aurabot-site.XXXXXXXX")
 node .github/scripts/update-pages.mjs "$site" "$revision"
-manifest="$site/v2/development.json"
+cp "$site/v2/development.json" latest.json
+manifest=latest.json
 if ! cmp -s "$manifest" previous.json; then
   if ! gh release upload "$tag" "$manifest" --clobber; then
     if [[ -s previous.json ]]; then
-      cp previous.json development.json
-      gh release upload "$tag" development.json
+      cp previous.json latest.json
+      gh release upload "$tag" latest.json
     fi
     exit 1
   fi
 fi
-if [[ "$(jq -r .name <<<"$release")" != "$title" ]]; then
+if [[ "$(jq -r .name <<<"$release")" != "$title" || ! -f previous.json ]]; then
   gh release edit "$tag" --prerelease --title "$title" --notes "$notes"
 fi
-gh release download "$tag" --pattern development.json --output verified.json
+gh release download "$tag" --pattern latest.json --output verified.json
 cmp "$manifest" verified.json
 echo "site=$site" >> "$GITHUB_OUTPUT"
 

@@ -4,6 +4,8 @@ import { pendingFile, restoreInProgress } from '../../backup/backup-files.ts'
 import { gitHistory, stageGitRevision } from '../../backup/git-history.ts'
 import {
   listBackups,
+  latestCanvasBackup,
+  stageCanvasBackup,
   pendingRestore,
   pendingModules,
   createBackup,
@@ -109,7 +111,22 @@ export function registerBackups({
   })
   route('/backup/git/history', gitAction(false))
   route('/backup/git/rollback', gitAction(true))
-  route('/backup/state', async () => {
+  route('/backup/import-canvas', restoreAction(async req => {
+    const check = () => {
+      if (!isHostOwner(ctx, req) || isUnloaded?.()) throw Error('请由主机主人重新打开面板。')
+      if (dataLocked() || backupJob?.running || zipJob?.running || pushJob?.running || rollbackPending() || existsSync(pendingFile()))
+        throw Error('请先完成或取消正在进行的数据操作。')
+    }
+    try {
+      check()
+      const body = await readBody(req)
+      if (body?.confirmed !== true) throw Error('请先确认导入 Canvas 备份。')
+      return await stageCanvasBackup(body.archive, check)
+    } catch (error) {
+      return { ok: false, message: error.message }
+    }
+  }))
+  route('/backup/state', async (req) => {
     let snapshotsDir = dataDir('backups')
     try {
       snapshotsDir = snapshotsParentDir()
@@ -122,6 +139,7 @@ export function registerBackups({
       snapshotsDir,
       rollbackPending: rollbackPending(),
       list: listBackups(),
+      canvas: isHostOwner(ctx, req) ? latestCanvasBackup() : undefined,
       localGit: await localGit(),
       pending: pendingRestore(),
       modules: pendingModules(),

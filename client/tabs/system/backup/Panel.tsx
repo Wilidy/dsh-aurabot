@@ -132,6 +132,27 @@ export function Backup({ toast, backupPreview, st, reloadAccounts, dirty = false
       {!ready && !hasPreview && !localError && <LoadSkeleton layout="cards" label="正在读取备份设置" />}
       <div className="ab-grid ab-load-result" style={{ display: !hasPreview && !ready ? 'none' : undefined }}
         aria-busy={!ready} inert={!ready || !!localError}>
+      {!s?.pending && <Card
+        title="从 Canvas 导入"
+        desc={s?.canvas
+          ? '已找到本机完整备份 ' + s.canvas.name + '（' + size(s.canvas.bytes) + '）。导入只更新 Dive，原 Canvas 档案会保留。'
+          : '在 Canvas 的「完整数据备份」中点击「立即完成备份」，等 ZIP 导出后再升级。已有 ZIP 可在下方「恢复」中选择文件。'}
+      >
+        {s?.canvas && <Btn disabled={!ready || running || busy || !!s.rollbackPending || !!rollbackBusyId || restarting}
+          onClick={async () => {
+            if (dirty) return toast('请先保存或撤销当前更改', 'err')
+            const archive = s.canvas
+            if (!await confirmAction('从「' + archive.name + '」导入？重启 Harness 后将替换 Dive 对应的配置和数据，原 Canvas 档案不变。')) return
+            setBusy(true)
+            try {
+              after(await call('/backup/import-canvas', { confirmed: true, archive }))
+            } catch (error) {
+              toast(error.message, 'err')
+            } finally {
+              setBusy(false)
+            }
+          }}>导入此备份</Btn>}
+      </Card>}
       <RemoteBackup toast={toast} localGit={s?.localGit} onMethod={setMethod} onRestored={load}
         revision={zipJob?.revision}
         pending={Boolean(s?.pending || s?.rollbackPending || rollbackBusyId || restarting || busy)}

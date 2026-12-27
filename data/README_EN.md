@@ -1,5 +1,13 @@
 # AuraBot · 大肥鱼
 
+[![npm version](https://img.shields.io/npm/v/dsh-aurabot-qq/dive?label=&logo=npm&logoColor=white&labelColor=CB3837&color=555)](https://www.npmjs.com/package/dsh-aurabot-qq)
+[![release](https://img.shields.io/github/v/release/aureth-labs/dsh-aurabot?include_prereleases&filter=v2.*&label=release&color=4a7dff)](https://github.com/aureth-labs/dsh-aurabot/releases)
+[![license](https://img.shields.io/github/license/aureth-labs/dsh-aurabot?color=3fb950)](../LICENSE)
+[![DSH plugin](https://img.shields.io/badge/DeepSeek%20Harness-plugin-6a5acd)](https://github.com/deepseek-ai/deepseek-harness)
+[![QQ](https://img.shields.io/badge/QQ-OneBot%20v11-12b7f5)](https://aureth-labs.github.io/dsh-aurabot-qq-docs/guide/platforms/qq)
+[![stars](https://img.shields.io/github/stars/aureth-labs/dsh-aurabot?style=flat&color=f5b301)](https://github.com/aureth-labs/dsh-aurabot/stargazers)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](#development-and-contributions)
+
 ![AuraBot · 大肥鱼](assets/banner.svg)
 
 AuraBot is a cross-platform chatbot framework for DeepSeek Harness. Give your bot a personality and a voice, let it remember what your friends like, and bring it into conversations on QQ, Telegram, and other platforms.
@@ -14,15 +22,17 @@ In DeepSeek Harness, open **Plugins → Add plugin**, paste the address below, t
 https://github.com/aureth-labs/dsh-aurabot/releases/download/v2-latest/aurabot.tgz
 ```
 
-Use **Backup → V2 framework version** to reinstall a release. The development channel follows both Beta and Canvas releases. Source checkouts follow the v2 branch.
+**AuraBot Dive** is the current V2 preview. The fixed URL above always serves the newest V2 package. You can also install `dsh-aurabot-qq@dive` from npm or download a Dive package from [GitHub Releases](https://github.com/aureth-labs/dsh-aurabot/releases).
 
-The fixed URL above points to the latest V2 release across Beta and Canvas. Test Canvas in a separate profile with a backup. Install `dsh-aurabot-qq@canvas` or choose a versioned Canvas asset from GitHub Releases. Both OneBot modes now handle Silk encoding inside the QQ adapter. Unhandled voice blocks are omitted. The development channel downloads verified builds by commit. Reinstalling a numbered release restores its original build. The [source archive](https://github.com/aureth-labs/dsh-aurabot/archive/refs/heads/v2.tar.gz) remains available and builds the panel on first launch.
+**Upgrading from Canvas**? Create a full backup and wait for the ZIP export. In **Backup → V2 framework version**, install Canvas.8 first if you use Canvas.7 or earlier. Then select Dive. Quit and restart Harness after each installation. In Dive, choose **Backup → Import from Canvas** or restore the ZIP manually, then restart Harness. Your Canvas profile stays intact.
+
+Both OneBot modes now handle Silk encoding inside the QQ adapter. Unhandled voice blocks are omitted. The development channel downloads verified builds by commit. Reinstalling a numbered release restores its original build. The [source archive](https://github.com/aureth-labs/dsh-aurabot/archive/refs/heads/v2.tar.gz) remains available and builds the panel on first launch.
 
 [Installation guide](https://aureth-labs.github.io/dsh-aurabot-qq-docs/guide/install-aurabot) · [Try the chat sandbox](https://aureth-labs.github.io/dsh-aurabot-qq-docs/guide/platforms/sandbox) · [Connect a platform](https://aureth-labs.github.io/dsh-aurabot-qq-docs/guide/platforms/)
 
-## Testing Canvas groups in development
+## Testing groups in development
 
-Group management was added after `2.0.0-canvas.1`. Development builds use `DSH_HOME/plugins-data/aurabot/canvas` by default. To move an earlier test profile, export a ZIP from the old profile and restore it into the new one. Keep a backup of the original. An explicit `AURABOT_DATA_DIR` ending in `v2` still uses that directory directly.
+Dive uses `DSH_HOME/plugins-data/aurabot/dive`. Setting `AURABOT_DATA_DIR` to a `canvas`, `v2` or `harbor` folder selects the sibling `dive` directory. Use the V1 import tool or restore an exported Beta ZIP to migrate data.
 
 A group can share an existing gateway. Add a filter and choose the bot and channel, then configure chat and voice in that group. Every matching chat instance responds. A renderer only handles messages originating in its own group or a descendant. If you want a single reply, give the chat instances mutually exclusive filters.
 

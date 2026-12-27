@@ -1,7 +1,7 @@
 const pages = 'https://aureth-labs.github.io/dsh-aurabot/v2/'
 export const developmentManifest = pages + 'development.json'
 export const releaseManifest = pages + 'releases.json'
-export const legacyManifest = 'https://github.com/aureth-labs/dsh-aurabot/releases/download/v2-development/development.json'
+export const legacyManifest = 'https://github.com/aureth-labs/dsh-aurabot/releases/download/v2-development/latest.json'
 
 export const isUpdatePage = (url: string) => url === developmentManifest || url === releaseManifest
 

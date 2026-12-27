@@ -20,7 +20,7 @@ const hhmm = (d = new Date()) =>
   `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 
 function setup() {
-  const dir = join(ROOT, 'case', 'v2')
+  const dir = join(ROOT, 'case', 'dive')
   mkdirSync(dir, { recursive: true })
   process.env.AURABOT_DATA_DIR = dir
   const today = dayKey()

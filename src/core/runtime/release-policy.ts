@@ -8,6 +8,8 @@ export function v2ReleaseKind(tag: string) {
   if (/^v2\.\d+\.\d+-candy(?:\.\d+)?$/i.test(tag)) return 'candy'
   if (/^v2\.(0|[1-9]\d*)\.(0|[1-9]\d*)-canvas\.(0|[1-9]\d*)$/.test(tag)) return 'canvas'
   if (/^v2\.(0|[1-9]\d*)\.(0|[1-9]\d*)-dive\.(0|[1-9]\d*)$/.test(tag)) return 'dive'
+  const next = /^v2\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)-(e[a-z]{0,30})\.(?:0|[1-9]\d*)$/.exec(tag)
+  if (next) return next[1]
   return betaParts(tag) ? 'beta' : 'preview'
 }
 
@@ -18,15 +20,14 @@ export function isStableV2Tag(tag: string) {
 
 export function usesCanvasLayout(version: string) {
   const kind = v2ReleaseKind('v' + version)
-  return kind === 'canvas' || kind === 'dive'
+  return kind === 'canvas' || kind === 'dive' || kind.startsWith('e')
 }
 
 export function sameFrameworkChannel(current: string, target: string) {
   const source = v2ReleaseKind('v' + current)
   const destination = v2ReleaseKind('v' + target)
-  if (source === 'canvas' || source === 'dive') return destination !== 'preview'
-  if (destination === 'canvas' || destination === 'dive') return source === 'beta'
-  return !/-(?:canvas|dive)(?:\.|$)/i.test(target)
+  if (usesCanvasLayout(current) || source === 'beta') return destination !== 'preview'
+  return !usesCanvasLayout(target) && !/-(?:canvas|dive|e[a-z]*)(?:\.|$)/i.test(target)
 }
 
 export function compareVersions(a: string, b: string) {

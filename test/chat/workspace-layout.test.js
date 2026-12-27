@@ -81,7 +81,7 @@ test('新会话共用一个 Harness 工作区，聊天与后台工具使用独�
   assert.equal(envConfig.workspaceRootOf(cfg), process.env.AURABOT_WORKSPACE)
   assert.equal(envConfig.workspaceDirOf(cfg), process.env.AURABOT_WORKSPACE)
   assert.equal(envConfig.toolWorkspaceDirOf(cfg), process.env.AURABOT_TOOL_WORKSPACE)
-  await rm(chat, { recursive: true })
+  await rm(chat, { recursive: true, maxRetries: 4 })
   await symlink(tools, chat, 'junction')
   await assert.rejects(open('chat'), /链接/)
   await assert.rejects(taskDirectory(cfg, 'uploads'), /链接/)

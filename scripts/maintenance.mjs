@@ -15,7 +15,7 @@ function inspect() {
   const dir = directory(root, 'config')
   console.log('配置目录', dir)
   const tree = loadTree(dir)
-  if (!tree) throw Error('没有 Canvas 配置，请核对 AURABOT_DATA_DIR 或 DSH_HOME。')
+  if (!tree) throw Error('没有分组配置，请核对 AURABOT_DATA_DIR 或 DSH_HOME。')
   const bindings = tree.instances.map(({ id, moduleId, instance }) =>
     ({ uuid: id, id: moduleId, instance }))
   const { children, packages, active } = checkBindings(tree, bindings)

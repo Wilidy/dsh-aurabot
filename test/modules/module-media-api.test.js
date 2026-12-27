@@ -15,7 +15,7 @@ const png = Buffer.from(
 test('模块读取当前头像和当前表情库字节；不接受任意路径、不泄漏路径，模块切换即时生效', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'aurabot-module-media-')),
     old = process.env.AURABOT_DATA_DIR
-  const user = join(dir, 'user', 'v2')
+  const user = join(dir, 'user', 'dive')
   process.env.AURABOT_DATA_DIR = user
   t.after(() => {
     if (old === undefined) delete process.env.AURABOT_DATA_DIR

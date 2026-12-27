@@ -60,7 +60,7 @@ jobs:
           [[ "$version" =~ ^2\.[0-9]+\.[0-9]+(-[0-9a-zA-Z.-]+)?$ ]]
           kind=$(node --input-type=module -e "import { v2ReleaseKind } from './src/core/runtime/release-policy.ts'; console.log(v2ReleaseKind(process.argv[1]))" "v$version")
           case "$kind" in
-            beta|canvas) ;;
+            beta|canvas|dive|e*) ;;
             *) echo "::error::Unsupported V2 npm channel for $version"; exit 1 ;;
           esac
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
@@ -155,7 +155,7 @@ jobs:
           flags=()
           case "$KIND" in
             stable|candy) ;;
-            beta|canvas) flags+=(--prerelease) ;;
+            beta|canvas|dive|e*) flags+=(--prerelease) ;;
             *) echo "::error::Unknown release kind"; exit 1 ;;
           esac
           gh release create "v$VERSION" "aurabot-$VERSION.tgz" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes "${flags[@]}"
@@ -196,8 +196,8 @@ jobs:
           set -euo pipefail
           file="aurabot-$VERSION.tgz"
           registry=https://registry.npmjs.org
-          # Beta 和 Canvas 独立发布，latest 留给 V1。
-          [[ "$CHANNEL" == beta || "$CHANNEL" == canvas ]]
+          # Beta、Canvas 和 Dive 独立发布，latest 留给 V1。
+          [[ "$CHANNEL" == beta || "$CHANNEL" == canvas || "$CHANNEL" == dive || "$CHANNEL" =~ ^e[a-z]{0,30}$ ]]
           echo "Publishing dsh-aurabot-qq@$VERSION with dist-tag $CHANNEL"
           code=$(curl -sS --retry 3 -o metadata.json -w '%{http_code}' "$registry/dsh-aurabot-qq/$VERSION")
           case "$code" in

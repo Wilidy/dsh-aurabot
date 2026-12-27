@@ -284,7 +284,7 @@ test('V1 选定人格写入指定 QQ 机器人，保留自定义卡和 V2 冲突
   assert.deepEqual(await db.get('chat_journal', {}), rows)
   assert.deepEqual(store.inheritState(), saved)
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'persona-data/alice/memories.json'))), state)
-  assert.ok(dataDir().startsWith(join(dir, 'canvas')))
+  assert.ok(dataDir().startsWith(join(dir, 'dive')))
 })
 
 test('无数据时跳过，不沿人格目录链接读取；损坏的记忆不覆盖或降级', async (t) => {

@@ -14,7 +14,7 @@ function Security({ st, draft, setDraft }) {
         <Card title="更新推送" desc="在概览中检查更新，确认后才安装。可在备份页重装可用版本。">
           <Row
             label="更新通道"
-            hint="开发版跟随最新发布的 Beta 或 Canvas。稳定版只提示正式版和 Candy 版本。"
+            hint="开发版跟随最新发布的 Beta、Canvas 或 Dive。稳定版只提示正式版和 Candy 版本。"
           >
             <Select
               value={draft.update?.channel || 'development'}

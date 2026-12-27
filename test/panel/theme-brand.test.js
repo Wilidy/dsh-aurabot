@@ -17,7 +17,7 @@ test('四套默认配色切换标识和深浅色，保留框架名称和版本�
     for (const mode of ['light', 'dark']) {
       const brand = navigationBrand('default-' + mode, accent)
       assert.equal(brand.name, 'AuraBot')
-      assert.equal(brand.subtitle, 'Canvas')
+      assert.equal(brand.subtitle, 'Dive')
       const { tree } = render('BrandMark', { brand })
       const svg = find(tree, n => n.type === 'svg')
       assert.equal(svg.props.viewBox, '0 0 24 24')
@@ -58,7 +58,7 @@ test('扩展配色可以只替换图标，另一模式继承文字并覆盖图�
   assert.equal(find(header, n => n.type === 'path').props.fill, '#cc2233')
   const defaults = navigationBrand(id, 'coffee', { icon })
   assert.equal(defaults.name, 'AuraBot')
-  assert.equal(defaults.subtitle, 'Canvas')
+  assert.equal(defaults.subtitle, 'Dive')
   assert.equal(defaults.icon, icon)
 })
 

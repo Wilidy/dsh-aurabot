@@ -11,7 +11,7 @@ after(() => {
 export function tempV2Dir(prefix) {
   const parent = mkdtempSync(prefix)
   parents.add(parent)
-  const root = join(parent, 'v2')
+  const root = join(parent, 'dive')
   mkdirSync(root)
   return root
 }

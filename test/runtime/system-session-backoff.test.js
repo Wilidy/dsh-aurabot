@@ -28,7 +28,7 @@ function setup(t) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: new Date(2026, 5, 10, 12).getTime() })
   const root = mkdtempSync(join(tmpdir(), 'aurabot-session-backoff-'))
   const oldDir = process.env.AURABOT_DATA_DIR
-  process.env.AURABOT_DATA_DIR = join(root, 'v2')
+  process.env.AURABOT_DATA_DIR = join(root, 'dive')
   const fake = createFakeDsh({ brain: async () => '' })
   const cfg = normalize({
     enabled: true,
@@ -377,7 +377,7 @@ test('目的引擎首次推理失败撤销预占次数，冷却跳过且不记�
   assert.equal(s.calls.length, 0)
   assert.equal(purpose.state().countToday, 0)
   assert.notEqual(purpose.state().lastOutcome, 'failed')
-  const stateFile = join(s.root, 'v2', 'purpose', 'purpose-state.json')
+  const stateFile = join(s.root, 'dive', 'purpose', 'purpose-state.json')
   const beforeState = JSON.parse(readFileSync(stateFile, 'utf8'))
   assert.equal(beforeState.attempts, 0)
   assert.equal(beforeState.history.length, 0)

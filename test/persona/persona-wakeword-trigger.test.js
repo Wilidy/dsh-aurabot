@@ -144,7 +144,7 @@ test('Spec 63：配置页文案改为“群里叫人格卡唤醒词”，默认�
   assert.match(groupText, /群里叫人格卡唤醒词/)
   assert.doesNotMatch(groupText, /群里叫机器人名字/)
   assert.match(groupText, /使用当前分组命中的人格卡唤醒词/)
-  const nameSwitch = findAll(groupTree, (n) => n.props?.title === '群里叫人格卡唤醒词')[0]
+  const nameSwitch = findAll(groupTree, (n) => n.props?.role === 'switch' && n.props['aria-label'] === '群里叫人格卡唤醒词')[0]
   assert.ok(nameSwitch, '应存在“群里叫人格卡唤醒词”开关')
   assert.equal(nameSwitch.props['aria-checked'], true, '默认开启')
 
