@@ -1,4 +1,5 @@
 import { setInterval as interval } from 'node:timers/promises'
+import { reconnectDelay } from './heartbeat.ts'
 import { isAbsolute, extname } from 'node:path'
 import { realpath, stat } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -129,16 +130,17 @@ export async function subscribe(
   message: (data: any, ready: () => void) => void,
   status: () => void,
   timeout = 20000,
-  retryLimit = 30000,
+  retryLimit = 60000,
   heartbeat?: (ws: WebSocket) => void,
   initialNodes = 1,
   handshakeTimeout = timeout,
+  heartbeatInterval = 5000,
 ) {
   let socket: WebSocket
   let stopped = false
   let established = false
   let retry: ReturnType<typeof setTimeout>
-  let backoff = 1000
+  let attempts = 0
   const stop = () => {
     stopped = true
     clearTimeout(retry)
@@ -148,7 +150,18 @@ export async function subscribe(
   signal.addEventListener('abort', stop, { once: true })
   await new Promise<void>((resolve, reject) => {
     function connect() {
-      const ws = (socket = new WebSocket(url()))
+      if (stopped) return
+      let ws: WebSocket
+      try {
+        ws = socket = new WebSocket(url())
+      } catch (error) {
+        if (established) retry = setTimeout(connect, reconnectDelay(++attempts, retryLimit))
+        else {
+          signal.removeEventListener('abort', stop)
+          reject(error)
+        }
+        return
+      }
       ws.binaryType = 'arraybuffer'
       let active = false
       let reason: string
@@ -156,7 +169,7 @@ export async function subscribe(
       const beat = new AbortController()
       async function keepAlive() {
         try {
-          for await (const _ of interval(30000, undefined, { signal: beat.signal })) {
+          for await (const _ of interval(heartbeatInterval, undefined, { signal: beat.signal })) {
             if (active && ws.readyState === 1) heartbeat(ws)
           }
         } catch {
@@ -165,15 +178,16 @@ export async function subscribe(
       }
       if (heartbeat) void keepAlive()
       const ready = () => {
-        if (active || stopped) return
+        if (active || stopped || socket !== ws) return
         clearTimeout(timer)
         active = established = true
-        backoff = 1000
+        attempts = 0
         bot.status = 'online'
         status()
         resolve()
       }
       ws.onopen = () => {
+        if (stopped || socket !== ws) return
         clearTimeout(timer)
         timer = setTimeout(() => ws.close(), timeout)
         try {
@@ -183,7 +197,7 @@ export async function subscribe(
         }
       }
       ws.onmessage = (e) => {
-        if (!stopped)
+        if (!stopped && socket === ws)
           try {
             message(e.data, ready)
           } catch (error) {
@@ -193,6 +207,7 @@ export async function subscribe(
       }
       ws.onerror = () => ws.close()
       ws.onclose = () => {
+        if (beat.signal.aborted) return
         clearTimeout(timer)
         beat.abort()
         bot.status = reason ? 'error' : 'offline'
@@ -206,9 +221,8 @@ export async function subscribe(
           reject(Error(reason || bot.platform + ' 连接或登录失败'))
           return
         }
-        if (!stopped && !reason) {
-          retry = setTimeout(connect, backoff)
-          backoff = Math.min(backoff * 2, retryLimit)
+        if (!stopped && (!reason || active)) {
+          retry = setTimeout(connect, reconnectDelay(++attempts, retryLimit))
         }
       }
     }

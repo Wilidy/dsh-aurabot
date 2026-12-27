@@ -57,11 +57,6 @@
   font-size: calc(13px * var(--ab-scale));
   line-height: 1.5;
 }
-.ab-root .ab-bind-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
 .ab-root .ab-add-bot .ab-guide .ab-schema-form > .ab-row:has([role=switch]) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

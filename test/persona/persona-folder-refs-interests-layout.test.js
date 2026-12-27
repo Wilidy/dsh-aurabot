@@ -248,10 +248,11 @@ test('#94: 插件详情页在说明和配置项之前展示开关、能力、状
   const panel = readFileSync(new URL('../../client/shell/Panel.tsx', import.meta.url), 'utf8')
   const src = readFileSync(new URL('../../client/shell/PanelContent.tsx', import.meta.url), 'utf8')
   assert.match(panel, /<PanelContent\b/)
+  assert.match(src, /const pluginControls = [^\n]+=> \(\s*<PluginControls\b/)
   assert.doesNotMatch(panel + '\n' + src, /PluginFilterCard|pluginFilters|AdapterScopeStrip/)
   const sections = [
     ['标题', /className="ab-view-heading"/],
-    ['开关', /<PluginControls\b/],
+    ['开关', /pluginControls\(pageMod, pageTitle, curTab\.instance\)/],
     ['已注册指令与工具', /className="ab-capabilities"/],
     ['停用提示', /插件已停用。配置可以先保存，启用后生效。/],
     ['启动失败提示', /\{topStartupFailure\}/],

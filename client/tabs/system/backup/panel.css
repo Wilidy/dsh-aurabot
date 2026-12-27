@@ -21,6 +21,24 @@
 .ab-root .ab-backup-form .ab-backup-fields .ab-input {margin: 0; box-sizing: border-box}
 .ab-root .ab-backup-field .ab-input { width: 100%; min-width: 0; }
 .ab-root .ab-backup-form details { line-height: 1.7; overflow-wrap: anywhere; }
+.ab-root .ab-backup-restore-path {
+  margin-top: 10px;
+  justify-content: flex-end;
+}
+.ab-backup-restore-path > label {
+  container: restore-path / inline-size;
+  flex: 1 1 28em;
+  min-width: 0;
+}
+.ab-backup-restore-path > label > span { display: none; }
+@container restore-path (max-width: 28em) {
+  .ab-backup-restore-path > label > span {
+    display: block;
+    margin-bottom: 6px;
+    overflow-wrap: anywhere;
+  }
+  .ab-backup-restore-path .ab-input::placeholder { opacity: 0; }
+}
 .ab-root[data-scheme] .ab-card.ab-backup-exclusions {
   border: 1px solid color-mix(in srgb, var(--err) 62%, transparent);
   background: color-mix(in srgb, var(--err) 4%, var(--surface));

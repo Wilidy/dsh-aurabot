@@ -10,8 +10,9 @@ export function ownerCode(message: string) {
 export function createOwnerPairing(
   get: () => AurabotConfig,
   save: (next: AurabotConfig) => unknown,
+  report?: (message: string) => void,
 ) {
-  const pending = new Map<string, { code: string; expires: number; platform: string; botId: string; recipient?: string; sent?: boolean }>()
+  const pending = new Map<string, { code: string; expires: number; platform: string; botId: string; recipient?: string; sent?: boolean; received?: boolean }>()
   const scope = (platform: string, bot: string, self: string) =>
     JSON.stringify([platform, bot, self])
   const bound = (platform: string, bot: string) =>
@@ -32,8 +33,19 @@ export function createOwnerPairing(
       listMembership(get().inboundAccess, { platform, id }, { type: 'private', userId, channelId: userId }) !== 'blacklisted')
   }
   return {
+    hasManualTicket(platform: string, bot: string, self: string) {
+      const ticket = pending.get(scope(platform, bot, self))
+      return !!ticket && !ticket.recipient
+    },
+    observePrivate(platform: string, bot: string, self: string, recognized: boolean) {
+      const ticket = pending.get(scope(platform, bot, self))
+      if (!ticket || ticket.recipient || ticket.expires <= Date.now() || ticket.received) return
+      ticket.received = true
+      report?.(`绑定主人 · ${platform}/${bot} · 已收到私聊，${recognized ? '已识别验证码格式' : '这条消息未识别到验证码，继续等待'}`)
+    },
     issue(platform: string, bot: string, self: string) {
       const { code, expires } = issue(platform, bot, self)
+      report?.(`绑定主人 · ${platform}/${bot} · 已生成验证码，等待本实例接收私聊，5 分钟内有效`)
       return { code, expires }
     },
     async send(platform: string, bot: string, self: string, recipient: string, deliver: (text: string) => Promise<unknown>) {
@@ -51,10 +63,13 @@ export function createOwnerPairing(
       }
       if (pending.get(key) !== entry) throw Error('验证码已失效，请重新发送。')
       entry.sent = true
+      report?.(`绑定主人 · ${platform}/${bot} · 已提交私聊验证码，等待控制台验证`)
       return { expires: entry.expires }
     },
     verify(platform: string, bot: string, self: string, recipient: string, code: string) {
-      return bind(platform, bot, self, recipient, code.trim(), true)
+      const ok = bind(platform, bot, self, recipient, code.trim(), true)
+      report?.(`绑定主人 · ${platform}/${bot} · 控制台验证${ok ? '成功' : '未通过'}`)
+      return ok
     },
     revoke(matches: (account: { platform: string; botId: string }) => boolean) {
       for (const [key, account] of pending) if (matches(account)) pending.delete(key)

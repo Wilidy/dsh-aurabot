@@ -2,7 +2,7 @@ import React from '../../../core/ui/react.ts'
 import { setPath } from '../../../core/ui/format.ts'
 import { Card, Row, Select, useField } from '../../../core/ui/ui.ts'
 import styles from './panel.css'
-function Security({ st, draft, setDraft }) {
+function Security({ st, draft, setDraft, outboundSettings }) {
   const f = useField(draft, setDraft)
   const mode = (draft.security && draft.security.ssrfMode) || 'loose'
   return (
@@ -67,6 +67,7 @@ function Security({ st, draft, setDraft }) {
           <div className="ab-note">严格模式拒绝所有内网下载，包括已配置的文件目录。</div>
         )}
       </Card>
+      {outboundSettings}
     </div>
   )
 }

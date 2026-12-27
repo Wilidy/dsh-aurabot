@@ -1,4 +1,5 @@
 import { DeliveryError, type DeliveryOutcome } from '../../../../../src/core/bot/delivery.ts'
+import { reconnectDelay } from '../../../heartbeat.ts'
 
 interface ErrorOptions {
   transport?: boolean
@@ -14,8 +15,6 @@ interface ErrorData {
 type CallOptions = Partial<Record<'timeoutMs' | 'retries', any>>
 
 const DEFAULT_CALL_TIMEOUT_MS = 5 * 60_000
-const RECONNECT_MIN = 2000
-const RECONNECT_MAX = 30000
 
 const RETRY_DELAYS = [1000, 3000, 5000]
 
@@ -93,12 +92,11 @@ export function createOneBotClient({
   let ws = null
   let stopped = true
   let timer = null
-  let backoff = RECONNECT_MIN
+  let attempts = 0
   let state = 'stopped'
   let echoSeq = 0
   let stopGeneration = 0
   let explicitlyStopped = false
-  let hasConnected = false
   const pending = new Map()
   const retryWaits = new Set<() => void>()
   const recentMessages = new Map()
@@ -239,7 +237,13 @@ export function createOneBotClient({
         reject(new OneBotError(action, { message: '超时' }, { uncertain: true }))
       }, timeoutMs)
       pending.set(echo, { resolve, reject, t, action })
-      ws.send(JSON.stringify({ action, params, echo }))
+      try {
+        ws.send(JSON.stringify({ action, params, echo }))
+      } catch (error) {
+        clearTimeout(t)
+        pending.delete(echo)
+        reject(error)
+      }
     })
   }
 
@@ -284,8 +288,6 @@ export function createOneBotClient({
     sock.onopen = () => {
       if (ws !== sock || stopped) return
       clearTimeout(timer)
-      hasConnected = true
-      backoff = RECONNECT_MIN
       setState('connected')
       log.info('已连上 QQ 网关（WS）')
     }
@@ -326,14 +328,16 @@ export function createOneBotClient({
   function schedule() {
     clearTimeout(timer)
     if (stopped) return
-    timer = setTimeout(connect, backoff)
-
-    const cap = hasConnected ? RECONNECT_MAX : 3000
-    backoff = Math.min(cap, Math.max(RECONNECT_MIN, backoff * 2))
+    const delay = reconnectDelay(++attempts)
+    log.debug?.(`QQ 网关将在 ${delay / 1000} 秒后进行第 ${attempts} 次重连`)
+    timer = setTimeout(connect, delay)
   }
 
   return {
     call,
+    markHealthy() {
+      attempts = 0
+    },
     isConnected: () => state === 'connected',
     reconnect(reason: string) {
       if (ws) disconnect(ws, reason)
@@ -342,7 +346,7 @@ export function createOneBotClient({
       if (!stopped) return
       explicitlyStopped = false
       stopped = false
-      backoff = RECONNECT_MIN
+      attempts = 0
       connect()
     },
     stop() {

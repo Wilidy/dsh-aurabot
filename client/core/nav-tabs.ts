@@ -245,11 +245,11 @@ export const NAV_ALIAS = {
   song: '唱歌 翻唱 rvc 点歌',
   local: '本地 接口 sd sovits',
   browser: '浏览器 侧边 侧边栏 ego 共享 独立窗口',
-  security: '安全 防护 ssrf 内网 图片 下载',
+  security: '安全 防护 ssrf 内网 图片 下载 输出关键词审查 正则表达式 AI 编写规则 测试出站内容 outbound-filter',
   modules: '扩展 依赖 自己写 模板',
   market: '模块 市场 插件 社区 下载 安装 群管',
   logs: '日志 报错',
   messages: '实时消息 聊天 收发 私聊 群聊',
   about: '关于 关于我们 版本 许可 鸣谢 开源',
-  backup: '备份 恢复 换电脑 迁移 导入 导出 历史回滚 V2 测试版数据 重置全部数据 框架版本 导入 V1 数据 回退到 V1 版本 降级',
+  backup: '备份 恢复 换电脑 迁移 导入 导出 历史回滚 重置全部数据 框架版本 导入 V1 数据 回退到 V1 版本 降级',
 }

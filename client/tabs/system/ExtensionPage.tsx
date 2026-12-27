@@ -182,6 +182,7 @@ function visibleSettings(m, values) {
 
 export function ExtPage({
   usage,
+  header,
   st,
   canvas = undefined,
   openPlugin = undefined,
@@ -207,6 +208,7 @@ export function ExtPage({
   canvas?: SourceActions['canvas']
   openPlugin?: SourceActions['openPlugin']
   usage?: React.ReactNode
+  header?: { title: string; actions: React.ReactNode }
   embedded?: boolean
   instance?: string
   runtimeHint?: string
@@ -351,10 +353,14 @@ export function ExtPage({
       {visible.length > 0 ||
       (m.id !== 'subscriptions' && m.id !== 'gallery' && !m.panel && !m.usage && !m.configUnavailable) ? (
         <Card
-          title={embedded ? m.name : visible.length ? '插件配置' : '插件说明'}
+          title={header?.title ?? (embedded ? m.name : visible.length ? '插件配置' : '插件说明')}
           className="ab-schema-form"
-          right={embedded && <code>{m.id}</code>}
+          desc={header && (m.description || m.usage)}
+          right={header?.actions ?? (embedded && <code>{m.id}</code>)}
         >
+          {header && !m.running && (
+            <p className="ab-note" role="status">{m.configError || m.error || '插件未运行。配置可以先保存，启用后生效。'}</p>
+          )}
           {!visible.length && !m.panel && !m.usage ? (
             <p className="ab-desc">此插件没有可调整的参数。</p>
           ) : null}

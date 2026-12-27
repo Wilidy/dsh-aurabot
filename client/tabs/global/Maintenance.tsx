@@ -229,7 +229,7 @@ export function ResetData({ toast, disabled }) {
       {legacy && (
         <Row
           label="检测到 V1 数据"
-          hint="重置只影响当前数据目录。请保留 V1、canvas、harbor、独立备份和其他不确定的文件。旧版 v2 文件夹请用「V2 测试版数据」单独检测。"
+          hint="重置只影响当前数据目录。请保留其他版本的数据目录、独立备份和其他不确定的文件。"
         >
           <Btn disabled={disabled || busy} onClick={openLegacy}>
             打开数据文件夹

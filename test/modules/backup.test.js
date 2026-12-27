@@ -241,46 +241,29 @@ test('LA-21 提交标记移动失败时回退配置、模块登记和数据，�
   assert.equal(api.pendingRestore(), null)
 })
 
-test('Dive 只导入主机主人确认的 Canvas 完整 ZIP，重启生效并保留来源', async t => {
-  const { dir, sandbox, write } = isolatedBackup(t)
+test('备份页仅列出当前目录的备份，不提供 Canvas 迁移，也不改动旧备份', async t => {
+  const { sandbox } = isolatedBackup(t)
   const { bindHostPeer } = await import('../../src/core/runtime/host-owner.ts')
   const { registerBackups } = await import('../../packages/app/panel/system/backups.ts')
   const routes = new Map()
   const jobs = registerBackups({
-    http: { route: (name, fn) => routes.set(name, fn), readBody: async req => req.body },
+    http: { route: (name, fn) => routes.set(name, fn) },
     getConfig: () => ({}), detectGit: async () => false,
   })
   t.after(() => jobs.dispose())
-  const request = (body, kind = 'owner') => {
-    const req = { method: 'POST', headers: { 'x-aurabot-backup': '1' }, body }
-    bindHostPeer(req, { principal: { kind } })
-    return routes.get(body ? '/backup/import-canvas' : '/backup/state')(req)
-  }
   const target = join(sandbox, 'canvas/.backup/zips')
   mkdirSync(target, { recursive: true })
   const out = await api.createBackup({ version: '2.0.0-canvas.8' })
   const source = join(target, out.name)
   renameSync(out.file, source)
   const original = readFileSync(source)
-  write('config.json', '{"ownerQQ":"2"}')
-  const archive = (await request()).canvas
-  assert.equal(archive.name, out.name)
-  assert.equal((await request(null, 'guest')).canvas, undefined)
-  const body = { archive, confirmed: true }
-  assert.equal((await request(body, 'guest')).ok, false)
-  assert.equal((await request({ archive })).ok, false)
-  assert.equal((await request({ ...body, archive: { ...archive, name: '../other.zip' } })).ok, false)
+  const req = { method: 'GET' }
+  bindHostPeer(req, { principal: { kind: 'owner' } })
+  const state = await routes.get('/backup/state')(req)
+  assert.equal(state.ok, true)
+  assert.deepEqual(state.list, [])
+  assert.equal('canvas' in state, false)
+  assert.equal(routes.has('/backup/import-canvas'), false)
   assert.equal(api.pendingRestore(), null)
-  const result = await request(body)
-  assert.equal(result.ok, true, result.message)
-  assert.equal((await request(body)).ok, false)
-  const current = () => JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')).ownerQQ
-  assert.equal(current(), '2')
-  api.applyPendingRestore()
-  assert.equal(current(), '1')
   assert.deepEqual(readFileSync(source), original)
-  const fake = await api.createBackup({ version: '2.0.0-dive.1', now: new Date('2099-01-01') })
-  renameSync(fake.file, join(target, fake.name))
-  assert.match((await request({ archive: (await request()).canvas, confirmed: true })).message, /Canvas/)
-  assert.equal(api.pendingRestore(), null)
 })

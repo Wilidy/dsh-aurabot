@@ -354,9 +354,9 @@ export function registerMoodTests({ withTempDataDir, loadPanelComponents }) {
       platform, botId: id, selfId, resetUsage: true,
     })))
 
-    const fireBtnB = findAll(rows[1], (n) => n.type === 'button' && text(n) === '主动私聊')[0]
-    assert.equal(fireBtnB.props.disabled, true)
-    assert.match(text(rows[1]), /绑定主人后可主动私聊/)
+    const bindBtnB = findAll(rows[1], (n) => n.type === 'button' && text(n) === '待绑定主人')[0]
+    assert.ok(bindBtnB && !bindBtnB.props.disabled)
+    assert.doesNotMatch(text(rows[1]), /主动私聊/)
 
     const resetBtnC = findAll(rows[2], (n) => n.type === 'button' && text(n) === '重新开始会话')[0]
     const fireBtnC = findAll(rows[2], (n) => n.type === 'button' && text(n) === '主动私聊')[0]

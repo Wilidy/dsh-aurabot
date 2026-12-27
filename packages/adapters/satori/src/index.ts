@@ -11,8 +11,10 @@ import { standardMessageElements } from '../../../../src/core/message/satori/sat
 import { SatoriClient, type SatoriEvent, type SatoriLogin } from './client.ts'
 import { SatoriBot } from './bot.ts'
 import { CHANNEL_DIRECT, mapUser } from './mapping.ts'
+import { heartbeatMs } from '../../heartbeat.ts'
 
 export interface SatoriAdapterConfig {
+  heartbeatSeconds?: number
   endpoint: string
   token?: string
   selfId?: string
@@ -83,6 +85,7 @@ export function satoriAdapter(
         timers: runtime.timers,
         webSocketImpl,
         endpoint: cfg.endpoint,
+        heartbeatMs: heartbeatMs(cfg.heartbeatSeconds),
         token: cfg.token,
         platform,
         log: {

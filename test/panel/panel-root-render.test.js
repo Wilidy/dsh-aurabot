@@ -8,7 +8,7 @@ import { clientBundleText, injectExports, PanelScript } from '../helpers/client-
 import { find } from '../helpers/panel-render.js'
 
 const CLIENT = () =>
-  injectExports(clientBundleText(), '{ panelTest: { AurabotPage, AdapterChatCard, AdapterOwnerNotice, TABS, nativePages, UsageSummary, UsageBreakdown, distribution, usageSources } }')
+  injectExports(clientBundleText(), '{ panelTest: { AurabotPage, Overview, AdapterChatCard, AdapterOwnerNotice, TABS, nativePages, UsageSummary, UsageBreakdown, distribution, usageSources } }')
 
 function makeReact() {
   let slots = []

@@ -202,17 +202,20 @@ export function createTransport({
         return
       }
       const code = ownerCode(body) || (message.content && message.elements && ownerCode(toText(message.elements)))
+      if (fromAdapter && message.type === 'private')
+        pairing?.observePrivate(bot.platform, bot.id, bot.selfId, Boolean(code))
       if (code) {
-        if (
-          fromAdapter &&
-          message.type === 'private' &&
-          filter.membership(bot, message) !== 'blacklisted' &&
-          directory.authority({ platform: bot.platform, botId: bot.id }, message) > 0 &&
-          pairing?.redeem(bot.platform, bot.id, bot.selfId, message.userId, code)
-        ) {
-          await directory.observe({ platform: bot.platform, botId: bot.id }, message)
-          await bot.sendPrivateMessage(message.userId, '已绑定此机器人。')
-        }
+        if (!fromAdapter || message.type !== 'private' || !pairing?.hasManualTicket(bot.platform, bot.id, bot.selfId)) return
+        const scope = { platform: bot.platform, botId: bot.id }
+        if (filter.membership(bot, message) === 'blacklisted')
+          return privateNotice(bot, message, '绑定主人失败，发送者在黑名单中')
+        if (!(directory.authority(scope, message) > 0))
+          return privateNotice(bot, message, '绑定主人失败，请检查身份目录是否就绪及发送者权限')
+        if (!pairing.redeem(bot.platform, bot.id, bot.selfId, message.userId, code))
+          return privateNotice(bot, message, '绑定主人未通过，请检查发送账号并使用本实例最新的有效验证码')
+        log.info?.(`绑定主人成功 · ${bot.platform}/${bot.id}`)
+        await directory.observe(scope, message)
+        await bot.sendPrivateMessage(message.userId, '已绑定此机器人。')
         return
       }
       if (!hasOwner(bot)) return privateNotice(bot, message, '请先使用验证码绑定主人')

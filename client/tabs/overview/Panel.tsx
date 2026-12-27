@@ -1,6 +1,8 @@
 import { platformSearch } from '../../core/canvas.ts'
 import { adapterLabel } from '../../core/ui/adapter-label.ts'
 import React from '../../core/ui/react.ts'
+import { Dialog } from '../../affectui/Dialog.tsx'
+import { needsOwner, OwnerVerification } from '../bots/OwnerVerification.tsx'
 import { Button } from '../../openaffectui/ui/Button.tsx'
 import {
   buildBotMoodRows, onlineOwnersForBot, writeStoredMoodBotKey, type BotMoodRow, type BotOwnerOption,
@@ -30,18 +32,21 @@ export function Overview({
   lastSyncAt,
   onAddBot,
   reloadAccounts,
+  dirty = false,
   overviewMode = 'ambient',
   overviewVisit = 0,
 }) {
   const [draft, setDraft] = useState('')
   const [compose, setCompose] = useState(false)
   const [moodKey, setMoodKey] = useState('')
+  const [binding, setBinding] = useState(null as BotMoodRow | null)
   const ambient = overviewMode === 'ambient'
   const updateNotes = useUpdateNotes({ st, toast }, !ambient)
   useEffect(() => {
     if (compose) void reload?.()
     setCompose(false)
     setMoodKey('')
+    setBinding(null)
   }, [overviewVisit, ambient])
   const cfg = st.config
   const moodEnabled = modOn(st, 'mood')
@@ -162,6 +167,18 @@ export function Overview({
         />
       ) : <Fragment>
       {selectedMood && moodEnabled && <BotMoodDialog row={selectedMood} close={() => setMoodKey('')} />}
+      {binding && (
+        <Dialog open data-oa-dialog="" width={520} title="绑定主人" closeLabel="关闭"
+          onOpenChange={open => { if (!open) setBinding(null) }}>
+          {dirty ? <p role="status">请先保存或放弃当前修改，避免覆盖新绑定的主人名单。</p> : (
+            <OwnerVerification account={binding.connection} toast={toast} inline={false}
+              reloadAccounts={async () => {
+                await reloadAccounts()
+                setBinding(current => current === binding ? null : current)
+              }} />
+          )}
+        </Dialog>
+      )}
       <div className="canvas-dashboard">
         <section className="window-card version-summary">
           <h3>版本更新</h3>
@@ -202,18 +219,14 @@ export function Overview({
                     const pickedKey = selectedOwners[row.key]
                     const selectedOwner =
                       owners.find((item) => item.key === pickedKey) || owners[0] || null
-                    const pokeDisabledReason = row.isDisabled
-                      ? '机器人已停用'
-                      : !row.isOnline
-                        ? '机器人当前离线'
-                        : !selectedOwner
-                          ? '绑定主人后可主动私聊'
-                          : ''
+                    const canBind = row.isOnline && row.connection && needsOwner(row.connection, cfg)
+                    const showPurpose = purposeEnabled && row.platform !== 'sandbox' && (selectedOwner || !canBind)
                     const resetDisabledReason = row.isDisabled
                       ? '机器人已停用'
                       : !row.isOnline
                         ? '机器人当前离线'
                         : ''
+                    const pokeDisabledReason = resetDisabledReason || (!selectedOwner ? '正在核对机器人账号' : '')
                     const moodLevel = row.mood.value
                     const moodTitle = [
                       `${row.displayName} · ${row.mood.label}（${moodLevel} / 100）`,
@@ -309,7 +322,14 @@ export function Overview({
                             >
                               {busyKey === 'reset:' + row.key ? '处理中…' : '重新开始会话'}
                             </Btn>
-                            {purposeEnabled && row.platform !== 'sandbox' && <Btn
+                            {canBind && <Btn
+                              small
+                              kind="primary"
+                              disabled={Boolean(busyKey)}
+                              title={'为 ' + row.displayName + ' 绑定主人'}
+                              onClick={() => setBinding(row)}
+                            >待绑定主人</Btn>}
+                            {showPurpose && <Btn
                               small
                               kind="primary"
                               disabled={Boolean(pokeDisabledReason) || Boolean(busyKey)}
@@ -322,7 +342,7 @@ export function Overview({
                               {busyKey === 'fire:' + row.key ? '发送中…' : '主动私聊'}
                             </Btn>}
                           </div>
-                          {purposeEnabled && row.platform !== 'sandbox' && pokeDisabledReason ? (
+                          {showPurpose && pokeDisabledReason ? (
                             <small className="ab-ov-bot-reason">{pokeDisabledReason}</small>
                           ) : null}
                         </div>

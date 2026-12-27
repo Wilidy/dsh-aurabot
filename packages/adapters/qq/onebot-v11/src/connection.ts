@@ -1,10 +1,12 @@
 import type { RecordResolver } from './voice.ts'
 import { OneBotBot } from './bot.ts'
 import { createOneBotClient } from './client.ts'
+import { startOneBotHeartbeat, type GatewayEvent } from './heartbeat.ts'
 import type { VoiceResolver } from '../../../../../src/core/message/element/voice-element.ts'
 
 interface ConnectionOptions {
   id?: string
+  heartbeatSeconds?: number
   expandForwards?: boolean
   imageByPath?: boolean
   endpoint(): { httpUrl: string; wsUrl: string; httpToken: string; wsToken: string }
@@ -28,20 +30,29 @@ export function createOneBotConnection(options: ConnectionOptions) {
   let generation = 0
   let boundAccount: string | undefined
   let verified = false
+  let sendTimeouts = 0
   let wrongAccount = ''
   let login = { uin: '', nickname: '', at: 0 }
-  let pending: unknown[] = []
+  let heartbeat: ReturnType<typeof startOneBotHeartbeat> | undefined
+  let pending: GatewayEvent[] = []
+  const forward = (event: GatewayEvent) => {
+    heartbeat?.observe(event)
+    options.onEvent(event)
+  }
 
   const client = createOneBotClient({
     endpoint: options.endpoint,
     log: options.log,
     onEvent(event) {
-      if (verified) return options.onEvent(event)
+      if (verified) return forward(event)
       if (client.state !== 'connected') return
       if (pending.length === 200) pending.shift()
       pending.push(event)
     },
     onState(state, detail) {
+      sendTimeouts = 0
+      heartbeat?.stop()
+      heartbeat = undefined
       const current = ++generation
       pending = []
       if (state === 'connected') {
@@ -64,10 +75,23 @@ export function createOneBotConnection(options: ConnectionOptions) {
     speak: options.speak,
     recordFile: options.recordFile,
     log: options.log,
-    call: (action, params, opts) =>
-      options.enabled()
-        ? client.call(action, params, opts)
-        : Promise.resolve({ ok: false, simulated: true }),
+    async call(action, params, opts) {
+      if (!options.enabled()) return { ok: false, simulated: true }
+      const current = generation
+      if (!/^send_(?:group_|private_)?msg$/.test(action)) return client.call(action, params, opts)
+      try {
+        const result = await client.call(action, params, opts)
+        if (current === generation) sendTimeouts = 0
+        return result
+      } catch (error) {
+        if (current === generation) {
+          sendTimeouts = /超时|timeout|timed?\s*out/i.test(String(error)) ? sendTimeouts + 1 : 0
+          if (sendTimeouts === 2)
+            options.log.warn(`${options.id || 'OneBot'} · 连续两次发送消息超时，请检查协议端与 QQ 的通信状态。为避免重复发送，未自动补发。`)
+        }
+        throw error
+      }
+    },
   })
 
   async function verify(current: number) {
@@ -97,13 +121,16 @@ export function createOneBotConnection(options: ConnectionOptions) {
     login = { uin, nickname: info.nickname || '', at: Date.now() }
     wrongAccount = ''
     verified = true
+    heartbeat = startOneBotHeartbeat(client, uin, options.heartbeatSeconds, (message) =>
+      options.log.warn(`${options.id || 'OneBot'} · ${message}`),
+    )
     bot.setSelfId(uin, info.nickname)
     bot.markOnline()
     void bot.discoverNativeActions().catch((error) => options.log.debug(String(error)))
     options.onOnline(bot)
     for (const event of pending.splice(0)) {
       if (current !== generation) return
-      options.onEvent(event)
+      forward(event)
     }
     if (current === generation) await options.onReady?.()
   }

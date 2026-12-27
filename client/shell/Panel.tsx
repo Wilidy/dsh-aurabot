@@ -237,6 +237,7 @@ function AurabotPage() {
   const commandEditName = String(tab).startsWith('cmd:') ? tab.slice(4) : ''
   const debugRoute = /^tool-debug:(overview|manage):([^:]+):(.+)$/.exec(String(tab))
   const navTabId = commandEditName || tab === 'commands' || debugRoute ? 'manage'
+    : tab === 'ext:outbound-filter' ? 'security'
     : personaId ? 'character' : tab
 
   const [instanceList, setInstanceList] = useState('')
@@ -263,7 +264,7 @@ function AurabotPage() {
     setReserved, transition, toast, go, rename,
   })
   const {
-    canvas, pathRows, sidebarTabs, activeSidebarId, copyConfiguration, removeConfiguration, renderTabMark,
+    canvas, pathRows, sidebarTabs, copyConfiguration, removeConfiguration, renderTabMark,
   } = sidebar
   const showAppearance = guideReady && (guide === 'appearance' || (guide === 'auto' && !cfg.setupGuideDismissed))
   const checkMigration = guideReady && (showAppearance || guide === 'tour' || guide === 'migration')
@@ -354,7 +355,7 @@ function AurabotPage() {
             canvas={canvas}
             tabs={sidebarTabs}
             route={navTabId}
-            cur={activeSidebarId ? sidebarTabs.find(t => t.id === activeSidebarId) || selected : selected}
+            cur={selected}
             go={go}
             mods={mods}
             rename={rename}

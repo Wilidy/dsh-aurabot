@@ -2,8 +2,69 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate as flush } from 'node:timers/promises'
 import { find, findAll } from '../helpers/panel-render.js'
+import { schemaDefaults, schemaToSettings } from '../../src/core/config/shape/schema.ts'
+import * as outbound from '../../packages/modules/outbound-filter/index.ts'
 
 export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }) {
+  test('运行概览可为指定的在线账号单独绑定主人，不依赖主动私聊插件', async () => {
+    const account = { platform: 'qq', instanceId: 'adapter-onebot', id: 'one', selfId: '123', status: 'online' }
+    const st = {
+      ...minimalSt,
+      config: { ...minimalSt.config, owners: [{ platform: 'qq', botId: 'one', userId: '456', role: 5 }] },
+      connections: [
+        account,
+        { ...account, id: 'two', instanceId: 'adapter-onebot:2', selfId: '789' },
+        { ...account, id: 'three', status: 'offline' },
+        { ...account, id: 'four', selfId: '' },
+      ],
+      modules: [],
+    }
+    const panel = loadPanel()
+    const render = (dirty = false) => panel.render('Overview', { st, overviewMode: 'dashboard', dirty })
+    const buttons = tree => findAll(tree, n => n.type === 'button' && text(n) === '待绑定主人')
+    const initial = render().tree
+    assert.equal(buttons(initial).length, 1)
+    assert.doesNotMatch(text(initial), /正在核对机器人账号|绑定主人后可主动私聊/)
+    st.modules.push({ id: 'purpose', running: 'builtin' })
+    const rows = findAll(render().tree, n => n.props?.className === 'ab-ov-bot-row')
+    assert.match(text(rows[0]), /主动私聊/)
+    assert.match(text(rows[1]), /重新开始会话.*待绑定主人/s)
+    assert.doesNotMatch(text(rows[1]), /主动私聊/)
+    await buttons(rows[1])[0].props.onClick({ currentTarget: {} })
+    assert.match(text(render(true).tree), /请先保存或放弃/)
+    const { tree, raw } = render()
+    assert.match(text(tree), /绑定主人.*正在核对机器人账号/s)
+    assert.equal(find(raw, n => n.props?.account)?.props.account, st.connections[1])
+    find(tree, n => n.props?.['aria-label'] === '关闭').props.onClick()
+    st.config.owners.push({ platform: 'qq', botId: 'two', userId: '456', role: 5 })
+    assert.equal(buttons(render().tree).length, 0)
+  })
+
+  test('安全防护在 SSRF 下方直接显示审查表单，旧入口仍可访问，停用后保留编辑', async () => {
+    const filter = {
+      id: 'outbound-filter', name: outbound.name, usage: outbound.usage, builtin: true,
+      settings: schemaToSettings(outbound.config), defaults: schemaDefaults(outbound.config),
+      enabled: true, running: 'builtin',
+    }
+    minimalSt.modules.push(filter)
+    try {
+      for (const tab of ['security', 'ext:outbound-filter']) {
+        const tree = await readyPanel(tab)
+        const page = find(tree, n => n.type === 'section' && n.props?.['aria-label'] === '安全防护')
+        assert.ok(page)
+        assert.match(text(page), /SSRF 防护.*输出关键词审查.*正则表达式.*AI 编写规则.*测试出站内容/s)
+        assert.equal(findAll(page, n => n.props?.className === 'ab-page-tabs').length, 0)
+        assert.equal(findAll(tree, n => n.props?.['data-tab'] === 'ext:outbound-filter').length, 0)
+        assert.equal(findAll(page, n => n.props?.['aria-label'] === '描述匹配条件').length, 1)
+        assert.ok(find(page, n => n.props?.['aria-label'] === (filter.enabled ? '停用插件' : '启用插件')))
+        filter.enabled = false
+        filter.running = null
+      }
+    } finally {
+      minimalSt.modules.pop()
+    }
+  })
+
   test('首页默认直接聊天，切换运行概览后显示总开关和账号', async () => {
     const panel = loadPanel('overview')
     panel.render()
@@ -169,7 +230,8 @@ export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }
     assert.ok(find(global, n => n.props?.['aria-label'] === '添加配置' && n.type === 'button'))
     assert.doesNotMatch(text(global), /重置全部数据|回退到 V1 版本|导入 V1 数据|V2 框架版本/)
     const backup = await readyPanel('backup')
-    assert.match(text(backup), /历史回滚[\s\S]*V2 测试版[\s\S]*V2 框架版本[\s\S]*导入 V1 数据/)
+    assert.match(text(backup), /历史回滚[\s\S]*V2 框架版本[\s\S]*导入 V1 数据/)
+    assert.doesNotMatch(text(backup), /V2 测试版数据|从 Canvas 导入|导入 Canvas/)
     const actions = find(backup, (node) => node.props?.className === 'ab-maintenance')
     assert.ok(actions)
     assert.match(text(actions), /重置全部数据[\s\S]*回退到 V1 版本/)

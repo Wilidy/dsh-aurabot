@@ -59,7 +59,7 @@ test('QQGateway: 首次握手超过 maxRetries 仍拒绝 connect', async (t) => 
   await assert.rejects(p, /重连 2 次仍失败/)
 })
 
-test('QQGateway: 运行期持续断网不受 maxRetries 限制，指数退避封顶 120s 并在网络恢复后重连', async (t) => {
+test('QQGateway: 运行期断网前十次每五秒重试，此后指数退避封顶一分钟', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const sockets = []
   const logs = []
@@ -92,18 +92,18 @@ test('QQGateway: 运行期持续断网不受 maxRetries 限制，指数退避封
 
   // Simulate prolonged offline period exceeding maxRetries (2) and reaching 120s cap
   failCreate = true
-  sockets[0].emitClose() // retry 1: 1s
-  const expectedDelays = [1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 64_000, 120_000, 120_000]
+  sockets[0].emitClose()
+  const expectedDelays = [...Array(10).fill(5000), 10000, 20000, 40000, 60000]
   for (const ms of expectedDelays) {
     t.mock.timers.tick(ms)
   }
   assert.equal(createCalls, 1 + expectedDelays.length)
-  assert.ok(logs.some((m) => m.includes('120000ms 后第 8 次重连')))
-  assert.ok(logs.some((m) => m.includes('120000ms 后第 9 次重连')))
+  assert.ok(logs.some((m) => m.includes('5000ms 后第 10 次重连')))
+  assert.ok(logs.some((m) => m.includes('60000ms 后第 15 次重连')))
 
   // Network returns on the next retry -> resumes cleanly
   failCreate = false
-  t.mock.timers.tick(120_000)
+  t.mock.timers.tick(60_000)
   const recovered = sockets.at(-1)
   recovered.push({ op: QQ_OP.HELLO, d: { heartbeat_interval: 30_000 } })
   await flushMicrotasks()
@@ -166,7 +166,7 @@ test('QQGateway: 连续 2 次心跳无 ACK 触发心跳超时重连，收到 ACK
   assert.deepEqual(downs, ['心跳超时'])
   assert.equal(sockets[0].closed, true)
 
-  t.mock.timers.tick(1_000)
+  t.mock.timers.tick(5_000)
   assert.equal(sockets.length, 2)
 })
 
@@ -215,13 +215,13 @@ test('QQGateway: 运行期获取 token 失败或发送心跳抛错自动调度�
 
   // Next reconnect fails token fetch -> schedules another reconnect instead of stalling
   failToken = true
-  t.mock.timers.tick(1_000)
+  t.mock.timers.tick(5_000)
   sockets[1].push({ op: QQ_OP.HELLO, d: { heartbeat_interval: 10_000 } })
   await flushMicrotasks()
   assert.deepEqual(downs, ['心跳发送失败', '获取 token 失败'])
 
   failToken = false
-  t.mock.timers.tick(2_000)
+  t.mock.timers.tick(5_000)
   assert.equal(sockets.length, 3)
 })
 
@@ -262,10 +262,10 @@ test('运行期重连没有收到 HELLO 或 RESUMED 时继续退避，关闭后�
   sockets[0].push({ op: QQ_OP.DISPATCH, s: 1, t: 'READY', d: { session_id: 'one' } })
   await ready
   sockets[0].emitClose()
-  t.mock.timers.tick(1000)
+  t.mock.timers.tick(5000)
   t.mock.timers.tick(1500)
   assert.equal(sockets[1].closed, true)
-  t.mock.timers.tick(2000)
+  t.mock.timers.tick(5000)
   sockets[2].push({ op: QQ_OP.HELLO, d: { heartbeat_interval: 30000 } })
   await flushMicrotasks()
   assert.equal(sockets[2].sent[0].op, QQ_OP.RESUME)

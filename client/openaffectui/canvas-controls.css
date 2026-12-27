@@ -30,10 +30,12 @@
   min-width: 0;
   border: none;
   flex: none;
+  background: color-mix(in srgb, var(--ink) 51%, var(--canvas));
   touch-action: pan-y;
   user-select: none;
   transition: background-color .24s var(--ab-ease), opacity .17s;
 }
+.ab-root[data-scheme] .ab-switch.sw.on {background: var(--acc-fill)}
 .ab-root[data-scheme] .ab-switch.sw::after {content: none}
 .ab-root[data-scheme] .ab-switch.sw .sw-track {
   display: block;
@@ -56,9 +58,27 @@
   box-shadow: 0 1px 3px rgb(0 0 0 / .18);
   transform: translateX(0);
   translate: none;
-  transition: transform .34s cubic-bezier(.22,1.17,.36,1), scale .2s var(--ab-spring);
+  transition: transform .34s cubic-bezier(.22,1.17,.36,1), scale .2s var(--ab-spring),
+    background-color .18s var(--ab-ease);
 }
-.ab-root[data-scheme] .ab-switch.sw.on .sw-knob {transform: translateX(calc(100cqw - 100%))}
+.ab-root[data-scheme] .ab-switch.sw.on .sw-knob {
+  background: var(--acc-ink);
+  transform: translateX(calc(100cqw - 100%));
+}
+.ab-root[data-scheme] .ab-switch.sw .sw-knob::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  width: 42%;
+  height: 23%;
+  border: solid var(--acc-fill);
+  border-width: 0 0 2px 2px;
+  transform: translate(-50%, -50%) rotate(-45deg);
+  opacity: 0;
+  transition: opacity .14s;
+}
+.ab-root[data-scheme] .ab-switch.sw.on .sw-knob::after {opacity: 1}
 .ab-root[data-scheme] .ab-switch.sw:active:not(:disabled) .sw-knob {scale: 1.16 .94}
 .ab-root[data-scheme] .ab-switch.sw[data-held] .sw-knob {
   transition: scale .1s;

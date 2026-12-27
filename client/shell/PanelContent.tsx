@@ -6,7 +6,7 @@ import { PageEdits } from '../core/ui/page-edits.ts'
 import { PluginControls } from '../core/ui/reset-settings.ts'
 import { timeAgo } from '../core/ui/format.ts'
 import { TabBoundary } from '../core/nav.ts'
-import { Btn, FieldDefaults, FieldSaved, Seg, cx } from '../core/ui/ui.ts'
+import { Btn, FieldDefaults, FieldSaved, cx } from '../core/ui/ui.ts'
 import { AccountCards } from '../tabs/bots/client.ts'
 import { AdapterOwnerNotice, needsOwner } from '../tabs/bots/OwnerVerification.tsx'
 import { PluginUsage } from '../tabs/system/plugin-usage.ts'
@@ -30,7 +30,7 @@ export function PanelContent({
   } = page
   const { onModuleChange, probeService, reloadAccounts, changePlugin } = actions
   const {
-    canvas, currentRow, pathView, runtimeHint, sidebarTabs, relatedTabs, copyConfiguration,
+    canvas, currentRow, pathView, runtimeHint, sidebarTabs, copyConfiguration,
     removeConfiguration, openPlugin, renderTabMark,
   } = sidebar
   const props = {
@@ -52,6 +52,21 @@ export function PanelContent({
     setMemoryView: pickMemoryView,
   }
 
+  const pluginControls = (mod, title, instance = undefined) => (
+    <PluginControls
+      {...props}
+      canvas={canvas}
+      rename={rename}
+      title={title}
+      key={mod.id + '@' + (instance || '')}
+      copyConfiguration={copyConfiguration}
+      removeConfiguration={removeConfiguration}
+      mod={mod}
+      instance={instance}
+    />
+  )
+  const filterTab = curTab.id === 'security' && page.navTabs.find(t => t.id === 'ext:outbound-filter')
+  const filter = filterTab && mods.find(m => m.id === filterTab.ext)
   const usage = !curTab.page && pageMod?.usage && (
     <PluginUsage
       go={go}
@@ -127,32 +142,15 @@ export function PanelContent({
                   <span className="ab-debug-name">{debugRoute[3]}</span>
                 </>
               ) : (
-                relatedTabs ? relatedTabs[0][1] : adapterTitle?.length === 2 ? (
+                adapterTitle?.length === 2 ? (
                   <>{adapterTitle[0]}<span className="ab-adapter-account">{adapterTitle[1]}</span></>
                 ) : pageTitle
               )}
             </h2>
             {(folderId || curTab.id === 'global') && <GroupActions canvas={canvas} root={!folderId} />}
-            {pageMod && (
-              <PluginControls
-                canvas={canvas}
-                rename={rename}
-                title={pageTitle}
-                key={pageMod.id + '@' + (curTab.instance || '')}
-                copyConfiguration={copyConfiguration}
-                removeConfiguration={removeConfiguration}
-                mod={pageMod}
-                instance={curTab.instance}
-                {...props}
-              />
-            )}
+            {pageMod && pluginControls(pageMod, pageTitle, curTab.instance)}
           </div>
         )}
-        {relatedTabs && <div className="ab-page-tabs">
-          <Seg sliding value={curTab.id} tabs={{ label: relatedTabs[0][1] + '设置' }}
-            options={relatedTabs.map(([value, label]) => ({ value, label }))}
-            onChange={id => { if (curTab.id !== id) void go(id) }} />
-        </div>}
         {!curTab.page && !commandEditName && !debugRoute && (
           <div key={'capabilities:' + curTab.id} className="ab-capabilities">
             <CapabilityNotice
@@ -244,6 +242,10 @@ export function PanelContent({
                 <PageView
                   {...props}
                   usage={usage}
+                  outboundSettings={filter && (
+                    <ExtPage {...props} mod={filter.id} canvas={canvas}
+                      header={{ title: filterTab.pageTitle, actions: pluginControls(filter, filterTab.pageTitle) }} />
+                  )}
                   {...(page.personaId && { personaId: page.personaId })}
                   backupPreview={curTab.id === 'backup' ? backupPreview : undefined}
                   triggerFieldSpotlight={triggerFieldSpotlight}

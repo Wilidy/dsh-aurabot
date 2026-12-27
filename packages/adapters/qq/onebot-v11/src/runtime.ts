@@ -15,9 +15,11 @@ import { inboundOf, isMessageEvent } from './inbound.ts'
 import type { OneBotBot } from './bot.ts'
 import { createWarmup } from './warmup.ts'
 import { registerOneBotPanel } from './panel.ts'
+import { heartbeatSetting } from '../../../heartbeat.ts'
 
 export interface OneBotRuntimeConfig {
   connectionMode?: 'external' | 'notrainmeow'
+  heartbeatSeconds?: number
   expandForwards?: boolean
   imageTransport?: 'auto' | 'path' | 'upload'
   wsUrl?: string
@@ -42,6 +44,7 @@ export function createOneBotSchema(opts?: { wsDefault?: string; selfIdHint?: str
       .title('正向 WebSocket 地址')
       .description('Docker 分容器部署时，可将 ws://onebot:3001 中的服务名和端口替换为实际值。'),
     wsToken: Schema.string().role('secret').description('WebSocket 访问令牌'),
+    heartbeatSeconds: heartbeatSetting('每隔 1～30 秒检查一次网关状态。连续两次异常时自动重连，不会发送聊天消息。'),
     httpEnabled: Schema.boolean().default(false).description('使用 HTTP 接口'),
     httpUrl: Schema.string()
       .default('http://127.0.0.1:3000')
@@ -160,6 +163,7 @@ export function applyOneBotAdapter(
       const ready = Promise.withResolvers<OneBotBot>()
       const conn = createOneBotConnection({
         id: botId,
+        heartbeatSeconds: activeConfig.heartbeatSeconds,
         expandForwards: activeConfig.expandForwards,
         imageByPath:
           activeConfig.imageTransport === 'upload'

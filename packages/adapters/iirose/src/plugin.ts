@@ -8,6 +8,7 @@ import type { Element } from '../../../../src/types/core/element.ts'
 import type { Message, MessageQuery } from '../../../../src/types/adapter/bot.ts'
 import { Schema } from '../../../../src/core/config/shape/schema.ts'
 import { MessagingBot, fallback, subscribe } from '../../messaging.ts'
+import { heartbeatMs, heartbeatSetting } from '../../heartbeat.ts'
 import type { PluginContext } from '../../../../src/types/plugin/ctx.ts'
 
 export const name = 'adapter-iirose'
@@ -25,14 +26,15 @@ export const config = Schema.object({
   botStatus: Schema.union('n0123456789abcdef'.split('')).default('n'),
   signature: Schema.string().default('Powered by AuraBot'),
   color: Schema.string().default('#311fba').role('color'),
-  keepAliveEnable: Schema.boolean().default(true),
+  keepAliveEnable: Schema.boolean().default(true).description('启用心跳保活'),
+  heartbeatSeconds: heartbeatSetting('定期发送蔷薇花园保活包。').visibleWhen('keepAliveEnable'),
   loginRequestTimeout: Schema.number().default(60),
   timeout: Schema.number()
     .min(1000)
     .max(30000)
     .default(15000)
     .description('WebSocket 握手超时（毫秒）'),
-  maxRetryInterval: Schema.number().default(30),
+  maxRetryInterval: Schema.number().min(1).default(1).description('最大重连间隔（分钟）'),
   silentRetry: Schema.boolean().default(true).description('重连时减少日志'),
   debugMode: Schema.boolean().default(false).description('记录连接状态'),
   deleteMessageDelay: Schema.natural().default(1500).description('撤回消息前等待的毫秒数'),
@@ -364,10 +366,11 @@ export async function apply(ctx: PluginContext, cfg) {
             runtime.statusChanged?.()
           },
           cfg.loginRequestTimeout * 1000,
-          cfg.maxRetryInterval * 60000,
+          (cfg.maxRetryInterval || 1) * 60000,
           cfg.keepAliveEnable ? (ws) => ws.send(new Uint8Array()) : undefined,
           3,
           cfg.timeout || 15000,
+          heartbeatMs(cfg.heartbeatSeconds),
         )
         return bot
       },

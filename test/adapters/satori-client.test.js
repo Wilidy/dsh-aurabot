@@ -99,6 +99,49 @@ test('掉线后自动重连，并带上一次收到的 sn 做会话恢复', asyn
   client.close()
 })
 
+test('Satori 心跳丢失后自动重连，重连握手卡住也能继续尝试', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 10000 })
+  FakeSocket.instances.length = 0
+  let beat
+  const client = new SatoriClient({
+    endpoint: 'http://localhost:5140', webSocketImpl: FakeSocket, log: silentLog,
+    heartbeatMs: 1000,
+    timers: { setInterval(fn, ms) {
+      assert.equal(ms, 1000)
+      beat = fn
+      return () => { beat = null }
+    } },
+  })
+  t.after(() => client.close())
+  const ready = client.connect()
+  await Promise.resolve()
+  const first = FakeSocket.instances[0]
+  first.receive({ op: 4, body: { logins: [{ user: { id: '42' } }] } })
+  await ready
+  t.mock.timers.tick(1000)
+  beat()
+  assert.equal(first.sent.at(-1).op, 1)
+  first.receive({ op: 2 })
+  t.mock.timers.tick(2000)
+  beat()
+  assert.equal(client.connected, true)
+  t.mock.timers.tick(1000)
+  beat()
+  assert.equal(client.connected, false)
+  assert.equal(beat, null)
+  t.mock.timers.tick(5000)
+  assert.equal(FakeSocket.instances.length, 2)
+  await Promise.resolve()
+  t.mock.timers.tick(15000)
+  assert.ok(FakeSocket.instances[1].closed)
+  t.mock.timers.tick(5000)
+  assert.equal(FakeSocket.instances.length, 3)
+  client.close()
+  await Promise.resolve()
+  t.mock.timers.tick(60000)
+  assert.equal(FakeSocket.instances.length, 3)
+})
+
 test('事件翻成 InboundMessage：私聊、群聊、元素树都对', () => {
   const direct = []
   const bot = { rememberDirect: (userId, channelId) => direct.push([userId, channelId]) }

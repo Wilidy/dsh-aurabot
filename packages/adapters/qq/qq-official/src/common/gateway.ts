@@ -1,4 +1,5 @@
 import { standaloneTimers } from '../../../../../../src/core/module/kernel/scheduler.ts'
+import { reconnectDelay } from '../../../../heartbeat.ts'
 import type { AdapterRuntime } from '../../../../../../src/types/adapter/adapter.ts'
 
 export const QQ_OP = {
@@ -248,7 +249,9 @@ export class QQGateway {
       return
     }
     this.retries += 1
-    const delay = Math.min(120_000, 1_000 * 2 ** Math.min(this.retries - 1, 7))
+    const delay = this.readyReject
+      ? Math.min(120_000, 1_000 * 2 ** Math.min(this.retries - 1, 7))
+      : reconnectDelay(this.retries)
     this.options.log?.(`QQ 网关${reason}，${delay}ms 后第 ${this.retries} 次重连`)
     this.reconnectTimer = setTimeout(() => {
       if (!this.closed) this.open()

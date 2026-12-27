@@ -62,7 +62,7 @@ export function createMessaging(environment: AppEnvironment) {
     () => app.hub?.recheckTasks?.(),
   )
   const botProfiles = createBotProfiles()
-  const pairing = createOwnerPairing(getConfig, setConfig)
+  const pairing = createOwnerPairing(getConfig, setConfig, logger.child('owner').info)
   const gateway = createChatGateway({
     directory,
     ctx,

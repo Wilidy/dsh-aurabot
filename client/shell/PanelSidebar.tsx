@@ -69,7 +69,8 @@ export function createPanelSidebar({
     if (id === 'model') return !settingsEqual(normDraft.ext?.llm, normBase.ext?.llm)
     if (id === 'connect' && (!settingsEqual(normDraft.files?.dirs, normBase.files?.dirs) ||
         normDraft.files?.folderEnabled !== normBase.files?.folderEnabled)) return true
-    if (id === 'security' && normDraft.group?.ownerTools !== normBase.group?.ownerTools) return true
+    if (id === 'security' && (normDraft.group?.ownerTools !== normBase.group?.ownerTools ||
+      !settingsEqual(normDraft.ext?.['outbound-filter'], normBase.ext?.['outbound-filter']))) return true
     if (id === 'group') {
       const chatFields = ({ group, files, chatRooms, chat, forward, media }: Record<string, any>) => {
         const { ownerTools, ...policy } = group || {}
@@ -147,16 +148,8 @@ export function createPanelSidebar({
       : disabledPage ? '请先启用当前实例。'
         : !contributions?.running ? '当前实例尚未运行。' : ''
   const pathRows = pathView && (folderId ? pathView.breadcrumbs.slice(0, -1) : pathView.breadcrumbs)
-  const tabGroup = (id: string) =>
-    canvas.tree?.instances.find(row => row.moduleId === pagePlugin(id) && !row.instance)?.groupId
-      ?? canvas.tree?.rootId
-  const pairs = [
-    [['security', '安全防护'], ['ext:outbound-filter', '输出关键词审查']],
-  ].filter(pair => pair.every(([id]) => navTabs.some(t => t.id === id)) &&
-    tabGroup(pair[0][0]) === tabGroup(pair[1][0]))
-  const sidebarTabs = navTabs.filter(t => !(t.page && isLocalSandboxPage(t.page)) && !t.id.startsWith('folder:') && !pairs.some(pair => pair[1][0] === t.id))
-  const relatedTabs = pairs.find(pair => pair.some(([id]) => curTab.id === id))
-  const activeSidebarId = relatedTabs?.[0][0]
+  const sidebarTabs = navTabs.filter(t => !(t.page && isLocalSandboxPage(t.page)) &&
+    !t.id.startsWith('folder:') && t.id !== 'ext:outbound-filter')
   const instanceRequest = (mod) => {
     const instance = mod.instance || ''
     const row = canvas.tree?.instances.find(r => r.moduleId === mod.id && r.instance === instance)
@@ -277,7 +270,7 @@ export function createPanelSidebar({
     )
   }
   return {
-    canvas, currentRow, pathView, runtimeHint, pathRows, sidebarTabs, relatedTabs, activeSidebarId,
+    canvas, currentRow, pathView, runtimeHint, pathRows, sidebarTabs,
     copyConfiguration, removeConfiguration, openPlugin, renderTabMark,
   }
 }

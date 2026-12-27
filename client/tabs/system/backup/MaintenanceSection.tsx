@@ -4,7 +4,6 @@ import { WelcomeMigration } from '../../../shell/WelcomeMigration.tsx'
 import { SourceUpgrade } from '../../../core/ui/FrameworkUpdate.tsx'
 import { VersionDialog } from '../../../core/ui/VersionDialog.tsx'
 import { HistoryRollback, ResetData, MaintenanceActions } from '../../global/Maintenance.tsx'
-import { BetaResidue } from '../../global/BetaResidue.tsx'
 
 export function MaintenanceSection({ st, toast, reloadAccounts, dirty }) {
   const [importing, setImporting] = useState(false)
@@ -12,7 +11,6 @@ export function MaintenanceSection({ st, toast, reloadAccounts, dirty }) {
   return (
     <>
       <HistoryRollback toast={toast} />
-      <BetaResidue dirty={dirty} toast={toast} />
       {st.sourceCheckout ? (
         <>
           <ResetData toast={toast} disabled={false} />
@@ -28,7 +26,7 @@ export function MaintenanceSection({ st, toast, reloadAccounts, dirty }) {
           <MaintenanceActions toast={toast} />
           <Card
             title="V2 框架版本"
-            desc="升级到 Dive 前，请先导出完整 ZIP。Dive 使用独立目录，升级后可在「备份」中导入 Canvas 数据。这里只切换框架版本。要恢复数据，请使用上方的历史回滚。可从 GitHub Releases 选择可用版本。V2 正式版和 Candy 均保留，Beta 只保留最新版。重装不包含发版后的提交。要获取最新改动，请在「概览」检查开发版更新。请先备份。"
+            desc="切换框架版本前请先备份。切换版本不会迁移数据，要恢复数据请使用上方的历史回滚。可从 GitHub Releases 选择可用版本。V2 正式版和 Candy 均保留，Beta 只保留最新版。重装不包含发版后的提交。要获取最新改动，请在「概览」检查开发版更新。"
           >
             <Btn onClick={() => setVersions(true)}>选择版本</Btn>
           </Card>

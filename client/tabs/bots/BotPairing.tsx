@@ -223,14 +223,14 @@ export function BindOwner({ row, owners, toast, reload, onBoundChange = undefine
       </>}
       {manual && activeTicket && (
         <div className="ab-note" role="status">
-          机器人已上线，请将此验证码私聊发送给机器人以绑定主人（五分钟有效）
+          请在 5 分钟内将验证码私聊发给机器人。此码仅绑定当前实例，同一账号的其他实例需分别生成并发送验证码。
           <code style={{ display: 'block', userSelect: 'all' }}>{ticket.code}</code>
         </div>
       )}
       {hasOwner ? (
         <small>主人可以在已放行的会话中授权管理员、管理名单。</small>
       ) : (
-        <div className="ab-bind-actions">
+        <div className="ab-flex">
           {manual && activeTicket && <Btn small kind="primary" disabled={busy}
             onClick={() => copy(ticket.code, toast, '验证码已复制，请私聊发送给机器人')}>复制验证码</Btn>}
           {!manual && activeTicket && <Btn kind="primary" small disabled={busy || !code.trim()} onClick={() => bind('verify')}>验证并绑定</Btn>}
