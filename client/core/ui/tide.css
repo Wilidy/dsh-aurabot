@@ -250,12 +250,16 @@
 .ab-root[data-scheme] .ab-capabilities {display: grid;grid-template-columns: repeat(auto-fit,minmax(min(100%,236px),1fr));gap: 12px}
 .ab-root[data-scheme] .ab-capability-note :is(li,ul,details) {min-width: 0;max-width: 100%}
 .ab-root[data-scheme] .ab-capabilities:not(:empty) {margin-bottom: 20px}
-.ab-root[data-scheme] .ab-capability-note {margin: 0}
+.ab-root[data-scheme] .ab-capability-note {margin: 0;min-width: 0}
+.ab-root .ab-capability-group {padding-block: 10px;overflow-wrap: anywhere}
+.ab-root .ab-capability-group + .ab-capability-group {border-top: 1px solid var(--t-line)}
+.ab-root .ab-capability-group > .ab-muted {display: inline-block;font-size: .9em}
+.ab-root .ab-capability-group code {white-space: normal;overflow-wrap: anywhere}
 .ab-root[data-scheme] .ab-capability-note ul {display: flex;flex-wrap: wrap;gap: 6px;margin-top: 8px}
 .ab-root[data-scheme] .ab-capability-note code {padding: 2px 8px;border-radius: 6px;background: var(--surface);border: 1px solid var(--t-line);font: 12px/1.6 var(--ab-font)}
 .ab-root[data-scheme] .ab-savebar-anchor {
-  position: sticky;top: 0;z-index: 55;flex: none;align-self: stretch;width: 100%;height: 0;overflow: visible;
-  margin: 0;padding: 14px 0 0;box-sizing: border-box;
+  position: absolute;inset: 10px 0 auto;z-index: 55;overflow: visible;
+  margin: 0;padding: 0 10px;box-sizing: border-box;
   display: flex;justify-content: center;align-items: flex-start;pointer-events: none;
 }
 .ab-root[data-scheme] .ab-savebar {

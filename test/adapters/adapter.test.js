@@ -112,7 +112,7 @@ test('ctx.adapter：模块卸载时自动断开', async () => {
     },
     settings: () => ({}),
   }
-  const ctx = createPluginContext(api, {
+  const ctx = await createPluginContext(api, {
     startAdapter: (spec, config) => startAdapter(registry, spec, config, rt),
   })
   const handle = await ctx.adapter(

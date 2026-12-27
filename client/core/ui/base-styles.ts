@@ -1,5 +1,6 @@
 import accents from '../../../src/core/config/appearance.css'
 import { affectBase, affectControls } from '../../openaffectui/core-styles.ts'
+import buttonHints from './button-hints.css'
 import brandMark from './brand-mark.css'
 import base from './base-styles.css'
 import guide from './guide.css'
@@ -50,6 +51,7 @@ export const CSS = [
   canvasPanels,
   canvasNavigation,
   canvasResponsive,
+  buttonHints,
   visuals,
   affectControls,
   motion,

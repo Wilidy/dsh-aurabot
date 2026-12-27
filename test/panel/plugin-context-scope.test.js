@@ -25,19 +25,19 @@ function fakeBot(id, platform = 'qq') {
   }
 }
 
-function contextWith(bots, extras = {}) {
+async function contextWith(bots, extras = {}) {
   const api = { onDispose: () => () => {}, settings: () => ({}), on: () => () => {} }
   const pipeline = new Pipeline()
-  return { ctx: createPluginContext(api, { bots, pipeline, ...extras }), pipeline }
+  return { ctx: await createPluginContext(api, { bots, pipeline, ...extras }), pipeline }
 }
 
-test('ctx.bots 支持下标、按实例查询和列举，根和子上下文只公开复数入口', () => {
+test('ctx.bots 支持下标、按实例查询和列举，根和子上下文只公开复数入口', async () => {
   const registry = new BotRegistry()
   const first = fakeBot('1001')
   const second = fakeBot('1002')
   registry.add(first)
   registry.add(second)
-  const { ctx } = contextWith(createBotsAccessor(registry))
+  const { ctx } = await contextWith(createBotsAccessor(registry))
 
   assert.equal('bot' in ctx, false)
   assert.equal('bot' in ctx.platform('qq'), false)
@@ -50,13 +50,13 @@ test('ctx.bots 支持下标、按实例查询和列举，根和子上下文只�
   )
 })
 
-test('ctx.bots 数组查询按当前平台与登录号查找，跟随账号替换', () => {
+test('ctx.bots 数组查询按当前平台与登录号查找，跟随账号替换', async () => {
   const registry = new BotRegistry()
   const first = fakeBot('instance-a', 'nextchat')
   first.selfId = 'login'
   registry.add(first)
   registry.add({ ...first, platform: 'qq' })
-  const { ctx } = contextWith(createBotsAccessor(registry))
+  const { ctx } = await contextWith(createBotsAccessor(registry))
   const scoped = ctx.platform('nextchat').bots
   const matches = (b) => b.platform === 'nextchat' && b.selfId === 'login'
   assert.equal(ctx.bots.find(matches), ctx.bots.get(first.id, first.platform))
@@ -73,9 +73,9 @@ test('ctx.bots 数组查询按当前平台与登录号查找，跟随账号替�
   assert.equal(find(matches).id, 'instance-b')
 })
 
-test('ctx.bots resolves scoped indices and platform login keys', () => {
+test('ctx.bots resolves scoped indices and platform login keys', async () => {
   const registry = new BotRegistry()
-  const { ctx } = contextWith(createBotsAccessor(registry))
+  const { ctx } = await contextWith(createBotsAccessor(registry))
   const scoped = ctx.platform('nextchat')
   assert.equal(scoped.bots[0], undefined)
   const make = (platform, id, selfId, status) =>
@@ -115,7 +115,7 @@ test('ctx.bots resolves scoped indices and platform login keys', () => {
 
 test('a context with a single fallback bot also supports scoped index access', async () => {
   const fallback = fakeBot('42', 'nextchat')
-  const { ctx } = contextWith(undefined, { bot: fallback })
+  const { ctx } = await contextWith(undefined, { bot: fallback })
   assert.equal(ctx.bots[0].selfId, '42')
   assert.equal(ctx.platform('qq').bots[0], ctx.bots[0])
   await ctx.bots[0].sendPrivateMessage('room', 'ok')
@@ -126,7 +126,7 @@ test('ctx.broadcast 按 Target 逐个发，单条失败不影响其它条', asyn
   const registry = new BotRegistry()
   const qq = fakeBot('1001', 'qq')
   registry.add(qq)
-  const { ctx } = contextWith(createBotsAccessor(registry))
+  const { ctx } = await contextWith(createBotsAccessor(registry))
 
   const results = await ctx.broadcastTo(
     [
@@ -151,7 +151,7 @@ test('ctx.broadcast 按 Target 逐个发，单条失败不影响其它条', asyn
 })
 
 test('ctx.platform 只收本平台的消息，指令不匹配时继续往下走', async () => {
-  const { ctx, pipeline } = contextWith(undefined)
+  const { ctx, pipeline } = await contextWith(undefined)
   ctx.platform('qq').command('ping', async () => 'qq-pong')
   pipeline.onLlm(async () => 'llm')
 
@@ -172,7 +172,7 @@ test('同 ID 的 Bot 按平台定位，指定实例缺失时广播不会改投�
   const discord = fakeBot('42', 'discord')
   registry.add(telegram)
   registry.add(discord)
-  const { ctx } = contextWith(createBotsAccessor(registry))
+  const { ctx } = await contextWith(createBotsAccessor(registry))
   const target = { platform: 'discord', botId: '42', type: 'channel', id: 'channel' }
   assert.equal(ctx.bots.get('42'), undefined)
   assert.equal(ctx.bots['discord:42'], ctx.bots.get('42', 'discord'))
@@ -220,7 +220,7 @@ test('多账号投递保留元素，拒绝无类型目标、离线账号与作�
     offline = { ...fakeBot('bob', 'matrix'), status: 'offline' }
   registry.add(active)
   registry.add(offline)
-  const { ctx } = contextWith(createBotsAccessor(registry))
+  const { ctx } = await contextWith(createBotsAccessor(registry))
   const target = { platform: 'matrix', botId: 'alice', type: 'channel', id: '!1:example' }
   const tree = [{ type: 'img', attrs: { src: 'fixture' } }]
   assert.equal('sendTo' in ctx, false)
@@ -233,7 +233,7 @@ test('多账号投递保留元素，拒绝无类型目标、离线账号与作�
 })
 
 test('ctx.guild / ctx.private 收窄会话类型，中间件不放行时直接 next', async () => {
-  const { ctx, pipeline } = contextWith(undefined)
+  const { ctx, pipeline } = await contextWith(undefined)
   const hits = []
   ctx.private().middleware(
     async () => {
@@ -255,11 +255,11 @@ test('ctx.guild / ctx.private 收窄会话类型，中间件不放行时直接 n
   assert.deepEqual(hits, ['private', 'guild-900'])
 })
 
-test('ctx.platform 过滤会话并共享机器人集合', () => {
+test('ctx.platform 过滤会话并共享机器人集合', async () => {
   const registry = new BotRegistry()
   registry.add(fakeBot('1001', 'qq'))
   registry.add(fakeBot('2002', 'discord'))
-  const { ctx } = contextWith(createBotsAccessor(registry))
+  const { ctx } = await contextWith(createBotsAccessor(registry))
 
   assert.deepEqual(
     ctx
@@ -271,18 +271,18 @@ test('ctx.platform 过滤会话并共享机器人集合', () => {
   assert.equal(ctx.platform('discord').bots.get('1001').platform, 'qq')
 })
 
-test('ctx.root.config 每次读都是最新值，不是加载时快照', () => {
+test('ctx.root.config 每次读都是最新值，不是加载时快照', async () => {
   let config = { enabled: false }
-  const { ctx } = contextWith(undefined, { rootConfig: () => config })
+  const { ctx } = await contextWith(undefined, { rootConfig: () => config })
   assert.equal(ctx.root.config.enabled, false)
   config = { enabled: true }
   assert.equal(ctx.root.config.enabled, true)
 })
 
-test('ctx.emit 转给模块总线', () => {
+test('ctx.emit 转给模块总线', async () => {
   const events = []
   const api = { emit: (event, ...args) => events.push([event, ...args]), onDispose: () => () => {} }
-  const ctx = createPluginContext(api)
+  const ctx = await createPluginContext(api)
   ctx.emit('my-event', 1, 2)
   assert.deepEqual(events, [['my-event', 1, 2]])
 })
@@ -292,7 +292,7 @@ test('scoped contexts retain global bot native methods and broadcast', async () 
   raw.internal = { 发朋友圈: async ({ text }) => text }
   const registry = new BotRegistry()
   registry.add(wrapAdapterBot(raw, { allowed: () => true, log: assert.fail }))
-  const { ctx } = contextWith(createBotsAccessor(registry))
+  const { ctx } = await contextWith(createBotsAccessor(registry))
   const bot = ctx.platform('demo').bots.get('a')
   assert.equal(await bot.internal.发朋友圈({ text: 'hi' }), 'hi')
   await ctx.private().bots.get('a').broadcast(['group'], 'ok')

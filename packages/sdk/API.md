@@ -1005,7 +1005,11 @@ return function Panel() {
 
 建议每个主题同时提供深浅配色。将另一种模式的完整配置放在同一方案的 `alternate` 字段中（不含 `name`），两者的 `mode` 必须不同。双模式方案自动提供浅色、深色和跟随系统。单模式方案继续使用注册时的模式。
 
+左上角标识可通过 `brand` 自定义。可选的 `name` 和 `subtitle` 各为 1 至 48 个字符，默认显示 AuraBot 和 Canvas。`icon` 为 24 × 24 画布中的 SVG 路径数组，最多 16 层，每层填写 `d` 和六位十六进制色值或 `currentColor` 作为 `fill`。例如 `brand: { name: "小鲸鱼", subtitle: "Canvas", icon: [{ d: "M12 2L22 21H2Z", fill: "currentColor" }] }`。另一模式的 `alternate.brand` 可以只覆盖需要变化的字段。
+
 每个模式可选填 `trim`（细边、控件边框、品牌底色、品牌前景、滑轨，五个空格分隔的十六进制色值）和 `scene`（通过 `ctx.server.get` 提供的本地路径 `/ext/<插件 ID>/theme/<文件名>.svg` 或 WebP，实例需附加 `/i/<实例 ID>`）。背景图按 1478 × 1064 画布等比缩放、右下对齐，只请求当前模式的文件。
+
+可选的 `idleScene` 指向同样位于插件主题目录的单次动画 SVG。请让首尾帧与静态 `scene` 一致。控制台会按内置主题的随机间隔重播，页面隐藏时暂停计时，系统要求减少动态效果时仅显示静态背景。
 
 ```
 canvas panel surface sunk ink sub dim acc accFill accInk accWash eye ok okBg warn warnBg err errBg off offBg

@@ -48,7 +48,7 @@ export function CountText({ value }: { value: number }) {
   const full = exactCount(value)
   return <>
     <span className={value >= 10000 ? 'ab-count-full' : undefined}><FlowNumber value={value} /></span>
-    {value >= 10000 && <span className="ab-count-short" title={full} aria-label={full}>
+    {value >= 10000 && <span className="ab-count-short" data-hint={full} aria-label={full}>
       <FlowNumber value={fmtTokens(value)} />
     </span>}
   </>

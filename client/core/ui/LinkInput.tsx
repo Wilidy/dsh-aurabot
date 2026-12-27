@@ -11,7 +11,7 @@ export function LinkInput({ value, label, children }) {
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          title="在新标签页打开链接"
+          data-hint="在新标签页打开链接"
           aria-label={'在新标签页打开' + (label || '链接')}
         >
           <svg

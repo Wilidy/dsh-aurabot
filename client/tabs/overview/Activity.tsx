@@ -16,6 +16,7 @@ export function CompanionStatus({ st, go, add }) {
   const [tokens, setTokens] = useState(null as number | null)
   useEffect(() => watchTokenTotal(setTokens), [])
   const bots = (st.connections || []).filter(b => b.status === 'online' && b.platform !== 'sandbox').length
+  const tokenHint = tokens == null ? '用量暂未就绪' : '本地记录的输入与输出合计 ' + tokens.toLocaleString() + ' Token'
   const icon = id => <svg viewBox="0 0 24 24" aria-hidden><path d={icons[id]} /></svg>
   const feature = (id, label) => {
     const mod = st.modules?.find(m => m.id === id)
@@ -26,17 +27,23 @@ export function CompanionStatus({ st, go, add }) {
       if (copy) return go('ext:' + id + '@' + copy.id)
       return add(id)
     }
-    return <Button variant="plain" type="button" title={text} aria-label={text} data-off={!mod?.running || undefined} onClick={open}>{icon(id)}</Button>
+    const action = '打开' + label + '配置'
+    return <Button variant="plain" type="button" data-hint={text + ' · ' + action} aria-label={text}
+      aria-description={action} data-off={!mod?.running || undefined} onClick={open}>{icon(id)}</Button>
   }
   return <div className="ab-home-status">
-    <Button type="button" variant="plain" title="在线机器人" aria-label={'在线机器人 ' + bots} onClick={() => go('messages')}>{icon('messages')}<FlowNumber value={bots} /></Button>
+    <Button type="button" variant="plain" data-hint={'在线机器人 ' + bots + ' · 查看消息'}
+      aria-label={'在线机器人 ' + bots} aria-description="查看消息" onClick={() => go('messages')}>
+      {icon('messages')}<FlowNumber value={bots} />
+    </Button>
     {feature('voice', '语音')}{feature('imagegen', '画图')}
-    <span title={tokens == null ? '用量暂未就绪' : '本地记录的输入与输出合计 ' + tokens.toLocaleString() + ' Token'}>
+    <span role="img" data-hint={tokenHint} aria-label={tokenHint}>
       {icon('tokens')}<FlowNumber value={tokens == null ? '—' : fmtTokens(tokens)} />
     </span>
   </div>
 }
 
+const dauHint = '截至该小时，当天累计的去重活跃用户数'
 const series = [
   ['received', '收到', 'var(--acc)'],
   ['sent', '发出', 'var(--plot-secondary,var(--ok))'],
@@ -104,7 +111,7 @@ function ActivityLine({ samples, labels: marks, x }) {
       <div className="ab-activity-axis">{marks.map(i => <span key={i} style={{ left: x(i) / 6 + '%' }}>{labels[i]}</span>)}</div>
     </div>
     <div className="ab-activity-legend">{series.map(([id, label, color]) =>
-      <small key={id} title={id === 'dau' ? '截至该小时，当天累计的去重活跃用户数' : undefined}>
+      <small key={id} data-hint={id === 'dau' ? dauHint : undefined} aria-description={id === 'dau' ? dauHint : undefined}>
         <i style={{ background: color }} />{label}
         <b><FlowNumber value={id === 'dau' ? samples.at(-1)?.dau :
           samples.reduce((sum, row) => sum + row[id], 0)} /></b>

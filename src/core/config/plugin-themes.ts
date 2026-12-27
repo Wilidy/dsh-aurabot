@@ -80,8 +80,24 @@ export function validArtwork(paths: unknown): paths is ThemeArtwork {
     )
 }
 
+export interface ThemeBrand {
+  name?: string
+  subtitle?: string
+  icon?: ThemeArtwork
+}
+
+function validBrand(brand: ThemeBrand) {
+  const label = (value: unknown) => value === undefined ||
+    (typeof value === 'string' && value.trim().length > 0 && value.length <= 48)
+  return brand !== null && typeof brand === 'object' && !Array.isArray(brand) &&
+    label(brand.name) && label(brand.subtitle) &&
+    (brand.icon === undefined || validArtwork(brand.icon))
+}
+
 export interface ThemeVariant {
+  brand?: ThemeBrand
   scene?: string
+  idleScene?: string
   trim?: string
   mode: 'light' | 'dark'
   colors: string
@@ -101,6 +117,11 @@ export function themeVariant(theme: PluginTheme, mode: string): ThemeVariant {
 
 const prefix = 'appearance-theme:'
 
+function validScene(path: unknown): path is string {
+  return typeof path === 'string' &&
+    /^\/ext\/(?:[a-z0-9_-]+\/)?[a-z0-9_-]+(?:\/i\/[a-z0-9_-]+)?\/theme\/[a-z0-9_-]+\.(svg|webp)$/i.test(path)
+}
+
 function validVariant(value: ThemeVariant) {
   const palette = (input: unknown, count: number) =>
     typeof input === 'string' &&
@@ -108,8 +129,9 @@ function validVariant(value: ThemeVariant) {
     input.split(' ').every((color) => /^#[\da-f]{6}$/i.test(color))
   return (
     ['light', 'dark'].includes(value?.mode) &&
-    (value.scene === undefined || (typeof value.scene === 'string' &&
-      /^\/ext\/(?:[a-z0-9_-]+\/)?[a-z0-9_-]+(?:\/i\/[a-z0-9_-]+)?\/theme\/[a-z0-9_-]+\.(svg|webp)$/i.test(value.scene))) &&
+    (value.brand === undefined || validBrand(value.brand)) &&
+    (value.scene === undefined || validScene(value.scene)) &&
+    (value.idleScene === undefined || (value.scene !== undefined && validScene(value.idleScene) && value.idleScene.endsWith('.svg'))) &&
     (value.trim === undefined || palette(value.trim, 5)) &&
     palette(value.colors, tokens.split(' ').length) &&
     palette(value.dots, 3) &&

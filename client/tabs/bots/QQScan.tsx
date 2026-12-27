@@ -349,7 +349,7 @@ export function NotRainMeowSetup({
                   href={status.webuiUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title="自动携带访问令牌打开协议端 WebUI"
+                  data-hint="自动携带访问令牌打开协议端 WebUI" aria-description="自动携带访问令牌打开协议端 WebUI"
                 >
                   打开 WebUI ↗
                 </a>

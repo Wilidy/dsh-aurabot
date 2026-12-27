@@ -88,7 +88,7 @@ function PaintCell({ it, onDelete }) {
       <div className="cap" title={cap}>
         {cap + (when ? '　' + when : '')}
       </div>
-      <Button variant="plain" type="button" className="ab-btn sm danger x" title="删除" onClick={onDelete}>
+      <Button variant="plain" type="button" className="ab-btn sm danger x" aria-label="删除画作" onClick={onDelete}>
         ✕
       </Button>
     </div>

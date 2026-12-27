@@ -247,34 +247,6 @@
 .ab-root[data-scheme] .ab-content :is(input,textarea)[data-empty]:placeholder-shown:not([placeholder=""]) {
   background-position: center calc(50% + .6em);
 }
-@media (min-width: 769px) and (hover: hover) {
-  .ab-root .ab-action-strip .ab-action-icon {position: relative}
-  .ab-root .ab-action-strip .ab-action-icon[data-hint]::after {
-    content: attr(data-hint);
-    position: absolute;
-    z-index: 40;
-    inset: calc(100% + 8px) 0 auto auto;
-    width: max-content;
-    max-width: min(260px,70vw);
-    white-space: normal;
-    padding: 6px 10px;
-    border: 1px solid var(--rim);
-    border-radius: 9px;
-    color: var(--ink);
-    background: var(--surface);
-    box-shadow: 0 5px 15px #0002;
-    font: 500 13px/1.5 var(--ab-font, sans-serif);
-    opacity: 0;
-    pointer-events: none;
-    transform: translateY(-3px);
-    transition: opacity .12s,transform .12s;
-  }
-  .ab-root .ab-action-strip .ab-action-icon:not([aria-expanded=true]):is(:hover,:focus-visible)::after {
-    opacity: 1;
-    transform: none;
-    transition-delay: 180ms;
-  }
-}
 @media (max-width: 768px) {
   .ab-root[data-scheme] .ab-view-heading {
     align-items: center;

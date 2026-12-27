@@ -3,6 +3,7 @@ import { Feedback, FeedbackItem } from '../core/ui/Feedback.tsx'
 import React from '../core/ui/react.ts'
 import { Button } from '../openaffectui/ui/Button.tsx'
 import { TextReveal } from '../affectui/TextReveal.tsx'
+import { listenForButtonHints } from '../core/ui/button-hints.ts'
 import { listenForDialogs } from '../core/ui/panel-motion.ts'
 import { activeAccent, appearanceScale } from '../tabs/system/theme-state.ts'
 import { useState, useEffect, useRef, Fragment } from '../core/ui/react.ts'
@@ -27,14 +28,15 @@ export function PluginAlerts({ modules, go }) {
       close={() => setFailures(current => current === failures ? [] : current)} closeLabel="关闭插件错误提示">
       <Button variant="plain" type="button" onClick={() => { setFailures([]); void go('logs') }}>
         <strong>{failures.length > 1 ? failures.length + ' 个插件或实例报错' : '插件报错'} · 查看日志 ↗</strong>
-        {failures.slice(0, 3).map((message, i) => <span key={i} title={message}>{message}</span>)}
+        {failures.slice(0, 3).map((message, i) => <span key={i} data-overflow-label="">{message}</span>)}
       </Button>
     </FeedbackItem>
   ) : null
 }
 
-export function PanelLayout({ navigation, children, preview = false }) {
+export function PanelLayout({ navigation, children, saveBar = null, preview = false }) {
   const wrap = useRef(null)
+  React.useLayoutEffect(() => listenForButtonHints(wrap.current?.closest('.ab-root')), [])
   React.useLayoutEffect(() => listenForDialogs(wrap.current?.closest('.ab-root')), [])
   return (
     <div ref={wrap} className="ab-wrap" inert={preview || undefined}>
@@ -50,6 +52,7 @@ export function PanelLayout({ navigation, children, preview = false }) {
       </a>
       {navigation}
       <div className="ab-reveal-window">
+        {saveBar}
         <div className="ab-reveal-mask">
           <main className="ab-content" id="aurabot-content" tabIndex={-1}>
             {children}
@@ -84,6 +87,7 @@ export function renderPanelStartup({ data, preferences, navTabId, go, feedback }
   return (
     <div
       className="ab-root"
+      data-theme-mark={preferences.brand.icon ? '' : undefined}
       data-scheme={schemeKey}
       data-oa-dark={schemeDark ? "" : undefined}
       data-accent={extension?.trim ? undefined : activeAccent(appearance.accent, schemeKey)}
@@ -92,15 +96,15 @@ export function renderPanelStartup({ data, preferences, navTabId, go, feedback }
     >
       {extensionCss && <style>{extensionCss}</style>}
       <PanelLayout
-        navigation={<NavBar tabs={shellTabs} cur={shellCur} go={go} mark={() => null} />}
+        navigation={<NavBar brand={preferences.brand} tabs={shellTabs} cur={shellCur} go={go} mark={() => null} />}
       >
         <section className="ab-boot" aria-label="正在连接">
           <span className="ab-boot-mark" aria-hidden>
-            <BrandMark size={84} />
+            <BrandMark brand={preferences.brand} size={84} />
           </span>
           <div>
             <small>{boot && boot.version ? 'AuraBot v' + boot.version : 'AuraBot'}</small>
-            <h1>AuraBot</h1>
+            <h1>{preferences.brand.name}</h1>
             <p>
               <i data-state={bootErr ? 'err' : ''} aria-hidden />
               {bootErr?.code === 'AUTH' ? '面板读取失败' : (bootErr ? '还没就绪' : '读取中') + ' · 正在读取面板…'}

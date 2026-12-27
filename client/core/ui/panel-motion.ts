@@ -1,4 +1,4 @@
-import { releasePageSurfaces } from './page-surfaces.ts'
+import { releasePageSurfaces, retainPageSurfaces } from './page-surfaces.ts'
 import { motionAllowed, playMotion } from './interaction.ts'
 import { revealContent } from '../../react-bits/AnimatedContent.ts'
 
@@ -136,6 +136,7 @@ export function revealPage(content: HTMLElement, switchingMode: boolean) {
     releasePageSurfaces(content)
     return
   }
+  retainPageSurfaces(content)
   if (switchingMode) {
     const enter = revealContent(panel, { distance: 16, initialOpacity: .12, scale: .987, duration: 420 })
     releasePageSurfaces(content, enter)

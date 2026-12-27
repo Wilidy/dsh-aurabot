@@ -69,10 +69,10 @@ function scaffold(
       }),
       ...(project && {
         devDependencies: {
-          typescript: '^5.6.3',
-          '@types/node': '^22.20.5',
+          typescript: '^7.1.2',
+          '@types/node': '^26.6.12',
           esbuild: '^0.28.2',
-          ...(project.panel && { '@types/react': '^19.3.3' }),
+          ...(project.panel && { '@types/react': '^19.3.4' }),
         },
       }),
       aurabot: {
@@ -102,6 +102,7 @@ function scaffold(
         compilerOptions: {
           target: 'ES2022',
           module: 'NodeNext',
+          types: ['node'],
           noEmit: true,
           allowImportingTsExtensions: true,
           skipLibCheck: true,

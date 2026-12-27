@@ -33,6 +33,7 @@ export function registerBackups({
   ctx = undefined,
   dataLocked = () => false,
   database,
+  detectGit = hasLocalGit,
   http,
   VERSION,
   getConfig,
@@ -45,12 +46,15 @@ export function registerBackups({
   let gitBusy = false
   let receiving = false
   let gitProbe: Promise<boolean> | undefined
-  const localGit = () => (gitProbe ??= hasLocalGit())
+  const localGit = () => (gitProbe ??= detectGit().catch(() => false).finally(() => { gitProbe = undefined }))
+  const needsGit = (remote) => remote?.enabled && remote.provider === 'local'
+  let scheduleId = 0
   let backupJob = null,
     zipJob = null,
     pushJob = null,
     pushTimer: ReturnType<typeof setTimeout> | undefined
   const dispose = () => {
+    scheduleId++
     if (pushTimer) clearTimeout(pushTimer)
     pushTimer = undefined
   }
@@ -280,12 +284,11 @@ export function registerBackups({
       configOnly: r.webdav?.configOnly === true,
     },
   })
-  route('/backup/remote/state', async () => ({
-    ok: true,
-    remote: remoteView(),
-    job: pushJob,
-    nextAt: nextRemoteAt(),
-  }))
+  route('/backup/remote/state', async () => {
+    const remote = remoteView()
+    const paused = needsGit(remote) && !(await localGit())
+    return { ok: true, remote, job: pushJob, nextAt: paused ? null : nextRemoteAt() }
+  })
   route(
     '/backup/remote/config',
     backupAction(async (req) => {
@@ -297,7 +300,13 @@ export function registerBackups({
       if (pushJob?.running) return { ok: false, message: '备份正在推送，请在结束后保存' }
       if (patch.token === '') delete patch.token
       if (patch.webdav?.password === '') delete patch.webdav.password
-      setConfig(mergeFromPanel(getConfig(), { backup: { remote: patch } }))
+      const current = getConfig()
+      const next = mergeFromPanel(current, { backup: { remote: patch } })
+      if (needsGit(next.backup.remote)) {
+        if (!(await localGit())) return { ok: false, message: '本地自动打包需要 Git，请安装后重试。' }
+        if (getConfig() !== current || !alive()) return { ok: false, message: '设置已变更，请刷新后重试。' }
+      }
+      setConfig(next)
       const r = getConfig().backup.remote
       const where = r.provider === 'local' ? '本地' : r.provider === 'webdav' ? 'WebDAV' : 'Gitee'
       log.info(`备份设置已更新｜${where}，${r.enabled ? '每天 ' + r.time : '自动备份已关闭'}`)
@@ -374,13 +383,15 @@ export function registerBackups({
     }),
   )
   const scheduleRemoteBackup = () => {
+    const id = ++scheduleId
     if (pushTimer) {
       clearTimeout(pushTimer)
       pushTimer = null
     }
     const next = nextRemoteAt()
     if (!next) return
-    const runScheduled = () => {
+    const runScheduled = async () => {
+      if (id !== scheduleId) return
       pushTimer = undefined
       const config = getConfig().backup?.remote
       if (!config?.enabled || !alive()) return
@@ -389,9 +400,16 @@ export function registerBackups({
         pushTimer.unref?.()
         return
       }
+      const local = needsGit(config)
+      const ready = !local || await localGit()
+      if (id !== scheduleId || !alive()) return
       scheduleRemoteBackup()
-      if (config.provider === 'local') {
-        if (!backupJob?.running && !zipJob?.running && !pushJob?.running) startZip()
+      if (!ready) {
+        log.warn('未检测到 Git，已跳过本次本地自动打包。')
+        return
+      }
+      if (local) {
+        if (!gitBusy && !backupJob?.running && !zipJob?.running && !pushJob?.running) startZip()
       } else void doPush(true)
     }
     pushTimer = setTimeout(runScheduled, Math.max(1, Date.parse(next) - Date.now()))

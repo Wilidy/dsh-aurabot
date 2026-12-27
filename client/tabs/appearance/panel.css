@@ -309,12 +309,6 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
-@container appearance (min-width: 920px) {
-  .ab-root[data-theme-trim] .canvas-appearance .window-card { border-radius: 17px; }
-  .ab-root[data-theme-trim] .canvas-appearance h3 { font-size: calc(33px * var(--ab-scale)); }
-  .ab-root[data-theme-trim] .canvas-colors { padding-bottom: 50px; }
-  .ab-root[data-theme-trim] .canvas-effects.window-card { padding-block: 9px; }
-}
 .ab-root[data-theme-trim] .canvas-appearance {
   --card-shadow: none;
   --thumb: var(--ink);

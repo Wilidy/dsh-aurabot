@@ -38,6 +38,9 @@ import {
   showCommands,
 } from './chat-input.ts'
 import { append } from './chat-message.ts'
+import { listenForButtonHints } from '../../../../client/core/ui/button-hints.ts'
+
+listenForButtonHints(document.body)
 
 function roomKey() {
   return view.activeKind === 'group' ? '' : view.activeUserId
@@ -159,7 +162,8 @@ function renderGroupSpeakers() {
     chip.className = 'im-speaker-chip' + (active ? ' is-active' : '')
     chip.setAttribute('aria-pressed', String(active))
     chip.textContent = user.name
-    chip.title = `在群聊中以 ${user.name}（${user.id}）身份发言`
+    chip.dataset.hint = '切换群聊发言身份'
+    chip.ariaDescription = `在群聊中以 ${user.name}（${user.id}）身份发言`
     chip.onclick = () => {
       if (view.groupSpeakerId === user.id) return
       view.groupSpeakerId = user.id

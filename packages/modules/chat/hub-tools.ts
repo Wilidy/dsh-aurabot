@@ -193,7 +193,7 @@ export function createSessionTools({
           if (!user) return unavailable('本轮无法确认唯一发起人，请由一位用户单独发送任务要求。')
           const source = context.sourceMessage(context.session.messageId) ||
             (forTask && context.session.taskSource())
-          if (!source || source.userId !== user) return unavailable('本轮缺少可核验的文字指令，请发起人用文字单独说明任务。')
+          if (!source || source.userId !== user) return unavailable('本轮无法核验消息来源，请发起人单独发送任务要求。')
           const rank = Math.min(context.session.authority, source.authority)
           if (!Number.isInteger(rank) || rank < 0) return unavailable('无法核实发起人的权限等级。')
           return { room, sid, parent, user, rank, token, route: forTask ? taskContext?.(room, user)?.route : undefined }

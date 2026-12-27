@@ -129,7 +129,7 @@ async function makeOwnerHarness(t, settings = {}, source = 'builtin') {
     text: {},
     route: () => () => {},
   }
-  const ctx = createPluginContext(api, {
+  const ctx = await createPluginContext(api, {
     pipeline: transport.pipeline,
     rootConfig: () => cfg,
   })

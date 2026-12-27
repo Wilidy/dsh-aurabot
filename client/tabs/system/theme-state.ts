@@ -1,4 +1,6 @@
 import { schemeIds, themeKey } from '../../../src/core/config/appearance-css.ts'
+import type { ThemeBrand } from '../../../src/core/config/plugin-themes.ts'
+
 export type Appearance = {
   scheme: string
   mode: string
@@ -15,6 +17,15 @@ export function appearanceScale(size?: number, font?: Appearance['font']) {
 export function activeAccent(accent: string, scheme: string) {
   if (accent === 'rose' && scheme.startsWith('default-')) return 'mono'
   return accent
+}
+export function navigationBrand(scheme: string, accent: string, custom?: ThemeBrand) {
+  const builtin = scheme.startsWith('default-')
+  return {
+    name: custom?.name?.trim() || 'AuraBot',
+    subtitle: custom?.subtitle?.trim() || 'Canvas',
+    icon: builtin ? activeAccent(accent, scheme) : custom?.icon,
+    dark: scheme === 'default-dark',
+  }
 }
 export function clampFontSize(value: unknown) {
   const n = Number(value)

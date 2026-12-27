@@ -23,14 +23,14 @@ test('Cordis 按入口声明注入服务，启动后同时注册面板和工具�
     enabled: true, setupDone: true, workspaceDir: join(dir, 'workspace'),
   }))
 
-  const services = { ...fake.ctx.services, sessions: {}, timer: { interval: fake.ctx.interval } }
+  const services = { ...fake.ctx.services, sessions: {} }
   for (const name of ['agents', 'webServer', 'workspaceRegistry', 'attachments', 'systemPrompt', 'llm', 'tools'])
     services[name] = fake.ctx[name]
   await root.plugin((ctx) => {
-    ctx.reflect.mixin('timer', ['interval'])
     for (const [name, value] of Object.entries(services)) ctx.provide(name, value)
   })
   const host = await import('../../dev.mjs')
+  assert.ok(!host.inject.includes('timer'))
   const fiber = root.plugin(host)
   const app = await fiber
   await app.ready

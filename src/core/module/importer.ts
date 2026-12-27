@@ -1,12 +1,23 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { registerHooks, stripTypeScriptTypes } from 'node:module'
+import { createRequire, registerHooks, stripTypeScriptTypes } from 'node:module'
 import { resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import './public-api.ts'
 import { stampOfTarget } from './loader.ts'
 
 type Source = { dir: string; file: string; single?: boolean; developmentRoot?: string }
+
+function compilePlugin(file: string) {
+  const source = readFileSync(file, 'utf8')
+  try {
+    return stripTypeScriptTypes(source)
+  } catch (error) {
+    if (error.code !== 'ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX') throw error
+    const { transformSync } = createRequire(import.meta.url)('esbuild-wasm') as typeof import('esbuild-wasm')
+    return transformSync(source, { loader: 'ts', target: 'esnext', sourcefile: file }).code
+  }
+}
 
 export function createImporter(...roots: string[]) {
   const prefixes = roots.map((root) => pathToFileURL(resolve(root) + sep).href)
@@ -83,7 +94,7 @@ export function createImporter(...roots: string[]) {
           return {
             format: 'module',
             shortCircuit: true,
-            source: stripTypeScriptTypes(readFileSync(path, 'utf8'), { mode: 'transform' }),
+            source: compilePlugin(path),
           }
         }
         if (path.endsWith('.js')) {

@@ -18,7 +18,7 @@ import { runCommandTool } from '../../src/core/module/kernel/command-tool.ts'
 import { sessionOwner } from '../../src/core/llm/session-turn.ts'
 import { Pipeline } from '../../src/core/pipeline/index.ts'
 
-function setup(t, bots = [], commandTool = undefined) {
+async function setup(t, bots = [], commandTool = undefined) {
   const components = new Map()
   const root = new Context()
   const services = new ServiceRegistry()
@@ -35,7 +35,7 @@ function setup(t, bots = [], commandTool = undefined) {
     cleanups.add(off)
     return off
   }
-  const ctx = createPluginContext(
+  const ctx = await createPluginContext(
     {
       id: 'demo',
       signal: controller.signal,
@@ -73,8 +73,8 @@ function setup(t, bots = [], commandTool = undefined) {
   return { root, ctx, pipeline, stop, components }
 }
 
-test('once survives a nonmatching event, unsubscribes before re-entry and obeys prepend', (t) => {
-  const { ctx } = setup(t)
+test('once survives a nonmatching event, unsubscribes before re-entry and obeys prepend', async (t) => {
+  const { ctx } = await setup(t)
   const view = ctx.platform('nextchat').self('42')
   const hits = []
   const session = { platform: 'nextchat', selfId: '42', type: 'group' }
@@ -93,7 +93,7 @@ test('once survives a nonmatching event, unsubscribes before re-entry and obeys 
 })
 
 test('debounce coalesces the last arguments and supports manual and instance disposal', async (t) => {
-  const { ctx, stop } = setup(t)
+  const { ctx, stop } = await setup(t)
   const calls = []
   const run = ctx.debounce((...args) => calls.push(args), 1)
   run('first')
@@ -111,7 +111,7 @@ test('debounce coalesces the last arguments and supports manual and instance dis
 })
 
 test('Session selectors, option parsing and message matching run in the host pipeline', async (t) => {
-  const { root, ctx, pipeline } = setup(t)
+  const { root, ctx, pipeline } = await setup(t)
   const session = {
     platform: 'nextchat',
     selfId: '42',
@@ -136,7 +136,7 @@ test('Session selectors, option parsing and message matching run in the host pip
 })
 
 test('injected command follows provider removal and later reactivation', async (t) => {
-  const { ctx, root, pipeline } = setup(t)
+  const { ctx, root, pipeline } = await setup(t)
   const seen = []
   ctx.inject(['example'], (child) => {
     seen.push(child.get('example').id)
@@ -155,7 +155,7 @@ test('injected command follows provider removal and later reactivation', async (
 })
 
 test('component rendering uses the same application as plugin registration', async (t) => {
-  const { ctx, pipeline, stop, components } = setup(t)
+  const { ctx, pipeline, stop, components } = await setup(t)
   const off = ctx.component('demo-greet', (attrs) => 'Hello ' + attrs.name)
   assert.deepEqual([...components.values()], ['demo-greet'])
   const nodes = [{ type: 'demo-greet', attrs: { name: 'A' }, children: [] }]
@@ -173,7 +173,7 @@ test('component rendering uses the same application as plugin registration', asy
 })
 
 test('set activates an earlier inject and isolated registrations remain separate', async (t) => {
-  const { ctx, root } = setup(t)
+  const { ctx, root } = await setup(t)
   const isolated = ctx.isolate('probe')
   const seen = []
   ctx.inject(['probe'], (child) => {
@@ -195,7 +195,7 @@ test('set activates an earlier inject and isolated registrations remain separate
 })
 
 test('root, class plugins, ready and chained events use their public context', async (t) => {
-  const { ctx, root } = setup(t)
+  const { ctx, root } = await setup(t)
   assert.equal(ctx.root, ctx.root.root)
   assert.equal(ctx.root, ctx.app)
   assert.equal(ctx.root.bots, ctx.bots)
@@ -236,7 +236,7 @@ test('broadcast uses assigned channels, silent flags and original platform recei
       return ['receipt-' + id]
     },
   }
-  const { ctx } = setup(t, [bot])
+  const { ctx } = await setup(t, [bot])
   ctx.provide('database', {
     get: async () =>
       [
@@ -263,7 +263,7 @@ test('broadcast uses assigned channels, silent flags and original platform recei
 })
 
 test('native command registry, subcommands, option permissions and shortcuts share the dispatch path', async (t) => {
-  const { ctx, pipeline } = setup(t)
+  const { ctx, pipeline } = await setup(t)
   const events = []
   ctx.on('command-added', (cmd) => events.push(cmd.name))
   const group = ctx.command('group', { authority: 1 })
@@ -282,8 +282,8 @@ test('native command registry, subcommands, option permissions and shortcuts sha
   assert.equal(ctx.satori.bots, ctx.bots)
 })
 
-test('plugin contexts expose the host facilities of the Cordis 4 root', (t) => {
-  const { ctx, root } = setup(t)
+test('plugin contexts expose the host facilities of the Cordis 4 root', async (t) => {
+  const { ctx, root } = await setup(t)
   assert.ok(root instanceof CordisContext)
   const keys = new Set([
     ...'reflect scope registry lifecycle baseDir filter app options waterfall chain before extend isolate intercept'.split(
@@ -300,7 +300,7 @@ test('plugin contexts expose the host facilities of the Cordis 4 root', (t) => {
 })
 
 test('model declarations made before database startup reach current and replacement drivers', async (t) => {
-  const { ctx, root } = setup(t)
+  const { ctx, root } = await setup(t)
   const tables = []
   ctx.model.extend('probe', { id: 'unsigned' }, { primary: 'id' })
   const off = ctx.provide('database', {
@@ -322,7 +322,7 @@ test('model declarations made before database startup reach current and replacem
 })
 
 test('派生和丛生子指令共享前缀、参数、权限、目录与卸载', async (t) => {
-  const { ctx, pipeline } = setup(t)
+  const { ctx, pipeline } = await setup(t)
   const send = async (content, authority = 1) =>
     (await pipeline.dispatch({ content, authority })).value
   const first = ctx.command('消息.文本 <value:text>', '发送文字').action((_, v) => v)
@@ -349,7 +349,7 @@ test('派生和丛生子指令共享前缀、参数、权限、目录与卸载',
   assert.equal(await send('!消息'), undefined)
 })
 test('父指令动作只处理自身，子级优先处理剩余参数', async (t) => {
-  const { ctx, pipeline } = setup(t)
+  const { ctx, pipeline } = await setup(t)
   const parent = ctx.command('foo [value:text]').action((_, v) => v || 'root')
   parent.subcommand('/bar <n:integer>').action((_, n) => n + 1)
   parent.subcommand('.baz').action(() => 'baz')
@@ -370,7 +370,7 @@ test('父指令动作只处理自身，子级优先处理剩余参数', async (t
 })
 
 test('插件会话请求只消费一次，群与账号独立限频，私聊、自身和卸载后拒绝', async (t) => {
-  const { ctx, pipeline, stop } = setup(t)
+  const { ctx, pipeline, stop } = await setup(t)
   const s = {
     bot: { id: 'a', platform: 'qq', selfId: '100' },
     type: 'group',
@@ -441,7 +441,7 @@ test('指令调用真实会话工具，动态验权、过滤器及作用域结�
       },
       { read: () => level },
     )
-  const { ctx, pipeline } = setup(t, [bot], invoke)
+  const { ctx, pipeline } = await setup(t, [bot], invoke)
   ctx.command('验收.官方余额').action(async (argv) => {
     call = argv.callTool
     assert.equal((await call('qq_api_call')).ok, false)

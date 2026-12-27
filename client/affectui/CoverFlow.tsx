@@ -337,6 +337,7 @@ export function CoverFlow({
                   type="button"
                   tabIndex={-1}
                   className="ui-cf__tick"
+                  data-hint={`查看第 ${i + 1} 张`}
                   aria-label={`查看${item.title ?? `第 ${i + 1}`}`}
                   aria-current={i === active || undefined}
                   onClick={() => goTo(i)}

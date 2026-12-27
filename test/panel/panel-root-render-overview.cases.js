@@ -11,10 +11,25 @@ export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }
     const { tree } = panel.render()
     assert.equal(find(tree, n => n.props?.['aria-label'] === '首页聊天输入').props.disabled, false)
     assert.doesNotMatch(text(tree), /正在读取面板|机器人总开关|调试对话|机器人账号/)
-    find(tree, n => n.props?.['aria-label'] === '切换到运行概览仪表盘').props.onClick()
+    const mode = find(tree, n => n.props?.['aria-label'] === '切换到运行概览仪表盘')
+    assert.equal(mode.props['data-hint'], mode.props['aria-label'])
+    const status = find(tree, n => n.props?.className === 'ab-home-status')
+    for (const button of findAll(status, n => n.type === 'button')) {
+      assert.match(button.props['data-hint'], /查看消息|打开.+配置/)
+      assert.equal(button.props.title, undefined)
+    }
+    mode.props.onClick()
     const dashboard = panel.render().tree
     assert.match(text(dashboard), /机器人账号/)
     assert.match(text(dashboard), /机器人总开关/)
+    const toggle = find(dashboard, n => n.props?.['aria-label'] === '机器人总开关')
+    assert.match(toggle.props['data-hint'], /^(启用|停用)机器人$/)
+    assert.ok(find(dashboard, n => n.props?.['data-hint'] === '切换到聚焦陪伴视图'))
+    for (const page of [tree, dashboard]) {
+      for (const button of findAll(page, n => n.type === 'button')) {
+        assert.equal(find(button, n => !!n.props?.title), null)
+      }
+    }
   })
 
   test('首页对话在旧配置停用或缺失时提供原地恢复，无需进入插件配置', async () => {
@@ -119,12 +134,22 @@ export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }
     const link = find(tree, n => n.props?.['data-tab'] === 'folder:sub')
     assert.equal(link.props['aria-current'], 'page')
     assert.equal(link.props['aria-expanded'], undefined)
+    assert.equal(link.props['data-hint'], undefined)
+    for (const dot of findAll(tree, n => n.props?.className === 'ab-dot v2-status')) {
+      assert.equal(dot.props['data-hint'], dot.props['aria-label'])
+      assert.equal(dot.props.title, undefined)
+    }
     assert.equal(typeof link.props.onContextMenu, 'function')
     assert.ok(find(tree, n => n.props?.['aria-label'] === '折叠 海外功能'))
     for (const label of ['停用分组', '重命名分组', '复制分组', '删除分组', '添加配置', '重载分组']) {
       const button = find(page, n => n.props?.['aria-label'] === label)
       assert.ok(button && find(button, n => n.type === 'svg'), label)
-      if (label === '重载分组') assert.equal(button.props.disabled, true)
+      assert.equal(button.props.title, undefined)
+      assert.ok(button.props['data-hint'].startsWith(label))
+      if (label === '重载分组') {
+        assert.equal(button.props.disabled, true)
+        assert.equal(button.props['aria-description'], '分组运行时可重载')
+      }
     }
     assert.ok(!find(tree, n => n.props?.className === 'v2-canvas-action'))
   })

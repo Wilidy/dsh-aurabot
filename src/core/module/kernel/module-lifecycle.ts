@@ -134,7 +134,7 @@ export function createModuleLifecycle(kernel: ModuleKernel, bindings: ModuleBind
           throw missingService(name)
       }
 
-      const ctx = createPluginContext(api, {
+      const ctx = await createPluginContext(api, {
         components: rec.components,
         record: rec,
         renderers,

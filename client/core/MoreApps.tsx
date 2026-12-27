@@ -168,7 +168,6 @@ export function MoreApps({
             type="button"
             buttonRef={trigger}
             data-tab="more"
-            title={label}
             aria-label={label}
             aria-current={active ? 'page' : undefined}
             aria-expanded={open}

@@ -104,6 +104,7 @@ export function RemoteBackup({ toast, localGit, onMethod, onRestored, packing, p
     ? <RetryNotice message={loadError} retry={() => load(!form)} />
     : <Pending label="正在读取备份设置" />}</Card>
   const local = form.provider === 'local'
+  const gitUnavailable = local && localGit !== true
   const job = s && s.job
   const webdav = form.provider === 'webdav'
   const Input = (k, placeholder, type) =>
@@ -171,7 +172,7 @@ export function RemoteBackup({ toast, localGit, onMethod, onRestored, packing, p
       <Row label="存储方式">
         <Select ariaLabel="备份方式" value={form.provider} options={methods} disabled={blocked}
           onChange={provider => {
-            setForm({ ...form, provider })
+            setForm({ ...form, provider, enabled: provider === 'local' && localGit !== true ? false : form.enabled })
             setRemoteFiles(null)
             onMethod(provider)
           }} />
@@ -180,7 +181,7 @@ export function RemoteBackup({ toast, localGit, onMethod, onRestored, packing, p
         <p className="ab-muted ab-small" role="status">
           {localGit == null ? '正在检测本机 Git…' : localGit
             ? '已检测到 Git。打包后自动在本地记录版本，不会上传。'
-            : '未检测到 Git。备份将以 ZIP 文件保存在本机。'}
+            : '未检测到 Git，仅支持手动打包 ZIP。安装 Git 后重新打开此页即可启用定时打包。'}
         </p>
       ) : (
         <div className="ab-note warn" style={{ margin: '10px 0' }}>
@@ -190,8 +191,10 @@ export function RemoteBackup({ toast, localGit, onMethod, onRestored, packing, p
         </div>
       )}
       <Row label={local ? '每天自动打包 ZIP' : '每天自动备份并推送'}
-        hint={!changed && form.enabled && s?.nextAt ? '下次执行 ' + new Date(s.nextAt).toLocaleString('zh-CN') : undefined}>
-        <Switch on={form.enabled} disabled={blocked} onChange={enabled => setForm({ ...form, enabled })} />
+        hint={gitUnavailable && form.enabled ? '定时任务已暂停，可关闭此设置。'
+          : !changed && form.enabled && s?.nextAt ? '下次执行 ' + new Date(s.nextAt).toLocaleString('zh-CN') : undefined}>
+        <Switch on={form.enabled} disabled={blocked || (gitUnavailable && !form.enabled)}
+          onChange={enabled => setForm({ ...form, enabled })} />
       </Row>
       {!local && (webdav ? (
         <div>

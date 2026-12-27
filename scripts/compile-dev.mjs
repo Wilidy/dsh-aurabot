@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import ts from 'typescript'
+import ts from '@typescript/typescript6'
 import { resolveBuiltinImports } from './builtin-imports.mjs'
 
 const root = dirname(import.meta.dirname)

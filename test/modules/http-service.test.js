@@ -72,7 +72,7 @@ test('分组代理切换对所有调用方生效，插件停用会释放代理',
       },
     )
   const url = 'http://127.0.0.1:' + port
-  const http = plugin('demo').http
+  const http = (await plugin('demo')).http
   assert.equal(typeof http, 'function')
   const decode = { responseType: 'text' }
   assert.equal(await http.get(url, decode), 'GET:')
@@ -82,10 +82,10 @@ test('分组代理切换对所有调用方生效，插件停用会释放代理',
   assert.equal(tunnels, 0)
   config.mode = 'proxy'
   config.proxy = 'http://127.0.0.1:' + proxy.address().port
-  assert.equal(await plugin('demo@second').http.post(url, 'hello', decode), 'POST:hello')
+  assert.equal(await (await plugin('demo@second')).http.post(url, 'hello', decode), 'POST:hello')
   assert.equal(tunnels, 1)
   assert.equal(await http.get(url, decode), 'GET:')
-  const consumer = plugin('demo')
+  const consumer = await plugin('demo')
   const oldClient = consumer.http
   provider.abort()
   dispose()

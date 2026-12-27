@@ -26,7 +26,7 @@ function description(source: string) {
       const token = tokens[cursor++]
       if (token.nesting === -1) break
       if (token.type === 'image') {
-        const src = webUrl(token.attrGet('src'))
+        const src = webUrl(String(token.attrGet('src') ?? ''))
         if (!src.startsWith('https:')) {
           nodes.push(shorten(token.content))
         } else if (remaining-- === 0) {
@@ -43,7 +43,7 @@ function description(source: string) {
           )
         }
       } else if (token.type === 'link_open') {
-        const href = webUrl(token.attrGet('href'))
+        const href = webUrl(String(token.attrGet('href') ?? ''))
         const start = remaining
         const children = inline()
         if (href && start > 0 && remaining < start) {
@@ -56,7 +56,7 @@ function description(source: string) {
       } else if (token.nesting === 1) {
         const Tag = token.tag
         const children = inline()
-        if (['strong', 'em', 's'].includes(Tag)) nodes.push(<Tag key={key}>{children}</Tag>)
+        if (Tag === 'strong' || Tag === 'em' || Tag === 's') nodes.push(<Tag key={key}>{children}</Tag>)
         else nodes.push(...children)
       } else if (token.type === 'code_inline') {
         nodes.push(<code key={key}>{shorten(token.content)}</code>)

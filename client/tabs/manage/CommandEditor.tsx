@@ -34,6 +34,7 @@ export function CommandEditor({
   setDraft,
   go,
   returnTab,
+  navTabs,
   toast,
 }: {
   name: string
@@ -42,6 +43,7 @@ export function CommandEditor({
   setDraft: (updater: any) => void
   go: (tab: string) => void
   returnTab?: string
+  navTabs?: { id: string }[]
   toast: (msg: string, kind?: string) => void
 }) {
   const [info, setInfo] = useState(null as any)
@@ -150,7 +152,10 @@ export function CommandEditor({
   }
 
   const ownerMod = (st.modules || []).find((m) => m.id === info.module)
-  const pluginTarget = ownerMod ? pluginSettingsTab(ownerMod.id, ownerMod.kind, st) : 'manage'
+  const target = ownerMod && pluginSettingsTab(ownerMod.id, ownerMod.kind, st)
+  const pluginTarget = !target || !navTabs || target.startsWith('new-bot:') || navTabs.some(tab => tab.id === target)
+    ? target
+    : navTabs.find(tab => tab.id.startsWith('ext:' + ownerMod.id + '@'))?.id
   const declaredAliases: string[] = Array.isArray(info.declaredAliases) ? info.declaredAliases : []
   const allNames: Array<{ name: string; kind: 'primary' | 'declared' | 'custom' }> = [
     { name: info.name, kind: 'primary' },
@@ -206,7 +211,7 @@ export function CommandEditor({
         <Btn small kind="ghost" onClick={() => go(returnTab || 'manage')}>
           ‹ 返回
         </Btn>
-        {ownerMod && (
+        {pluginTarget && (
           <Btn small onClick={() => go(pluginTarget)}>
             {'前往插件：' + (ownerMod?.name || info.module)}
           </Btn>

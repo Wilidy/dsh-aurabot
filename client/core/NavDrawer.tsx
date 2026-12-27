@@ -16,12 +16,13 @@ function SidebarResize({ mobile }: { mobile: boolean }) {
       aria-label="调整侧边栏宽度"
       aria-orientation="vertical"
       tabIndex={0}
-      title="拖动调整宽度，双击恢复默认。也可使用左右方向键"
+      data-hint="拖动调整宽度，双击恢复默认。也可使用左右方向键"
+      aria-description="拖动调整宽度，双击恢复默认。也可使用左右方向键"
     />
   )
 }
 
-export function NavDrawer({ narrow, tour, drawer, setDrawer, menu, contents }) {
+export function NavDrawer({ brand, narrow, tour, drawer, setDrawer, menu, contents }) {
   const launcher = useRef(null)
   return narrow ? (
     <React.Fragment>
@@ -40,9 +41,9 @@ export function NavDrawer({ narrow, tour, drawer, setDrawer, menu, contents }) {
           {navIcon('M4 7h16M4 12h16M4 17h10')}
         </Button>
         <span className="v2-mobilebar-brand" aria-hidden>
-          <BrandMark size={26} />
+          <BrandMark brand={brand} size={26} />
         </span>
-        <b>AuraBot</b>
+        <b>{brand.name}</b>
       </div>
       <DialogSurface
         elementRef={drawer}

@@ -84,7 +84,7 @@ function PieContent({ rows, unit, limit, label }: BreakdownMode & { limit: numbe
           ))}
         </svg>
         <figcaption aria-label={total ? exact(total) + ' ' + unit : '暂无记录'}>
-          <b title={exact(total)}>{unit.endsWith('Token') ? <FlowNumber value={fmtUsageTokens(total)} /> : <CountText value={total} />}</b> {total ? unit : '暂无记录'}
+          <b data-hint={exact(total)}>{unit.endsWith('Token') ? <FlowNumber value={fmtUsageTokens(total)} /> : <CountText value={total} />}</b> {total ? unit : '暂无记录'}
         </figcaption>
       </figure>
       <div className="ab-plot-list">

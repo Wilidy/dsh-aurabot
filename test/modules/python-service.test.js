@@ -47,7 +47,7 @@ test('检测真实解释器、版本和模块，准备并复用独立虚拟环�
 })
 
 test('不暴露 ctx.python，Edge TTS 可独立检测插件环境', async (t) => {
-  const ctx = createPluginContext(
+  const ctx = await createPluginContext(
     {
       id: 'consumer',
       log: {},

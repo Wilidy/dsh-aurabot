@@ -286,7 +286,7 @@ function PluginMarket({ st, toast, reload, go }) {
             <span className="ab-badge" title={'已安装 v' + m.installed}>可更新</span>
           )}
           {!m.localDevelopment && login && (
-            <Button variant="plain" type="button" className="ab-market-author" title={'@' + login}
+            <Button variant="plain" type="button" className="ab-market-author" title="按作者筛选"
               aria-label={'筛选作者 ' + login} onClick={() => selectAuthor(login)}>
               @{login}
             </Button>
@@ -319,7 +319,7 @@ function PluginMarket({ st, toast, reload, go }) {
         <div className="ab-market-footer">
           <span className="ab-market-meta">
             {m.version && (url ? <a href={url} target="_blank" rel="noreferrer" className="ab-market-source"
-              title="在 GitHub 查看 package.json">{'v' + m.version}</a> : 'v' + m.version)}
+              data-hint="在 GitHub 查看 package.json" aria-description="在 GitHub 查看 package.json">{'v' + m.version}</a> : 'v' + m.version)}
             {category && (m.version ? ' · ' : '') + category}
           </span>
           <div className="ab-market-actions">

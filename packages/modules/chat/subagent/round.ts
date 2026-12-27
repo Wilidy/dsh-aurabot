@@ -7,7 +7,7 @@ function failureReason(message: string) {
   if (message?.includes('宿主不支持独立子会话')) return 'DSH 子智能体服务不可用，未启动任务。'
   if (message?.includes('任务记录')) return '任务记录读写异常，请主人检查聊天模块日志。'
   if (message?.includes('并发任务已满')) return '并发任务已满，请稍后再试。'
-  if (/发起人|平台请求|文字指令/.test(message)) return '无法核验发起人，请单独发一条文字指令。'
+  if (/发起人|平台请求|文字指令/.test(message)) return '无法核验发起人，请单独发送任务要求。'
   if (/权限|授权/.test(message)) return '当前没有这项任务的执行权限。'
   return '这次任务操作未成功。'
 }

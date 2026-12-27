@@ -61,7 +61,7 @@ test('社区插件 ctx.middleware / ctx.command / ctx.on(message) 仍检查插�
     route: () => () => {},
   }
 
-  const ctx = createPluginContext(api, {
+  const ctx = await createPluginContext(api, {
     pipeline,
     sessionFilter: session => session.platform === 'sandbox',
   })

@@ -388,7 +388,7 @@ export function DatabasePage({ toast, usage }: { usage?: React.ReactNode; toast(
               <Button variant="plain"
                 type="button"
                 key={t}
-                title={t}
+                data-overflow-label=""
                 aria-current={table === t ? 'page' : undefined}
                 onClick={() => choose(t)}
               >

@@ -28,12 +28,15 @@ export type {
   TtsFacade,
 } from '../../../types/plugin/ctx.ts'
 
-export function createPluginContext(
-  api: KernelApi,
-  extras: PluginContextExtras = {},
-  existing?: RuntimeContext,
-): PluginContext {
-  const bindings = contextBindings(api, extras, existing)
+export async function createPluginContext(api: KernelApi, extras: PluginContextExtras = {}) {
+  const bindings = contextBindings(api, extras)
+  await bindings.native.fiber
+  api.assertActive?.()
+  return bindPluginContext(bindings)
+}
+
+function bindPluginContext(bindings: ReturnType<typeof contextBindings>): PluginContext {
+  const { api, extras } = bindings
   const {
     host, native, ctx, value, getter, lifetime, scope, runHere, sessionFilter, readRoot,
   } = bindings
@@ -42,7 +45,7 @@ export function createPluginContext(
     new Proxy(native.scope, {
       get(target, key) {
         if (key === 'run') return scope.run
-        if (key === 'isActive') return scope.isActive && target.uid !== null
+        if (key === 'isActive') return scope.isActive && target.isLive
         const member = Reflect.get(target, key, target)
         return typeof member === 'function' ? member.bind(target) : member
       },
@@ -294,7 +297,7 @@ export function createPluginContext(
       registerPage:
         extras.registerPage && ((page, onRemove) => track(extras.registerPage(page, onRemove))),
     }
-    return createPluginContext(childApi, childExtras, child)
+    return bindPluginContext(contextBindings(childApi, childExtras, child))
   }
   const httpFor = (selection: RuntimeContext, service: any) => {
     if (typeof service?.client !== 'function') {

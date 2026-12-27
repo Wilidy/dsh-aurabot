@@ -234,7 +234,7 @@ export function createPanelSidebar({
         data-status={status}
         role="img"
         aria-label={label}
-        title={label}
+        data-hint={label}
       />
     )
     const status = () => {
@@ -270,7 +270,7 @@ export function createPanelSidebar({
     }
     return (
       <Fragment>
-        {tabDirty(t.id) && <i className="dirty" title="有未保存的改动" />}
+        {tabDirty(t.id) && <i className="dirty" role="img" aria-label="有未保存的改动" data-hint="有未保存的改动" />}
         {status()}
       </Fragment>
     )

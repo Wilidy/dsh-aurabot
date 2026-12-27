@@ -18,7 +18,6 @@ export const inject = [
   'agents',
   'sessions',
   'webServer',
-  'timer',
   'workspaceRegistry',
   'attachments',
   'systemPrompt',

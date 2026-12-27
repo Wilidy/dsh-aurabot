@@ -80,36 +80,37 @@
   },
   "homepage": "https://github.com/aureth-labs/dsh-aurabot/tree/v2",
   "engines": {
-    "node": ">=22.18.0"
+    "node": ">=22.22.0"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7",
-    "@types/react": "^19.3.3",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/ws": "^8.18.2",
+    "@typescript/typescript6": "^6.0.2",
     "esbuild": "^0.28.2",
-    "rollup": "^4.69.1",
+    "rollup": "^5.2.1",
     "rollup-plugin-dts": "^6.5.1",
-    "typescript": "^5.9.3"
+    "typescript": "^7.1.2"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "^3.19.0",
+    "@deepseek-ai/schemastery": "^3.21.0",
     "@minatojs/driver-memory": "^4.0.0",
     "@minatojs/driver-sqlite": "^5.0.3",
     "@number-flow/react": "0.6.2",
     "@tencent-connect/qqbot-connector": "^1.2.0",
     "acorn": "^8.19.2",
-    "cordis": "4.0.0-rc.15",
+    "cordis": "4.0.0-rc.16",
     "esbuild-wasm": "0.28.2",
-    "markdown-it": "^14.3.3",
+    "markdown-it": "^15.2.2",
     "minato": "^4.0.1",
-    "onnxruntime-web": "^1.22.0",
-    "puppeteer-core": "^24.43.1",
+    "onnxruntime-web": "^1.31.1",
+    "puppeteer-core": "^26.3.0",
     "puppeteer-finder": "^1.1.1",
     "qrcode": "^1.5.4",
     "silk-wasm": "^3.7.1",
     "socks": "^2.8.11",
-    "undici": "^6.29.1",
-    "ws": "^8.23.1"
+    "undici": "^8.14.1",
+    "ws": "^8.23.4"
   },
   "devEngines": {
     "packageManager": {

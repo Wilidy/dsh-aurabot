@@ -18,11 +18,15 @@ export function Button({ variant = 'soft', loading, disabled, reason, className,
       data-oa-action={variant} size={className?.split(" ").includes("sm") ? "sm" : "md"}
       variant={variant === "soft" ? "secondary" : variant}>{children}</AffectButton>
   }
+  const { title, ...attrs } = rest;
   const btn = (uid?: string) => (
     <button
       type={type} className={cls} disabled={off} aria-busy={loading || undefined} data-loading={loading || undefined}
       data-oa-action={variant} ref={buttonRef}
-      aria-describedby={showReason ? uid : undefined} {...rest}
+      aria-describedby={showReason ? uid : undefined}
+      data-hint={showReason ? '' : title === children ? undefined : title}
+      aria-description={!showReason && title && title !== (attrs['aria-label'] || children) ? title : undefined}
+      {...attrs}
     >{children}</button>
   );
   if (!showReason) return btn();

@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
 import { find, loadPanel, text } from '../helpers/panel-render.js'
 import assert from 'node:assert/strict'
 import { serviceNotice } from '../../client/core/ui/service-notice.ts'
@@ -14,6 +15,25 @@ test('概览无消息时提供接入入口，单小时数据绘图位置有效',
   const chart = show([{ at: 0, sent: 0, received: 2, dau: 1 }])
   assert.equal(find(chart, node => node.props.role === 'slider').props['aria-valuemax'], 1)
   assert.equal(find(chart, node => node.type === 'i' && node.props.style?.left).props.style.left, '50%')
+})
+
+test('近 24 小时图表的蒙版位于图例和读数下方，悬停与键盘仍可定位小时', () => {
+  const css = readFileSync(new URL('../../client/tabs/overview/companion.css', import.meta.url), 'utf8')
+  assert.match(css, /\.ab-activity\s*\{[^}]*isolation: isolate/)
+  assert.match(css, /\.ab-activity::before\s*\{[^}]*z-index: -1[^}]*pointer-events: none[^}]*var\(--surface\)/)
+  const { render } = loadPanel(['Activity'])
+  const hours = [1, 2, 3].map(n => ({ at: n * 3600000, received: n, sent: n * 2, dau: n }))
+  const graph = () => find(render('Activity', { stats: { activity: { hours } } }).tree, n => n.props.role === 'slider')
+  const currentTarget = {
+    style: { setProperty() {}, removeProperty() {} },
+    getBoundingClientRect: () => ({ left: 10, width: 300 }),
+  }
+  graph().props.onPointerMove({ clientX: 160, currentTarget })
+  assert.match(text(find(graph(), n => n.type === 'output')), /收到 2.*发出 4.*DAU 2/)
+  graph().props.onKeyDown({ key: 'ArrowLeft', currentTarget, preventDefault() {} })
+  assert.equal(graph().props['aria-valuenow'], 1)
+  graph().props.onPointerLeave({ currentTarget })
+  assert.equal(find(graph(), n => n.type === 'output'), null)
 })
 
 test('权限矩阵只在双击、长按或键盘激活时修改，滚动与只读状态不误触', () => {

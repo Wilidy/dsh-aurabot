@@ -68,7 +68,7 @@ test('缓存的 HTTP 方法归属当前分组，切换会话不改变服务，�
   const branch = services.child()
   const remove = branch.provide('http', { fetch: () => 'a' }, 'network-a')
   branch.provide('tts', { speak: () => 'a' }, 'speaker-a')
-  const ctx = createPluginContext({
+  const ctx = await createPluginContext({
     id: 'consumer', instanceId: 'consumer', log: {}, settings: () => ({}), http: {},
     onDispose: fn => { t.after(fn); return fn },
   }, { services: branch, rootConfig: () => ({ runtimeProfiles }) })

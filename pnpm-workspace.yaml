@@ -1,4 +1,8 @@
 optimisticRepeatInstall: false
+minimumReleaseAgeExclude:
+  - '@deepseek-ai/cosmokit@1.11.0'
+  - '@deepseek-ai/schemastery@3.21.0'
+  - 'markdown-it@15.2.2'
 allowBuilds:
   esbuild: true
   protobufjs: true

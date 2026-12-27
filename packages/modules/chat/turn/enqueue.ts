@@ -209,9 +209,11 @@ export function createEnqueue({
         p.count += interruptedGroup.count
       }
     }
-    if (extra.messageId && extra.messageId !== '0') p.messageIds.add(extra.messageId)
-    if (extra.messageId && extra.messageId !== '0' && extra.source?.text)
-      p.sourceMessages.set(extra.messageId, extra.source)
+    if (extra.messageId && extra.messageId !== '0') {
+      p.messageIds.add(extra.messageId)
+      if (senderId && extra.source?.userId === uid && extra.forwardCaption !== '')
+        p.sourceMessages.set(extra.messageId, extra.source)
+    }
     if (extra.userText) p.queryTexts.push(extra.userText)
     for (const note of extra.turnNotes || []) {
       if (note && !p.turnNotes.includes(note)) p.turnNotes.push(note)

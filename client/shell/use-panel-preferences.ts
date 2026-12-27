@@ -2,7 +2,7 @@ import React from '../core/ui/react.ts'
 import { themes as builtInThemes } from '../../src/core/config/themes.ts'
 import { themeVariant, type PluginTheme } from '../../src/core/config/plugin-themes.ts'
 import { paletteCss } from '../../src/core/config/appearance-css.ts'
-import { resolvedKey, writeAppearance } from '../tabs/system/theme-state.ts'
+import { navigationBrand, resolvedKey, writeAppearance } from '../tabs/system/theme-state.ts'
 import { initialAppearance } from '../tabs/appearance/client.ts'
 import { useState, useEffect, useCallback, useMemo } from '../core/ui/react.ts'
 
@@ -58,6 +58,9 @@ export function usePanelPreferences(boot) {
   }, [boot?.themes, mode])
   const extensionCss = useMemo(() => Object.entries(extraThemes).map(paletteCss).join('\n'), [extraThemes])
   const extension = extraThemes[schemeKey]
+  const brand = navigationBrand(schemeKey, appearance.accent, {
+    ...boot?.themes?.[schemeKey]?.brand, ...extension?.brand,
+  })
   const schemeDark = (extension ?? builtInThemes[schemeKey])?.mode === 'dark'
 
   const [aliases, setAliases] = useState((): Record<string, string> => {
@@ -93,7 +96,7 @@ export function usePanelPreferences(boot) {
     'entries',
   ])
   return {
-    appearance, changeAppearance, schemeKey, schemeDark, extension, extensionCss, extraThemes,
+    appearance, changeAppearance, brand, schemeKey, schemeDark, extension, extensionCss, extraThemes,
     aliases, rename, voiceView, pickVoiceView, memoryView, pickMemoryView,
   }
 }

@@ -36,7 +36,8 @@ export function IconButton({
         data-variant={tone}
         data-size={scale}
         aria-label={label}
-        title={title ?? label}
+        data-hint={title ?? label}
+        aria-description={title && title !== label ? title : undefined}
         aria-pressed={pressed}
         {...rest}
       >

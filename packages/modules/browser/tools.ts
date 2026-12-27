@@ -248,7 +248,7 @@ export function createBrowserTools(ctx: PluginContext, service: BrowserLauncher)
           const locator = resolveLocator(args)
           const el = await entry.page.$(locator)
           if (!el) return { ok: false, message: `未找到目标输入框：${locator}` }
-          await el.click({ clickCount: 3 })
+          await el.click({ count: 3 })
           await entry.page.keyboard.press('Backspace')
           await el.type(String(args.text || ''), { delay: 20 })
           if (args.submit) {

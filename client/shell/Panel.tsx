@@ -8,9 +8,10 @@ import { visibleRoute } from '../core/console-view.ts'
 import React from '../core/ui/react.ts'
 import { Button } from '../openaffectui/ui/Button.tsx'
 import { CanvasArtwork } from '../core/ui/CanvasArtwork.tsx'
+import { ThemeScene } from '../core/ui/ThemeScene.tsx'
 import { ThemeArtwork } from '../core/ui/ThemeArtwork.tsx'
 import { IconButton } from '../affectui/IconButton.tsx'
-import { retainPageSurfaces } from '../core/ui/page-surfaces.ts'
+import { rememberPageCoverage } from '../core/ui/page-surfaces.ts'
 import { rememberTrigger, revealPage } from '../core/ui/panel-motion.ts'
 import { playMotion } from '../core/ui/interaction.ts'
 import { SaveBar } from '../core/ui/SaveBar.tsx'
@@ -176,7 +177,7 @@ function AurabotPage() {
         url,
       )
     }
-    if (guide !== 'tour') retainPageSurfaces(document.getElementById?.('aurabot-content'))
+    if (guide !== 'tour') rememberPageCoverage(document.getElementById?.('aurabot-content'))
     setTab(id)
     try {
       localStorage.setItem('aurabot.tab', id)
@@ -261,6 +262,7 @@ function AurabotPage() {
     <div
       className="ab-root"
       onClickCapture={rememberTrigger}
+      data-theme-mark={preferences.brand.icon ? '' : undefined}
       data-theme-trim={extension?.trim ? '' : undefined}
       data-theme-picker={pageId === 'appearance' || showAppearance ? '' : undefined}
       data-scheme={schemeKey}
@@ -276,7 +278,7 @@ function AurabotPage() {
         {schemeKey.startsWith('default-')
           ? <CanvasArtwork accent={activeAccent(appearance.accent, schemeKey)} dark={schemeKey === 'default-dark'} />
           : extension?.scene
-            ? <div className="ab-theme-scene" style={{ backgroundImage: 'url(/aurabot/api' + extension.scene + ')' }} />
+            ? <ThemeScene scene={extension.scene} idleScene={appearance.ambientGlow === false ? undefined : extension.idleScene} />
             : <ThemeArtwork artwork={extension?.artwork} />}
       </div>
       {extensionCss && <style>{extensionCss}</style>}
@@ -327,9 +329,11 @@ function AurabotPage() {
           }} />
       )}
       <PanelLayout
+        saveBar={dirty && <SaveBar save={save} discard={discardDraft} busy={savingPage} />}
         preview={showTour && !tourConnect}
         navigation={
           <NavBar
+            brand={preferences.brand}
             tour={showTour ? tourSection(tourStep) : null}
             canvas={canvas}
             tabs={sidebarTabs}
@@ -344,7 +348,6 @@ function AurabotPage() {
           />
         }
       >
-        {dirty && <SaveBar save={save} discard={discardDraft} busy={savingPage} />}
         <div className="ab-topbar" data-featured={featuredPage || undefined}>
           {ambient && <CompanionStatus st={st} go={go} add={canvas.pickRoot} />}
           {featuredPage ? (!ambient && <h2><ViewTitle text={pageId === 'overview' ? '运行概览' : pageTitle} /></h2>) : <nav className="ab-crumbs" aria-label="位置">
@@ -364,7 +367,8 @@ function AurabotPage() {
                 <label className="ab-switch-row">
                   <span>机器人总开关</span>
                   <Switch
-                    title="机器人总开关"
+                    label="机器人总开关"
+                    title={cfg.enabled ? '停用机器人' : '启用机器人'}
                     on={cfg.enabled}
                     onChange={toggleRuntime}
                   />
@@ -373,7 +377,6 @@ function AurabotPage() {
             )}
             <IconButton variant="secondary"
               className="ab-topbar-mode-btn"
-              title={ambient ? '切换到运行概览仪表盘' : '切换到聚焦陪伴视图'}
               label={ambient ? '切换到运行概览仪表盘' : '切换到聚焦陪伴视图'}
               onClick={toggleOverviewMode}
               icon={

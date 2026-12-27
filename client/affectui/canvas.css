@@ -9,7 +9,8 @@
 .ab-root .ui-button {--ui-btn-surface-hover:var(--acc-wash); --ui-btn-muted:var(--sub); --ui-btn-hover:var(--ink); --ui-btn-fill:var(--t-tint); --ui-btn-line:var(--rim)}
 .ab-root .ui-button[data-variant=primary] {--ui-btn-on-ink:var(--on-acc, var(--surface));}
 .ab-root .ab-action-icon .ui-icb__icon {flex: none; color: inherit}
-.ab-root .ui-icb {--ui-icb-ink:var(--ink); --ui-icb-fill:var(--acc-wash); --ui-icb-surface-hover:var(--acc-wash)}
+.ab-root .ui-icb {--ui-icb-ink:var(--ink); --ui-icb-hover:var(--ink); --ui-icb-fill:var(--acc-wash); --ui-icb-surface-hover:var(--acc-wash)}
+.ab-root .ab-topbar-mode-btn {--ui-icb-hover:var(--acc)}
 .ab-root .ui-dlg {--ui-dlg-wash:var(--acc-wash); --ui-dlg-tray:var(--panel); --ui-dlg-scrim:rgba(4,9,22,.34); --ui-dlg-btn-hover:var(--acc-wash)}
 .ab-root .ui-est {--ui-est-frame:var(--t-tint); color: var(--ink)}
 .ab-root .ab-pending .ui-shm-text {color: var(--sub)}

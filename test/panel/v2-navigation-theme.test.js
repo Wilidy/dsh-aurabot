@@ -199,6 +199,11 @@ test('扩展主题支持成对模式，拒绝同色模式及主题目录以外�
   const alternate = { ...themes['mono-light'], scene: '/ext/community/festival/theme/paper.svg' }
   const pair = { ...themes['mono-dark'], alternate }
   assert.ok(validTheme('ext-check', pair))
+  const idleScene = '/ext/community/festival/theme/breeze.svg'
+  assert.ok(validTheme('ext-check', { ...pair, alternate: { ...alternate, idleScene } }))
+  assert.equal(validTheme('ext-check', { ...pair, idleScene }), false)
+  for (const path of ['https://example.org/a.svg', '/ext/x/theme/../a.svg', '/ext/x/theme/a.webp'])
+    assert.equal(validTheme('ext-check', { ...pair, alternate: { ...alternate, idleScene: path } }), false)
   assert.equal(themeVariant(pair, 'light'), alternate)
   assert.equal(themeVariant(pair, 'dark'), pair)
   assert.equal(validTheme('ext-check', { ...pair, alternate: themes['mono-dark'] }), false)

@@ -71,7 +71,8 @@ function bindImagePreview(image: HTMLImageElement) {
   if (image.closest('a')) return
   image.tabIndex = 0
   image.setAttribute('role', 'button')
-  image.title = '查看原图'
+  image.dataset.hint = '查看原图'
+  image.ariaDescription = '查看原图'
   image.onclick = () => { showOriginal(image.src) }
   image.onkeydown = e => {
     if (e.key === 'Enter' || e.key === ' ') {

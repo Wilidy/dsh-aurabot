@@ -355,7 +355,7 @@ function Layer({
               )}
             </div>
             {close && (
-              <button type="button" className="ui-dlg__close" aria-label={close.label} title={close.label} onClick={close.onClick}>
+              <button type="button" className="ui-dlg__close" aria-label={close.label} data-hint={close.label} onClick={close.onClick}>
                 { }
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
                   <path d="M18 6L6.00081 17.9992M17.9992 18L6 6.00085" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />

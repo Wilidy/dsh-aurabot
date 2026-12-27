@@ -13,6 +13,7 @@ process.env.AURABOT_DATA_DIR = data
 const { createBackup, pendingRestore, cancelRestore } = await import('../../packages/app/backup/backup.ts')
 const { gitEnv, hasLocalGit, pushHooks, recordLocalBackup } = await import('../../packages/app/backup/backup-push.ts')
 const { registerBackups } = await import('../../packages/app/panel/system/backups.ts')
+const { normalize } = await import('../../src/core/config/index.ts')
 const routes = new Map()
 const config = { backup: { remote: { provider: 'local' } } }
 const backup = registerBackups({
@@ -30,6 +31,41 @@ const rollback = (revision, source = 'local') =>
 const current = join(data, 'config.json')
 const env = { ...gitEnv(''), GIT_CONFIG_GLOBAL: join(dirname(data), 'empty-global-config') }
 const skip = !(await hasLocalGit())
+
+test('无 Git 时阻止开启本地自动打包，旧任务到点重新检测，云备份不受影响', async t => {
+  let available = false, timer
+  let cfg = normalize({ backup: { remote: { provider: 'local', enabled: false } } })
+  const api = new Map()
+  const warnings = []
+  const jobs = registerBackups({
+    http: { route: (key, fn) => api.set(key, fn), readBody: async req => req.body },
+    detectGit: async () => available,
+    isUnloaded: () => false,
+    log: { info() {}, warn: message => warnings.push(message) },
+    getConfig: () => cfg,
+    setConfig: next => { cfg = next },
+  })
+  t.after(() => jobs.dispose())
+  const save = body => api.get('/backup/remote/config')({
+    method: 'POST', headers: { 'x-aurabot-backup': '1' }, body,
+  })
+  const state = api.get('/backup/remote/state')
+  assert.equal((await save({ enabled: true })).ok, false)
+  assert.equal(cfg.backup.remote.enabled, false)
+  assert.ok((await save({ provider: 'webdav', enabled: true })).ok)
+  assert.ok((await state()).nextAt)
+  assert.equal((await save({ provider: 'local' })).ok, false)
+  available = true
+  assert.ok((await save({ provider: 'local', enabled: true })).ok)
+  assert.ok((await state()).nextAt)
+  t.mock.method(globalThis, 'setTimeout', fn => { timer = fn; return { unref() {} } })
+  jobs.scheduleRemoteBackup()
+  available = false
+  await timer()
+  assert.equal((await state()).nextAt, null)
+  assert.match(warnings[0], /跳过本次本地自动打包/)
+  assert.ok((await save({ enabled: false })).ok)
+})
 
 test('Git 备份仅允许主机主人操作，拒绝未确认、任意版本和 WebDAV', async () => {
   assert.equal((await request('history', { source: 'local' }, 'visitor')).ok, false)

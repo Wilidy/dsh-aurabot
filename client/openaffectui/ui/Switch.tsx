@@ -19,7 +19,8 @@ export function Switch({ label, hint, checked, onChange, prominent, compact, dis
   return (
     <button
       {...trackProps}
-      id={id} type="button" role="switch" title={title}
+      id={id} type="button" role="switch" data-hint={title}
+      aria-description={title !== label ? title : undefined}
       aria-label={trackOnly && typeof label === 'string' ? label : undefined}
       aria-checked={checked} disabled={disabled} onClick={() => !disabled && onChange(!checked)}
       className={['sw', prominent ? 'sw-big' : '', compact ? 'sw-sm' : '', className ?? ''].filter(Boolean).join(' ')}

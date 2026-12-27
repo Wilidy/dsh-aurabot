@@ -99,6 +99,7 @@ export function StickerCell({
         className={cx('ab-sticker', picking && 'pick', selected && 'on')}
         disabled={busy}
         aria-pressed={picking ? selected : undefined}
+        title={picking ? selected ? '取消选择表情' : '选择表情' : '查看表情详情 · ' + status}
         onPointerDown={(e) => {
           held.current = false
           if (picking || e.button !== 0) return
@@ -128,7 +129,7 @@ export function StickerCell({
           loading="lazy"
         />
         {picking && <span className="ck">{selected ? '✓' : ''}</span>}
-        <strong className="nm" title={status}>
+        <strong className="nm">
           {captioning ? status : it.name || status}
         </strong>
       </Button>

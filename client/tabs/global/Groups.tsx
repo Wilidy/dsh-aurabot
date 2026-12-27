@@ -172,10 +172,10 @@ export function Groups({ st, canvas, openPlugin }) {
                   ? '运行中'
                   : '未运行'
           return <div key={row.id} className="ab-canvas-row" data-paused={paused}>
-            <Button variant="plain" className="ab-canvas-name" type="button" title={label}
+            <Button variant="plain" className="ab-canvas-name" type="button"
               onClick={() => group ? show(row.id) : openPlugin(row)}>
               <span className="ab-canvas-kind" aria-hidden="true">{group ? '▸' : '·'}</span>
-              <span className="ab-canvas-text">{label}</span>
+              <span className="ab-canvas-text" data-overflow-label="">{label}</span>
             </Button>
             <small className="ab-canvas-badge" data-state={stateKind}>{stateText}</small>
           </div>

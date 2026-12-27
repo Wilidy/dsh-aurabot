@@ -27,6 +27,11 @@ import type { ChatFacade, ProactiveFacade } from './chat.js'
 import type { SchemaField } from './schema.js'
 
 export interface ThemeVariant {
+  brand?: {
+    name?: string
+    subtitle?: string
+    icon?: { d: string; fill: string }[]
+  }
   mode: 'light' | 'dark'
   colors: string
   dots: string
@@ -57,6 +62,7 @@ export interface ThemeVariant {
   >
   trim?: string
   scene?: string
+  idleScene?: string
 }
 
 export type Context = Ctx

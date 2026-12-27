@@ -38,7 +38,7 @@ export function microphoneButton(
     session = undefined
     recorder = undefined
     button.setAttribute('aria-pressed', 'false')
-    button.title = button.ariaLabel = '开始录音'
+    button.ariaLabel = '开始录音'
     show('')
   }
   async function start() {
@@ -68,7 +68,7 @@ export function microphoneButton(
       if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
         throw Error('录音需要 HTTPS 或本机 localhost，并允许浏览器使用麦克风。')
       show('正在打开麦克风，点击可取消')
-      button.title = button.ariaLabel = '取消打开麦克风'
+      button.ariaLabel = '取消打开麦克风'
 
       ctx = new AudioContext({ sampleRate: 16000 })
       await ctx.resume()
@@ -123,7 +123,7 @@ export function microphoneButton(
         else recording(data.active)
       }
       ctx.createMediaStreamSource(first).connect(node, 0, 0)
-      button.title = button.ariaLabel = '停止录音'
+      button.ariaLabel = '停止录音'
       button.setAttribute('aria-pressed', 'true')
       recording(0)
       const limit = window.setTimeout(() => node.port.postMessage('stop'), 120000)

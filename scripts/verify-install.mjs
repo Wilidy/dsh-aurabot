@@ -131,6 +131,7 @@ async function activate() {
   }
   assert.equal(installed('cordis/package.json').version, expected.dependencies.cordis)
   const host = await import(pathToFileURL(entry))
+  assert.ok(!host.inject.includes('timer'), '新版 DSH 不再提供 timer，入口将一直等待注入')
   const client = profile.resolve(expected.name + '/client')
   assert.match(readFileSync(client, 'utf8'), /window\.__ModuleLoader__\.load\(/)
   const { Context } = await load('cordis')

@@ -1,3 +1,4 @@
+import timers from 'node:timers'
 import { consumeTurnRequest } from '../../../src/core/pipeline/turn-request.ts'
 import { isSandboxBot } from '../../../src/core/config/owners.ts'
 import { sharedRoomId, isSharedRoom, isPrivateRoom, roomKey } from '../../../src/core/bot/room.ts'
@@ -79,10 +80,13 @@ export function createChatGateway({
     }
   }
   ctx.effect(
-    () =>
-      ctx.interval(() => {
+    () => {
+      const handle = timers.setInterval(() => {
         flushOutbox().catch(() => {})
-      }, 10_000),
+      }, 10_000)
+      handle.unref()
+      return () => timers.clearInterval(handle)
+    },
     'aurabot: 补发队列',
   )
 

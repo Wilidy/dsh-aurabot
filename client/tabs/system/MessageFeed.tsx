@@ -108,7 +108,9 @@ function Attachment({ part }: { part: FeedAttachment }) {
     {failed ? <Button variant="plain" className="feed-retry" onClick={() => setFailed(false)}>
       {label}无法加载，点击重试
     </Button> : (visible || playing) && (part.kind === 'image'
-      ? <Button variant="plain" aria-label="查看原图" onClick={() => { close.current = showOriginal(url) }}>
+      ? <Button variant="plain" aria-label="查看原图" onClick={event => {
+          close.current = showOriginal(url, event.currentTarget.closest('.ab-root') || document.body)
+        }}>
           <img alt="图片" decoding="async" src={url + '&thumb=1'} onError={onError} />
         </Button>
       : part.kind === 'audio' ? <VoiceBar url={url} onError={onError} onPlaying={setPlaying} />
@@ -300,7 +302,7 @@ export function MessageFeed({ st, onAddBot, go }) {
                   const m = filtered.get(room.key)!.at(-1)!
                   const chosen = showing && active?.key === room.key
                   return <Button variant="plain" key={room.key} className={'friend-body' + (chosen ? ' active' : '')}
-                    title={room.name + ' · ' + roomType[room.type] + ' ' + room.id}
+                    aria-description={room.name + ' · ' + roomType[room.type] + ' ' + room.id}
                     aria-current={chosen ? 'true' : undefined} onClick={() => {
                       setSelected(new Map(selected).set(bot.key, room.key))
                       setExpanded(bot.key)

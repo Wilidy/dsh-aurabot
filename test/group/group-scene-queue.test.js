@@ -111,6 +111,17 @@ test('同批多人各自等到说完，同人补充可缩短自己的等待，�
   assert.ok(pending.get('room').readyAt <= Date.now() + 90_000)
 })
 
+test('群聊纯图片保留实际发送者，合并其他人的文字时不串用消息来源', async (t) => {
+  const { say, tick, calls } = harness(t)
+  say('1', '甲', '', { image: true })
+  say('2', '乙', '看看这张图片')
+  await tick(5)
+  assert.equal(calls.length, 1)
+  const sources = calls[0].turn.sourceMessages
+  assert.equal(sources.get('1')?.userId, '甲')
+  assert.equal(sources.get('2')?.userId, '乙')
+})
+
 test('首次识图未提交即被补充打断，图片、原请求及来源与补充同轮提交，预算仅扣一次', async (t) => {
   const releaseRead = Promise.withResolvers()
   let reads = 0

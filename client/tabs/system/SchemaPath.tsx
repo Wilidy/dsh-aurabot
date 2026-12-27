@@ -57,12 +57,11 @@ export function SchemaPath({ field, value, onChange, placeholder = '' }) {
         type="button"
         className="ab-btn"
         aria-haspopup="dialog"
-        title={value ? String(value) : label}
         data-empty={!value || String(value).trim() === '' ? '' : undefined}
         disabled={picking}
         onClick={() => pick(directories && !files)}
       >
-        <span>{value || placeholder || (files ? '选择文件' : label)}</span>
+        <span data-overflow-label="">{value || placeholder || (files ? '选择文件' : label)}</span>
       </Button>
       {directories && files && (
         <Btn small disabled={picking} onClick={() => pick(true)}>
@@ -236,7 +235,6 @@ function PathDialog({ field, label, files, directories, value, onSelect, onCance
                 type="button"
                 key={entry.name}
                 disabled={busy}
-                title={entry.name}
                 className="ab-path-entry"
                 aria-current={value === 'data/files/' + path ? 'true' : undefined}
                 onClick={() => (entry.directory ? navigate(path) : onSelect('data/files/' + path))}

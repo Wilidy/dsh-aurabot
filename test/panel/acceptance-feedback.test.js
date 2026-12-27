@@ -9,7 +9,7 @@ import { DEFAULTS } from '../../src/core/config/shape/defaults.ts'
 
 registerProfilesTests()
 
-test('首页对话隐藏内部适配器、市场页去掉模块市场大标题、保存提示置顶且停用提示在使用说明上方', async () => {
+test('首页对话隐藏内部适配器、市场页去掉模块市场大标题、保存提示独立悬浮且停用提示在使用说明上方', async () => {
   let slots = []
   let cursor = 0
   let runningEffects = false
@@ -270,20 +270,19 @@ test('首页对话隐藏内部适配器、市场页去掉模块市场大标题�
     dirtyTree,
     (node) => node.type === 'main' && String(node.props?.className || '').includes('ab-content'),
   )
-  const mainText = text(mainNode || dirtyTree)
+  const frame = find(dirtyTree, node => node.props?.className === 'ab-reveal-window')
+  const anchor = find(frame, node => node.props?.className === 'ab-savebar-anchor')
+  assert.ok(mainNode && anchor)
+  assert.match(text(anchor), /有改动还没保存.*撤销.*保存设置/s)
+  assert.doesNotMatch(text(mainNode), /有改动还没保存/)
+  assert.equal(find(frame, node => node.type === 'main'), mainNode)
   const section = find(
     dirtyTree,
     (node) => node.type === 'section' && node.props?.['data-page'] === 'ext:demo-ext',
   )
   const sectionText = text(section)
-  const saveIdx = mainText.indexOf('有改动还没保存')
-  const headingIdx = mainText.indexOf('示例插件')
   const disabledIdx = sectionText.indexOf('插件已停用。配置可以先保存，启用后生效。')
   const usageIdx = sectionText.indexOf('使用说明')
-  assert.ok(
-    saveIdx >= 0 && headingIdx > saveIdx,
-    '未保存提示条应位于页面顶部页头位置，不遮挡下方提示',
-  )
   assert.ok(disabledIdx >= 0, '停用插件页应展示停用提示')
   assert.ok(usageIdx > disabledIdx, '插件已停用提示应位于使用说明上方')
 })

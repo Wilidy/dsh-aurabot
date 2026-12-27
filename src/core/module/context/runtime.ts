@@ -61,15 +61,22 @@ export class Context extends CordisContext {
       this.reflect.provide(name, this[name])
     }
   }
+  get reflect() {
+    return this[Context.services]
+  }
+  get registry() {
+    return this[Context.components]
+  }
   get scope() {
     return this.fiber
   }
   before(name: string, callback: Function) {
-    return this.on('before-' + name, callback, true)
+    return this.on('before-' + name, callback, { prepend: true })
   }
   chain(name: string, value: unknown, ...rest: unknown[]) {
-    for (const fn of this.events.dispatch('emit', [name, value, ...rest]))
-      value = fn(value, ...rest)
+    for (const hook of this[Context.events]._hooks[name]?.slice() ?? []) {
+      if (!hook.removed) value = hook.callback.call(null, value, ...rest)
+    }
     return value
   }
   get app() {
@@ -99,10 +106,10 @@ export class Context extends CordisContext {
         live = false
       })
     }
-    return this.events.on(name, callback, options)
+    return this[Context.events].on(name, callback, typeof options === 'boolean' ? { prepend: options } : options)
   }
   get(name: string) {
-    return this.reflect.get(name, false) ?? null
+    return this.reflect.get(name) ?? null
   }
   set(name: string, value: any) {
     return this.fiber.effect(() => {

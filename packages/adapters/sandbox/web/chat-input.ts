@@ -29,7 +29,8 @@ export function showFiles() {
     const remove = document.createElement('button')
     remove.type = 'button'
     remove.textContent = file.name + ' ×'
-    remove.title = '移除 ' + file.name
+    remove.ariaLabel = '移除附件 ' + file.name
+    remove.dataset.hint = '移除附件'
     if (/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
       const img = document.createElement('img')
       img.alt = ''

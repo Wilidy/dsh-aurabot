@@ -8,6 +8,7 @@ import { icon as databaseIcon } from '../../packages/modules/database/client.ts'
 import { icon as chatIcon } from '../../packages/modules/chat/client.ts'
 import { settingsIcon } from '../../packages/app/client.ts'
 import { icon as logIcon } from '../../packages/modules/logger/client.ts'
+import { navigationBrand } from '../tabs/system/theme-state.ts'
 import { BrandMark } from './ui/brand-mark.ts'
 import { ordered } from './nav-order.ts'
 import { MoreApps } from './nav-more.ts'
@@ -53,6 +54,7 @@ function NavBranch({ open, children }: { open: boolean; children: ReactNode }) {
 }
 
 export function NavBar({
+  brand = navigationBrand('default-light', 'ocean'),
   tour,
   tabs,
   cur,
@@ -267,7 +269,6 @@ export function NavBar({
         <Button variant="plain"
           type="button"
           data-tab={id}
-          title={id === 'about' && runtimeStatus ? undefined : t.pageTitle || label}
           aria-label={label}
           aria-current={cur.id === id ? 'page' : undefined}
           onContextMenu={menu.contextMenu(id === 'global' && tree ? { ...t, folder: tree.groups.find(g => g.id === tree.rootId) } :
@@ -295,7 +296,7 @@ export function NavBar({
           <span className="v2-label v2-nav-name"><span>{t.compactAccount || label}</span></span>
           {t.accountOrder && <small className="v2-instance-index" aria-hidden="true">#{t.accountOrder}</small>}
           {m?.localDevelopment ? (
-            <small className="v2-community v2-local-dev" title="本地开发">开发</small>
+            <small className="v2-community v2-local-dev" role="img" aria-label="本地开发" data-hint="本地开发">开发</small>
           ) : community && <small className="v2-community">社区</small>}
           {!isEntry(id) && mark(t)}
         </Button>
@@ -317,18 +318,20 @@ export function NavBar({
         <div className="v2-group-head" {...binding} data-canvas-list={group.parentId}
           data-insert={after ? undefined : binding['data-insert']}>
           <Button variant="plain" type="button" className="v2-folder-toggle" data-nosort aria-expanded={open}
+            title={open ? '折叠分组' : '展开分组'}
             aria-label={(open ? '折叠 ' : '展开 ') + group.label}
             onClick={() => toggle(key)}>
             {navIcon('M9 5l7 7-7 7')}
           </Button>
-          <Button variant="plain" type="button" className="v2-folder-link" title={group.label} data-tab={'folder:' + key}
+          <Button variant="plain" type="button" className="v2-folder-link" data-tab={'folder:' + key}
             aria-current={cur.id === 'folder:' + key ? 'page' : undefined}
             onContextMenu={menu.contextMenu({ id: 'folder:' + key, folder: group }, null)}
             onClick={() => select({ id: 'folder:' + key })}>
             <span className="v2-symbol" aria-hidden>{navIcon('M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z')}</span>
-            <b className="v2-label">{group.label}</b>
+            <b className="v2-label" data-overflow-label="">{group.label}</b>
             {suspended && <i className="ab-dot v2-status" data-status="off"
-              aria-label={group.enabled ? '上级分组已停用' : '分组已停用'} role="img" />}
+              aria-label={group.enabled ? '上级分组已停用' : '分组已停用'} role="img"
+              data-hint={group.enabled ? '上级分组已停用' : '分组已停用'} />}
           </Button>
         </div>
         <NavBranch open={open}><div className="v2-folder-body">
@@ -387,11 +390,11 @@ export function NavBar({
             root.current?.querySelector('.v2-nav-scroll')?.scrollTo({ top: 0, behavior: 'smooth' })
           }}
         >
-          <BrandMark size={34} />
+          <BrandMark brand={brand} size={34} />
         </Button>
         <b>
-          AuraBot
-          <small>Canvas</small>
+          {brand.name}
+          <small>{brand.subtitle}</small>
         </b>
         {narrow && (
           <Button variant="plain" type="button" className="v2-close-nav" aria-label="关闭导航"
@@ -436,7 +439,7 @@ export function NavBar({
           {consoleItems.map(id => id !== 'canvas-root' ? item(id, '控制台') : (
             <React.Fragment key={id}>
               <div className="v2-item canvas-root-link" {...sorting.bindings('控制台', id)}>
-                <Button variant="plain" type="button" aria-expanded={rootOpen} title="插件配置"
+                <Button variant="plain" type="button" aria-expanded={rootOpen} title={rootOpen ? '折叠插件配置' : '展开插件配置'}
                   onClick={() => toggle(id)}>
                   <span className="v2-symbol" aria-hidden>{navIcon('M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M3 9h18 M8 9v11')}</span>
                   <span className="v2-label">插件配置</span>
@@ -484,7 +487,7 @@ export function NavBar({
           }
           await go(instanceTab(row))
         }} />}
-      <NavDrawer narrow={narrow} tour={tour} drawer={drawer} setDrawer={setDrawer} menu={menu} contents={contents} />
+      <NavDrawer brand={brand} narrow={narrow} tour={tour} drawer={drawer} setDrawer={setDrawer} menu={menu} contents={contents} />
       <span className="v2-sr" aria-live="polite">
         {sorting.announcement}
       </span>

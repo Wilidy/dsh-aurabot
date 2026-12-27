@@ -70,10 +70,8 @@
 
 .ab-root[data-scheme] .ab-savebar-anchor {
   container: savebar / inline-size;
-  height: auto;
-  padding-top: 8px;
 }
-.ab-root[data-scheme] .ab-content:has(> .ab-savebar-anchor) {
+.ab-root[data-scheme] .ab-reveal-window:has(> .ab-savebar-anchor) .ab-content {
   scroll-padding-block-start: 76px;
 }
 .ab-root[data-scheme] .ab-content:has(.ab-sandbox-frame) {

@@ -221,7 +221,7 @@ test('社区插件的 ctx.ask、ctx.llm 和后台任务按插件合并，老的�
       model: { provider: 'local', model: 'test' },
     })
   const id = 'shangxueink/bilibili-browse'
-  const ctx = createPluginContext(
+  const ctx = await createPluginContext(
     {
       id,
       instanceId: id + '@demo',

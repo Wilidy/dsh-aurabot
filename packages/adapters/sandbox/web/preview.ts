@@ -1,4 +1,4 @@
-export function showOriginal(url: string) {
+export function showOriginal(url: string, container: Element = document.body) {
   const dialog = document.createElement('dialog')
   dialog.className = 'ab-original'
   dialog.setAttribute('aria-label', '查看原图')
@@ -15,7 +15,7 @@ export function showOriginal(url: string) {
   dialog.onclick = e => { if (e.target === dialog) dialog.close() }
   dialog.onclose = () => dialog.remove()
   dialog.append(image, close)
-  document.body.append(dialog)
+  container.append(dialog)
   dialog.showModal()
   image.src = url
   return () => dialog.close()

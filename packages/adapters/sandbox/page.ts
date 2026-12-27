@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
 import {
   appearanceCss,
   paletteCss,
@@ -21,6 +23,9 @@ const accents = readFileSync(
 const feedStyles = readFileSync(new URL(
   source ? '../../../client/tabs/system/message-feed.css' : './web/message-feed.css', import.meta.url,
 ), 'utf8')
+const buttonHints = readFileSync(new URL(
+  source ? '../../../client/core/ui/button-hints.css' : './web/button-hints.css', import.meta.url,
+), 'utf8')
 const adaptiveSchemes = schemeIds.filter(followsMode).join(' ')
 const assets = new Map([
   ['/', ['index.html', 'text/html']],
@@ -35,6 +40,7 @@ const assets = new Map([
 ])
 
 if (source) {
+  assets.set('/client/core/ui/button-hints.ts', ['../../../../client/core/ui/button-hints.ts', 'text/javascript'])
   for (const name of ['preview', 'feed-row', 'microphone', 'chat-view', 'chat-input', 'chat-message']) {
     assets.set('/' + name + '.ts', [name + '.ts', 'text/javascript'])
   }
@@ -50,7 +56,7 @@ export async function servePage(
   const [file, type] = asset
   const url =
     source && file === 'markdown-it.min.js'
-      ? new URL(import.meta.resolve('markdown-it/dist/markdown-it.min.js'))
+      ? pathToFileURL(createRequire(import.meta.url).resolve('markdown-it/browser'))
       : new URL('./web/' + file, import.meta.url)
   const data = await readFile(url, 'utf8')
   response.writeHead(200, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-cache' })
@@ -61,6 +67,7 @@ export async function servePage(
         accents +
         Object.entries(themes).map(paletteCss).join('\n') +
         feedStyles +
+        buttonHints +
         data +
         typographyCss(':root'),
     )

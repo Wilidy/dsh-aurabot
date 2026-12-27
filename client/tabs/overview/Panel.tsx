@@ -209,10 +209,8 @@ export function Overview({
                     const moodTitle = [
                       `${row.displayName} · ${row.mood.label}（${moodLevel} / 100）`,
                       row.mood.reason ? `原因：${row.mood.reason}` : '',
-                      '点击查看该机器人的详细心情与历史',
-                    ]
-                      .filter(Boolean)
-                      .join('\n')
+                      '查看心情详情与历史',
+                    ].filter(Boolean).join('\n')
                     return (
                       <div
                         key={row.key}
@@ -222,14 +220,14 @@ export function Overview({
                         <Button variant="plain"
                           type="button"
                           className="ab-ov-bot-id"
-                          title={row.displayName + ' · 查看连接配置'}
+                          title="查看连接配置"
                           aria-label={[row.displayName, row.platformText, row.statusText, '查看配置'].join(' · ')}
                           onClick={() => go(row.instanceId ? 'ext:' + row.instanceId : 'global')}
                         >
                           <AccountFace row={row} />
                           <span className="ab-ov-bot-info">
                             <span className="ab-ov-bot-name-line">
-                              <b title={row.displayName}>{row.displayName}</b>
+                              <b>{row.displayName}</b>
                               <span
                                 className="ab-ov-bot-status"
                                 data-online={row.isOnline || undefined}
@@ -250,7 +248,8 @@ export function Overview({
                           type="button"
                           aria-haspopup="dialog"
                           className="ab-ov-bot-mood"
-                          title={moodTitle}
+                          data-hint={moodTitle}
+                          aria-description="查看心情详情与历史"
                           onClick={() => openBotMood(row)}
                         >
                           <span className="ab-ov-mood-head">

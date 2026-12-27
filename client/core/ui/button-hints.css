@@ -1,0 +1,23 @@
+.ab-root .ab-button-hint {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(260px, 100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  padding: 6px 10px;
+  border: 1px solid var(--rim, var(--ab-hair));
+  border-radius: 9px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 5px 15px #0002;
+  font: 500 13px/1.5 var(--ab-font, sans-serif);
+  pointer-events: none;
+  transition: opacity .12s, transform .12s;
+}
+@starting-style {
+  .ab-root .ab-button-hint:popover-open { opacity: 0; transform: translateY(-3px) }
+}

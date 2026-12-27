@@ -2,7 +2,7 @@ name: Harness compatibility
 on:
   push:
     branches: [v2]
-    paths: [scripts/verify-install.mjs, scripts/source-runtime.mjs, scripts/client-options.mjs, .github/workflows/harness-compatibility.yml]
+    paths: [package.json, pnpm-lock.yaml, packages/app/index.ts, cordis.patch.yml, scripts/verify-install.mjs, scripts/source-runtime.mjs, scripts/client-options.mjs, .github/workflows/harness-compatibility.yml]
   schedule:
     - cron: '17 22 * * *'
   workflow_dispatch:

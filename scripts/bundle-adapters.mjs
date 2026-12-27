@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -26,11 +28,12 @@ async function bundleSandboxWeb(root, source, target) {
   for (const file of ['index.html', 'chat.css']) {
     await copyFile(join(source, 'web', file), join(web, file))
   }
+  await copyFile(join(root, 'client/core/ui/button-hints.css'), join(web, 'button-hints.css'))
   await copyFile(join(root, 'client/tabs/system/message-feed.css'), join(web, 'message-feed.css'))
   await copyFile(join(root, 'src/core/config/appearance.css'), join(web, 'appearance.css'))
-  const markdown = new URL(import.meta.resolve('markdown-it/dist/markdown-it.min.js'))
+  const markdown = pathToFileURL(createRequire(import.meta.url).resolve('markdown-it/browser'))
   await copyFile(markdown, join(web, 'markdown-it.min.js'))
-  await copyFile(new URL('../LICENSE', markdown), join(web, 'markdown-it.LICENSE'))
+  await copyFile(new URL('./LICENSE', import.meta.resolve('markdown-it/package.json')), join(web, 'markdown-it.LICENSE'))
 }
 
 export async function bundleAdapters(root, output) {

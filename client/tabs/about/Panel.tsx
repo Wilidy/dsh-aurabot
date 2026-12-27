@@ -222,7 +222,7 @@ function About({ st, openLayoutTour }) {
                 href={repo + '/graphs/contributors'}
                 target="_blank"
                 rel="noreferrer"
-                title="在 GitHub 上查看贡献者列表"
+                data-hint="在 GitHub 上查看贡献者列表" aria-label="在 GitHub 上查看贡献者列表"
               >
                 {!wallReady && <span className="ab-btn sm">在 GitHub 查看贡献者</span>}
                 {showContributors && <img

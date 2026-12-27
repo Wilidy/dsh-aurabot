@@ -17,7 +17,7 @@ const paths = {
 
 export function ActionIcon({ icon, label, title, ...props }: { icon: keyof typeof paths, label: string, [key: string]: any }) {
   const hint = title && title !== label ? title : undefined
-  return <IconButton label={label} title="" size="sm" className="ab-action-icon" data-action={icon} data-hint={hint ? label + ' · ' + hint : label}
+  return <IconButton label={label} size="sm" className="ab-action-icon" data-action={icon} data-hint={hint ? label + ' · ' + hint : label}
     aria-description={hint} {...props} icon={
     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
       strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

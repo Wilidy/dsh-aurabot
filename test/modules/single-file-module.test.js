@@ -45,6 +45,21 @@ test('scanUser：认 modules/<id>.js 和 modules/<id>.mjs，忽略下划线与�
   }
 })
 
+test('TypeScript 插件中的枚举和构造器参数属性能在仅支持类型擦除的宿主上加载', async () => {
+  const { root, dir } = makeModulesDir({
+    'enum.ts': "enum Mode { On = 'on' } class Setting { constructor(public mode: Mode) {} } export const setting = new Setting(Mode.On)",
+  })
+  const { createImporter } = await import('../../src/core/module/importer.ts')
+  const importer = createImporter(dir)
+  try {
+    const { mod: plugin } = await importer.load({ dir, file: join(dir, 'enum.ts'), single: true })
+    assert.equal(plugin.setting.mode, 'on')
+  } finally {
+    importer.dispose()
+    cleanupDir(root)
+  }
+})
+
 test('单文件 .js 脚本可通过 createImporter + loadDefinition 以 ESM 加载并解析 aurabot', async () => {
   const code = [
     "import { Schema } from 'aurabot'",

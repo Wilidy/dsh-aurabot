@@ -96,21 +96,14 @@ test('切页只移动固定渐变和内容层，连续切换回收旧动画并�
   assert.equal('revealing' in mask.dataset, false)
 })
 
-test('切页保留可见卡片底色，等新内容就绪后淡出且不复制旧表单', async () => {
-  const { env, panelTest } = loadPanel(['retainPageSurfaces', 'releasePageSurfaces'])
-  let layer, notify, busy = true
-  const fade = Promise.withResolvers()
-  env.MutationObserver = class {
-    constructor(callback) { notify = callback }
-    observe() {}
-    disconnect() { notify = null }
-  }
+test('仅在遮挡相近时按目标卡片绘制底色，空页和加载状态不保留旧剪影', async () => {
+  const { env, panelTest } = loadPanel(['rememberPageCoverage', 'retainPageSurfaces', 'releasePageSurfaces'])
+  let layer = null, busy = false, rows
   env.getComputedStyle = () => ({ backgroundColor: 'rgb(32, 32, 32)', borderRadius: '16px' })
   env.document.createElement = () => ({
     style: {}, children: [], setAttribute() {},
     append(item) { this.children.push(item) },
     get childElementCount() { return this.children.length },
-    animate() { return { finished: fade.promise } },
     remove() { layer = null },
   })
   const frame = {
@@ -123,22 +116,46 @@ test('切页保留可见卡片底色，等新内容就绪后淡出且不复制�
   })
   const content = {
     parentElement: { parentElement: frame, before(el) { layer = el } },
-    querySelectorAll: () => [card(50), card(720)],
+    querySelectorAll: () => rows,
     querySelector: () => busy,
+    addEventListener() {},
+    removeEventListener() {},
   }
-  panelTest.retainPageSurfaces(content)
+  const switchTo = (from, to) => {
+    rows = from
+    panelTest.rememberPageCoverage(content)
+    rows = to
+    panelTest.retainPageSurfaces(content)
+  }
+  switchTo([card(50), card(350)], [card(50)])
+  assert.equal(layer, null)
+  switchTo([card(50)], [])
+  assert.equal(layer, null)
+  busy = true
+  switchTo([card(50)], [card(100)])
+  assert.equal(layer, null)
+  busy = false
+  switchTo([card(50)], [card(100), card(720)])
   assert.equal(layer.children.length, 1)
   assert.equal(layer.children[0].textContent, undefined)
-  assert.equal(layer.children[0].style.height, '50%')
+  assert.equal(layer.children[0].style.top, '50px')
+  assert.equal(layer.children[0].style.height, '300px')
   assert.equal(layer.children[0].style.backgroundColor, 'rgb(32, 32, 32)')
   panelTest.releasePageSurfaces(content, { finished: Promise.resolve() })
+  switchTo([card(100)], [card(150)])
   await Promise.resolve()
-  assert.ok(layer)
-  busy = false
-  notify()
-  assert.ok(layer)
-  assert.equal(notify, null)
-  fade.resolve()
+  assert.equal(layer.children[0].style.top, '100px')
+  panelTest.releasePageSurfaces(content, { finished: Promise.resolve() })
   await Promise.resolve()
   assert.equal(layer, null)
+})
+
+test('插件服务按分组去重计数，保留适配器和渲染器信息', () => {
+  const { panelTest } = loadPanel(['capabilityGroups'])
+  const groups = panelTest.capabilityGroups({
+    tools: ['search', 'search'], services: ['a', 'b'], commands: ['help'],
+    renderers: { components: ['image'] },
+  })
+  assert.deepEqual(Array.from(groups, group => group.title + group.names.length), ['工具1', '服务2', '指令1', 'XML 渲染器1'])
+  assert.equal(panelTest.capabilityGroups({}).length, 0)
 })

@@ -2,4 +2,17 @@
   display: inline-grid; flex: none; place-items: center;
   background: var(--ab-brand-image, none) center / contain no-repeat;
 }
-.ab-root .ab-brand-mark svg { display: var(--ab-brand-glyph, block); width: 100%; height: 100%; }
+.ab-root .ab-brand-mark svg { grid-area: 1 / 1; pointer-events: none; display: var(--ab-brand-glyph, block); width: 100%; height: 100%; }
+.ab-root[data-scheme][data-theme-mark] .v2-nav > header > .v2-brand-btn,
+.ab-root[data-scheme][data-theme-mark] :is(.v2-mobilebar-brand, .ab-boot-mark) {
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+}
+.ab-root .v2-nav > header > b small,
+.ab-root .v2-mobilebar > b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

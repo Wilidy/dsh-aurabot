@@ -1,12 +1,16 @@
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import { SocksClient } from 'socks'
-import { Agent, buildConnector, ProxyAgent } from 'undici'
+import { Agent, buildConnector, Dispatcher1Wrapper, ProxyAgent } from 'undici'
 import { proxyAddress } from './proxy-address.ts'
 
 export function proxyDispatcher(address: string) {
+  return new Dispatcher1Wrapper(proxyAgent(address))
+}
+
+function proxyAgent(address: string) {
   const url = proxyAddress(address)
-  if (url.protocol === 'http:' || url.protocol === 'https:') return new ProxyAgent(url.href)
+  if (url.protocol === 'http:' || url.protocol === 'https:') return new ProxyAgent({ uri: url.href, proxyTunnel: true })
 
   const type = url.protocol.startsWith('socks4') ? 4 : 5
   const remoteDns = url.protocol === 'socks4a:' || url.protocol === 'socks5h:'

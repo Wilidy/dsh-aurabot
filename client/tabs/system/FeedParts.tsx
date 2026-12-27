@@ -46,8 +46,9 @@ export function VoiceBar({ url, onError, onPlaying }: {
     onPlaying(value)
     setWaiting(false)
   }
+  const label = playing ? '暂停语音' : '播放语音'
   return <Button variant="plain" type="button" className="feed-voice" aria-pressed={playing}
-    aria-label={playing ? '暂停语音' : '播放语音'} onClick={() => {
+    data-hint={label} aria-label={label} onClick={() => {
       const player = audio.current
       if (!player) return
       if (!player.paused) player.pause()

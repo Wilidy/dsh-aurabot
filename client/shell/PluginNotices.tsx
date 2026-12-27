@@ -5,58 +5,48 @@ import { Disclosure } from '../core/ui/Disclosure.tsx'
 import { get, post } from '../core/api/api.ts'
 import { copy } from '../core/ui/format.ts'
 import { Btn } from '../core/ui/ui.ts'
-import { accountServicePreview } from '../tabs/manage/renderers.ts'
+import { accountServicePreview, rendererGroups } from '../tabs/manage/renderers.ts'
 
-export function CapabilityNotice({
-  title,
-  usage,
-  names,
-  command = false,
-  accountServices = false,
-  unit = '个工具',
-  onSelectCommand,
-}: {
-  title: string
-  usage: string
-  names?: string[]
-  command?: boolean
-  accountServices?: boolean
-  unit?: string
-  onSelectCommand?: (name: string) => void
-}) {
-  if (!names?.length) return null
-  names = [...new Set(names)]
-  const list = (items: string[]) => (
-    <ul>
-      {items.map((name) => (
-        <li key={name}>
-          {command && onSelectCommand ? (
-            <Button variant="plain"
-              type="button"
-              className="ab-capability-cmd-btn"
-              title={'点击编辑 ' + name + ' 指令设置'}
-              onClick={() => onSelectCommand(name)}
-            >
-              <code>{name}</code>
-            </Button>
-          ) : (
-            <code>{name}</code>
-          )}
-        </li>
-      ))}
-    </ul>
-  )
+export function capabilityGroups(contributions) {
+  const groups = [
+    { title: '工具', names: contributions?.tools, usage: '由 AI 调用' },
+    { title: '服务', names: contributions?.services, usage: '可由插件通过 ctx 调用' },
+    { title: '指令', names: contributions?.commands, usage: '点击可编辑别名、冷却与权限' },
+    ...rendererGroups(contributions),
+  ]
+  return groups.filter(group => group.names?.length)
+    .map(group => ({ ...group, names: [...new Set<string>(group.names)] }))
+}
+
+export function CapabilityNotice({ contributions, accountServices, onSelectCommand }) {
+  const groups = capabilityGroups(contributions)
+  const count = groups.reduce((sum, group) => sum + group.names.length, 0)
+  if (!count) return null
   return (
-    <section className="ab-note ab-capability-note" aria-label={title}>
-      <Disclosure label={<><strong>{title}</strong><span className="ab-muted">{names.length} {command ? '条指令' : unit}</span></>}
-        children={() => {
-          const shortNames = accountServices ? accountServicePreview(names) : undefined
-          return <>
-            <span className="ab-muted">{usage}</span>
-            {list(shortNames || names)}
-            {shortNames && <details><summary>查看完整服务名</summary>{list(names)}</details>}
-          </>
-        }} />
+    <section className="ab-note ab-capability-note" aria-label="插件服务">
+      <Disclosure label={<strong>插件服务（{count}项）</strong>}>
+        {() => groups.map(({ title, usage, names }) => {
+          const short = accountServices && title === '服务' ? accountServicePreview(names) : undefined
+          return (
+            <div className="ab-capability-group" key={title}>
+              <strong>{title}（{names.length}个）</strong>
+              <span className="ab-muted">{usage}</span>
+              <ul>
+                {names.map((name, index) => (
+                  <li key={name}>
+                    {title === '指令' ? (
+                      <Button variant="plain" type="button" className="ab-capability-cmd-btn"
+                        title={'点击编辑 ' + name + ' 指令设置'} onClick={() => onSelectCommand(name)}>
+                        <code>{name}</code>
+                      </Button>
+                    ) : <code title={short ? name : undefined}>{short?.[index] ?? name}</code>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )
+        })}
+      </Disclosure>
     </section>
   )
 }
@@ -144,7 +134,7 @@ export function NotRainMeowUsageLink({
             href={webuiUrl}
             target="_blank"
             rel="noopener noreferrer"
-            title="自动携带当前访问令牌进入 NotRainMeow 管理台"
+            data-hint="自动携带当前访问令牌进入 NotRainMeow 管理台" aria-description="自动携带当前访问令牌进入 NotRainMeow 管理台"
           >
             打开 NotRainMeow WebUI ↗
           </a>

@@ -5,7 +5,7 @@
 .ab-root .ab-persona-back button:is(:hover,:focus-visible) svg { transform: translateX(-3px); }
 .ab-root .ab-persona-actions.ab-persona-files, .ab-root .ab-persona-actions.ab-persona-back { justify-content: flex-start; justify-self: start; }
 .ab-root .ab-persona .ab-deck-actions {
-  display: grid; justify-items: center; gap: 10px; margin-top: 8px; text-align: center;
+  position: relative; display: grid; justify-items: center; gap: 10px; margin-top: 8px; text-align: center;
 }
 .ab-root .ab-persona-cover, .ab-root .ab-persona-cover img, .ab-root .ab-persona-cover b {
   display: grid; position: absolute; inset: 0; align-items: center; justify-content: center;
@@ -37,7 +37,11 @@
 .ab-root .ab-persona-cover img { opacity: 0; transition: opacity .18s ease; }
 .ab-root .ab-persona-cover img[data-ready] { opacity: 1; }
 .ab-root .ab-persona-cover:has(img[data-ready]) b { visibility: hidden; }
-.ab-root .ab-persona .ui-cf__footer { margin-top: 4px; }
+.ab-root .ab-persona .ui-cf[data-reflection] { display: flex; flex-direction: column; }
+.ab-root .ab-persona .ui-cf[data-reflection] .ui-cf__footer {
+  margin-top: calc(var(--ui-cf-h) * -.32);
+  gap: 6px;
+}
 .ab-root .ab-persona-cover { transition: filter .38s ease; }
 .ab-root .ab-persona-cover:not([data-default]) { filter: grayscale(1); }
 .ab-persona .ui-cf__item > .ui-cf__card {

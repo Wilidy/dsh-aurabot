@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { EnvHttpProxyAgent } from 'undici'
+import { Dispatcher1Wrapper, EnvHttpProxyAgent } from 'undici'
 import { GITHUB_MIRRORS, proxyOptions, type GithubMirrorOptions } from '../config/github-mirrors.ts'
 import { isUpdatePage } from '../runtime/update-index.ts'
 import { githubDownload, type DownloadFetch } from './github-download.ts'
@@ -45,7 +45,7 @@ export async function updateProxy() {
   return value.includes('://') ? value : 'http://' + value
 }
 
-let current: { address: string; agent: EnvHttpProxyAgent } | undefined
+let current: { address: string; agent: Dispatcher1Wrapper } | undefined
 export function updateFetch(fetcher: DownloadFetch): DownloadFetch {
   return async (url, init) => {
     const address = await updateProxy()
@@ -53,7 +53,7 @@ export function updateFetch(fetcher: DownloadFetch): DownloadFetch {
     if (!address) return fetcher(url, init)
     if (!/^https?:\/\//i.test(address)) throw Error('更新代理请使用 HTTP 或 HTTPS 地址。')
     if (current?.address !== address) {
-      const agent = new EnvHttpProxyAgent({ httpsProxy: address, httpProxy: address })
+      const agent = new Dispatcher1Wrapper(new EnvHttpProxyAgent({ httpsProxy: address, httpProxy: address }))
       void current?.agent.close()
       current = { address, agent }
     }

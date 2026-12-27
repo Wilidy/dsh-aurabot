@@ -29,7 +29,7 @@ export function Button({
   className,
   disabled,
   onClick,
-  onPointerEnter,
+  title,
   type = "button",
   ref,
   ...rest
@@ -91,11 +91,8 @@ export function Button({
           }
           return onClick?.(event);
         }}
-        onPointerEnter={(event) => {
-          const label = event.currentTarget.querySelector<HTMLElement>(".ui-button__label");
-          if (label && text && !rest.title) label.title = label.scrollWidth > label.clientWidth + 1 ? text : "";
-          onPointerEnter?.(event);
-        }}
+        data-hint={title && title !== text ? title : (iconOnly ? rest["aria-label"] : undefined)}
+        aria-description={title && title !== (rest["aria-label"] || text) ? title : undefined}
         {...rest}
       >
         { }
