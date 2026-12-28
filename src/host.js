@@ -128,7 +128,6 @@ export const inject = ['agents', 'sessions', 'webServer', 'workspaceRegistry', '
 
 function interval(fn, ms) {
   const handle = setInterval(fn, ms)
-  handle.unref?.()
   return () => clearInterval(handle)
 }
 
