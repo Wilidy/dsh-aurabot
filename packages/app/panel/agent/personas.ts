@@ -269,7 +269,10 @@ export function registerPersonaRoutes({
     if (!personaPost(req, res)) return
     if (typeof openFolder !== 'function')
       return { ok: false, message: '当前环境不支持打开本地目录' }
-    return openFolder(personaGalleryDir(personaNow(getConfig())))
+    const id = (await readBody(req))?.persona || personaNow(getConfig())
+    if (typeof id !== 'string' || safeId(id) !== id || !readPersona(id))
+      return { ok: false, message: '请选择有效的人格' }
+    return openFolder(personaGalleryDir(id))
   })
   route('/personas/open', async () => {
     if (typeof openFolder !== 'function')

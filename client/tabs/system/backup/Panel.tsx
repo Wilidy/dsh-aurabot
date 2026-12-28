@@ -1,8 +1,9 @@
 import React from '../../../core/ui/react.ts'
 import { FieldControl } from '../../../openaffectui/ui/FieldControl.tsx'
 import { confirmAction } from '../../../core/ui/dialog.ts'
-import { useState, useEffect, useRef } from '../../../core/ui/react.ts'
-import { API, get, post } from '../../../core/api/api.ts'
+import { useState, useRef } from '../../../core/ui/react.ts'
+import { API, post } from '../../../core/api/api.ts'
+import { useBackupStatus } from './use-backup-status.ts'
 import { backupForm } from './method.ts'
 import { Btn, Card, RetryNotice, cx } from '../../../core/ui/ui.ts'
 import { LoadSkeleton } from '../../../core/ui/Pending.tsx'
@@ -22,17 +23,14 @@ export function Backup({ toast, backupPreview, st, reloadAccounts, dirty = false
   const [localError, setLocalError] = useState('')
   const [hasPreview] = useState(() => !!(preview.localState && preview.remoteState))
   const ready = localReady && remoteReady
-  const request = useRef(0)
   const [path, setPath] = useState('')
   const [busy, setBusy] = useState(false)
   const [rollbackBusyId, setRollbackBusyId] = useState('')
   const [restarting, setRestarting] = useState(false)
   const [over, setOver] = useState(false)
   const fileRef = useRef(null)
-  const load = async () => {
-    const token = ++request.current
-    const state = await get('/backup/state')
-    if (token !== request.current) return
+  const running = localReady && Boolean(s?.job?.running || s?.zipJob?.running)
+  const load = useBackupStatus('/backup/state', running, 1000, (state) => {
     if (!state?.ok) {
       setLocalError(state?.message || '无法读取本地备份状态。')
       return
@@ -41,17 +39,7 @@ export function Backup({ toast, backupPreview, st, reloadAccounts, dirty = false
     setLocalError('')
     setS(state)
     setLocalReady(true)
-  }
-  useEffect(() => {
-    void load()
-    return () => { request.current++ }
-  }, [])
-  const running = localReady && Boolean((s && s.job && s.job.running) || (s && s.zipJob && s.zipJob.running))
-  useEffect(() => {
-    if (!running) return
-    const t = setInterval(load, 1000)
-    return () => clearInterval(t)
-  }, [running])
+  })
   const call = (p, body = {}) =>
     fetch(API + p, {
       method: 'POST',

@@ -8,6 +8,38 @@ import { normalize } from '../../src/core/config/state/normalize.ts'
 import { BUILTINS } from '../../packages/index.ts'
 
 export function registerReleasesTests({ makeStoredZip }) {
+  test('版本列表超时后切换到官方最新版本接口，显示重试进度', async () => {
+    const calls = [], reasons = []
+    const result = await resolveLatestNotRainMeowRelease({
+      mirrors: { proxyEnabled: false },
+      onRetry: reason => reasons.push(reason),
+      fetcher: async url => {
+        calls.push(String(url))
+        if (calls.length === 1) throw new DOMException('timeout', 'TimeoutError')
+        return Response.json({ tag_name: 'v1', assets: [
+          { name: 'NotRainMeow-v1-lite.zip', browser_download_url: 'https://rainmeow.de/v1.zip' },
+        ] })
+      },
+    })
+    assert.deepEqual(calls, ['?limit=5', '/latest'].map(s => 'https://rainmeow.de/api/v1/repos/slowsnowwww/NotRainMeow/releases' + s))
+    assert.match(reasons[0], /直连：请求超时/)
+    assert.equal(result.tag, 'v1')
+  })
+
+  test('版本接口失败时展示直连和代理各自原因，取消不重试', async () => {
+    await assert.rejects(resolveLatestNotRainMeowRelease({
+      fetcher: async () => { throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } }) },
+      apifox: async () => { throw new DOMException('timeout', 'TimeoutError') },
+    }), /版本信息.*Apifox：请求超时.*直连：连接被重置.*rainmeow\.de/)
+    const controller = new AbortController()
+    let calls = 0
+    await assert.rejects(resolveLatestNotRainMeowRelease({
+      signal: controller.signal, mirrors: { proxyEnabled: false },
+      fetcher: async () => { calls++; controller.abort(); throw controller.signal.reason },
+    }), { name: 'AbortError' })
+    assert.equal(calls, 1)
+  })
+
   test('selectNotRainMeowRelease picks latest non-draft lite zip', () => {
     const picked = selectNotRainMeowRelease([
       {

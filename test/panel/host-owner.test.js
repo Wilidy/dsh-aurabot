@@ -2,9 +2,45 @@ import { rollbackProfile, waitForRollback } from '../helpers/rollback-profile.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
+import { writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { tempV2Dir } from '../helpers/v2-data.js'
 import { createHttp } from '../../packages/app/http.ts'
 import { registerV1Migration } from '../../packages/app/panel/system/v1-migration.ts'
 import { isHostOwner } from '../../src/core/runtime/host-owner.ts'
+
+test('总开关关闭时，只有所有者可在接入前检测和预览 V1，导入仍需开启总开关', async t => {
+  const previous = process.env.AURABOT_DATA_DIR
+  const dir = tempV2Dir(join(tmpdir(), 'aura-welcome-'))
+  process.env.AURABOT_DATA_DIR = dir
+  t.after(() => {
+    if (previous === undefined) delete process.env.AURABOT_DATA_DIR
+    else process.env.AURABOT_DATA_DIR = previous
+  })
+  writeFileSync(join(dirname(dir), 'config.json'), '{}')
+  const routes = new Map()
+  const ctx = {
+    effect: fn => fn(),
+    webServer: { register: route => routes.set(route.path, route.handler) },
+  }
+  const getConfig = () => ({ enabled: false })
+  const prefix = '/aurabot/api'
+  const http = createHttp({ ctx, prefix, getConfig, log: console })
+  registerV1Migration({ http, ctx, getConfig, connections: () => [], hub: { busy: () => false } })
+  const request = async (name, kind) => {
+    const url = prefix + '/panel/v1/' + name
+    let result
+    await routes.get(url)({ url, method: 'GET', headers: { host: 'localhost' } },
+      { end(data) { result = JSON.parse(data) } }, { principal: { kind } })
+    return result
+  }
+  for (const name of ['detected', 'preview']) {
+    assert.equal((await request(name, 'guest')).code, 'PANEL_OWNER')
+    assert.equal((await request(name, 'owner')).detected, true)
+  }
+  assert.equal((await request('import', 'owner')).code, 'DISABLED')
+})
 
 test('沿用宿主认证身份读取版本和确认回退，非所有者不能操作', async (t) => {
   const dev = process.env.AURABOT_DEV

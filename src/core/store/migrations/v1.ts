@@ -12,6 +12,7 @@ import { historyOf, readRules } from './v1-history.ts'
 import { futureReminders } from './v1-reminders.ts'
 import { cardLook, creations, installLook, supplements } from './v1-assets.ts'
 import { collectImpressions } from './v1-impressions.ts'
+import { legacyStickers } from './v1-stickers.ts'
 
 const valid = (id: string) => typeof id === 'string' && id === id.trim() && isValidPersonaId(id)
 const read = (file: string) =>
@@ -121,11 +122,20 @@ export async function scanV1() {
       }
     })
     .filter((m) => m.people || m.groups || m.entries || m.days || m.reminders.length)
+  let stickers: ReturnType<typeof legacyStickers> = []
+  let stickerIndexError = false
+  try {
+    stickers = legacyStickers(root)
+  } catch {
+    stickerIndexError = true
+  }
   return {
     current,
     ownerQQ,
     additions,
     works: creations(root),
+    stickers,
+    stickerIndexError,
     cards,
     memories,
     blocked: [...blocked],

@@ -325,6 +325,20 @@ export function registerOverridesTests({ makeKernelFixture, silent }) {
     const store = () => instance.svc.forBot(ref)
     const add = text => store().add({ text, about: userId, source: 'panel', chatId: chat.chatId })
     const current = () => store().list('').filter(item => !item.invalidAt).map(item => item.text)
+    const beforeLogin = { platform: 'qq', botId: 'new' }
+    bot.selfId = ''
+    const pending = instance.svc.forImport(beforeLogin, 'music')
+    await pending.add({ text: '记得我的钢琴课', about: userId, source: 'panel' })
+    assert.throws(() => instance.svc.forImport(beforeLogin, 'fish'), /登录/)
+    bot.selfId = 'first'
+    const imported = () => instance.svc.forBot(beforeLogin).list('').map(item => item.text)
+    assert.deepEqual(imported(), [])
+    cfg.persona.current = 'music'
+    assert.deepEqual(imported(), ['记得我的钢琴课'])
+    bot.selfId = 'other'
+    assert.deepEqual(imported(), [])
+    bot.selfId = 'first'
+    cfg.persona.current = 'fish'
     await add('我喜欢乌龙茶')
     cfg.persona.current = 'music'
     assert.deepEqual(current(), [])

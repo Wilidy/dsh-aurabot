@@ -1,8 +1,9 @@
 import { type ChildProcess } from 'node:child_process'
 
-export const NOTRAINMEOW_REPO_URL = 'https://git.snownative.dpdns.org/slowsnowwww/NotRainMeow'
-export const NOTRAINMEOW_RELEASES_API =
-  'https://git.snownative.dpdns.org/api/v1/repos/slowsnowwww/NotRainMeow/releases?limit=5'
+export const NOTRAINMEOW_REPO_URL = 'https://rainmeow.de/slowsnowwww/NotRainMeow'
+const releases = 'https://rainmeow.de/api/v1/repos/slowsnowwww/NotRainMeow/releases'
+export const NOTRAINMEOW_RELEASES_API = releases + '?limit=5'
+export const NOTRAINMEOW_LATEST_API = releases + '/latest'
 export const NOTRAINMEOW_MIN_NODE = '24.0.0'
 export const NOTRAINMEOW_DEV_PASSWORD = 'notrainmeow-dev'
 export const NOTRAINMEOW_DEFAULT_WS_NAME = 'aurabot'

@@ -94,6 +94,7 @@ test('空档案只装入框架预设，按分组添加、删除本地配置，�
   assert.ok(archive.ok, archive.message)
   const library = await call('/gallery/library?category=docs')
   assert.equal(library.items[0]?.id, archive.id)
+  assert.equal((await call('/gallery/library?images=1&category=docs')).matched, 0)
   const downloaded = await fake.call('/gallery/download?id=' + archive.id)
   assert.deepEqual(downloaded.raw(), contents)
   const workingCopy = await call('/gallery/checkout?id=' + archive.id, {})

@@ -47,6 +47,20 @@ const tabsOf = tree => findAll(pageOf(tree), n => n.props?.role === 'tab')
 const action = (tree, name) => find(pageOf(tree), n => n.props?.['aria-label'] === name)
 
 export function registerPluginTabTests({ loadPanel, text }) {
+  test('侧栏搜索未添加的记忆或图库时可直接进入添加流程，已有配置不重复展示', () => {
+    const page = components(['NavPalette'])
+    const mods = [{ id: 'stickers', name: '表情包', configured: false },
+      { id: 'memory', name: '记忆', configured: false }]
+    const search = (query, instances = []) => page.render('NavPalette', {
+      tabs: [], query, mods, tree: { rootId: 'root', groups: [], instances },
+      palette: { current: null }, search: { current: null }, paletteIndex: 0,
+    }).tree
+    assert.match(text(search('表情包')), /添加配置 · 图库插件/)
+    assert.match(text(search('群印象')), /添加配置 · 记忆/)
+    assert.doesNotMatch(text(search('记忆', [{ moduleId: 'memory' }])), /添加配置/)
+    assert.doesNotMatch(text(search('')), /添加配置/)
+  })
+
   test('合并入口搜索可按标签或原插件名直达设置，空查询不列重复入口', async () => {
     const p = await open(loadPanel, 'voice')
     const tabs = find(p.render().raw, n => n.props?.navigation).props.navigation.props.tabs

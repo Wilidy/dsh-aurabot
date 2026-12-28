@@ -61,7 +61,8 @@ export function apply(ctx: PluginContext) {
     const categories = new Map<string, number>()
     for (const item of all) categories.set(item.category, (categories.get(item.category) || 0) + 1)
     const query = q.query?.trim().toLowerCase()
-    const filtered = all.filter(item => (!q.category || item.category === q.category) &&
+    const filtered = all.filter(item => (q.images !== '1' || /^image\/(png|jpeg|gif|webp|avif|bmp)$/.test(item.mime)) &&
+      (!q.category || item.category === q.category) &&
       (!query || [item.name, item.category, item.note, ...(item.tags || [])].join(' ').toLowerCase().includes(query)))
     const offset = Math.max(0, Math.trunc(Number(q.offset) || 0))
     return {

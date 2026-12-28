@@ -454,8 +454,8 @@ export function createChatEngines({ registry, create, log, ownerChat = () => '',
         if (name === 'flushOutbox')
           return async (...args) => {
             const total = { sent: 0, dropped: 0, left: 0 }
-            for (const hub of backgroundEngines()) {
-              const r = await hub.flushOutbox(...args)
+            const results = await Promise.all(backgroundEngines().map(hub => hub.flushOutbox(...args)))
+            for (const r of results) {
               total.sent += r?.sent || 0
               total.dropped += r?.dropped || 0
               total.left += r?.left || 0

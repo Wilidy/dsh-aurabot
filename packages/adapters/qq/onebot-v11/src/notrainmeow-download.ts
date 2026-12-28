@@ -1,10 +1,25 @@
 import { apifoxFetch } from '../../../../../src/core/net/apifox.ts'
 import { proxyOptions, type GithubMirrorOptions } from '../../../../../src/core/config/github-mirrors.ts'
-import { NOTRAINMEOW_RELEASES_API, type NotRainMeowRelease, MAX_ZIP_BYTES } from './notrainmeow-types.ts'
+import { NOTRAINMEOW_RELEASES_API, NOTRAINMEOW_LATEST_API, type NotRainMeowRelease, MAX_ZIP_BYTES } from './notrainmeow-types.ts'
 
 const DIRECT_HEADSTART_MS = 2500
 const DIRECT_STALL_CHECK_MS = 3500
 const DIRECT_MIN_BYTES_PER_SEC = 64 * 1024
+
+function networkReason(error: unknown): string {
+  if (!(error instanceof Error)) return '网络请求失败'
+  const code = (error.cause as { code?: string })?.code
+  if (error.name === 'TimeoutError' || code === 'ETIMEDOUT' || code === 'UND_ERR_CONNECT_TIMEOUT') return '请求超时'
+  if (code === 'ECONNRESET') return '连接被重置'
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return '域名解析失败'
+  if (error.message === 'fetch failed') return '连接失败' + (code ? '（' + code + '）' : '')
+  return error.message
+}
+
+function requestError(error: unknown, routes: string[]) {
+  if (!(error instanceof AggregateError)) return error
+  return new Error(error.errors.map((e, i) => routes[i] + '：' + networkReason(e)).join('，'))
+}
 
 export function selectNotRainMeowRelease(releases: unknown): NotRainMeowRelease | null {
   if (!Array.isArray(releases)) return null
@@ -113,7 +128,7 @@ export async function fetchWithApifoxFallback<T>(
       return first.result
     } catch (error) {
       opts?.signal?.throwIfAborted()
-      throw error instanceof AggregateError ? error.errors[0] : error
+      throw requestError(error, useApifox ? ['Apifox', '直连'] : ['直连'])
     } finally {
       for (const stop of stops) if (stop !== winner) stop.abort()
     }
@@ -270,7 +285,7 @@ export async function downloadNotRainMeowZip(
     return await Promise.any([direct, proxy])
   } catch (error) {
     opts?.signal?.throwIfAborted()
-    throw error instanceof AggregateError ? error.errors[0] : error
+    throw requestError(error, ['直连', 'Apifox'])
   } finally {
     clearTimeout(headstart)
     clearTimeout(sampling)
@@ -286,24 +301,33 @@ export async function resolveLatestNotRainMeowRelease(opts?: {
   apifox?: typeof fetch
   fetcher?: typeof fetch
   apiUrl?: string
+  onRetry?: (reason: string) => void
 }): Promise<NotRainMeowRelease> {
-  const apiUrl = opts?.apiUrl || NOTRAINMEOW_RELEASES_API
-  const release = await fetchWithApifoxFallback(
-    apiUrl,
-    async (response) => {
-      const text = await response.text()
-      if (!text.trim()) throw new Error('版本接口返回空响应')
-      let data: unknown
-      try {
-        data = JSON.parse(text)
-      } catch {
-        throw new Error('版本接口返回的数据格式无效')
-      }
-      const picked = selectNotRainMeowRelease(data)
-      if (!picked) throw new Error('未在 Release 中找到内置协议端压缩包')
-      return picked
-    },
-    { ...opts, timeoutMs: 15000, retries: 2 },
-  )
-  return release
+  const query = (url: string) => fetchWithApifoxFallback(url, async response => {
+    const text = await response.text()
+    if (!text.trim()) throw new Error('版本接口返回空响应')
+    let data: unknown
+    try {
+      data = JSON.parse(text)
+    } catch {
+      throw new Error('版本接口返回的数据格式无效')
+    }
+    const picked = selectNotRainMeowRelease(Array.isArray(data) ? data : [data])
+    if (!picked) throw new Error('未在 Release 中找到内置协议端压缩包')
+    return picked
+  }, { ...opts, timeoutMs: 12000, retries: 0 })
+
+  try {
+    return await query(opts?.apiUrl || NOTRAINMEOW_RELEASES_API)
+  } catch (error) {
+    opts?.signal?.throwIfAborted()
+    opts?.onRetry?.(networkReason(error))
+  }
+  try {
+    return await query(opts?.apiUrl || NOTRAINMEOW_LATEST_API)
+  } catch (error) {
+    opts?.signal?.throwIfAborted()
+    const host = new URL(opts?.apiUrl || NOTRAINMEOW_LATEST_API).hostname
+    throw new Error(`无法获取 NotRainMeow 版本信息（${networkReason(error)}）。请检查到 ${host} 的网络连接后重试，或改用手动连接。`)
+  }
 }

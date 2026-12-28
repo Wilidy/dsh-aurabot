@@ -17,6 +17,7 @@ export type RouteOptions = Partial<Record<'skipHostCheck', any>>
 
 const offlineRoutes = new Set([
   '/avatar', '/fonts/maple-cn-v7.9.ttf', '/panel/v1/rollback',
+  '/panel/v1/detected', '/panel/v1/preview', '/panel/v1/import-status',
   '/state', '/save', '/usage', '/panel/bootstrap', '/panel/config', '/panel/state',
   '/panel/pulse', '/panel/machine', '/panel/browser', '/panel/secret', '/panel/bots',
   '/panel/connections', '/panel/adapters', '/panel/console-addresses', '/panel/lan-console',

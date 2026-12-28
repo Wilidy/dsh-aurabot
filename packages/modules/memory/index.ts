@@ -114,9 +114,16 @@ export async function apply(ctx, config) {
     const same = account && account.platform === target.platform && account.botId === target.botId
     if (same && account.selfId !== self) throw Error('登录账号已更改，不能继续访问旧会话记忆')
     const persona = override || (same && policy.personaId) || base
-    if (self && !claims[target.key]) {
-      claims[target.key] = JSON.stringify([self, base])
-      writeJson(claimsFile, claims)
+    const claim = claims[target.key]
+    let pending: string | undefined
+    if (self && typeof claim === 'string' && claim.startsWith('["",')) {
+      const pair = JSON.parse(claim)
+      if (Array.isArray(pair) && typeof pair[1] === 'string') pending = pair[1]
+    }
+    if (self && (!claim || pending)) {
+      const identity = JSON.stringify([self, pending || base])
+      writeJson(claimsFile, { ...claims, [target.key]: identity })
+      claims[target.key] = identity
     }
     const original = !claims[target.key] || claims[target.key] === JSON.stringify([self, persona])
     const suffix = original ? '' : createHash('sha256').update(JSON.stringify([self, persona])).digest('hex')
@@ -264,6 +271,21 @@ export async function apply(ctx, config) {
     return entry
   }
   const storeFor = (bot?: BotRef): MemoryStore => storeEntryFor(bot).store
+  // 首次接入前，预留导入人格。首次登录后仅这个人格继承原分区。
+  function forImport(bot: BotRef, persona: string) {
+    const target = resolveBotRef(bot)
+    if (!target || !persona || !ctx.scope.isActive) throw Error('导入目标不可用')
+    if (!ctx.bots?.get?.(target.botId, target.platform)?.selfId) {
+      const pending = JSON.stringify(['', persona])
+      if (claims[target.key] && claims[target.key] !== pending)
+        throw Error('请先登录目标账号再导入记忆')
+      if (!claims[target.key]) {
+        writeJson(claimsFile, { ...claims, [target.key]: pending })
+        claims[target.key] = pending
+      }
+    }
+    return storeEntryFor(bot, persona).store
+  }
   function news(room: string, self: string, persona: string) {
     const bot = roomOf(room)
     if (!bot || !self || !memoryConfig().enabled ||
@@ -382,6 +404,7 @@ export async function apply(ctx, config) {
   }
   const extra = {
     forBot: storeFor,
+    forImport,
     listBots,
     add: (input, bot?: BotRef) => storeFor(bot ?? input?.bot ?? input?.chatId).add(input),
     addEvent: (input, bot?: BotRef) => storeFor(bot ?? input?.bot ?? input?.chatId).addEvent(input),

@@ -53,13 +53,22 @@ export function stickerSource(connection: ReturnType<typeof createOneBotConnecti
           await call('modify_custom_face', { emoji_id: id, desc: name.slice(0, 20) })
         },
         remove: async (id) => {
-          await call('delete_custom_face', { emoji_id: id })
+          const result: unknown = await call('delete_custom_face', { emoji_id: id })
+          if (result === false || (result && typeof result === 'object' && (
+            ('ok' in result && result.ok === false) || ('success' in result && result.success === false) ||
+            ('status' in result && result.status === 'failed')
+          ))) throw Error('平台拒绝删除收藏')
         },
         async list(limit) {
           const result = await call('fetch_custom_face', { count: limit })
           return (Array.isArray(result) ? result : (result?.data ?? []))
-            .map((x) => (typeof x === 'string' ? x : x?.url || x?.file || x?.path))
-            .filter((x) => typeof x === 'string' && x)
+            .flatMap((x) => {
+              const url = typeof x === 'string' ? x : x?.url || x?.file || x?.path
+              if (typeof url !== 'string' || !url) return []
+              const raw = x?.emoji_id
+              const emojiId = typeof raw === 'string' || Number.isSafeInteger(raw) ? String(raw).trim() : ''
+              return [emojiId && emojiId !== '0' ? { url, emojiId } : url]
+            })
         },
         attributes(item) {
           const old = item.market as

@@ -1,4 +1,6 @@
 import { registerV2Install } from './v2-install.ts'
+import { importCategories, V1ImportJob } from './v1-job.ts'
+import { importStickers } from '../../../../src/core/store/migrations/v1-stickers.ts'
 import { isHostOwner } from '../../../../src/core/runtime/host-owner.ts'
 import { createHash } from 'node:crypto'
 import {
@@ -73,6 +75,8 @@ export function registerV1Migration({
         source = {
           inventory,
           unreadable: true,
+          stickers: [],
+          stickerIndexError: false,
           cards: [],
           memories: [],
           current: '',
@@ -109,6 +113,8 @@ export function registerV1Migration({
       inventory,
       ownerQQ,
       unreadable,
+      stickers,
+      stickerIndexError,
     } = await scan()
     return {
       ok: true,
@@ -141,11 +147,14 @@ export function registerV1Migration({
       })),
       services: services.map((s) => s.name),
       scripts: scripts.map(({ slot, file, enabled }) => ({ slot, file, enabled })),
-      bots: memories.length ? targets() : [],
+      stickers: stickers.length,
+      stickerIndexError,
+      bots: memories.length || stickers.length ? targets() : [],
     }
   })
 
   let running = false
+  let job: V1ImportJob | undefined
   const owner = (req) => isHostOwner(ctx, req)
   const versionBusy = registerV2Install({
     http,
@@ -178,10 +187,11 @@ export function registerV1Migration({
     if (running || versionBusy()) throw Error('正在迁移或回退，请等待本次操作结束。')
     return startRollback()
   })
-  http.route('/panel/v1/detected', async (req) => ({
-    ok: true,
-    detected: !!ctx && owner(req) && (await hasV1Data()),
-  }))
+  http.route('/panel/v1/detected', async (req) => {
+    if (!ctx || !owner(req))
+      return { ok: false, detected: false, message: '请使用 DSH 所有者会话检测 V1 数据。' }
+    return { ok: true, detected: await hasV1Data() }
+  })
   http.route('/panel/v1/open-folder', async (req, res) => {
     if (
       req.method !== 'POST' ||
@@ -191,6 +201,10 @@ export function registerV1Migration({
     if (!ctx || !owner(req)) throw Error('请使用 DSH 所有者会话打开数据目录。')
     if (!openFolder || !(await hasV1Data())) throw Error('未检测到 V1 数据')
     return openFolder(legacyRoot())
+  })
+  http.route('/panel/v1/import-status', async req => {
+    if (ctx && !owner(req)) throw Error('请使用 DSH 所有者会话查看导入进度')
+    return { ok: true, job: job ? structuredClone(job) : null }
   })
   http.route('/panel/v1/import', async (req, res) => {
     if (
@@ -204,7 +218,23 @@ export function registerV1Migration({
     if (body?.confirm !== true || running || versionBusy())
       throw Error('请确认迁移，或等待本次迁移结束')
     running = true
+    if (body.background === true && body.action === 'import' && Array.isArray(body.include)) {
+      const task = job = new V1ImportJob()
+      void migrate(body, task).then(result => task.finish(result)).catch(error => {
+        const names = importCategories(body.include).join('、')
+        const reason = task.stage === '核对 V1 数据' && /^(V1 |无法读取 V1|请|没有可导入|缺少)/.test(error?.message)
+          ? error.message : '请检查文件权限和可用空间后重试。'
+        task.issues.push(task.stage + '失败。' + reason + (names ? ' 请核对以下项目：' + names : ''))
+        task.running = false
+      })
+      return { ok: true, jobId: task.id }
+    }
+    return migrate(body)
+  })
+  async function migrate(body, task?: V1ImportJob) {
+    const step = async (label, work, fallback) => task ? task.step(label, work, fallback) : work()
     try {
+      const originalPersona = getConfig().persona?.current
       const {
         cards: allCards,
         memories,
@@ -218,6 +248,9 @@ export function registerV1Migration({
         works,
         additions,
         ownerQQ,
+        stickers,
+        stickerIndexError,
+        unreadable,
       } = await scan()
       const importing = body.action === 'import' || body.action === undefined
       if (!matchesRevision(body.revision, revision, importing))
@@ -235,6 +268,8 @@ export function registerV1Migration({
       if (body.action === 'backup' && inventory.count)
         return { ok: true, backup: await backupV1(inventory) }
       if (body.action !== undefined && body.action !== 'import') throw Error('无效操作')
+      if (unreadable) throw Error('没有可导入的数据。V1 数据无法读取，请先检查原件。')
+      if (stickerIndexError) task?.issues.push('表情包未导入，无法读取 V1 的 stickers/index.json。')
       if (body.action === 'import' && !Array.isArray(body.include)) throw Error('缺少迁移清单')
       const list = Array.isArray(body.include) ? new Set(body.include) : null
       const has = (key: string) => (list ? list.has(key) : false)
@@ -263,10 +298,12 @@ export function registerV1Migration({
       const total = Object.keys(peopleData).length + Object.keys(groupData).length + items.length
       const days = selected && (!list || has('days')) ? selected.days : 0
       const reminders = selected && has('reminders') ? selected.reminders : []
+      const images = has('stickers') ? stickers : []
       if (reminders.length && !/^\d+$/.test(ownerQQ)) throw Error('缺少原主人 QQ，请取消提醒选项')
       if (
         !total &&
         !days &&
+        !images.length &&
         !reminders.length &&
         !pics.length &&
         !videos.length &&
@@ -276,7 +313,7 @@ export function registerV1Migration({
         !files.length
       )
         throw Error('没有可导入的数据')
-      if (body.activate && hub.busy()) throw Error('机器人正在工作，请稍后再切换人格')
+      if (!task && body.activate && hub.busy()) throw Error('机器人正在工作，请稍后再切换人格')
       let people = 0,
         groups = 0,
         synced = 0,
@@ -284,32 +321,58 @@ export function registerV1Migration({
         copied = 0
       let history = { messages: 0, duplicates: 0, invalid: 0 }
       let store, bot
-      const db = days ? database() : null
-      if (days && !db) throw Error('请先启动数据库插件')
-      if (total || days || reminders.length) {
+      const db = days ? database?.() : null
+      if (days && !db && !task) throw Error('请先启动数据库插件')
+      if (total || days || reminders.length || images.length) {
         bot = targets().find((row) => row.id === body.botId)
         if (!bot) throw Error('请重新选择目标 QQ 机器人')
       }
-      if (total || days) {
-        store = use('memory')?.forBot?.({ platform: 'qq', botId: bot.id })
-        if (!store?.importImpressions || !store.syncImportedCards)
-          throw Error('请先启动内置记忆插件')
-      }
+      if (!task && (total || days) && !use('memory')?.forBot) throw Error('请先启动内置记忆插件')
+      if (task && body.backup) task.stage = '备份 V1 原件'
       const backup = body.backup === true ? await backupV1(inventory) : ''
-      const { ids, added } = cards.length
-        ? importCards(cards, personaDir())
-        : { ids: new Map<string, string>(), added: 0 }
+      const ids = new Map<string, string>()
+      let added = 0
+      for (const card of cards) {
+        await step('人格卡和参考图「' + card.name + '」', () => {
+          const result = importCards([card], personaDir())
+          ids.set(card.id, result.ids.get(card.id)!)
+          added += result.added
+        }, undefined)
+      }
       let supplemented = 0,
         overflow = 0
       for (const id of extras) {
-        const extra = installSupplement(ids.get(id) || id, additions[id])
+        const extra = await step('人格补全「' + id + '」', () => {
+          if (cards.some(c => c.id === id) && !ids.has(id)) throw Error('人格卡未导入')
+          return installSupplement(ids.get(id) || id, additions[id])
+        }, {})
         if (extra.added) supplemented++
         if (extra.overflow) overflow++
       }
-      const paintings = await copyWorks(legacyRoot(), 'imagegen', pics)
-      const movies = await copyWorks(legacyRoot(), 'video-out', videos)
-      const queued = reminders.length ? queueReminders(bot.id, ownerQQ, reminders) : 0
+      const paintings = await step('历史画作', () => copyWorks(legacyRoot(), 'imagegen', pics), 0)
+      const movies = await step('生成的视频', () => copyWorks(legacyRoot(), 'video-out', videos), 0)
+      const queued = reminders.length ? await step('提醒', () => queueReminders(bot.id, ownerQQ, reminders), 0) : 0
+      const imported = images.length ? await step('表情包', async () => {
+        const writer = use('stickers')?.legacyWriter?.(bot.id)
+        if (!writer) throw Error('请启用图库插件')
+        try {
+          return await importStickers(legacyRoot(), images, writer.save)
+        } finally { writer.close() }
+      }, { added: 0, failed: 0 }) : { added: 0, failed: 0 }
+      if (imported.failed) task?.issues.push(imported.failed + ' 张表情包未导入，请检查原图及图库插件。')
+      const destination = ids.get(selected?.id) || originalPersona || 'dafeiyu'
       if (total || days) {
+        const categories = importCategories(['people', 'groups', 'entries', 'days'].filter(k => !list || has(k)))
+        store = await step(categories.join('、') + '（目标账号或人格）', () => {
+          if (cards.some(c => c.id === selected.id) && !ids.has(selected.id)) throw Error('目标人格未导入')
+          const memory = use('memory')
+          const ref = { platform: 'qq', botId: bot.id }
+          const target = memory?.forImport ? memory.forImport(ref, destination) : memory?.forBot?.(ref)
+          if (!target?.importImpressions || (!task && !target.syncImportedCards)) throw Error('请先启动内置记忆插件')
+          return target
+        }, null)
+      }
+      if (total && store) await step(importCategories(['people', 'groups', 'entries'].filter(k => !list || has(k))).join('、'), async () => {
         const result = await store.importImpressions(
           { people: peopleData, groups: groupData, items },
           bot.id,
@@ -318,26 +381,30 @@ export function registerV1Migration({
         people = result.imported.length
         groups = result.chats
         if (people) synced = store.syncImportedCards(result.imported)
-        if (days) {
-          const excluded = new Set<string>([...blocked, ...(await store.noMemoryIds())])
-          history = await importHistory(
-            db,
-            getConfig(),
-            ids.get(selected.id) || selected.id,
-            bot.id,
-            selected.history,
-            excluded,
-            rules,
-          )
-        }
-      }
+      }, undefined)
+      if (days && store) await step('聊天记录', async () => {
+        if (!db) throw Error('无法写入聊天记录')
+        const excluded = new Set<string>([...blocked, ...(await store.noMemoryIds())])
+        history = await importHistory(db, getConfig(), destination, bot.id, selected.history, excluded, rules)
+      }, undefined)
       for (const file of files) {
-        if (!local || local.active(file.slot)) continue
-        local.install(file.slot, file.source)
-        copied++
+        await step('本地脚本「' + file.slot + '」', () => {
+          if (!local || local.active(file.slot)) {
+            task?.issues.push('本地脚本「' + file.slot + '」未导入，服务不可用或位置已被占用。')
+            return
+          }
+          local.install(file.slot, file.source)
+          copied++
+        }, undefined)
       }
-      const active = body.activate === true && ids.get(current)
-      const { cfg, added: configured } = applyServices(getConfig(), settings)
+      if (task) task.stage = '应用人格和服务配置'
+      let active = body.activate === true && ids.get(current)
+      if (active && task && (getConfig().persona?.current !== originalPersona || hub.busy())) {
+        active = undefined
+        task.issues.push('当前人格已变化或正在使用，已保留当前选择。请在「人格管理」手动切换。')
+      }
+      const { cfg, added: configured, conflicts } = applyServices(getConfig(), settings)
+      if (conflicts.length) task?.issues.push('保留了现有配置，未导入冲突的服务：' + conflicts.join('、'))
       if (configured || (active && cfg.persona.current !== active)) {
         if (active) cfg.persona.current = active
         try {
@@ -350,6 +417,7 @@ export function registerV1Migration({
       return {
         ok: true,
         ...(list ? { paintings, movies, queued, supplemented, overflow, backup } : {}),
+        ...(images.length ? { stickers: imported.added, stickerFailures: imported.failed } : {}),
         cards: added,
         people,
         groups,
@@ -361,6 +429,7 @@ export function registerV1Migration({
         scripts: copied,
         skipped:
           history.duplicates +
+          images.length - imported.added +
           settings.length -
           configured +
           files.length -
@@ -383,6 +452,6 @@ export function registerV1Migration({
     } finally {
       running = false
     }
-  })
-  return versionBusy
+  }
+  return Object.assign(() => running || versionBusy(), versionBusy)
 }

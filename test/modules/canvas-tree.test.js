@@ -78,13 +78,16 @@ for (const previous of [false, true]) {
     if (previous) writeSettings({
       canvasInitialized: true, canvasPluginPresetsV2: true, stickers: { maxLibrary: 97 },
     }, {})
-    const defaults = initialSwitches([{ id: 'stickers' }])
+    const defaults = initialSwitches([{ id: 'stickers' }, { id: 'memory' }])
     for (let boot = 0; boot < 2; boot++) {
       const cfg = loadConfig(undefined, defaults)
       assert.equal(cfg.modules.stickers.enabled, true)
       assert.equal(cfg.stickers.enabled, true)
       if (previous) assert.equal(cfg.stickers.maxLibrary, 97)
       const entries = canvasTree().instances.filter(row => row.moduleId === 'stickers')
+      assert.equal(cfg.modules.memory.enabled, true)
+      assert.equal(cfg.memory.enabled, true)
+      assert.deepEqual(canvasTree().instances.filter(row => row.moduleId === 'memory').map(row => row.enabled), [true])
       assert.equal(entries.length, 1)
       assert.equal(entries[0].enabled, true)
     }

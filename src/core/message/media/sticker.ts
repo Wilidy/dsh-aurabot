@@ -8,7 +8,7 @@ export interface StickerSource {
   add?(path: string): Promise<string>
   rename?(id: string, name: string): Promise<void>
   remove?(id: string): Promise<void>
-  list?(limit: number): Promise<string[]>
+  list?(limit: number): Promise<Array<string | { url: string; emojiId: string }>>
   attributes?(item: Record<string, unknown>): Record<string, unknown>
 }
 

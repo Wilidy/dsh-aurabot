@@ -94,7 +94,8 @@ export function NavBar({
     setFolded(prev => prev.includes(id) ? saveFolded(prev.filter(x => x !== id)) : prev)
   const select = (t) => {
     if (t.id === cur.id) revealSection()
-    go(t.id)
+    if (t.addPlugin) canvas.pickRoot(t.addPlugin, t.addPlugin)
+    else go(t.id)
     drawer.current?.close()
     palette.current?.close()
     setQuery('')
@@ -484,7 +485,7 @@ export function NavBar({
         {sorting.announcement}
       </span>
       <NavPalette
-        tabs={tabs} tree={tree} plugin={plugin} select={select} sorting={sorting}
+          tabs={tabs} tree={tree} mods={mods} plugin={plugin} select={select} sorting={sorting}
         palette={palette} search={search} query={query} setQuery={setQuery}
         paletteIndex={paletteIndex} setPaletteIndex={setPaletteIndex}
       />

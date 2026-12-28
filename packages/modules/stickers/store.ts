@@ -17,6 +17,7 @@ import { createLibraryJobs } from './library-jobs.ts'
 export { DEFAULT_TAGS, matchSticker, NEVER_RANDOM, pickForReply, pickEvict } from './selection.ts'
 
 interface AddOptions {
+  favorite?: { id: string; selfId: string; emojiId?: string }
   deferLabel?: boolean
   name?: string
   tags?: string[]
@@ -106,7 +107,7 @@ export function createStickerStore({
     dsh, generate, getConfig, log, grid, directory, lifetime,
   })
   const {
-    imported, importFavorites, importStatus, captionStatus, captionCancel,
+    importFavorites, importStatus, captionStatus, captionCancel,
     captionTargets, captionLibrary, dispose,
   } = createLibraryJobs({
     getConfig, source, addFromBuffer, log, captionModelOf, loadLibrary, lifetime, running,
@@ -197,6 +198,7 @@ export function createStickerStore({
         it.category = label.category
         it.name ||= label.name
         if (!it.tags?.length) it.tags = label.tags
+        delete it.importBatch
         saveLibrary(lib)
         if (it.emojiId) await accountFor(it)?.rename?.(it.emojiId, it.name)
       })
@@ -205,7 +207,7 @@ export function createStickerStore({
 
   async function addFromBuffer(
     buf,
-    { name = '', tags = [], from = 'manual', upload = true, deferLabel = false, element }: AddOptions = {},
+    { name = '', tags = [], from = 'manual', upload = true, deferLabel = false, element, favorite }: AddOptions = {},
   ) {
     if (lifetime.signal.aborted) return { ok: false, reason: '插件已卸载' }
     const account = upload ? source() : undefined
@@ -214,6 +216,11 @@ export function createStickerStore({
     const exist = lib.items.find((i) => i.md5 === md5)
     if (exist) {
       let touched = false
+      if (favorite?.emojiId && (!exist.accountId || exist.accountId === favorite.selfId)) {
+        touched = exist.emojiId !== favorite.emojiId || exist.accountId !== favorite.selfId
+        exist.emojiId = favorite.emojiId
+        exist.accountId = favorite.selfId
+      }
       if (name && !exist.name) {
         exist.name = String(name).slice(0, 12)
         touched = true
@@ -238,14 +245,16 @@ export function createStickerStore({
       tags,
       from,
       metadata: metadataOf(element),
+      ...(favorite && { importBatch: favorite.id }),
       at: Date.now(),
       width,
       height,
       bytes: buf.length,
-      emojiId: '',
-      accountId: '',
+      emojiId: favorite?.emojiId || '',
+      accountId: favorite?.selfId || '',
       revision: randomUUID(),
     }
+    if (favorite) lib.importBatch = { id: favorite.id, selfId: favorite.selfId }
     lib.items.push(item)
     saveLibrary(lib)
     if (!deferLabel) labelInBackground(item)
@@ -261,7 +270,7 @@ export function createStickerStore({
       const out = pickEvict(items)
       if (!out) return
       log.info(`表情库满了（上限 ${max}），清掉一张不常用的：${out.name || out.md5.slice(0, 8)}`)
-      await remove(out.md5)
+      await remove(out.md5, { remote: false })
     }
   }
 
@@ -285,64 +294,59 @@ export function createStickerStore({
     saveLibrary(lib)
   }
 
-  async function remove(md5, { remote = true }: RemoveOptions = {}) {
-    const lib = loadLibrary()
-    const it = lib.items.find((i) => i.md5 === md5)
-    if (!it) return { ok: false, reason: '没有这张' }
-    const account = remote && it.emojiId ? accountFor(it) : undefined
-    lib.items = lib.items.filter((row) => row.md5 !== md5)
-    saveLibrary(lib)
-    imported.delete(md5)
-    try {
-      unlinkSync(stickerPath(it))
-    } catch {}
-    try {
-      await account?.remove?.(it.emojiId)
-    } catch (error) {
-      log.warn('同步删除表情失败', error.message)
-    }
-    return { ok: true }
+  async function remove(md5, options: RemoveOptions = {}) {
+    const result = await removeMany([md5], options)
+    return { ...result, reason: result.ok ? undefined : result.message }
   }
 
   async function removeMany(md5s, { remote = true }: RemoveOptions = {}) {
-    const list = [
-      ...new Set(
-        (Array.isArray(md5s) ? md5s : []).map((x) => String(x || '').trim()).filter(Boolean),
-      ),
-    ]
-    if (!list.length) return { ok: false, removed: 0, message: '没选表情' }
-    const found = loadLibrary().items.filter((i) => list.includes(i.md5))
-    if (!found.length) return { ok: false, removed: 0, message: '这些表情已经不在库里了' }
-    const gone = new Set<string>(found.map((item) => item.md5))
-    const fresh = loadLibrary()
-    fresh.items = fresh.items.filter((item) => !gone.has(item.md5))
-    saveLibrary(fresh)
-    for (const id of gone) imported.delete(id)
-    const targets = found.map((item) => ({
-      item,
-      account: remote && item.emojiId ? accountFor(item) : undefined,
-    }))
+    if (lifetime.signal.aborted) return { ok: false, removed: 0, message: '表情库已卸载' }
+    const ids = new Set((Array.isArray(md5s) ? md5s : []).map(x => String(x || '').trim()).filter(Boolean))
+    if (!ids.size) return { ok: false, removed: 0, message: '没选表情' }
+    const lib = loadLibrary()
+    const found = lib.items.filter(item => ids.has(item.md5))
+    if (!found.length) return { ok: false, removed: 0, message: '表情已不在库里' }
+    lib.items = lib.items.filter(item => !ids.has(item.md5))
+    saveLibrary(lib)
     for (const item of found) {
       try {
         unlinkSync(stickerPath(item))
       } catch {}
     }
-    let remoteFailed = 0
-    for (const { item, account } of targets) {
-      try {
-        await account?.remove?.(item.emojiId)
-      } catch (error) {
-        remoteFailed++
-        log.warn('同步删除表情失败', error.message)
+    let remoteRemoved = 0, remoteFailed = 0, missingId = 0, unavailable = 0
+    if (remote) {
+      const account = source()
+      for (const item of found) {
+        if (!item.emojiId) {
+          missingId++
+          continue
+        }
+        if (lifetime.signal.aborted || !account?.remove || !account.active() ||
+            !item.accountId || account.selfId !== item.accountId) {
+          unavailable++
+          continue
+        }
+        try {
+          await account.remove(item.emojiId)
+          remoteRemoved++
+        } catch (error) {
+          remoteFailed++
+          log.warn('同步删除表情失败', error.message)
+        }
       }
     }
-    log.info(`批量删掉 ${found.length} 张表情${remote ? '' : '（平台收藏保留）'}`)
-    return {
-      ok: true,
-      removed: found.length,
-      remoteFailed,
-      message: `删掉了 ${found.length} 张${remoteFailed ? `（${remoteFailed} 张没从 平台收藏删掉）` : ''}`,
-    }
+    const remoteSkipped = missingId + unavailable
+    const message = [
+      `本地已删除 ${found.length} 张`,
+      remoteRemoved && `平台收藏已删除 ${remoteRemoved} 张`,
+      missingId && `${missingId} 张缺少收藏 ID，未同步`,
+      unavailable && `${unavailable} 张因账号不匹配或平台不可用，未同步`,
+      remoteFailed && `${remoteFailed} 张平台删除失败，请检查收藏`,
+    ].filter(Boolean).join('，')
+    const partial = remoteFailed + remoteSkipped > 0
+    if (partial) log.warn(message)
+    else log.info(message)
+    return { ok: true, removed: found.length, partial, remoteRemoved, remoteSkipped, remoteFailed, message }
   }
 
   function rename(md5, name, tags) {
@@ -371,7 +375,6 @@ export function createStickerStore({
       changed = true
     }
     if (!changed) return { ok: false, message: '请指定要修改的内容' }
-    imported.delete(md5)
     it.edited = randomUUID()
     saveLibrary(lib)
     try {

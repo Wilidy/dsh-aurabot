@@ -37,6 +37,15 @@ const tree = {
   ],
 }
 
+test('添加插件可用旧名称、图库子页、人物墙和群印象找到唯一对应入口', () => {
+  const mods = [{ id: 'stickers', name: '表情包' }, { id: 'gallery', name: '图库' }, { id: 'memory', name: '记忆' }]
+  for (const word of ['图库', '人格图库', '表情包', '账号表情库']) {
+    assert.deepEqual(groupPlugins(tree, mods, word).map(row => row.name), ['图库插件'])
+  }
+  for (const word of ['记忆插件', '人物墙', '群印象', '用户印象'])
+    assert.deepEqual(groupPlugins(tree, mods, word).map(row => row.id), ['memory'])
+})
+
 test('全局设置在根内排序不修改作用域，跨过快捷入口不会重载相邻插件', () => {
   const start = groupOrder(tree, [])
   const local = navigationMove(start, start.move(GLOBAL_LINK, 'x', 'after'))

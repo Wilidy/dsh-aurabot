@@ -17,7 +17,7 @@ export function PanelContent({
   initialMarketSection,
   data, preferences, edits, page, actions, sidebar, toast, go, confirmLeave, debugRoute,
   commandEditName, commandReturnTab, setCommandReturnTab, manageEntry, adapterChatTab, startingAdapter,
-  tourConnect, pendingTourAdd, setGuide, setTourStep, overviewMode, overviewVisit,
+  tourConnect, finishGuide, openLayoutTour, overviewMode, overviewVisit,
 }) {
   const { st, boot, draft, setDraft, reload, backupPreview, lastSyncAt } = data
   const {
@@ -282,14 +282,8 @@ export function PanelContent({
                   navTabs={commandEditName ? page.navTabs : sidebarTabs}
                   markTab={renderTabMark}
                   lastSyncAt={lastSyncAt}
-                  onAddBot={tourConnect ? () => {
-                    pendingTourAdd.current = true
-                    setGuide('migration')
-                  } : canvas.pickRoot}
-                  openLayoutTour={() => {
-                    setTourStep(0)
-                    setGuide('appearance')
-                  }}
+                  onAddBot={tourConnect ? () => finishGuide(true) : canvas.pickRoot}
+                  openLayoutTour={openLayoutTour}
                   accountCards={accountCards}
                   runState={status}
                   overviewMode={overviewMode}

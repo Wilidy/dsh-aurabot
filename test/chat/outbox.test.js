@@ -11,6 +11,7 @@ import { OneBotError } from '../../packages/adapters/qq/onebot-v11/src/client.ts
 process.env.AURABOT_DATA_DIR = mkdtempSync(join(tmpdir(), 'aurabot-outbox-'))
 
 const { createOutbox } = await import('../../packages/modules/chat/delivery/outbox.ts')
+const { createChatGateway } = await import('../../packages/app/runtime/chat-gateway.ts')
 const log = { info() {}, warn() {}, debug() {} }
 const text = (content) => [{ type: 'text', attrs: { content } }]
 
@@ -18,6 +19,42 @@ function make(o = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'aurabot-outbox-case-'))
   return createOutbox({ log, now: () => 1_000_000, file: join(dir, 'outbox', 'queue.json'), ...o })
 }
+
+test('一个机器人补发阻塞时，其他机器人仍可独立补发，不重复启动同一队列', async () => {
+  const wait = Promise.withResolvers()
+  const calls = []
+  const hubs = ['a', 'b'].map(id => ({
+    bot: () => ({ platform: 'qq', id, selfId: id, status: 'online' }),
+    async flushOutbox() {
+      calls.push(id)
+      if (id === 'a') await wait.promise
+      return { sent: 0 }
+    },
+  }))
+  const gateway = createChatGateway({
+    logger: { child: () => log }, ctx: { effect() {} }, engines: () => ({ list: () => hubs }),
+  })
+  const first = gateway.flushOutbox()
+  await new Promise(resolve => setImmediate(resolve))
+  const second = gateway.flushOutbox()
+  const beforeRelease = calls.slice()
+  wait.resolve()
+  await Promise.all([first, second])
+  assert.deepEqual(beforeRelease, ['a', 'b', 'b'])
+})
+
+test('补发只确认实际送达，取消、跳过、模拟和二次入队不记成功', async () => {
+  const q = make()
+  const receipts = [false, null, { cancelled: true }, { simulated: true }, { skipped: true },
+    { queued: true }, { ok: false }, { message_id: 'sent' }]
+  for (const index of receipts.keys())
+    q.add({ message: text(String(index)), chatId: 'g:1', note: String(index) })
+  const confirmed = []
+  const summary = await q.flush(async item => receipts[Number(item.note)], undefined,
+    (_, receipt) => confirmed.push(receipt))
+  assert.deepEqual(summary, { sent: 1, dropped: 7, left: 0 })
+  assert.deepEqual(confirmed, [{ message_id: 'sent' }])
+})
 
 test('确定没发出去的消息入队，连上后补发并删除', async () => {
   let now = 1_000_000

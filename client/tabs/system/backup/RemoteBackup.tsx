@@ -3,8 +3,9 @@ import { PasswordInput } from '../../../core/ui/PasswordInput.tsx'
 import React from '../../../core/ui/react.ts'
 import { FieldControl } from '../../../openaffectui/ui/FieldControl.tsx'
 import { confirmAction } from '../../../core/ui/dialog.ts'
-import { useState, useEffect, useRef } from '../../../core/ui/react.ts'
-import { API, get } from '../../../core/api/api.ts'
+import { useState } from '../../../core/ui/react.ts'
+import { API } from '../../../core/api/api.ts'
+import { useBackupStatus } from './use-backup-status.ts'
 import { backupForm, backupPatch, methods } from './method.ts'
 import { GitRollback } from './GitRollback.tsx'
 import { Btn, Card, Pending, RetryNotice, Row, Select, Switch } from '../../../core/ui/ui.ts'
@@ -12,7 +13,6 @@ import { Btn, Card, Pending, RetryNotice, Row, Select, Switch } from '../../../c
 export function RemoteBackup({ toast, localGit, onMethod, onRestored, packing, preview, onReady, pending, revision }) {
   const [loadError, setLoadError] = useState('')
   const [saving, setSaving] = useState(false)
-  const request = useRef(0)
   const [s, setS] = useState(() => preview.remoteState)
   const [form, setForm] = useState(() => preview.remoteState ? backupForm(preview.remoteState.remote) : null)
   const [remoteFiles, setRemoteFiles] = useState(null)
@@ -31,10 +31,8 @@ export function RemoteBackup({ toast, localGit, onMethod, onRestored, packing, p
             ? e.target.checked
             : e.target.value,
     })
-  const load = async (hydrate = false) => {
-    const token = ++request.current
-    const state = await get('/backup/remote/state').catch(error => ({ ok: false, message: error.message }))
-    if (token !== request.current) return
+  const running = !packing && !!s?.job?.running
+  const load = useBackupStatus('/backup/remote/state', running, 1500, (state, hydrate) => {
     if (hydrate) onReady(true)
     if (!state?.ok) {
       if (hydrate) {
@@ -52,18 +50,7 @@ export function RemoteBackup({ toast, localGit, onMethod, onRestored, packing, p
       onMethod(saved.provider)
       setRemoteFiles(null)
     }
-    return true
-  }
-  useEffect(() => {
-    void load(true)
-    return () => { request.current++ }
-  }, [])
-  const running = !packing && !!s?.job?.running
-  useEffect(() => {
-    if (!running) return
-    const t = setInterval(() => load(), 1500)
-    return () => clearInterval(t)
-  }, [running])
+  })
   const call = (p, body = {}) =>
     fetch(API + p, {
       method: 'POST',

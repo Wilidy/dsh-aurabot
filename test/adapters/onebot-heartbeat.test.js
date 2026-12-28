@@ -10,6 +10,7 @@ function setup(t, heartbeatSeconds) {
   const original = globalThis.WebSocket
   const sockets = []
   const warnings = []
+  const events = []
   globalThis.WebSocket = class {
     readyState = 0
     calls = []
@@ -37,15 +38,55 @@ function setup(t, heartbeatSeconds) {
     endpoint: () => ({ wsUrl: 'ws://localhost' }),
     enabled: () => true, expectedAccount: () => '1234',
     log: { info() {}, debug() {}, warn: line => warnings.push(line) },
-    onOnline() {}, onState() {}, onOffline() {}, onEvent() {},
+    onOnline() {}, onState() {}, onOffline() {}, onEvent: event => events.push(event),
   })
   t.after(() => {
     connection.client.stop()
     globalThis.WebSocket = original
   })
   connection.client.start()
-  return { connection, sockets, warnings }
+  return { connection, sockets, warnings, events }
 }
+
+test('OneBot 即使状态正常也定期复核账号，换号立即离线且重连不会绑定新账号', async t => {
+  const { connection, sockets } = setup(t, 30)
+  const socket = sockets[0]
+  await socket.login()
+  for (const user_id of [1234, 5678]) {
+    t.mock.timers.tick(30000)
+    assert.equal(socket.calls.at(-1).action, 'get_status')
+    socket.reply({ good: true, online: true })
+    await flush()
+    assert.equal(socket.calls.at(-1).action, 'get_login_info')
+    socket.reply({ user_id })
+    await flush()
+    assert.equal(connection.verified, user_id === 1234)
+  }
+  t.mock.timers.tick(5000)
+  sockets[1].readyState = 1
+  sockets[1].onopen()
+  sockets[1].reply({ user_id: 5678 })
+  await flush()
+  assert.equal(connection.verified, false)
+  assert.equal(connection.wrongAccount, '5678')
+})
+
+test('OneBot 不转发其他账号消息，离线通知立即停止当前连接', async t => {
+  const { connection, sockets, events } = setup(t)
+  for (const event of [
+    { post_type: 'message', self_id: 5678 },
+    { post_type: 'notice', notice_type: 'bot_offline', self_id: 1234 },
+    { post_type: 'meta_event', meta_event_type: 'heartbeat', status: { online: false } },
+  ]) {
+    const socket = sockets.at(-1)
+    await socket.login()
+    socket.onmessage({ data: JSON.stringify(event) })
+    await flush()
+    assert.equal(connection.verified, false)
+    assert.deepEqual(events.splice(0), event.notice_type === 'bot_offline' ? [event] : [])
+    t.mock.timers.tick(5000)
+  }
+})
 
 test('OneBot 默认五秒探测，健康回执清零，连续两次异常断开并重新核对账号', async t => {
   const { connection, sockets } = setup(t)

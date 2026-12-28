@@ -6,6 +6,28 @@ import { schemaDefaults, schemaToSettings } from '../../src/core/config/shape/sc
 import * as outbound from '../../packages/modules/outbound-filter/index.ts'
 
 export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }) {
+  test('进入引导先检测旧数据，任务提交后可立即选择外观，再次打开导览会重新检测', async () => {
+    const panel = loadPanel('about')
+    panel.render()
+    await flush()
+    panel.render()
+    const first = panel.render()
+    const dialog = find(first.raw, n => n.props?.onStarted && n.props?.visible)
+    assert.ok(dialog)
+    assert.doesNotMatch(text(first.tree), /选择控制台外观/)
+    dialog.props.onStarted('test-import')
+    dialog.props.next()
+    const next = panel.render()
+    assert.match(text(next.tree), /选择控制台外观/)
+    const progress = find(next.raw, n => n.props?.id === 'test-import')
+    assert.ok(progress)
+    progress.props.done()
+    find(next.raw, n => n.props?.changeAppearance && n.props?.close).props.close()
+    await flush()
+    find(panel.render().tree, n => n.type === 'button' && text(n) === '重新查看导览').props.onClick()
+    assert.ok(find(panel.render().raw, n => n.props?.onStarted && n.props?.visible))
+  })
+
   test('运行概览可为指定的在线账号单独绑定主人，不依赖主动私聊插件', async () => {
     const account = { platform: 'qq', instanceId: 'adapter-onebot', id: 'one', selfId: '123', status: 'online' }
     const st = {

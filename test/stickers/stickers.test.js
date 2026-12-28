@@ -24,6 +24,96 @@ function gif(seed) {
 
 const log = { info() {}, warn() {}, debug() {} }
 
+test('失败、重复导入和重启保留上次新增的表情，编辑、删除或换账号后不再补全', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'stickers-restore-'))
+  let seed = 0
+  const account = {
+    selfId: 'a', active: () => true,
+    list: async () => ['a', 'b', 'c'],
+    read: async () => gif(++seed),
+  }
+  const make = () => createStickerStore({
+    directory, dsh: {}, log, source: () => account,
+    getConfig: () => normalize({ model: { vision: 'on' } }),
+  })
+  let store = make()
+  t.after(() => store.dispose())
+  const run = () => store.importFavorites({ deferLabel: true })
+  await store.addFromBuffer(gif(8), { upload: false, deferLabel: true })
+  assert.equal((await run()).added, 3)
+  const { id } = store.importStatus()
+  seed = 0
+  const repeat = run()
+  const attempt = store.importStatus().id
+  assert.equal((await repeat).existed, 3)
+  assert.notEqual(attempt, id)
+  assert.equal(store.importStatus().id, attempt)
+  assert.equal(store.importStatus().pendingId, id)
+  account.read = async () => { throw Error('下载失败') }
+  assert.equal((await run()).ok, false)
+  account.list = async () => { throw Error('平台不可用') }
+  assert.equal((await run()).ok, false)
+  assert.equal(store.importStatus().pendingId, id)
+  assert.equal(store.importStatus().pending, 3)
+  const [, edited, removed, pending] = store.library().items
+  store.edit(edited.md5, { name: '保留' })
+  await store.remove(removed.md5, { remote: false })
+  store.dispose()
+  store = make()
+  account.selfId = 'b'
+  assert.equal(store.importStatus().pending, 0)
+  assert.equal((await store.captionLibrary({ batch: id })).ok, false)
+  account.selfId = 'a'
+  assert.equal(store.importStatus().id, id)
+  assert.equal(store.importStatus().pending, 1)
+  assert.equal((await store.captionLibrary({ batch: id })).total, 1)
+  assert.deepEqual(store.captionStatus().pendingMd5s, [pending.md5])
+  store.captionCancel()
+})
+
+test('OneBot 收藏只使用明确的收藏 ID，同步删除区分成功、无法同步和失败', async t => {
+  const { stickerSource } = await import('../../packages/adapters/qq/onebot-v11/src/stickers.ts')
+  const removed = []
+  const account = stickerSource({
+    verified: true, login: {}, bot: { selfId: 'a', status: 'online' },
+    client: { async call(action, params) {
+      if (action === 'fetch_custom_face') return [
+        { url: 'a', emoji_id: 123 }, 'b', { file: 'c', emoji_id: 'bad' },
+        { url: 'd', emoji_id: 'other' }, { url: 'e', emoji_id: 'local' },
+      ]
+      assert.equal(action, 'delete_custom_face')
+      removed.push(params.emoji_id)
+      if (params.emoji_id === 'bad') return { success: false }
+    } },
+  }).capture()
+  let seed = 0
+  account.read = async () => gif(++seed)
+  const store = createStickerStore({
+    dsh: {}, log, getConfig: () => normalize({}), source: () => account,
+    directory: mkdtempSync(join(tmpdir(), 'stickers-sync-')),
+  })
+  t.after(() => store.dispose())
+  await store.addFromBuffer(gif(1), { upload: false, deferLabel: true })
+  assert.equal((await store.importFavorites({ deferLabel: true })).added, 4)
+  const ids = store.library().items.map(item => item.md5)
+  const result = await store.removeMany(ids.slice(0, 3))
+  assert.deepEqual(removed, ['123', 'bad'])
+  assert.equal(result.removed, 3)
+  assert.equal(result.remoteRemoved, 1)
+  assert.equal(result.remoteSkipped, 1)
+  assert.equal(result.remoteFailed, 1)
+  assert.equal(result.partial, true)
+  assert.match(result.message, /缺少收藏 ID.*平台删除失败/)
+  account.selfId = 'b'
+  const single = await store.remove(ids[3])
+  assert.equal(single.partial, true)
+  assert.match(single.message, /账号不匹配/)
+  account.selfId = 'a'
+  assert.equal((await store.remove(ids[4], { remote: false })).partial, false)
+  assert.deepEqual(removed, ['123', 'bad'])
+  assert.equal(store.library().items.length, 0)
+})
+
 test('#31 关掉表情包：提示词里不再教她写 <sticker:…>', () => {
   const on = rulesText('private', normalize({ owners: [{ platform: 'qq', userId: '10001' }] }))
   assert.doesNotMatch(on, /<sticker\b/, '静态规则无法判断当前账号的可用素材')

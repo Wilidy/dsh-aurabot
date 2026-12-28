@@ -15,6 +15,7 @@ import {
 } from '../../../../client/core/ui/ui.ts'
 import { Library } from './Library.tsx'
 import { StickerCell } from './StickerCell.tsx'
+import { PersonaGallery } from './PersonaGallery.tsx'
 
 const REACT_MOOD_BANDS = [
   ['85 以上', 1.6],
@@ -40,7 +41,7 @@ function Stickers(props) {
       <div className="ab-page-tabs">
         <Seg
           sliding
-          tabs={{ label: '表情包', id: 'stickers' }}
+          tabs={{ label: '图库插件', id: 'stickers' }}
           value={tab}
           onChange={next => {
             if (next === 'library') setOpenedLibrary(true)
@@ -49,6 +50,7 @@ function Stickers(props) {
           options={[
             { value: 'settings', label: '表情设置' },
             { value: 'library', label: '账号表情库' },
+            { value: 'gallery', label: '人格图库' },
           ]}
         />
       </div>
@@ -58,6 +60,11 @@ function Stickers(props) {
       <div role="tabpanel" id="stickers-panel-library" aria-labelledby="stickers-tab-library" hidden={tab !== 'library'}>
         {openedLibrary && <AccountLibrary active={tab === 'library'} st={props.st} toast={props.toast} />}
       </div>
+      {tab === 'gallery' && (
+        <div role="tabpanel" id="stickers-panel-gallery" aria-labelledby="stickers-tab-gallery">
+          <PersonaGallery toast={props.toast} />
+        </div>
+      )}
     </div>
   )
 }

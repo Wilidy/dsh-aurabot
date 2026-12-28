@@ -31,19 +31,14 @@ export function createChatGateway({
     )
   }
 
-  let flushing = false
+  const flushing = new WeakSet<object>()
   async function flushOutbox() {
-    if (flushing) return
-    flushing = true
-    try {
-      for (const hub of engines().list()) await flushHub(hub)
-    } finally {
-      flushing = false
-    }
+    await Promise.all(engines().list().map(flushHub))
   }
   async function flushHub(hub) {
     const bot: BotLike | undefined = hub.bot()
-    if (bot?.status !== 'online' || isSandboxBot(bot)) return
+    if (bot?.status !== 'online' || isSandboxBot(bot) || flushing.has(hub)) return
+    flushing.add(hub)
     try {
       const r = await hub.flushOutbox(
         (item) =>
@@ -78,6 +73,8 @@ export function createChatGateway({
         )
     } catch (error) {
       log.warn('补发队列出错：', error.message)
+    } finally {
+      flushing.delete(hub)
     }
   }
   ctx.effect(

@@ -88,14 +88,14 @@ export function Library({ scope, active, toast }) {
     if (!picked.length) return
     const n = picked.length
     const ask = dropRemote
-      ? '删掉选中的 ' + n + ' 张表情？（平台收藏里也会一起删）'
+      ? '删除选中的 ' + n + ' 张本地表情，并尝试同步删除平台收藏？'
       : '删掉选中的 ' + n + ' 张表情？（只删本地库，平台收藏保留）'
     if (!(await confirmAction(ask))) return
     const r = await post(scoped('/sticker/delete-batch'), {
       md5s: picked,
       remote: dropRemote,
     })
-    toast(r.message || (r.ok ? '删掉了 ' + n + ' 张' : '没删成'), r.ok ? 'ok' : 'err')
+    toast(r.message || (r.ok ? '本地已删除 ' + n + ' 张' : '删除失败'), r.ok && !r.partial ? 'ok' : 'err')
     if (r.ok) {
       removeStickers(picked)
       setPicked([])
@@ -225,9 +225,9 @@ export function Library({ scope, active, toast }) {
               <Btn
                 small
                 disabled={starting || jobRunning}
-                onClick={() => startCaption({ batch: batch.id })}
+                onClick={() => startCaption({ batch: batch.pendingId || batch.id })}
               >
-                AI 补全刚导入的表情包（{batch.pending}）
+                AI 补全上次导入的表情包（{batch.pending}）
               </Btn>
               <Btn small kind="ghost" disabled={starting || jobRunning} onClick={beginImport}>
                 再次导入
@@ -286,7 +286,7 @@ export function Library({ scope, active, toast }) {
       }
       right={<div className="ab-flex">{bar}</div>}
     >
-      {batch?.id && (
+      {(batch?.running || batch?.message) && (
         <div className="sticker-import" role="status">
           {importing ? (
             <>

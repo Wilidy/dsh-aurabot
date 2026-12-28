@@ -44,7 +44,7 @@ export function createOneBotSchema(opts?: { wsDefault?: string; selfIdHint?: str
       .title('正向 WebSocket 地址')
       .description('Docker 分容器部署时，可将 ws://onebot:3001 中的服务名和端口替换为实际值。'),
     wsToken: Schema.string().role('secret').description('WebSocket 访问令牌'),
-    heartbeatSeconds: heartbeatSetting('每隔 1～30 秒检查一次网关状态。连续两次异常时自动重连，不会发送聊天消息。'),
+    heartbeatSeconds: heartbeatSetting('每隔 1～30 秒检查网关状态，定期复核登录账号。连续两次探测失败会重连，收到离线通知或发现账号不符时立即断开并重新核对。'),
     httpEnabled: Schema.boolean().default(false).description('使用 HTTP 接口'),
     httpUrl: Schema.string()
       .default('http://127.0.0.1:3000')

@@ -217,12 +217,13 @@ export function StickerCell({
                   className="ab-btn sm danger"
                   disabled={busy}
                   onClick={async () => {
-                    if (!(await confirmAction('删掉这张表情？（平台收藏里也会删）'))) return
+                    if (!(await confirmAction('删除这张本地表情，并尝试同步删除平台收藏？'))) return
                     setBusy(true)
                     const r = await post(scoped('/sticker/delete'), { md5: it.md5 }).finally(() =>
                       setBusy(false),
                     )
                     if (!r.ok) return setError(r.message || '删除失败')
+                    toast(r.message || '本地已删除', r.partial ? 'err' : 'ok')
                     close()
                     if (onDeleted) onDeleted(it.md5)
                     else onChanged()

@@ -337,6 +337,7 @@ test('Gallery module is built-in, isolated per persona, supports multi-source sa
     const album = browse({ persona: 'alice', category: '泳装图' })
     assert.equal(album.total, 2)
     assert.equal(album.matched, 1)
+    assert.equal(browse({ persona: 'alice', images: '1' }).matched, 2)
     const image = ctx.server['/gallery/image']
     const item = album.items[0]
     assert.equal(image({ persona: 'bob', ...item }).status, 404)

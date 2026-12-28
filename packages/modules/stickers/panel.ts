@@ -19,11 +19,12 @@ export function stickerPanel(ctx, libraries: ReturnType<typeof stickerLibraries>
     const offset = Math.max(0, Math.trunc(Number(q.offset) || 0))
     const bot = account(req)
     const store = libraries.of(bot)
-    const all = store.library().items.slice().reverse()
+    const library = store.library()
+    const all = library.items.slice().reverse()
     return {
       ok: true,
       favorites: Boolean(libraries.source(bot)?.list),
-      batch: store.importStatus(),
+      batch: store.importStatus(library),
       items: all.slice(offset, offset + limit),
       total: all.length,
       hasMore: offset + limit < all.length,

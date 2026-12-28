@@ -1,5 +1,6 @@
 import { adapterLabel, adapterSearchAlias } from './ui/adapter-label.ts'
 import { groupOrder } from './group-order.ts'
+import { NAV_ALIAS } from './nav-tabs.ts'
 import type { CanvasTree, CanvasGroup, CanvasInstance } from '../../src/core/config/canvas/types.ts'
 import { sandboxAdapterId } from '../../src/core/bot/sandbox.ts'
 import { rootSingleton, siblingOrder } from '../../src/core/config/canvas/placement.ts'
@@ -131,7 +132,7 @@ export function groupPlugins(tree: GroupCatalog, mods: any[], query: string, gro
   if (!items.some(row => row.id === 'filter'))
     items.unshift({ id: 'filter', name: '过滤器', reusable: true, builtin: true })
   const { platforms, match, terms } = pluginQuery(query)
-  const label = row => isPlatformAdapter(row) ? adapterLabel(row) : row.name || row.id
+  const label = row => row.id === 'stickers' ? '图库插件' : isPlatformAdapter(row) ? adapterLabel(row) : row.name || row.id
   const rank = (name: string, id: string) => {
     if (!match) return 0
     const keys = [name, id, id.split('/').pop() || '', adapterSearchAlias(id)].map(value => value.toLowerCase())
@@ -143,7 +144,8 @@ export function groupPlugins(tree: GroupCatalog, mods: any[], query: string, gro
   const matches = items.filter(row => {
     if (platforms && !isPlatformAdapter(row)) return false
     if (!match) return true
-    const alias = isPlatformAdapter(row) ? adapterSearchAlias(row.id) : ''
+    const alias = row.id === 'stickers' || row.id === 'memory' ? NAV_ALIAS[row.id] :
+      isPlatformAdapter(row) ? adapterSearchAlias(row.id) : ''
     const text = [label(row), alias, row.name, row.id, row.author, row.description].join(' ').toLowerCase()
     return terms.every(term => text.includes(term))
   }).map(row => ({

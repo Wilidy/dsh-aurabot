@@ -35,7 +35,22 @@ export function createOneBotConnection(options: ConnectionOptions) {
   let login = { uin: '', nickname: '', at: 0 }
   let heartbeat: ReturnType<typeof startOneBotHeartbeat> | undefined
   let pending: GatewayEvent[] = []
+  function invalidEvent(event: GatewayEvent, account: string) {
+    const self = String(event.self_id ?? '')
+    if (self && self !== account) return '事件账号与已核对的 QQ 账号不一致'
+    if ((event.post_type === 'notice' && event.notice_type === 'bot_offline') ||
+        (event.meta_event_type === 'heartbeat' && event.status?.online === false))
+      return '网关通知 QQ 账号离线'
+  }
   const forward = (event: GatewayEvent) => {
+    const reason = invalidEvent(event, login.uin)
+    if (reason) {
+      client.reconnect(reason)
+      // 保留本账号离线通知中的平台原因，其他账号的事件一律不外发。
+      if (event.post_type === 'notice' && event.notice_type === 'bot_offline' &&
+          (!event.self_id || String(event.self_id) === boundAccount)) options.onEvent(event)
+      return
+    }
     heartbeat?.observe(event)
     options.onEvent(event)
   }
@@ -118,6 +133,11 @@ export function createOneBotConnection(options: ConnectionOptions) {
       return
     }
     boundAccount = uin
+    // 连接核对期间也可能切换账号，禁止短暂上线触发补发。
+    for (const event of pending) {
+      const reason = invalidEvent(event, uin)
+      if (reason) return client.reconnect(reason)
+    }
     login = { uin, nickname: info.nickname || '', at: Date.now() }
     wrongAccount = ''
     verified = true

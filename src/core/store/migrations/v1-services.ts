@@ -175,36 +175,33 @@ export function serviceSettings(cfg): Service[] {
 export function applyServices(config, services: Service[]) {
   const cfg = structuredClone(config)
   let added = 0
-  for (const { area, section, values, provider, pool, engine } of services) {
+  const conflicts: string[] = []
+  for (const { name, area, section, values, provider, pool, engine } of services) {
     const target = section ? cfg[area][section] : cfg[area]
     const defaults = section ? DEFAULTS[area][section] : DEFAULTS[area]
     const existing = provider && cfg.voice.keyPools?.[provider]
 
     if (
-      section === 'rerank' &&
-      !values.apiKey &&
-      values.baseUrl &&
-      cfg.memory.vector.apiKey &&
-      values.baseUrl !== cfg.memory.vector.baseUrl
-    )
-      continue
-    if (
-      section === 'vector' &&
-      values.apiKey &&
-      cfg.memory.rerank.baseUrl &&
-      !cfg.memory.rerank.apiKey &&
-      cfg.memory.rerank.baseUrl !== values.baseUrl
-    )
-      continue
-    if (existing?.accounts.length || (section === 'asrApi' && target.modelscopeToken)) continue
-    if (
+      (section === 'rerank' &&
+        !values.apiKey &&
+        values.baseUrl &&
+        cfg.memory.vector.apiKey &&
+        values.baseUrl !== cfg.memory.vector.baseUrl) ||
+      (section === 'vector' &&
+        values.apiKey &&
+        cfg.memory.rerank.baseUrl &&
+        !cfg.memory.rerank.apiKey &&
+        cfg.memory.rerank.baseUrl !== values.baseUrl) ||
+      existing?.accounts.length || (section === 'asrApi' && target.modelscopeToken) ||
       Object.keys(values).some(
         (k) =>
           JSON.stringify(target[k]) !== JSON.stringify(defaults[k]) &&
           JSON.stringify(target[k]) !== JSON.stringify(values[k]),
       )
-    )
+    ) {
+      conflicts.push(name)
       continue
+    }
     const changeEngine =
       engine && cfg.voice.engine === DEFAULTS.voice.engine && engine !== cfg.voice.engine
     if (
@@ -218,7 +215,7 @@ export function applyServices(config, services: Service[]) {
     if (changeEngine) cfg.voice.engine = engine
     added++
   }
-  return { cfg, added }
+  return { cfg, added, conflicts }
 }
 
 const templates = {

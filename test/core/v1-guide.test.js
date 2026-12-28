@@ -13,6 +13,8 @@ import { join, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
 import { registerV1Migration } from '../../packages/app/panel/system/v1-migration.ts'
+import { stickerLibraries } from '../../packages/modules/stickers/library.ts'
+import { setImmediate as tick } from 'node:timers/promises'
 import { prepareStorage } from '../../src/core/store/layout.ts'
 import { dataDir } from '../../src/core/store/index.ts'
 import { normalize } from '../../src/core/config/index.ts'
@@ -75,7 +77,7 @@ function fixture(t) {
     },
     getConfig: () => cfg,
     setConfig: (value) => (cfg = value),
-    use: () => app.memory,
+    use: key => key === 'stickers' ? app.stickers : app.memory,
     connections: () => [{ platform: 'qq', id: 'adapter-onebot' }],
     hub: { busy: () => app.busy },
     bridge: { refresh() {} },
@@ -104,6 +106,7 @@ function fixture(t) {
   const cancel = (id) => routes['/panel/v2/cancel']({ method: 'POST', body: { id } })
   return {
     detect: () => routes['/panel/v1/detected']({}),
+    status: async () => (await routes['/panel/v1/import-status']({})).job,
     open: () =>
       routes['/panel/v1/open-folder']({
         method: 'POST',
@@ -332,6 +335,63 @@ test('只选人物档案时合入说话偏好与关系，保护手写内容，�
   assert.match(state.profiles[123].text, /手写\n交流偏好：简洁\n人物关系：小明的同事是小李/)
   assert.doesNotMatch(JSON.stringify(state), /NO|noMemory/)
   assert.equal(await store.buildProfile('123'), false)
+})
+
+test('引导不等待导入，图库按实例落盘，缺图和记忆失败逐项反馈，仍保留人格', async t => {
+  const { put, root, preview, app, run, status, config } = fixture(t)
+  put('personas/lan.md', '旧卡')
+  put('memories.json', { profiles: { 123: { text: '原印象' } }, items: [] })
+  put('stickers/index.json', { items: [
+    { file: 'ok.png', name: '好', tags: ['收到'] }, { file: 'missing.png' }, { file: '../x.png' },
+  ] })
+  put('stickers/ok.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aZkAAAAASUVORK5CYII=', 'base64'))
+  const libraries = stickerLibraries({
+    scope: { isActive: true }, root: { config: config() }, on() {},
+    dataDir: (...parts) => join(root, 'dive', 'test-gallery', ...parts),
+  })
+  const pause = Promise.withResolvers()
+  app.stickers = libraries
+  app.memory = { forBot: () => ({
+    async importImpressions() { await pause.promise; throw Error('private detail') },
+  }) }
+  const view = await preview()
+  assert.equal(view.stickers, 3)
+  const body = { background: true, include: ['card:lan', 'stickers', 'people'], persona: view.memories[0].id }
+  const reply = await run(view, body)
+  assert.ok(reply.jobId)
+  assert.equal((await status()).running, true)
+  await assert.rejects(run(view, body), /等待/)
+  app.owner = false
+  await assert.rejects(status(), /所有者/)
+  app.owner = true
+  pause.resolve()
+  let job
+  for (let i = 0; i < 2000; i++) {
+    job = await status()
+    if (!job.running) break
+    await tick()
+  }
+  assert.equal(job.id, reply.jobId)
+  assert.equal(job.running, false)
+  assert.match(job.summary, /人格卡 1.*表情包 1/)
+  assert.match(job.issues.join(' '), /2 张表情包.*人物档案/)
+  assert.doesNotMatch(JSON.stringify(job), /private detail|原印象/)
+  const items = libraries.of({ platform: 'qq', id: 'adapter-onebot', selfId: '77' }).library().items
+  assert.equal(items.length, 1)
+  assert.equal(items[0].name, '好')
+  assert.deepEqual(items[0].tags, ['收到'])
+  assert.ok(readPersona('lan'))
+  for (const store of libraries.stores()) store.dispose()
+})
+
+test('损坏的表情索引单独提示，不阻止选择人格卡', async t => {
+  const { put, preview, run } = fixture(t)
+  put('stickers/index.json', '{')
+  put('personas/lan.md', '一')
+  const view = await preview()
+  assert.equal(view.stickerIndexError, true)
+  assert.equal(view.unreadable, false)
+  assert.equal((await run(view, { include: ['card:lan'] })).cards, 1)
 })
 
 test('损坏的记忆库阻止导入，但可以单独备份原件', async (t) => {

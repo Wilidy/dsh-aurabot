@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
+import { acknowledged } from '../../../../src/core/bot/send-events.ts'
 import { dataDir, ensureDir } from '../../../../src/core/store/index.ts'
 
 type CreateOutboxOptions = Partial<Record<'file' | 'log' | 'now' | 'maxItems' | 'maxBytes', any>>
@@ -201,14 +202,14 @@ export function createOutbox({
       try {
         const result = await call(item)
         remove(item.id)
-        if (result && typeof result === 'object' && 'ok' in result && result.ok === false) {
+        if (!acknowledged(result)) {
           dropped++
           continue
         }
         sent++
         log?.info?.(`补发成功：${item.note || item.chatId}`)
         try {
-          onFlushed?.(item, result)
+          await onFlushed?.(item, result)
         } catch (error) {
           log?.warn?.('补发回执通知失败：', error?.message || error)
         }

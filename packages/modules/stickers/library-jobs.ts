@@ -22,15 +22,20 @@ export function createLibraryJobs({
 }) {
   let importing = null
   let progress = { id: '', running: false, total: 0, done: 0, existed: 0, failed: 0, added: 0, message: '' }
-  const imported = new Map<string, string>()
-  function importStatus() {
-    return { ...progress, pending: imported.size }
+  function pendingItem(item, id: string) {
+    return item.importBatch === id && !item.edited && existsSync(stickerPath(item))
+  }
+  function importStatus(lib = loadLibrary()) {
+    // id 供接入引导跟踪本次任务，pendingId 只在首张新图落盘后切换。
+    const saved = lib.importBatch
+    const pendingId = saved && saved.selfId === source()?.selfId ? saved.id : ''
+    const pending = pendingId ? lib.items.filter(item => pendingItem(item, pendingId)).length : 0
+    return { ...progress, id: progress.id || pendingId, pendingId, pending }
   }
   async function importFavorites({ limit = getConfig().stickers.maxLibrary, deferLabel = false }: ImportOptions = {}) {
     if (importing) return importing
     const account = source()
     const current = () => !lifetime.signal.aborted && account?.active() && source()?.selfId === account.selfId
-    imported.clear()
     progress = { id: randomUUID(), running: true, total: 0, done: 0, existed: 0, failed: 0, added: 0, message: '' }
     importing = (async () => {
       let urls
@@ -47,19 +52,22 @@ export function createLibraryJobs({
       let existed = 0
       let failed = 0
       let firstError = ''
-      for (const url of urls) {
+      for (const entry of urls) {
         if (!current()) return { ok: false, message: '接收账号已改变' }
         try {
+          const url = typeof entry === 'string' ? entry : entry.url
           const buf = await readSticker(h.image(url), fileLimitBytes(getConfig()), account, {
             cache: false,
           })
           if (!current()) return { ok: false, message: '接收账号已改变' }
-          const r = await addFromBuffer(buf, { from: 'chat', upload: false, deferLabel })
+          const emojiId = typeof entry === 'string' ? undefined : entry.emojiId
+          const r = await addFromBuffer(buf, {
+            from: 'chat', upload: false, deferLabel,
+            favorite: { id: progress.id, selfId: account.selfId, emojiId },
+          })
           if (r.existed) existed++
-          else if (r.ok && r.item) {
-            imported.set(r.item.md5, r.item.revision)
-            added++
-          } else throw Error(r.reason || '无法保存表情')
+          else if (r.ok && r.item) added++
+          else throw Error(r.reason || '无法保存表情')
         } catch (error) {
           failed++
           if (!firstError) firstError = error instanceof Error ? error.message : String(error)
@@ -168,14 +176,14 @@ export function createLibraryJobs({
       }
     }
     if (lifetime.signal.aborted || captionJob?.running) return { ok: false, message: '请等待当前任务结束' }
-    if (batch !== undefined && (!batch || progress.running || progress.id !== batch))
+    if (batch !== undefined && (!batch || progress.running || importStatus().pendingId !== batch))
       return { ok: false, message: '导入批次已变化，请刷新' }
     if (md5s !== undefined && (!Array.isArray(md5s) || !md5s.length || md5s.some(id => typeof id !== 'string')))
       return { ok: false, message: '请先选择要重做的表情' }
     const selected = md5s && new Set(md5s)
     if (selected || batch) all = true
     let queue = captionTargets({ all }).filter(i =>
-      (!selected || selected.has(i.md5)) && (!batch || (imported.has(i.md5) && imported.get(i.md5) === i.revision && !i.edited)),
+      (!selected || selected.has(i.md5)) && (!batch || (i.importBatch === batch && !i.edited)),
     ).map(i => ({ ...i }))
     const cap = Math.max(0, Number(limit) || 0)
     if (cap) queue = queue.slice(0, cap)
@@ -265,7 +273,6 @@ export function createLibraryJobs({
         if (tags.length && (all || !cur.tags?.length)) cur.tags = tags
         cur.edited = randomUUID()
         saveLibrary(l)
-        imported.delete(cur.md5)
         if (cur.emojiId) {
           try {
             await accountFor(cur)?.rename?.(cur.emojiId, cur.name)
@@ -300,7 +307,7 @@ export function createLibraryJobs({
   }
 
   return {
-    imported, importFavorites, importStatus, captionStatus, captionCancel,
+    importFavorites, importStatus, captionStatus, captionCancel,
     captionTargets, captionLibrary, dispose,
   }
 }

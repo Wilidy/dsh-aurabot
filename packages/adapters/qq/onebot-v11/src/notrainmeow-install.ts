@@ -146,6 +146,13 @@ export async function downloadAndInstallNotRainMeow(opts?: {
       apifox: opts?.apifox,
       fetcher: opts?.fetcher,
       apiUrl: opts?.apiUrl,
+      onRetry: reason => opts?.onProgress?.({
+        phase: 'downloading',
+        stage: `查询版本列表失败（${reason}），正在重试最新版本接口（2/2）…`,
+        progress: 5,
+        downloadedBytes: 0,
+        totalBytes: 0,
+      }),
     })
     opts?.signal?.throwIfAborted()
 
@@ -181,6 +188,9 @@ export async function downloadAndInstallNotRainMeow(opts?: {
           version: release.tag,
         })
       },
+    }).catch(error => {
+      opts?.signal?.throwIfAborted()
+      throw new Error(`下载 NotRainMeow ${release.tag} 压缩包失败：${error.name === 'TimeoutError' ? '请求超时，请检查网络后重试' : error.message}`)
     })
 
     opts?.signal?.throwIfAborted()

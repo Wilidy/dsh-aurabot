@@ -340,7 +340,11 @@ export function createOneBotClient({
     },
     isConnected: () => state === 'connected',
     reconnect(reason: string) {
-      if (ws) disconnect(ws, reason)
+      if (!ws) return
+      // 主动重新核对时，旧账号的重试不能跨过断线继续走 HTTP 或新连接。
+      stopGeneration++
+      for (const done of [...retryWaits]) done()
+      disconnect(ws, reason)
     },
     start() {
       if (!stopped) return

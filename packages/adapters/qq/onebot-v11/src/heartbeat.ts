@@ -2,6 +2,9 @@ import { heartbeatMs } from '../../../heartbeat.ts'
 import { OneBotError, type createOneBotClient } from './client.ts'
 
 export interface GatewayEvent {
+  self_id?: string | number
+  notice_type?: string
+  status?: { online?: boolean }
   post_type?: string
   meta_event_type?: string
   interval?: number
@@ -18,6 +21,7 @@ export function startOneBotHeartbeat(
   let stopped = false
   let failures = 0
   let loginOnly = false
+  let verifyAt = Date.now() + 30_000
   let pushDeadline = 0
   let timer: ReturnType<typeof setTimeout>
 
@@ -28,18 +32,26 @@ export function startOneBotHeartbeat(
         const status = await client.call('get_status', {}, options)
         if (status?.online === false) return 'QQ 账号离线'
         if (status?.good === false) return '网关报告通信异常'
-        if (status?.online === true || status?.good === true) return ''
+        loginOnly = status?.online !== true && status?.good !== true
       } catch (error) {
         if (!(error instanceof OneBotError) || !(
           [404, 1404].includes(Number(error.data?.retcode)) ||
           /不支持|未实现|unsupported|not (?:found|implemented|supported)|unknown action/i.test(error.message)
         )) throw error
+        loginOnly = true
       }
-      if (stopped) return ''
-      loginOnly = true
+      if (stopped || (!loginOnly && Date.now() < verifyAt)) return ''
     }
     const info = await client.call('get_login_info', {}, options)
-    return String(info?.user_id ?? '') === account ? '' : '无法核对当前登录账号'
+    if (stopped) return ''
+    const actual = String(info?.user_id ?? '')
+    if (!actual || actual === '0') return '无法核对当前登录账号'
+    if (actual !== account) {
+      client.reconnect('QQ 登录账号已变更，重新核对账号')
+      return ''
+    }
+    verifyAt = Date.now() + 30_000
+    return ''
   }
 
   function schedule(delay: number) {

@@ -4,6 +4,7 @@ import { Button } from '../openaffectui/ui/Button.tsx'
 import { Btn, Select } from '../core/ui/ui.ts'
 import { get, post } from '../core/api/api.ts'
 import { RollbackProgress, useRollbackProgress } from './V1Rollback.tsx'
+import { isPlatformConnection } from '../tabs/system/feed-model.ts'
 import styles from './welcome-appearance.css'
 
 const choices = [
@@ -44,6 +45,7 @@ function options(data, source) {
     })
   }
   if (data.works.imagegen) add('imagegen', '历史画作 · ' + data.works.imagegen + ' 张')
+  if (data.stickers) add('stickers', '本地表情包 · ' + data.stickers + ' 张', '保存到所选机器人图库，不同步到平台收藏。')
   if (data.works['video-out']) add('video-out', '生成的视频 · ' + data.works['video-out'] + ' 个')
   for (const name of data.services)
     add(
@@ -58,8 +60,13 @@ function options(data, source) {
   return rows
 }
 
-export function WelcomeMigration({ visible, next, refresh, manual = false }) {
+export function checkV1BeforeConnection(connections, checked: boolean) {
+  return !checked && !connections?.some(row => row.configured !== false && isPlatformConnection(row))
+}
+
+export function WelcomeMigration({ visible, next, refresh, manual = false, connecting = false, onStarted = undefined }) {
   const dialog = useRef(null)
+  const [detected, setDetected] = useState(false)
   const [preview, setPreview] = useState(null)
   const [persona, setPersona] = useState('')
   const [botId, setBotId] = useState('')
@@ -82,31 +89,35 @@ export function WelcomeMigration({ visible, next, refresh, manual = false }) {
   const watching = !!rollback?.busy
   useRollbackProgress(watching, follow)
   useEffect(() => {
-    let alive = true
+    const controller = new AbortController()
+    const { signal } = controller
     async function detect() {
       if (!manual) {
-        const status = await get('/panel/v1/detected')
-        if (!alive || !status.detected) return { ok: true, detected: false }
+        const status = await get('/panel/v1/detected', signal)
+        if (signal.aborted || !status?.ok || status.detected !== true) return status
+        setDetected(true)
       }
-      return get('/panel/v1/preview')
+      return get('/panel/v1/preview', signal)
     }
-    const pause = attempt ? new Promise(resolve => setTimeout(resolve, 600)) : null
-    Promise.all([detect(), pause]).then(([data]) => {
-      if (!alive) return
-      if (!manual && !data.detected) return setPreview({ detected: false })
-      if (!data.ok) return setError(data.message || '旧数据检测失败')
-      if (manual && !data.detected) return setError('未检测到 V1 数据。请确认原文件在当前 AuraBot 数据目录的 v2 文件夹旁。')
+    detect().then(data => {
+      if (signal.aborted) return
+      if (!data?.ok || typeof data.detected !== 'boolean') return setError(data?.message || 'V1 数据检测失败，请重新检测。')
+      if (!data.detected) {
+        if (manual) return setError('未检测到 V1 数据。请确认 V1 的 config.json 或 personas 文件夹位于当前版本数据文件夹的上一级。')
+        return setPreview({ detected: false })
+      }
       setPersona((data.memories.find((m) => m.id === data.current) || data.memories[0])?.id || '')
       setBotId(data.bots.length === 1 ? data.bots[0].id : '')
+      setExcluded(data.scripts.map(file => 'script:' + file.slot))
       setPreview(data)
       if (data.rollback?.busy || data.rollback?.restart || data.rollback?.pendingReload) {
         setVerify('yes')
         follow({ ...data.rollback, busy: data.rollback.busy || data.rollback.pendingReload })
       }
+    }).catch(() => {
+      if (!signal.aborted) setError('无法读取 V1 数据预览，请重新检测。')
     })
-    return () => {
-      alive = false
-    }
+    return () => controller.abort()
   }, [attempt, manual])
   React.useLayoutEffect(() => {
     if (!visible) return
@@ -122,7 +133,8 @@ export function WelcomeMigration({ visible, next, refresh, manual = false }) {
   const source = preview?.memories.find((m) => m.id === persona)
   const rows = options(preview, source)
   const include = rows.map((row) => row.key).filter((k) => !excluded.includes(k))
-  const needBot = fields.some((k) => include.includes(k))
+  const needMemory = fields.some((k) => include.includes(k))
+  const needBot = needMemory || include.includes('stickers')
   const useCurrent = include.includes('card:' + preview?.current)
   const scripts = include.some((k) => k.startsWith('script:'))
   const selecting = mode === 'backup' || mode === 'import'
@@ -146,17 +158,23 @@ export function WelcomeMigration({ visible, next, refresh, manual = false }) {
     setBusy(true)
     const data = await post('/panel/v1/import', {
       action: backupOnly ? 'backup' : selecting ? 'import' : mode,
+      background: !!onStarted && selecting && !backupOnly,
       confirm: true,
       verify: rolling ? mode : undefined,
       include,
       trustScripts: scripts && verify === 'trust',
       backup: mode === 'backup',
       revision: preview.revision,
-      persona: needBot ? persona : '',
+      persona: needMemory ? persona : '',
       botId,
       activate: useCurrent && activate,
     })
     if (data.ok && rolling && data.rollback) return follow(data.rollback)
+    if (data.ok && data.jobId && onStarted) {
+      onStarted(data.jobId)
+      next()
+      return
+    }
     if (data.ok) {
       setResult(data)
       if (selecting) await refresh().catch(() => setError('请刷新控制台查看导入结果。'))
@@ -169,13 +187,13 @@ export function WelcomeMigration({ visible, next, refresh, manual = false }) {
       : rolling
         ? 'V1 已安装，等待重启'
         : '迁移完成'
-    : !preview
+    : !preview && !detected
       ? '检测 V1 数据'
       : selecting
         ? '选择迁移内容'
         : rolling
           ? '回退到 V1 最新正式版'
-          : manual ? '导入 V1 数据' : '发现 V1 数据'
+          : manual ? '导入 V1 数据' : '检测到 V1 数据，是否导入？'
   return (
     <DialogSurface
       elementRef={dialog}
@@ -200,6 +218,7 @@ export function WelcomeMigration({ visible, next, refresh, manual = false }) {
         )}
       </header>
       <section className="ab-welcome-options ab-migrate" aria-live="polite">
+        {preview?.stickerIndexError && <p role="alert">无法读取 V1 表情库索引，表情包暂时无法导入。其他项目可继续。</p>}
         {error && (
           <div className="ab-v1-warning" role="alert">
             {error}
@@ -226,8 +245,9 @@ export function WelcomeMigration({ visible, next, refresh, manual = false }) {
                 </span>
                 <span>
                   画作 {result.paintings} 张 · 视频 {result.movies} 个 · 服务 {result.services} 项 ·
-                  脚本 {result.scripts} 个
+                  脚本 {result.scripts} 个 · 表情包 {result.stickers || 0} 张
                 </span>
+                {!!result.stickerFailures && <span role="alert">{result.stickerFailures} 张表情包未导入，请检查原图。</span>}
                 {result.backup && (
                   <div>
                     V1 副本和压缩包已单独保存。请妥善保管含有密钥的备份。
@@ -252,11 +272,12 @@ export function WelcomeMigration({ visible, next, refresh, manual = false }) {
             )}
           </>
         ) : !preview ? (
-          !error && <div className="ab-v1-line" role="status"><i className="ab-spin" aria-hidden />正在检查本机数据目录…</div>
+          !error && <div className="ab-v1-line" role="status"><i className="ab-spin" aria-hidden />{detected ? '正在统计可导入的内容…' : '正在检查本机数据目录…'}</div>
         ) : !mode ? (
           <>
+            {!!rows.length && <p>可选内容包括{[...new Set(rows.map(r => r.label.split(' · ')[0]))].join('、')}。</p>}
             <div className="ab-v1-warning">
-              导入前请停止 V1 实例并备份数据。旧人格可能使用 V1 指令，启用前请检查。
+              导入前请停止 V1 实例并备份数据。旧人格可能使用 V1 指令，启用前请检查。{!manual && '机器人仍需重新接入。'}
             </div>
             {preview.unreadable && (
               <p role="alert">
@@ -303,16 +324,18 @@ export function WelcomeMigration({ visible, next, refresh, manual = false }) {
           <>
             {mode === 'backup' && (
               <div className="ab-v1-warning">
-                请先关闭 V1。共备份 {preview.backupCount} 个文件，保存到与 v2 平级的 v1-backups
+                请先关闭 V1。共备份 {preview.backupCount} 个文件，保存到当前版本数据目录旁的 v1-backups
                 目录，包含未勾选项和私密配置。请预留约两倍空间。备份失败会停止导入。
               </div>
             )}
             <small>
               同名不同内容的人格卡另存。已有档案、作品、脚本和冲突配置会跳过。旧人格的发消息指令可能失效，请检查后再启用。
             </small>
-            {preview.memories.length > 0 && (
+            {onStarted && !backupOnly && <p>确认后会在后台导入，你可以继续{connecting ? '接入机器人' : '新手引导'}。如有未完成的项目，会单独提示。</p>}
+            {needMemory && <small>每次导入一个来源人格的记忆和记录。勾选对应人格卡时归入该卡，否则归入当前人格。其他人格可在「备份」中继续导入。</small>}
+            {preview.bots.length > 0 && (
               <div className="ab-v1-selects">
-                <label>
+                {!!preview.memories.length && <label>
                   记忆来源人格
                   <Select
                     ariaLabel="记忆来源人格"
@@ -323,9 +346,9 @@ export function WelcomeMigration({ visible, next, refresh, manual = false }) {
                       label:
                         m.name + '（' + m.id + '）' + (m.id === preview.current ? ' · 当前' : ''),
                     }))}
-                    onChange={setPersona}
+                    onChange={id => { setPersona(id); setVerify('') }}
                   />
-                </label>
+                </label>}
                 <label>
                   目标 QQ 机器人
                   <Select
@@ -408,7 +431,7 @@ export function WelcomeMigration({ visible, next, refresh, manual = false }) {
             <strong>请重启 DSH，网页刷新无法切换插件版本。</strong>
           ) : (
             <Btn kind="primary" onClick={next}>
-              {manual ? '完成' : '进入控制台'}
+              {manual ? '完成' : connecting ? '继续接入机器人' : '进入控制台'}
             </Btn>
           )
         ) : (
@@ -421,6 +444,7 @@ export function WelcomeMigration({ visible, next, refresh, manual = false }) {
                 disabled={busy}
                 onClick={() => {
                   change('')
+                  setDetected(false)
                   setPreview(null)
                   setExcluded([])
                   setActivate(false)
@@ -443,7 +467,7 @@ export function WelcomeMigration({ visible, next, refresh, manual = false }) {
                   }
                   onClick={submit}
                 >
-                  {rolling ? '回退到 V1' : backupOnly ? '开始备份' : '开始迁移'}
+                  {rolling ? '回退到 V1' : backupOnly ? '开始备份' : onStarted ? '确认导入并继续' : '开始迁移'}
                 </Btn>
               )
             )}

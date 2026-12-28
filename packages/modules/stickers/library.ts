@@ -92,5 +92,19 @@ export function stickerLibraries(ctx: PluginContext) {
   ctx.on('dispose', () => {
     for (const key of [...entries.keys()]) drop(key)
   })
-  return { of, pick, source, live, startImport, stores: () => [...entries.values()].map((entry) => entry.store) }
+  // 引导期间可能还没有登录的机器人。只写目标实例的本地库，不上传到 QQ。
+  function legacyWriter(botId: string) {
+    const store = createStickerStore({
+      dsh: ctx.harness, getConfig: () => ctx.root.config, log: ctx.logger,
+      directory: ctx.dataDir('accounts', libraryDir('qq', botId)),
+    })
+    return {
+      save: (data: Buffer, name: string, tags: string[]) => {
+        if (!ctx.scope.isActive) throw Error('图库插件已停用')
+        return store.addFromBuffer(data, { name, tags, from: 'manual', upload: false, deferLabel: true })
+      },
+      close: store.dispose,
+    }
+  }
+  return { of, pick, source, live, startImport, legacyWriter, stores: () => [...entries.values()].map((entry) => entry.store) }
 }

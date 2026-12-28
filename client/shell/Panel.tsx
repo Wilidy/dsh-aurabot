@@ -21,7 +21,8 @@ import { activeAccent, appearanceScale } from '../tabs/system/theme-state.ts'
 import { askDialog } from '../core/ui/dialog.ts'
 import { useState, useEffect, useRef, Fragment } from '../core/ui/react.ts'
 import { WelcomeAppearance } from './WelcomeAppearance.tsx'
-import { WelcomeMigration } from './WelcomeMigration.tsx'
+import { checkV1BeforeConnection, WelcomeMigration } from './WelcomeMigration.tsx'
+import { V1ImportProgress, rememberV1Job, savedV1Job } from './V1ImportProgress.tsx'
 import { LayoutTour, tourSection, useGuideReady } from './LayoutTour.tsx'
 import { RuntimeStatus } from './runtime-status.ts'
 import { pluginTab, instanceTab, NavBar } from '../core/nav.ts'
@@ -231,8 +232,9 @@ function AurabotPage() {
   const guideReady = useGuideReady(ready && guide !== 'closed' &&
     (guide !== 'auto' || !st?.config?.setupGuideDismissed))
   const [reserved, setReserved] = useState(null)
+  const [migrationChecked, setMigrationChecked] = useState(false)
   const [tourStep, setTourStep] = useState(0)
-  const pendingTourAdd = useRef(false)
+  const [importId, setImportId] = useState(savedV1Job)
 
   const commandEditName = String(tab).startsWith('cmd:') ? tab.slice(4) : ''
   const debugRoute = /^tool-debug:(overview|manage):([^:]+):(.+)$/.exec(String(tab))
@@ -267,8 +269,23 @@ function AurabotPage() {
   const {
     canvas, pathRows, sidebarTabs, copyConfiguration, removeConfiguration, renderTabMark,
   } = sidebar
-  const showAppearance = guideReady && (guide === 'appearance' || (guide === 'auto' && !cfg.setupGuideDismissed))
-  const checkMigration = guideReady && (showAppearance || guide === 'tour' || guide === 'migration')
+  const enteringGuide = guideReady && (guide === 'appearance' || (guide === 'auto' && !cfg.setupGuideDismissed))
+  const beforeConnect = !!reserved && checkV1BeforeConnection(st.connections, migrationChecked || !!importId)
+  const checkMigration = beforeConnect || (enteringGuide && !migrationChecked && !importId)
+  const showAppearance = enteringGuide && !checkMigration
+  const finishGuide = (add = false) => {
+    void closeGuide(false)
+    if (add) canvas.pickRoot(platformSearch)
+  }
+  const openLayoutTour = () => {
+    setMigrationChecked(false)
+    setTourStep(0)
+    setGuide('appearance')
+  }
+  const trackImport = id => {
+    rememberV1Job(id)
+    setImportId(id)
+  }
   const showTour = guideReady && guide === 'tour'
   const tourConnect = showTour && tourSection(tourStep) === 'connect'
   const toggleRuntime = (v: boolean) => {
@@ -302,13 +319,10 @@ function AurabotPage() {
       {extensionCss && <style>{extensionCss}</style>}
       {checkMigration && (
         <WelcomeMigration
-          visible={guide === 'migration'}
-          next={() => {
-            const add = pendingTourAdd.current
-            pendingTourAdd.current = false
-            void closeGuide(false)
-            if (add) canvas.pickRoot(platformSearch)
-          }}
+          visible
+          connecting={beforeConnect}
+          onStarted={trackImport}
+          next={() => setMigrationChecked(true)}
           refresh={reloadAccounts}
         />
       )}
@@ -318,7 +332,7 @@ function AurabotPage() {
           changeAppearance={changeAppearance}
           extraThemes={extraThemes}
           next={() => setGuide('tour')}
-          close={() => setGuide('migration')}
+          close={() => finishGuide()}
         />
       )}
       {showTour && (
@@ -330,11 +344,13 @@ function AurabotPage() {
             if (tourSection(next) === 'connect' && !(await go('messages'))) return
             setTourStep(next)
           }}
-          close={() => setGuide('migration')}
-          finish={() => setGuide('migration')}
+          close={() => finishGuide()}
+          finish={() => finishGuide()}
         />
       )}
-      {reserved && (
+      {importId && <V1ImportProgress key={importId} id={importId} toast={toast} refresh={reloadAccounts}
+        done={() => { setMigrationChecked(true); trackImport('') }} />}
+      {reserved && !beforeConnect && (
         <AdapterGuide key={reserved.id} reserved={reserved} st={st} toast={toast}
           createSlot={async () => {
             const result = await canvas.apply({ type: 'instance', groupId: reserved.groupId, moduleId: reserved.moduleId })
@@ -425,7 +441,7 @@ function AurabotPage() {
           initialMarketSection: tab === personaMarketRoute ? 'personas' : 'modules',
           data, preferences, edits, page, actions, sidebar, toast, go, confirmLeave, debugRoute,
           commandEditName, commandReturnTab, setCommandReturnTab, manageEntry, adapterChatTab, startingAdapter,
-          tourConnect, pendingTourAdd, setGuide, setTourStep, overviewMode, overviewVisit,
+          tourConnect, finishGuide, openLayoutTour, overviewMode, overviewVisit,
         }} />
       </PanelLayout>
       <Feedback channel={feedback}><PluginAlerts modules={st.modules} go={go} /></Feedback>

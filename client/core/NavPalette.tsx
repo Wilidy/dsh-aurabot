@@ -3,9 +3,10 @@ import { FieldControl } from '../openaffectui/ui/FieldControl.tsx'
 import { DialogSurface } from '../openaffectui/ui/Modal.tsx'
 import { Button } from '../openaffectui/ui/Button.tsx'
 import { NAV_ALIAS } from './nav-tabs.ts'
+import { groupPlugins } from './canvas.ts'
 import { adapterSearchAlias } from './ui/adapter-label.ts'
 
-export function NavPalette({ tabs, tree, plugin, select, sorting, palette, search, query, setQuery, paletteIndex, setPaletteIndex }) {
+export function NavPalette({ tabs, tree, mods = [], plugin, select, sorting, palette, search, query, setQuery, paletteIndex, setPaletteIndex }) {
   const needle = query.trim().toLowerCase(),
     results = [...tabs, ...(tree?.groups || []).filter(row => row.parentId).map(row => ({
       id: 'folder:' + row.id, label: row.label, navLabel: row.label,
@@ -18,13 +19,22 @@ export function NavPalette({ tabs, tree, plugin, select, sorting, palette, searc
         t.pluginTabs?.options.find(option => option.value === t.id)?.label,
         t.id,
         t.ext && adapterSearchAlias(t.ext),
-        NAV_ALIAS[t.id],
+        NAV_ALIAS[t.id] || (t.ext && NAV_ALIAS[t.ext]),
         ...(plugin(t)?.settings || []).map((field) => field.label || field.title),
       ]
         .join(' ')
         .toLowerCase()
         .includes(needle)
     })
+  if (needle && tree?.instances && mods.length) {
+    const configured = new Set(tree.instances.map(row => row.moduleId))
+    const missing = mods.filter(m => m.configured === false && !configured.has(m.id))
+    const available = new Set(missing.map(m => m.id))
+    for (const row of groupPlugins(tree, missing, needle)) {
+      if (available.has(row.id) && !row.reason)
+        results.push({ id: 'add-plugin:' + row.id, addPlugin: row.id, label: '添加配置 · ' + row.name })
+    }
+  }
   return (
     <DialogSurface
       elementRef={palette}
