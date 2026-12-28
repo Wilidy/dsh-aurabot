@@ -51,16 +51,22 @@ before(async () => {
   writeFileSync(join(broken, 'index.mjs'), "export default { id: 'broken-mod', name: '坏模块', setup() { throw new Error('boom-测试炸') } }\n")
   fake = createFakeDsh({ brain: async () => '嗯' })
   fake.ctx.webServer.port = 5123
-  const interval = fake.ctx.interval
-  fake.ctx.interval = (fn, ms) => {
-    if (ms !== 30_000) return interval(fn, ms)
-    tickWatchdog = fn
-    return () => { tickWatchdog = null }
-  }
-  delete fake.ctx.interval
   const host = await import('../src/host.js')
+  delete fake.ctx.interval
   assert.ok(!host.inject.includes('timer'))
-  api = host.apply(fake.ctx)
+  const originalSetInterval = globalThis.setInterval
+  globalThis.setInterval = (fn, ms, ...args) => {
+    if (ms === 30_000) {
+      tickWatchdog = fn
+      return { [Symbol.toPrimitive]: () => 0, unref () {}, refresh () {} }
+    }
+    return originalSetInterval(fn, ms, ...args)
+  }
+  try {
+    api = host.apply(fake.ctx)
+  } finally {
+    globalThis.setInterval = originalSetInterval
+  }
   await api.ready.catch(() => {})
 })
 
