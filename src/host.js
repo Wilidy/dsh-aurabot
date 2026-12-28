@@ -1085,7 +1085,11 @@ export function apply(ctx, opts = {}) {
   initUsage(cfg.usage?.pricing)
 
   // ---------- 人格与规则：通过提示词变量注入到 Aurabot 的两个 preset ----------
-  const variable = (n, fn) => ctx.effect(() => ctx.systemPrompt.variable(n, (...args) => captureSystemPrompt(n, cleanText(fn(...args)))), `aurabot: 变量 ${n}`)
+  // DSH 0.4.0 scopes prompt variables: register on a root context without the plugin scope tag,
+  // so preset sessions in other scopes can resolve {{aurabot_persona}} etc. The effect stays on ctx.
+  const rootCtx = ctx[Symbol.for('cordis.root')] || ctx
+  const rootScope = rootCtx.extend({ [Symbol.for('dsh.scope')]: undefined })
+  const variable = (n, fn) => ctx.effect(() => rootScope.systemPrompt.variable(n, (...args) => captureSystemPrompt(n, cleanText(fn(...args)))), `aurabot: 变量 ${n}`)
   const hasNonDefaultQqInstance = () => {
     const plats = getConfig()?.platforms
     if (plats && typeof plats === 'object') {
