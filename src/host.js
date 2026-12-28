@@ -124,7 +124,13 @@ import { mergePerson } from './features/merge-person.js'
 import { importFromQQ } from './features/import-qq.js'
 
 export const name = 'aurabot'
-export const inject = ['agents', 'sessions', 'webServer', 'timer', 'workspaceRegistry', 'attachments', 'systemPrompt', 'llm']
+export const inject = ['agents', 'sessions', 'webServer', 'workspaceRegistry', 'attachments', 'systemPrompt', 'llm']
+
+function interval(fn, ms) {
+  const handle = setInterval(fn, ms)
+  handle.unref?.()
+  return () => clearInterval(handle)
+}
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const PKG = (() => {
@@ -3066,7 +3072,7 @@ export function apply(ctx, opts = {}) {
     }
   }
   // 连接后漏掉的、或补发中途又断网的，定时再试；没连接时直接返回。
-  ctx.effect(() => ctx.interval(() => { flushOutbox().catch(() => {}) }, 10_000), 'aurabot: 补发队列')
+  ctx.effect(() => interval(() => { flushOutbox().catch(() => {}) }, 10_000), 'aurabot: 补发队列')
 
   /** 预热阶段变化时记一条 info（同一阶段不重复刷）。 */
   function setWarmupPhase (phase, label) {
@@ -3104,7 +3110,7 @@ export function apply(ctx, opts = {}) {
       warmupProbing = false
     }
   }
-  ctx.effect(() => ctx.interval(() => { probeWarmup().catch(() => {}) }, 2000), 'aurabot: 网关预热探测')
+  ctx.effect(() => interval(() => { probeWarmup().catch(() => {}) }, 2000), 'aurabot: 网关预热探测')
 
   const disconnectHeartbeat = createDisconnectHeartbeat({
     state: () => ({
@@ -3127,7 +3133,7 @@ export function apply(ctx, opts = {}) {
       onebot.restart()
     },
   })
-  ctx.effect(() => ctx.interval(() => { void disconnectHeartbeat() }, 1000), 'aurabot: QQ 断开通知心跳探测')
+  ctx.effect(() => interval(() => { void disconnectHeartbeat() }, 1000), 'aurabot: QQ 断开通知心跳探测')
   const groupRoles = createGroupRoles({ onebot, getGateway: () => platformGateway, getConfig, dataDir, log: logger.child('chat') })
   const local = createLocal({ getConfig, log: logger })
   const mutes = createMutes()
@@ -4336,7 +4342,7 @@ export function apply(ctx, opts = {}) {
     }
   }
   const safe = (fn, label) => () => { Promise.resolve().then(fn).catch((error) => log.warn(`${label}出错：`, error.message)) }
-  ctx.effect(() => ctx.interval(safe(watchdog, '看门狗'), 30_000), 'aurabot: 看门狗')
+  ctx.effect(() => interval(safe(watchdog, '看门狗'), 30_000), 'aurabot: 看门狗')
   const firstWatch = setTimeout(safe(watchdog, '看门狗'), 3000)
   firstWatch.unref?.()
   ctx.effect(() => () => {

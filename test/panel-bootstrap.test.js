@@ -57,7 +57,9 @@ before(async () => {
     tickWatchdog = fn
     return () => { tickWatchdog = null }
   }
+  delete fake.ctx.interval
   const host = await import('../src/host.js')
+  assert.ok(!host.inject.includes('timer'))
   api = host.apply(fake.ctx)
   await api.ready.catch(() => {})
 })
