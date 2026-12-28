@@ -110,7 +110,13 @@ export function createFakeDsh({ brain }) {
 
   const globalTools = new Map() // 全局工具（DSH 所有会话都能看到）
   const provided = new Map() // ctx.provide 登记的服务
+  const rootCtx = {
+    systemPrompt: { variable: (n, fn) => { variables.set(n, fn); return () => variables.delete(n) } },
+    extend() { return rootCtx },
+  }
   const ctx = {
+    [Symbol.for('cordis.root')]: rootCtx,
+    extend() { return rootCtx },
     globalTools,
     tools: { register: (t) => { if (globalTools.has(t.name)) throw new Error('dup ' + t.name); globalTools.set(t.name, t); let active = true; return () => { if (active && globalTools.get(t.name) === t) globalTools.delete(t.name); active = false } } },
     provide(name, value) { provided.set(name, value); disposers.push(() => provided.delete(name)) },

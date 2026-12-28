@@ -251,7 +251,11 @@ export function apply(ctx) {
   initUsage(cfg.usage?.pricing)
 
   // ---------- 人格与规则：通过提示词变量注入到 Aurabot 的两个 preset ----------
-  const variable = (n, fn) => ctx.effect(() => ctx.systemPrompt.variable(n, (...args) => captureSystemPrompt(n, cleanText(fn(...args)))), `aurabot: 变量 ${n}`)
+  // DSH 0.4.0 scopes prompt variables: register on a root context without the plugin scope tag,
+  // so preset sessions in other scopes can resolve {{aurabot_persona}} etc. The effect stays on ctx.
+  const rootCtx = ctx[Symbol.for('cordis.root')] || ctx
+  const rootScope = rootCtx.extend({ [Symbol.for('dsh.scope')]: undefined })
+  const variable = (n, fn) => ctx.effect(() => rootScope.systemPrompt.variable(n, (...args) => captureSystemPrompt(n, cleanText(fn(...args)))), `aurabot: 变量 ${n}`)
   const rulesOpts = (kind) => (mods ? { off: mods.builtinOff(), extra: mods.rules(kind) } : {})
   // 扩展模块能整段改写人格和规则（同步：提示词变量不能等）
   const rewrite = (event, text, ...args) => { const r = mods ? mods.filterSync(event, text, ...args) : text; return typeof r === 'string' ? r : r === null ? '' : text }

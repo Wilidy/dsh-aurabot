@@ -51,7 +51,16 @@ before(async () => {
   }))
   fake = createFakeDsh({ brain })
   const host = await import('../src/host.js')
+  let registeredOnRoot = false
+  const testRoot = fake.ctx[Symbol.for('cordis.root')]
+  testRoot.extend = (tags) => {
+    assert.equal(tags?.[Symbol.for('dsh.scope')], undefined)
+    registeredOnRoot = true
+    return testRoot
+  }
   api = host.apply(fake.ctx)
+  assert.ok(registeredOnRoot, 'persona variables must be registered on the scope-free root context')
+  assert.ok(fake.variables.has('aurabot_persona'))
   await fake.call('/onebot/reconnect')
   await until(() => mock.connected() > 0)
   await fake.call('/persona/save', { id: 'xiaoxing', name: '小星', tags: [], body: '你是小星。' })
