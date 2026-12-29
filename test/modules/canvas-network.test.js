@@ -14,6 +14,7 @@ import { proxyOptions } from '../../src/core/config/github-mirrors.ts'
 import { proxyDispatcher } from '../../packages/modules/http/proxy.ts'
 import { runPlugin } from '../../src/core/module/context/execution.ts'
 import { installNetworkHook } from '../../src/core/module/context/network-hook.ts'
+import { subscribe } from '../../packages/adapters/messaging.ts'
 
 async function fixture(t, marker = 'proxy') {
   const sockets = new Set()
@@ -96,6 +97,23 @@ test('原生 fetch 与 WebSocket 走各自分组，停用只取消本实例的�
   host.close()
   assert.equal(fetch, original.fetch)
   assert.equal(WebSocket, original.WebSocket)
+})
+
+test('带协议心跳的订阅连接仍使用所属分组的代理，停用时释放', { timeout: 8000 }, async t => {
+  const { url, proxy } = await fixture(t)
+  const dispatcher = proxyDispatcher(proxy)
+  const network = () => ({ dispatcher })
+  const record = { lifetime: new AbortController(), network }
+  const off = installNetworkHook(network)
+  t.after(() => { record.lifetime.abort(); off(); return dispatcher.destroy() })
+  const route = Promise.withResolvers()
+  const bot = { status: 'offline' }
+  const send = await runPlugin(record, () => subscribe(record.lifetime.signal, bot,
+    () => url.replace('http:', 'ws:'), (_, ready) => ready(),
+    data => route.resolve(data), () => {}))
+  assert.equal(await route.promise, 'proxy')
+  record.lifetime.abort()
+  assert.throws(() => send('ignored'), /未连接/)
 })
 
 test('缺少 dispatcher 支持时在尝试真实连接之前报错，两个内核分别卸载', t => {

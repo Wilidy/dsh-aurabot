@@ -1,3 +1,4 @@
+import { instanceToolName } from './tool-instance.ts'
 import { toolInputError } from '../../../tools/input-check.ts'
 import {
   defineTool, stripAuraToolPrefix, withAuraToolPrefix, type JsonSchemaProp,
@@ -6,6 +7,33 @@ import {
 import type { ModuleRecord } from '../loader.ts'
 
 type Action = { group: string; action: string; summary: string }
+// Model-only bundles never change command names or the public plugin/bridge catalog.
+// Keep always-on tools, local file operations and separate task boundaries independent.
+const bundles = new Map<string, Map<string, Action>>()
+function bundle(plugin: string, name: string, summary: string, children: string[]) {
+  const map = bundles.get(plugin) ?? new Map<string, Action>()
+  for (const child of children) map.set(withAuraToolPrefix(child), { group: withAuraToolPrefix(name), action: child, summary })
+  bundles.set(plugin, map)
+}
+bundle('chat-tools', 'chat_access', '会话白名单与拦截名单', ['chat_whitelist','chat_blacklist'])
+bundle('chat-tools', 'chat_authority', '用户等级、临时授权与权限诊断', ['grant_user_authority','access_rules'])
+bundle('chat-tools', 'chat_records', '聊天历史与关键词检索', ['chat_history','search_chatlog'])
+bundle('chat-tools', 'chat_attachments', '读取文件、附件与合并转发', ['read_file','read_forward','workspace_attachment'])
+bundle('owner-commands', 'chat_management', '聊天活跃度、思考档位、主动联系与会话重置', ['set_chat_activity','set_chat_effort','manage_proactive_contacts','reset_current_chat'])
+bundle('gallery', 'gallery_actions', '查找、发送和管理图片', ['gallery_list','gallery_send','gallery_manage'])
+bundle('stickers', 'sticker_lookup', '检索表情与素材详情', ['list_stickers','sticker_detail'])
+bundle('stickers', 'sticker_edit', '导入、编辑与删除表情', ['edit_sticker','delete_sticker','import_stickers'])
+bundle('memory', 'memory_people', '人物查询、聊天印象与群活跃情况', ['lookup_person','chat_impression','group_activity'])
+bundle('meme-wiki', 'meme_actions', '查询与记录梗', ['lookup_meme','record_meme'])
+bundle('autotelic', 'autotelic_proposals', '提出计划和发言建议', ['autotelic_propose','autotelic_propose_say'])
+
+export function modelAction(rec: ModuleRecord, base: string) {
+  if (rec.source !== 'builtin') return
+  const info = bundles.get(rec.moduleId)?.get(base)
+  if (!info || !rec.instance) return info
+  return { ...info, group: instanceToolName(info.group, rec) }
+}
+
 const declarations = new WeakMap<ModuleRecord, Map<string, Action>>()
 
 function actions(rec: ModuleRecord) {
@@ -39,6 +67,7 @@ export interface ToolEntry {
   uuid?: string
   active: () => boolean
   members?: ToolEntry[]
+  modelBundle?: boolean
 }
 
 export interface ToolInfo {
@@ -55,13 +84,13 @@ type Bucket<T> = { rec: ModuleRecord; name: string; summary: string; members: Me
 
 function groupTools<T>(
   entries: T[], identify: (item: T) => { rec: ModuleRecord; base: string },
-  publish: Publish, single: (item: T, name: string) => T, combine: (bucket: Bucket<T>) => T,
+  publish: Publish, single: (item: T, name: string) => T, combine: (bucket: Bucket<T>) => T, model = false,
 ) {
   const groups = new Map<ModuleRecord, Map<string, Bucket<T>>>()
   const result: T[] = []
   for (const entry of entries) {
     const { rec, base } = identify(entry)
-    const info = actions(rec).get(base)
+    const info = actions(rec).get(base) ?? (model && modelAction(rec, base))
     if (!info) {
       result.push(single(entry, publish(rec, base)))
       continue
@@ -133,10 +162,11 @@ export function actionCatalog(rec: ModuleRecord, items: ToolInfo[], publish: Pub
     })
 }
 
-export function actionEntries(entries: ToolEntry[], publish: Publish): ToolEntry[] {
+export function actionEntries(entries: ToolEntry[], publish: Publish, model = false): ToolEntry[] {
   return groupTools<ToolEntry>(entries, entry => entry, publish, entry => entry, ({ rec, name, summary, members }) => {
     const first = members[0].entry
-    const base = actionName(rec, first.base)
+    const custom = model && !actions(rec).has(first.base) && modelAction(rec, first.base)
+    const base = custom ? custom.group : actionName(rec, first.base)
     const byAction = new Map(members.map(({ action, entry }) => [action, entry]))
     const select = (args: ToolArgs) =>
       typeof args?.actions === 'string' ? byAction.get(args.actions) : undefined
@@ -166,10 +196,10 @@ export function actionEntries(entries: ToolEntry[], publish: Publish): ToolEntry
       },
     })
     return {
-      rec, base, tool, uuid: first.uuid, members: members.map(m => m.entry),
+      rec, base, tool, modelBundle: !!custom, uuid: first.uuid, members: members.map(m => m.entry),
       active: () => publish(rec, base) === name && members.every(m => m.entry.active()),
     }
-  })
+  }, model)
 }
 
 export function childNames(entry: ToolEntry) {

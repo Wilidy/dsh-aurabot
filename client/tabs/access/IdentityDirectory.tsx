@@ -69,7 +69,7 @@ function Editor({ initial, existing, onClose, onSave }) {
       {field('备注', 'alias')}
       <Row
         label="用户等级"
-        hint="二级可画图、生成视频和翻唱，三级可管理表情。四级管理员可授予 1～3 级，主人可授予 1～4 级。机器人实例留空时，封禁覆盖此平台的所有实例。"
+        hint="二级可画图、生成视频和翻唱，三级可管理表情。四级管理员拥有与主人相同的操作权限，包括本机访问和授予 1～4 级权限。机器人实例留空时，封禁覆盖此平台的所有实例。"
       >
         <Select
           ariaLabel="等级"
@@ -103,7 +103,7 @@ function Editor({ initial, existing, onClose, onSave }) {
   )
 }
 
-export function IdentityDirectoryPage() {
+export function IdentityDirectoryPage({ onRules = null } = {}) {
   const [q, setQuery] = useState('')
   const [offset, setOffset] = useState(0)
   const [revision, refresh] = useState(0)
@@ -148,7 +148,7 @@ export function IdentityDirectoryPage() {
   return (
     <Card
       title="平台权限"
-      desc="同一机器人在私聊和群聊共用用户等级。会话须先通过黑白名单，具体功能由全局分级权限和插件设置共同控制。"
+      desc="同一机器人在私聊和群聊共用用户等级。会话须先通过黑白名单，具体功能由分级矩阵和插件设置共同控制。"
     >
       <div className="ab-flex">
         <FieldControl
@@ -181,9 +181,12 @@ export function IdentityDirectoryPage() {
           </b>
           <small>{row.platform + ' · ' + (row.botId || '所有实例')}</small>
           <small>{'用户 · ' + row.id}</small>
+          <div className="ab-flex">
+          {row.botId && onRules && <Btn small onClick={() => onRules(row)}>权限详情</Btn>}
           <Btn small onClick={() => setEditor({ existing: true, value: row })}>
-            {row.effective === 0 ? '已封禁' : rankNames[row.effective] + ' · ' + row.effective}
+            {row.effective === 0 ? '受限用户' : rankNames[row.effective] + ' · ' + row.effective}
           </Btn>
+          </div>
         </div>
       ))}
       {offset || data?.more ? (

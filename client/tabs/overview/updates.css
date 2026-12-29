@@ -1,0 +1,53 @@
+.ab-root .version-summary {gap: 12px;overflow-wrap: anywhere}
+.ab-root .version-summary .ab-release-poll {
+  display: grid;gap: 6px;align-content: center;min-height: clamp(32px,2.5vw,42px);
+  font-variant-numeric: tabular-nums;
+}
+.ab-root .version-summary .ab-release-poll small {color: var(--sub)}
+.ab-root .version-summary .ab-release-poll .ab-update-track {margin: 0}
+.ab-root .version-summary .ab-version-actions > button:first-of-type {min-inline-size: 7em}
+.ab-root .canvas-dashboard .version-summary h3 {margin: 0}
+.ab-root .release-headline {display: flex;align-items: baseline;gap: .4em .8em;flex-wrap: wrap;margin: auto 0 0}
+.ab-root .release-headline strong {font-size: clamp(21px,1.8vw,30px);font-weight: 550;line-height: 1.35}
+.ab-root .release-headline[data-new] strong {color: var(--acc)}
+.ab-root .release-headline span {font: 500 .92em var(--ab-mono)}
+.ab-root .release-changes {font-size: .88em;margin-bottom: 8px}
+.ab-root .version-summary .release-changes>summary {
+  width: fit-content;
+  min-height: 32px;
+  gap: 12px;
+  padding: 0;
+  font-weight: 400;
+  color: var(--sub);
+  background: transparent;
+}
+.ab-root .version-summary .release-changes>summary:hover {color: var(--ink)}
+.ab-root .version-summary .ab-version-actions .ab-btn.primary {
+  background: var(--acc-fill);
+  color: var(--acc-ink);
+}
+.ab-root .version-summary .ab-version-actions {flex-wrap: wrap;gap: 8px;align-items: center}
+.ab-root .version-summary .ab-version-actions>span {flex-basis: 100%;font-size: .82em;color: var(--sub)}
+.ab-root .version-summary .ab-version-actions .ab-btn {min-height: 36px;font-size: clamp(14px,1vw,17px);padding: 5px .85em}
+.ab-root .version-summary .current-release {text-align: right;margin-top: auto;font-size: .8em;color: var(--sub)}
+.ab-root .version-summary.about-update {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  text-align: start;
+}
+.ab-root .about-update .ab-release-poll {gap: 12px}
+.ab-root .about-update .release-headline strong {font-size: 1.15em}
+.ab-root .about-update .release-info {display: grid; gap: 12px; min-width: 0}
+.ab-root .about-update .release-info > .ab-flex {flex-wrap: wrap; gap: 10px}
+.ab-root .about-update .ab-version-actions {justify-content: flex-end}
+.ab-root .about-update .ab-version-actions:empty {display: none}
+.ab-root .about-update .current-release {
+  border-top: 1px solid var(--hair);
+  padding-top: 12px;
+  line-height: 1.6;
+  text-align: start;
+  font-size: .875em;
+}
+.ab-root .about-update .release-changes {max-height: 40vh; overflow: auto}

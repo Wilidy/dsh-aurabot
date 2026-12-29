@@ -1,5 +1,5 @@
 import { DeliveryError, type DeliveryOutcome } from '../../../../../src/core/bot/delivery.ts'
-import { reconnectDelay } from '../../../heartbeat.ts'
+import { reconnectDelay, retryNotice } from '../../../heartbeat.ts'
 
 interface ErrorOptions {
   transport?: boolean
@@ -257,8 +257,7 @@ export function createOneBotClient({
       pending.delete(k)
     }
     try { sock.close() } catch {}
-    setState('disconnected', reason)
-    schedule()
+    schedule(reason)
   }
 
   function connect() {
@@ -279,8 +278,7 @@ export function createOneBotClient({
       sock = new WebSocket(url.href)
     } catch (error) {
       log.warn('WS 连接失败：', error.message)
-      setState('disconnected', '无法创建 QQ 网关连接，请检查 WebSocket 地址')
-      schedule()
+      schedule('无法创建 QQ 网关连接，请检查 WebSocket 地址')
       return
     }
     ws = sock
@@ -325,10 +323,12 @@ export function createOneBotClient({
     sock.onerror = () => disconnect(sock, '无法连接 QQ 网关，请检查协议端和 WebSocket 配置')
   }
 
-  function schedule() {
+  function schedule(reason?: string) {
     clearTimeout(timer)
     if (stopped) return
     const delay = reconnectDelay(++attempts)
+    if (reason) setState('disconnected', retryNotice(reason, delay))
+    if (stopped) return
     log.debug?.(`QQ 网关将在 ${delay / 1000} 秒后进行第 ${attempts} 次重连`)
     timer = setTimeout(connect, delay)
   }
@@ -338,7 +338,7 @@ export function createOneBotClient({
     markHealthy() {
       attempts = 0
     },
-    isConnected: () => state === 'connected',
+    isConnected: () => state === 'connected' && ws?.readyState === 1,
     reconnect(reason: string) {
       if (!ws) return
       // 主动重新核对时，旧账号的重试不能跨过断线继续走 HTTP 或新连接。

@@ -1,3 +1,4 @@
+import { hasFullAccess } from './permissions.ts'
 import { oneBotAccountId, oneBotModule } from './state/onebot.ts'
 import { isObj } from './state/shared.ts'
 import { roomKey, roomOf } from '../bot/room.ts'
@@ -80,6 +81,21 @@ export function isOwnerOf(
   )
 }
 
+// Access checks also include per-bot grants from the live identity directory.
+// Keep these separate from binding, primary recipient selection and directory.level itself.
+type ReadRank = (platform: string, botId: string, userId: string) => number
+let readRank: ReadRank | undefined
+export function hasOwnerAccess(cfg: AccountConfig, user: string, platform: string, botId: string) {
+  if (!platform || !user) return false
+  if (readRank && botId) return hasFullAccess(readRank(platform, botId, user))
+  return isOwnerOf(cfg, user, platform, botId) ||
+    accountOwners(cfg, platform, botId).some(row => row.userId === user && row.role === 4)
+}
+
+export function trustedPrivateUser(platform: string, botId: string, userId: string) {
+  return !!(platform && botId && userId && hasFullAccess(readRank?.(platform, botId, userId)))
+}
+
 type OwnerBot = { platform: string; id: string; status?: string }
 let ownerBots: () => OwnerBot[] = () => []
 
@@ -102,12 +118,15 @@ export function isSandboxRoom(room: unknown): boolean {
 export function setOwnerBots(
   list: () => OwnerBot[],
   sandbox = (_platform: string, _id: string) => false,
+  rank?: ReadRank,
 ) {
+  readRank = rank
   ownerBots = list
   sandboxAccount = sandbox
   return () => {
     if (ownerBots === list) {
       ownerBots = () => []
+      readRank = undefined
       sandboxAccount = () => false
     }
   }
@@ -151,7 +170,7 @@ export const personRoom = (cfg: { owners?: Owner[] }, userId: string) =>
 
 export function isOwnerRoom(cfg: { owners?: Owner[] }, key: unknown): boolean {
   const room = roomOf(key)
-  return room?.kind === 'private' && isOwnerOf(cfg, room.id, room.platform, room.botId)
+  return room?.kind === 'private' && hasOwnerAccess(cfg, room.id, room.platform, room.botId)
 }
 
 export function ownersForRoom(cfg: { owners?: Owner[] }, key: unknown): string[] {

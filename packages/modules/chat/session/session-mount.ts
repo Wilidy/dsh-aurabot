@@ -75,7 +75,11 @@ export function createSessionMount({
         const names = hooks?.deniedTools?.() || []
         if (chat.kind === 'system') return names
         const rank = session?.authority ?? 1
-        if (level === 'chat' || !permits(getConfig(), rank, 'web')) {
+        const ids = session?.participantIds
+        const web = ids?.length
+          ? session.participantRanks.every((r,i) => permits(getConfig(), r, 'web', session.permissionTarget, ids[i]))
+          : permits(getConfig(), rank, 'web', session?.permissionTarget, session?.userId)
+        if (level === 'chat' || !web) {
           const known = knownGlobalNames(agent)
           if (!known || known.includes('web_search')) return [...names, 'web_search']
         }
@@ -256,7 +260,7 @@ export function createSessionMount({
           parts.push('这是后台工具会话。需要读写工作文件时请使用 ' + target + '，不要混用聊天文件。')
         }
         if (available.has('aura-tool-chat_history') && !denied.includes('aura-tool-chat_history'))
-          parts.push('想翻这个聊天更早的记录，用 aura-tool-chat_history。')
+          parts.push('想翻这个聊天更早的记录，用 chat_records 的 actions=chat_history。')
         if (chat.kind === 'private' || chat.kind === 'group') {
           parts.push(
             '【回复格式】请使用 Satori <message>...</message> XML 块包裹要发送的回复；块外文字不会发送。沉默时不输出或只写 /，不加 XML。',
@@ -304,7 +308,7 @@ export function createSessionMount({
       groupGates.set(sid, { agent, off: null })
       applyGroupGate(sid, false)
     }
-    const canGrant = names.has('aura-tool-grant_user_authority')
+    const canGrant = names.has('aura-tool-grant_user_authority') || names.has('aura-tool-chat_authority')
     const taskMode = tools.find(t => t.name === 'aura-tool-task')?.taskMode
     const rec = { agent, chat, level, chatId: chat.chatId, offs, toolsKey, toolRound, canGrant, taskMode }
     mounted.set(sid, rec)

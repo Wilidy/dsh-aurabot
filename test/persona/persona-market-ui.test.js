@@ -1,3 +1,4 @@
+import { marketSection } from '../../client/core/console-view.ts'
 import { registerCardsTests } from './persona-market-ui-cards.cases.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -129,7 +130,7 @@ function mountMarket(respond, overrides = {}, confirm = () => true, component = 
     reload: async () => {
       reloads++
     },
-    go() {},
+    go(route) { props.initialMarketSection = marketSection(route) },
     ...overrides,
   }
   const render = (patch = {}) => {
@@ -219,7 +220,11 @@ test('单个插件更新成功但启动失败时显示原因，可直接进入�
     if (path === '/modules/community/versions') return { ok: true, versions: ['1.0.5', '1.0.4'] }
     if (path === '/modules/community/install') return { ok: true, startError: '请填写官方密钥或完整中转站配置' }
     return { ok: true }
-  }, { go: route => routes.push(route) })
+  }, {
+    go: route => routes.push(route),
+    canvas: { tree: { instances: [{ moduleId: item.id, instance: '' }] } },
+    navTabs: [{ id: 'ext:' + item.id }],
+  })
   const click = name => findAll(ui.render(), n => n.type === 'button' && text(n) === name)[0].props.onClick()
   ui.render()
   await flush()

@@ -7,14 +7,14 @@ import { createContributions } from '../../src/core/module/kernel/contributions.
 import { access, directHost, mainTool, childGuard } from '../../packages/modules/chat/subagent/policy.ts'
 
 export function registerPermissionsTests({ setup, tick, room, success, owner, scope }) {
-  test('旧权限表迁移并保留后续显式撤权', () => {
+  test('旧权限表迁移后管理员与主人始终有完整权限', () => {
     const cfg = normalize({ permissionVersion: 2, delegateAdminHost: true, taskStrategy: 'main',
       permissions: { level4: ['chat', 'tools', 'web', 'localRead', 'localSend', 'localWrite'] } })
     assert.ok(cfg.permissions.level4.includes('harness'))
     assert.ok(cfg.permissions.level4.includes('delegation'))
     assert.equal(cfg.taskStrategy, undefined)
     cfg.permissions.level4 = cfg.permissions.level4.filter(k => k !== 'delegation')
-    assert.ok(!normalize(cfg).permissions.level4.includes('delegation'))
+    assert.deepEqual(normalize(cfg).permissions.level4, cfg.permissions.level5)
   })
 
   test('每天八点唤醒原主会话，重启不重放，先验权再派遣，不接受改写目标', async t => {
@@ -44,10 +44,11 @@ export function registerPermissionsTests({ setup, tick, room, success, owner, sc
     s.calls[0].result.resolve(success)
     await tick(t, 500)
     s.restart()
-    s.cfg.permissions.level5 = s.cfg.permissions.level5.filter(k => k !== 'planning')
+    s.ctx.rank = 1
     await tick(t, 86400000)
     assert.equal(s.notices.filter(n => n.id === plan.id).length, 1)
     assert.equal(s.calls.length, 1)
+    s.ctx.rank = 5
     assert.equal((await s.run('unschedule', { id: plan.id })).ok, true)
     assert.match((await s.run('schedules')).message, /没有定时操作/)
   })
@@ -156,20 +157,20 @@ export function registerPermissionsTests({ setup, tick, room, success, owner, sc
       for (const bad of [{ platformTurn: false }, { userId: 'other' }, { messageId: 'revoked' }, { participantRanks: [5, 1] }])
         assert.equal(directHost(cfg, room, { ...session, ...bad }), false)
     }
-    cfg.permissions.level5 = cfg.permissions.level5.filter(k => k !== 'localRead')
+    session.participantRanks = [3]
     assert.equal(can(), false)
   })
 
-  test('工具分层，四级必须另开授权，普通用户不能派本机操作', t => {
+  test('四级和主人均可派本机操作，普通用户不能', t => {
     const { cfg } = setup(t)
     assert.equal(access(cfg, room, owner, 5), 'host')
-    assert.equal(access(cfg, room, 'other', 4), 'workspace')
-    cfg.permissions.level4.push('harness')
+    assert.equal(access(cfg, room, 'other', 4), 'host')
     cfg.group.ownerTools = 'members'
     assert.equal(access(cfg, room, 'other', 4), 'host')
     assert.equal(access(cfg, room, 'other', 3), undefined)
-    cfg.permissions.level4 = cfg.permissions.level4.filter(k => k !== 'localWrite')
+    cfg.group.ownerTools = 'off'
     assert.equal(access(cfg, room, 'other', 4), 'workspace')
+    cfg.group.ownerTools = 'owner'
     cfg.forceDelegation = false
     cfg.longTasks = false
     assert.equal(access(cfg, room, owner, 5), 'host')
@@ -178,11 +179,12 @@ export function registerPermissionsTests({ setup, tick, room, success, owner, sc
     assert.ok(mainTool('aura-tool-task'))
   })
 
-  test('仅单个四级平台请求者可走文件审批，主人直连另行校验', () => {
+  test('仅单个管理员或主人可直接操作文件，混合请求不能获得权限', () => {
     const admin = { platformTurn: true, userId: 'admin', participantRanks: [4] }
     for (const name of ['aura-tool-edit_local_text', 'aura-tool-import_workspace_file']) {
       assert.equal(mainTool(name, admin), true)
-      for (const participantRanks of [[5], [3], [4, 4], [4, 1], []])
+      assert.equal(mainTool(name, { ...admin, participantRanks: [5] }), true)
+      for (const participantRanks of [[3], [4, 4], [4, 1], []])
         assert.equal(mainTool(name, { ...admin, participantRanks }), false)
       assert.equal(mainTool(name, { ...admin, platformTurn: false }), false)
       assert.equal(mainTool(name, { ...admin, userId: undefined }), false)
@@ -303,7 +305,7 @@ export function registerPermissionsTests({ setup, tick, room, success, owner, sc
     assert.equal(s.calls.length, 1)
   })
 
-  test('普通用户不能委派，四级默认在工作区新建文件，重置会话后禁止回传', async t => {
+  test('普通用户不能委派，群本机工具关闭时四级在工作区新建文件，重置会话后禁止回传', async t => {
     const options = {}
     const s = setup(t, options)
     s.ctx.rank = 1
@@ -311,6 +313,7 @@ export function registerPermissionsTests({ setup, tick, room, success, owner, sc
     assert.equal((await s.run('start', { goal: '写', filename: '../private.txt' })).ok, false)
     assert.equal((await s.run('start', { goal: '写', filename: '测试.txt' })).ok, false)
     s.ctx.rank = 4
+    s.cfg.group.ownerTools = 'off'
     await s.start({ filename: '测试.txt' })
     assert.equal(childGuard(s.calls[0].spec.childId).allow('read'), false)
     assert.equal(s.calls[0].spec.agentPreset, 'aurabot-social')

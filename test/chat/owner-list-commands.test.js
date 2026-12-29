@@ -277,6 +277,7 @@ test('QQ 官方群事件按当前机器人鉴权，主人可先查询 OpenID 再
   })
   env.getConfig().middlewareAfterCommand = true
   await send('/inspect', 'admin')
+  assert.match(env.sent.pop().content, /用户 ID：admin/)
   await send('/inspect', 'guest')
   await send('/inspect', 'owner-openid', { ...env.bot, id: 'bot-2' })
   await send('/other')
@@ -299,7 +300,7 @@ test('QQ 官方群事件按当前机器人鉴权，主人可先查询 OpenID 再
   assert.deepEqual(env.events, [])
 })
 
-test('跨平台频道和未放行私聊仍遵守指令前缀、别名、权限、冷却及用户封禁', async (t) => {
+test('跨平台频道和未放行私聊遵守指令前缀、别名和用户封禁，高权限免冷却', async (t) => {
   const env = await makeOwnerHarness(t, { inspect: true })
   const bot = { ...env.bot, platform: 'example' }
   const cfg = env.getConfig()
@@ -315,6 +316,7 @@ test('跨平台频道和未放行私聊仍遵守指令前缀、别名、权限�
       content,
     })
   await send('!查ID')
+  assert.match(env.sent.pop().content, /频道 ID：channel-A/)
   cfg.commands.inspect.authorities = [5]
   await send('!inspect')
   await send('/查ID')
@@ -335,8 +337,8 @@ test('跨平台频道和未放行私聊仍遵守指令前缀、别名、权限�
   cfg.commands.inspect.cooldownSec = 60
   await send('!查ID')
   await send('!查ID')
-  assert.equal(env.sent.length, 2)
-  assert.match(env.sent[1].content, /频道 ID：channel-A/)
+  assert.equal(env.sent.length, 3)
+  assert.match(env.sent[2].content, /频道 ID：channel-A/)
   assert.deepEqual(env.events, [])
 })
 

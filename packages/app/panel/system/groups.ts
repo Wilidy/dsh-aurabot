@@ -60,7 +60,13 @@ export function registerGroupRoutes({ route, readBody }, mods) {
         await mods.reloadBranch(uuid(change.id), revision, pending)
       } else if (change?.type === 'instance') {
         if (typeof change.moduleId !== 'string' || !change.moduleId) throw Error('插件名称无效')
-        created = await mods.addGroupInstance(change.moduleId, uuid(change.groupId), revision)
+        // A market click can race another tab or a just-finished plugin install.
+        // Ordinary picker actions still create a separate copy.
+        if (change.reuse === true) {
+          const matches = canvasCatalog().instances.filter(row => row.moduleId === change.moduleId)
+          created = (matches.find(row => !row.instance) || matches[0])?.id
+        }
+        created ??= await mods.addGroupInstance(change.moduleId, uuid(change.groupId), revision)
       } else if (change?.type === 'copy') {
         if (change.preview !== undefined && typeof change.preview !== 'boolean')
           throw Error('复制选项无效')

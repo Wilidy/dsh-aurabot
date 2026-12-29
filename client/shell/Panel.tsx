@@ -5,7 +5,7 @@ import { useGroups } from '../core/use-groups.ts'
 import { Feedback } from '../core/ui/Feedback.tsx'
 import { PointerLight } from '../core/ui/PointerLight.tsx'
 import { createFeedback } from '../core/ui/feedback-channel.ts'
-import { personaEditorId, personaMarketRoute, visibleRoute } from '../core/console-view.ts'
+import { personaEditorId, marketSection, visibleRoute } from '../core/console-view.ts'
 import React from '../core/ui/react.ts'
 import { Button } from '../openaffectui/ui/Button.tsx'
 import { CanvasArtwork } from '../core/ui/CanvasArtwork.tsx'
@@ -35,6 +35,7 @@ import { createPluginActions } from './plugin-actions.ts'
 import { resolvePanelPage } from './panel-pages.ts'
 import { createPanelSidebar } from './PanelSidebar.tsx'
 import { PluginAlerts, PanelLayout, ViewTitle, renderPanelStartup } from './PanelLayout.tsx'
+import { OneBotPreparation } from './OneBotPreparation.tsx'
 import { PanelContent } from './PanelContent.tsx'
 
 function AurabotPage() {
@@ -149,11 +150,15 @@ function AurabotPage() {
       canvas.pickRoot(platformSearch)
       return false
     }
-    if (id === 'overview') {
-      setOverviewMode('ambient')
-      if (id === tab) setOverviewVisit(n => n + 1)
+    const dashboard = id === 'overview' && focusId === 'dashboard'
+    const visitOverview = () => {
+      modeExit.current?.cancel()
+      modeExit.current = null
+      setOverviewMode(dashboard ? 'dashboard' : 'ambient')
+      setOverviewVisit(n => n + 1)
     }
     if (id === tab) {
+      if (id === 'overview') visitOverview()
       if (focusId === 'ab-adapter-chat') setAdapterChatTab(id)
       return true
     }
@@ -171,7 +176,8 @@ function AurabotPage() {
             ? 'tools'
             : undefined
     }
-    focusAfterNavigation.current = focusId
+    if (id === 'overview') visitOverview()
+    focusAfterNavigation.current = dashboard ? '' : focusId
     setAdapterChatTab(focusId === 'ab-adapter-chat' ? id : '')
     if (!fromHistory && window.history) {
       const url = new URL(location.href)
@@ -238,9 +244,10 @@ function AurabotPage() {
 
   const commandEditName = String(tab).startsWith('cmd:') ? tab.slice(4) : ''
   const debugRoute = /^tool-debug:(overview|manage):([^:]+):(.+)$/.exec(String(tab))
+  const section = marketSection(tab)
   const navTabId = commandEditName || tab === 'commands' || debugRoute ? 'manage'
     : tab === 'ext:outbound-filter' ? 'security'
-    : tab === personaMarketRoute ? 'market'
+    : section ? 'market'
     : personaId ? 'character' : tab
 
   const [instanceList, setInstanceList] = useState('')
@@ -317,6 +324,9 @@ function AurabotPage() {
             : <ThemeArtwork artwork={extension?.artwork} />}
       </div>
       {extensionCss && <style>{extensionCss}</style>}
+      {edits.preparation && (
+        <OneBotPreparation task={edits.preparation} close={edits.closePreparation} setSt={data.setSt} toast={toast} />
+      )}
       {checkMigration && (
         <WelcomeMigration
           visible
@@ -438,7 +448,7 @@ function AurabotPage() {
           </div>
         ) : null}
         <PanelContent {...{
-          initialMarketSection: tab === personaMarketRoute ? 'personas' : 'modules',
+          initialMarketSection: section,
           data, preferences, edits, page, actions, sidebar, toast, go, confirmLeave, debugRoute,
           commandEditName, commandReturnTab, setCommandReturnTab, manageEntry, adapterChatTab, startingAdapter,
           tourConnect, finishGuide, openLayoutTour, overviewMode, overviewVisit,

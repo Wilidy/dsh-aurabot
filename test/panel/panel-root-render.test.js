@@ -9,7 +9,7 @@ import { clientBundleText, injectExports, PanelScript } from '../helpers/client-
 import { find } from '../helpers/panel-render.js'
 
 const CLIENT = () =>
-  injectExports(clientBundleText(), '{ panelTest: { AurabotPage, Overview, AdapterChatCard, AdapterOwnerNotice, TABS, nativePages, UsageSummary, UsageBreakdown, distribution, usageSources } }')
+  injectExports(clientBundleText(), '{ panelTest: { AurabotPage, PluginMarket, OneBotPreparation, edits: ({data, toast}) => usePanelEdits(data, toast), Overview, AdapterChatCard, AdapterOwnerNotice, TABS, nativePages, UsageSummary, UsageBreakdown, distribution, usageSources } }')
 
 function makeReact() {
   let slots = []
@@ -487,3 +487,91 @@ test('对话与回复默认折叠，点击展开或收起，接入引导可以�
 
 registerOverviewTests({ loadPanel, text, minimalSt, readyPanel })
 registerPluginTabTests({ loadPanel, text })
+
+test('市场配置优先进入已有实例，缺少配置时只向根分组添加一次并等待导航刷新', async () => {
+  const market = loadPanel('market')
+  const moduleId = 'author/balance'
+  const list = [{ id: moduleId, name: '查余额', localDevelopment: true, version: '1' }]
+  market.env.fetch = async () => ({ ok: true, json: async () => ({ ok: true, list }) })
+  const visits = []
+  const writes = []
+  const row = { id: 'copy', moduleId, groupId: 'nested', instance: 'copy' }
+  const props = {
+    st: { modules: [] },
+    canvas: {
+      tree: { rootId: 'root', instances: [row] },
+      async apply(change) {
+        writes.push(change)
+        await flush()
+        return { ok: true, created: 'base', instances: [{ moduleId, instance: '', id: 'base', groupId: 'root' }] }
+      },
+    },
+    navTabs: [{ id: 'ext:author/balance@copy' }],
+    go: id => visits.push(id),
+    toast: message => assert.fail(message),
+  }
+  const render = () => market.render('PluginMarket', props)
+  render()
+  await flush()
+  const settings = () => find(render().tree, n => n.type === 'button' && text(n) === '配置')
+  await settings().props.onClick()
+  assert.deepEqual(visits, ['ext:author/balance@copy'])
+  assert.equal(writes.length, 0)
+  props.canvas.tree.instances = []
+  props.navTabs = []
+  const click = settings().props.onClick
+  await Promise.all([click(), click()])
+  assert.equal(writes.length, 1)
+  assert.deepEqual({ ...writes[0] }, { type: 'instance', moduleId, groupId: 'root', reuse: true })
+  props.navTabs.push({ id: 'ext:author/balance' })
+  render()
+  assert.deepEqual(visits, ['ext:author/balance@copy', 'ext:author/balance'])
+})
+
+test('切换 OneBot 后保存即弹窗，保存失败或用户提前关闭都不会重新弹出', async () => {
+  for (const scenario of ['ok', 'fail', 'close']) {
+    const panel = loadPanel()
+    const config = mode => ({ ext: { 'adapter-onebot': { selfId: '123', connectionMode: mode } } })
+    const before = config('external')
+    const draft = config('notrainmeow')
+    const data = {
+      st: { config: before, modules: [{ id: 'adapter-onebot', enabled: true }] }, draft,
+      draftBaseRef: { current: before }, draftSnapRef: { current: before },
+      dirtyRef: {}, configRevRef: {}, bootRef: {}, setSt() {}, setDraft() {},
+    }
+    const response = Promise.withResolvers()
+    panel.env.fetch = async () => ({ json: () => response.promise })
+    const edits = () => panel.render('edits', { data, toast() {} }).raw
+    const pending = edits().save(draft)
+    const saving = edits()
+    assert.equal(saving.preparation.saved, false)
+    assert.equal(saving.preparation.targets[0].instanceId, 'adapter-onebot')
+    if (scenario === 'close') saving.closePreparation()
+    response.resolve(scenario === 'fail' ? { ok: false, message: '保存失败' } : { ok: true, config: draft })
+    assert.equal(await pending, scenario !== 'fail')
+    assert.equal(edits().preparation?.saved ?? null, scenario === 'ok' ? true : null)
+  }
+})
+
+test('内置 OneBot 提示窗只读取状态，连接成功后自动收起', async () => {
+  const panel = loadPanel()
+  const calls = []
+  const alerts = []
+  const props = {
+    task: { targets: [{ instanceId: 'adapter-onebot@second', selfId: '123' }], saved: true },
+    close: () => alerts.push('closed'), toast: message => alerts.push(message), setSt() {},
+  }
+  panel.env.fetch = async (url, opts) => {
+    calls.push([url, opts?.method || 'GET'])
+    return { ok: true, json: async () => url.endsWith('/pulse')
+      ? { connections: [{ ...props.task.targets[0], status: 'online' }] }
+      : { status: { phase: 'ready' } } }
+  }
+  const { tree } = panel.render('OneBotPreparation', props)
+  assert.match(text(tree), /正在准备内置 OneBot/)
+  assert.match(text(tree), /在后台继续/)
+  await flush()
+  assert.deepEqual(alerts, ['closed', '内置 OneBot 已连接'])
+  assert.equal(calls.length, 2)
+  assert.ok(calls.every(([, method]) => method === 'GET'))
+})

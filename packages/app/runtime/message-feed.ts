@@ -10,12 +10,37 @@ import { registerFeedActions } from './feed-actions.ts'
 import type { createHttp } from '../http.ts'
 import { createFeedMedia, type ResolveBot } from './feed-media.ts'
 
+// Keep bounded, redacted element trees out of the polling response.
+function elementSnapshot(msg: InboundMessage) {
+  let count = 128, remaining = 8192
+  const visit = (nodes, depth = 0) => {
+    const result = []
+    for (const node of nodes || []) {
+      if (!node || count-- <= 0 || depth > 8 || remaining <= 0) break
+      const attrs: Record<string, string | number | boolean> = {}
+      for (const k of ['id','name','type','content','text','width','height','duration','title','role','timestamp','userId','channelId']) {
+        const value = node.attrs?.[k]
+        if (typeof value === 'number' || typeof value === 'boolean') attrs[k] = value
+        if (typeof value !== 'string' || remaining <= 0) continue
+        const v = clean(value, Math.min(remaining, 2048)).replace(/(?:https?:\/\/|file:|[a-z]:\\)\S+/gi, '[地址]')
+        remaining -= v.length
+        attrs[k] = v
+      }
+      result.push({type:clean(node.type, 64), attrs, ...(node.children?.length && {children:visit(node.children, depth + 1)})})
+    }
+    return result
+  }
+  return { messageId: clean(msg.messageId, 256), elements: visit(msg.elements?.length ? msg.elements :
+    [{type:'text',attrs:{content:msg.content}}]) }
+}
+
 type Account = Pick<BotLike, 'platform' | 'id' | 'selfId'>
 
 export function createMessageFeed(ffmpegPath?: () => string) {
   let epoch = randomUUID()
   let seq = 0
   const rows: FeedMessage[] = []
+  const details = new WeakMap<FeedMessage, ReturnType<typeof elementSnapshot>>()
   const media = createFeedMedia(ffmpegPath)
   const seen = new Map<string, FeedMessage>()
   const keys: string[] = []
@@ -35,12 +60,13 @@ export function createMessageFeed(ffmpegPath?: () => string) {
       if (!text.trim()) return
       const row: FeedMessage = {
         seq: seq + 1, time: Date.now(), outgoing, text, ...(parts && { parts }),
-        platform: clean(bot.platform), botId: clean(bot.id), selfId: clean(bot.selfId),
-        type: msg.type, room: clean(room),
+        platform: clean(bot.platform, 128), botId: clean(bot.id, 256), selfId: clean(bot.selfId),
+        type: msg.type, room: clean(room, 512),
         name: clean(msg.type === 'private' ? msg.userName : msg.channelName || msg.guildName),
         sender: outgoing ? '我' : clean(msg.memberName || msg.userName || msg.userId),
-        userId: clean(outgoing ? bot.selfId : msg.userId),
+        userId: clean(outgoing ? bot.selfId : msg.userId, 512),
       }
+      try { details.set(row, elementSnapshot(msg)) } catch {}
       rows.push(row)
       seq = row.seq
       keys.push(key)
@@ -71,6 +97,7 @@ export function createMessageFeed(ffmpegPath?: () => string) {
       if (token !== epoch || !Number.isSafeInteger(number)) return
       return rows[number - (seq - rows.length) - 1]
     },
+    elements: (row: FeedMessage) => details.get(row),
     attachment: media.get,
     clear() {
       media.clear()
@@ -89,6 +116,16 @@ export function createMessageFeed(ffmpegPath?: () => string) {
 
 export function registerMessageFeed(http: ReturnType<typeof createHttp>, ctx, feed: ReturnType<typeof createMessageFeed>, resolve: ResolveBot = () => undefined) {
   registerFeedActions(http, ctx, feed.locate, resolve)
+  http.route('/panel/messages/elements', (req, res) => {
+    if (!isHostOwner(ctx, req)) {
+      res.statusCode = 403
+      return { ok: false, message: '仅 DSH 所有者可查看消息' }
+    }
+    const { epoch, seq } = http.query(req)
+    const row = feed.locate(epoch, Number(seq))
+    const data = row && feed.elements(row)
+    return data ? { ok: true, ...data } : { ok: false, message: '该消息已不在实时记录中' }
+  })
   http.route('/panel/messages/media', async (req, res) => {
     if (!isHostOwner(ctx, req)) return http.send(res, 403, '')
     const { id, thumb } = http.query(req)

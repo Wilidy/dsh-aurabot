@@ -11,7 +11,7 @@ import { apply as applyChatTools } from '../../packages/modules/chat-tools/index
 import { normalize } from '../../src/core/config/index.ts'
 import { cleanupDir } from '../helpers/cleanup.js'
 
-test('绑定码限本机签发的账号、单次使用；管理员不能越级授权', async (t) => {
+test('绑定码限本机签发的账号、单次使用；管理员可授权至四级且不能更换主人', async (t) => {
   t.mock.timers.enable({ apis: ['Date'] })
   let cfg = normalize({})
   const pair = createOwnerPairing(
@@ -60,12 +60,14 @@ test('绑定码限本机签发的账号、单次使用；管理员不能越级�
     cfg.inboundAccess.privateUsers.map((row) => row.id),
     ['boss'],
   )
-  await assert.rejects(async () => identities.authorize(scope, actor, 'member', 0), /5 级/)
+  await identities.authorize(scope, actor, 'member', 0)
+  assert.equal(identities.level({ ...scope, kind: 'user', id: 'member' }), 0)
+  await assert.rejects(identities.authorize(scope, actor, 'admin', 1), /自己/)
   const before = changes
   await identities.authorize(scope, actor, 'member', 3)
   assert.equal(changes, before + 1, '权限落库后触发任务复核')
   assert.equal(identities.level({ ...scope, kind: 'user', id: 'member' }), 3)
-  for (const level of [-1, 1.5, 4, 5, 6])
+  for (const level of [-1, 1.5, 5, 6])
     await assert.rejects(async () => identities.authorize(scope, actor, 'member', level))
   await assert.rejects(async () => identities.authorize(scope, actor, 'boss', 0))
   const tg = { platform: 'telegram', botId: 'second' }
@@ -109,7 +111,9 @@ test('绑定码限本机签发的账号、单次使用；管理员不能越级�
   assert.equal((await grant.execute({ ...args, bot_id: 'second' })).ok, false)
   assert.ok(!buildTools(context).some((tool) => tool.name === 'aura-tool-grant_user_authority'))
   assert.equal(identities.level(user), 4)
-  await assert.rejects(async () => identities.authorize(scope, actor, 'member', 1, tg))
+  await identities.authorize(scope, actor, 'member', 1, tg)
+  assert.equal(identities.level(user), 1)
+  await identities.authorize(scope, actor, 'member', 4, tg)
   await assert.rejects(async () => identities.authorize(scope, boss, 'member', 5, tg))
   await assert.rejects(identities.grantFromConsole(user, 5), /唯一主人/)
   assert.equal(identities.level(user), 4)
@@ -133,14 +137,14 @@ test('绑定码限本机签发的账号、单次使用；管理员不能越级�
   }
   actors = ['admin']
   const authorize = buildTools(adminContext).find((tool) => tool.name === 'aura-tool-grant_user_authority')
-  assert.equal(authorize.parameters.properties.authority.maximum, 3)
+  assert.equal(authorize.parameters.properties.authority.maximum, 4)
   author = 'other'
   assert.equal((await authorize.execute({ user_id: 'member', authority: 1 })).ok, false)
   author = 'admin'
   assert.equal((await authorize.execute({ user_id: 'boss', authority: 1 })).ok, false)
-  assert.equal((await authorize.execute({ user_id: 'member', authority: 4 })).ok, false)
+  assert.equal((await authorize.execute({ user_id: 'member', authority: 4 })).ok, true)
   assert.equal((await authorize.execute({ user_id: 'member', authority: 2.5 })).ok, false)
-  assert.equal((await authorize.execute({ user_id: 'member', authority: 2, platform: 'telegram', bot_id: 'second' })).ok, false)
+  assert.equal((await authorize.execute({ user_id: 'member', authority: 2, platform: 'telegram', bot_id: 'second' })).ok, true)
   assert.equal((await authorize.execute({ user_id: 'member', authority: 2 })).effective, 2)
   assert.equal(identities.authority(scope, { type: 'private', channelId: 'member', userId: 'member' }), 2)
   actors = ['boss']

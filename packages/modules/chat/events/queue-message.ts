@@ -1,5 +1,5 @@
 import { toolSourceFields } from '../../../../src/core/llm/tool-source.ts'
-import { creationNotice, permits } from '../../../../src/core/config/permissions.ts'
+import { creationNotice, featureDecision } from '../../../../src/core/config/permissions.ts'
 import { type ContentBlock } from '../context/context.ts'
 import { promptQuote, textElements } from '../format/prompt-message.ts'
 import { voicePreference } from '../../../../src/chat/reply/index.ts'
@@ -29,8 +29,9 @@ export async function queueIncomingMessage({
     if (groupEntry) groupEntry.text = text
   }
 
+  const drawing = featureDecision(cfg, senderAuthority, 'drawing', session?.target, session?.userId)
   if (
-    senderAuthority === 1 && !permits(cfg, senderAuthority, 'drawing') &&
+    senderAuthority === 1 && !drawing.allowed &&
     interaction.length &&
     !msg.atOthers &&
     msg.forwardCaption == null &&
@@ -40,7 +41,8 @@ export async function queueIncomingMessage({
     if (groupEntry) groupEntry.fed = true
     await logIncoming(text)
     if (!isDisposed() && !wasCleared())
-      await conversation.sendText(msg.chatId, creationNotice('画图'))
+      await conversation.sendText(msg.chatId, drawing.source.endsWith('矩阵') ? creationNotice('画图') :
+        '绘图已被' + drawing.source + '禁止，请联系管理员或主人调整。')
     return
   }
 

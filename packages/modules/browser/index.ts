@@ -1,3 +1,4 @@
+import { hasFullAccess } from '../../../src/core/config/permissions.ts'
 import { readFileSync } from 'node:fs'
 import { browserStatus } from '../../../src/core/runtime/browser.ts'
 import type { PluginContext } from '../../../src/types/plugin/ctx.ts'
@@ -154,7 +155,7 @@ export function apply(ctx: PluginContext) {
         if (!status().found) return []
         const target = where.target
         const profile =
-          !where.task && target?.type === 'private' && where.session?.authority >= 5
+          !where.task && target?.type === 'private' && hasFullAccess(where.session?.authority)
             ? JSON.stringify([target.platform, target.botId, where.selfId, target.id])
             : ''
         return tools.buildForSession(where.sessionId || where.chat?.chatId || 'default', profile)

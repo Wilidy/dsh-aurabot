@@ -1,9 +1,9 @@
 import { originalToolName } from '../../../../src/tools/instance.ts'
 import { lstatSync, realpathSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { fullHost, permits } from '../../../../src/core/config/permissions.ts'
+import { hasFullAccess, fullHost, permits } from '../../../../src/core/config/permissions.ts'
 import { groupOwnerTools, isOwner } from '../../../../src/chat/policy/rules/access.ts'
-import { roomOf } from '../../../../src/core/bot/room.ts'
+import { roomOf, targetOfRoom } from '../../../../src/core/bot/room.ts'
 import { sessionKey } from '../context/context.ts'
 
 export function directHost(cfg, room: string, session) {
@@ -34,7 +34,7 @@ export function mainTool(name: string, session?: {
         'aura-tool-edit_local_text', 'aura-tool-import_workspace_file', 'aura-tool-workspace_output'].includes(name))) return false
   if (hostProgram(name)) return direct
   if (name === 'day_read' || name === 'recall')
-    return direct && session?.privateOwner === true && session.participantRanks[0] === 5
+    return direct && session?.privateOwner === true && hasFullAccess(session.participantRanks[0])
   if (direct && ['todo_write', 'skill', 'present', 'ask_user_question', 'recall_memory'].includes(name)) return true
   if (direct && (workerTool(name) || ['aura-tool-device_control', 'aura-tool-autotelic_run_python',
     'aura-tool-autotelic_write_module', 'aura-tool-edit_local_text', 'aura-tool-import_workspace_file'].includes(name)))
@@ -42,7 +42,7 @@ export function mainTool(name: string, session?: {
   if (name === 'aura-tool-edit_local_text' || name === 'aura-tool-import_workspace_file') {
     if (!session?.platformTurn || !session.userId) return false
     const ranks = session.participantRanks
-    return ranks.length === 1 && ranks[0] === 4
+    return ranks.length === 1 && hasFullAccess(ranks[0])
   }
   return typeof name === 'string' && name.startsWith('aura-tool-') &&
     !/^aura-tool-(?:device_control|autotelic_run_python|autotelic_write_module|browser_.+)$/.test(name)
@@ -51,13 +51,14 @@ export function mainTool(name: string, session?: {
 export function access(cfg, chatId: string, user: string, rank: number, delegate = true) {
   if (delegate && !permits(cfg, rank, 'delegation')) return
   const room = roomOf(chatId)
-  if (!room || !cfg.enabled || !permits(cfg, rank, 'chat') ||
-      !permits(cfg, rank, 'tools') || (room.kind === 'private' && cfg.ownerLevel === 'chat' &&
+  const target = targetOfRoom(chatId)
+  if (!room || !cfg.enabled || !permits(cfg, rank, 'chat', target, user) ||
+      !permits(cfg, rank, 'tools', target, user) || (room.kind === 'private' && cfg.ownerLevel === 'chat' &&
         isOwner(cfg, user, { chatId }))) return
   const mode = groupOwnerTools(cfg, { kind: 'group', groupId: room.id })
-  const owner = rank === 5 && isOwner(cfg, user, { chatId })
+  const owner = hasFullAccess(rank) && (rank === 4 || isOwner(cfg, user, { chatId }))
   const allowed = room.kind === 'private' ? cfg.ownerLevel === 'full' : owner ? mode !== 'off' : mode === 'members'
-  if (allowed && (owner || rank === 4) && fullHost(cfg, rank) && fullHost(cfg)) return 'host'
+  if (allowed && owner && fullHost(cfg, rank) && fullHost(cfg)) return 'host'
   if (cfg.files?.enabled && permits(cfg, rank, 'outputs')) return 'workspace'
 }
 
@@ -80,7 +81,7 @@ export function stopChildJobs(dsh, child: string, log) {
   return stopped
 }
 
-type Guard = { chatId: string; visible?: (name: string) => boolean; allow: (name: string, args?: Record<string, unknown>, host?: unknown) => boolean; prepare: (agent: any) => boolean }
+type Guard = { chatId: string; trusted?: () => boolean; visible?: (name: string) => boolean; allow: (name: string, args?: Record<string, unknown>, host?: unknown) => boolean; prepare: (agent: any) => boolean }
 const children = new Map<string, Guard>()
 const retired = new Set<string>()
 export function retireChild(id: string) {

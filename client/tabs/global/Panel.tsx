@@ -1,20 +1,14 @@
-import {
-  features, normalizePermissions, rankNames,
-} from '../../../src/core/config/permissions.ts'
 import React from '../../core/ui/react.ts'
 import { FieldControl } from '../../openaffectui/ui/FieldControl.tsx'
-import { Button } from '../../openaffectui/ui/Button.tsx'
 import { Schema, schemaToField } from '../../../src/core/config/shape/schema.ts'
 import { SchemaField } from '../system/schema-field.ts'
 import { GlobalModel } from '../../../packages/modules/llm/web/client.ts'
 import { useState, useEffect } from '../../core/ui/react.ts'
-import { get } from '../../core/api/api.ts'
 import { getPath, setPath } from '../../core/ui/format.ts'
 import { confirmAction } from '../../core/ui/dialog.ts'
 import { accountName, platformLabel } from '../../core/ui/account-identity.ts'
 import { Btn, Card, Row, cx, useField } from '../../core/ui/ui.ts'
 import styles from './panel.css'
-import { PocketLanPin } from './PocketLanPin.tsx'
 
 const prefixField = schemaToField(
   Schema.array(Schema.object({ prefix: Schema.string().title('指令前缀（空白为无前缀）') }))
@@ -92,148 +86,13 @@ function TimeZoneSettings({ draft, setDraft, serverZone = '', serverOffset = 0 }
   )
 }
 
-function usePermissionGesture(editable: boolean) {
-  const press = React.useRef(null as null | { x: number; y: number; timer: number })
-  const held = React.useRef(0)
-  function cancel() {
-    if (press.current) window.clearTimeout(press.current.timer)
-    press.current = null
-  }
-  useEffect(() => {
-    if (!editable) return
-    window.addEventListener('scroll', cancel, true)
-    window.addEventListener('blur', cancel)
-    return () => {
-      cancel()
-      window.removeEventListener('scroll', cancel, true)
-      window.removeEventListener('blur', cancel)
-    }
-  }, [editable])
-  return (toggle: () => void) => !editable ? {} : {
-    onPointerDown(event: React.PointerEvent) {
-      cancel()
-      if (!event.isPrimary || event.button !== 0) return
-      const timer = window.setTimeout(() => {
-        press.current = null
-        held.current = Date.now()
-        toggle()
-      }, 550)
-      press.current = { x: event.clientX, y: event.clientY, timer }
-    },
-    onPointerMove(event: React.PointerEvent) {
-      const start = press.current
-      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) cancel()
-    },
-    onPointerUp: cancel, onPointerLeave: cancel, onPointerCancel: cancel, onBlur: cancel,
-    onContextMenu: (event: React.MouseEvent) => event.preventDefault(),
-    onDoubleClick() { if (Date.now() - held.current > 500) toggle() },
-    onClick(event: React.MouseEvent) { if (event.detail === 0) toggle() },
-  }
-}
-
-function PermissionMatrix({ value, editable, onChange }) {
-  const gesture = usePermissionGesture(editable)
-  const permissions = normalizePermissions(value)
-  const ranks = rankNames.map((name, rank) => ({
-    rank, name, key: 'level' + rank,
-  }))
-  return <div className="ab-permission-matrix">
-    <table aria-label="分级权限">
-      <colgroup><col className="feature-name" /><col span={ranks.length} /></colgroup>
-      <thead><tr><th scope="col">功能</th>{ranks.map(({ rank, name }) =>
-        <th key={rank} scope="col" title={name}>{rank} 级<small>{name}</small></th>)}</tr></thead>
-      <tbody>{Object.entries(features).map(([feature, label]) => <tr key={feature}>
-        <th scope="row">{label}</th>
-        {ranks.map(({ rank, key }) => {
-          const list = permissions[key]
-          const checked = list.some(id => id === feature)
-          return <td key={rank}>
-            <Button variant="plain" type="button" disabled={!editable} aria-pressed={checked}
-              aria-label={rank + ' 级 · ' + label} title={label}
-              {...gesture(() => onChange(normalizePermissions({ ...permissions,
-                [key]: checked ? list.filter(id => id !== feature) : [...list, feature],
-              })))}>
-              <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                <path d={checked ? 'M3 10l5 5L17 5' : 'M5 5l10 10M15 5L5 15'} />
-              </svg>
-            </Button>
-          </td>
-        })}
-      </tr>)}</tbody>
-    </table>
-  </div>
-}
-
 function GlobalAccess({ st, draft, setDraft, toast, go }) {
-  const [network, setNetwork] = useState(null)
-  const [lan, setLan] = useState(null)
-  const [check, setCheck] = useState(0)
-  const [pocketCheck, setPocketCheck] = useState(0)
-  function recheck() {
-    setCheck((n) => n + 1)
-    setPocketCheck((n) => n + 1)
-  }
-  useEffect(() => {
-    get('/panel/console-addresses').then(setNetwork)
-  }, [])
-  useEffect(() => {
-    let current = true
-    setLan(null)
-    get('/panel/lan-console').then((result) => {
-      if (current) setLan(result)
-    })
-    return () => {
-      current = false
-    }
-  }, [check])
   const f = useField(draft, setDraft)
-  const lanUrls: string[] = lan?.entry?.urls ?? []
-  const currentLanUrl = lanUrls.find((url) => new URL(url).origin === location.origin)
   return (
     <div className="ab-grid">
       <style>{styles}</style>
       <GlobalModel draft={draft} setDraft={setDraft} toast={toast} />
       <TimeZoneSettings draft={draft} setDraft={setDraft} serverZone={st.serverTimeZone} serverOffset={st.serverOffset} />
-      <Card
-        title="局域网访问"
-        desc="面板沿用 DSH 的访问地址和登录状态。要从同一局域网打开控制台，也可以在这里安装并启用 DSH Pocket。"
-      >
-        <Row label="DSH 监听地址">
-          {network?.host ? network.host + ':' + network.port : '尚未读取到监听地址'}
-        </Row>
-        <Row label="局域网控制台">
-          <div className="ab-flex">
-            {lan?.entry ? (
-              <>
-                <span>
-                  局域网入口已连通（{lan.entry.provider}）
-                  {
-                    {
-                      'pocket-pin': '，首次访问需要 Pocket 局域网密码',
-                      'pocket-no-pin': '，Pocket 未启用局域网密码',
-                    }[lan.entry.access]
-                  }
-                </span>
-                {(currentLanUrl ? [currentLanUrl] : lanUrls).map((url) => (
-                  <a key={url} href={url} target="_blank" rel="noreferrer">
-                    {new URL(url).host}
-                  </a>
-                ))}
-              </>
-            ) : (
-              <span>{!lan ? '正在检测局域网入口…' : '尚未验证到可用的局域网入口'}</span>
-            )}
-            <Btn small kind="ghost" disabled={!lan} onClick={recheck}>
-              重新检测
-            </Btn>
-          </div>
-        </Row>
-        <PocketLanPin
-          key={pocketCheck}
-          onUpdated={recheck}
-          onClosed={() => setCheck((n) => n + 1)}
-        />
-      </Card>
       <Card title="主人" desc="绑定平台机器人与主人账号。">
         <Row label="主人">
           <OwnersField draft={draft} setDraft={setDraft} go={go} accounts={st.connections || []} />
@@ -270,55 +129,6 @@ function GlobalAccess({ st, draft, setDraft, toast, go }) {
           {f.sw('middlewareAfterCommand')}
         </Row>
       </Card>
-      <Card
-        title="分级权限"
-        desc="双击或长按改变权限。仅主人控制台可编辑。各级独立保存，仍受插件开关、指令权限和会话范围限制。"
-      >
-        <PermissionMatrix value={draft.permissions} editable={network?.canEditPermissions}
-          onChange={value => setDraft(setPath(draft, 'permissions', value))} />
-        {network && !network.canEditPermissions && (
-          <div className="ab-muted">当前控制台身份只可查看权限。</div>
-        )}
-        {network?.canEditPermissions && (
-          <Row
-            label="4 级受托目录"
-            hint="主人可在聊天中指定用户并授予 4 级。目录需要单独授权，允许指定管理员免审批导入目录内的文件副本。修改原件仍需审批。"
-          >
-            <div className="ab-grid" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-              {!draft.delegatedFiles?.length && <span className="ab-muted">暂无受托目录</span>}
-              {(draft.delegatedFiles || []).map((entry, index) => (
-                <div className="ab-flex" key={JSON.stringify(entry)}>
-                  <div style={{ flex: '1 1 200px', minWidth: 0 }}>
-                    <b>{entry.directory}</b>
-                    <div className="ab-muted">
-                      {[
-                        entry.platform,
-                        entry.botId,
-                        entry.userId,
-                        entry.send ? '可私发本人' : '仅导入',
-                      ].join(' · ')}
-                    </div>
-                  </div>
-                  <Btn
-                    small
-                    onClick={() =>
-                      setDraft(
-                        setPath(
-                          draft,
-                          'delegatedFiles',
-                          draft.delegatedFiles.filter((_, i) => i !== index),
-                        ),
-                      )
-                    }
-                  >
-                    移除
-                  </Btn>
-                </div>
-              ))}
-            </div>
-          </Row>
-        )}
-      </Card>
       <Card title="待办通知">
         <Row label="上报给主人" hint="会话等待授权或选择时，私聊提醒主人。">
           {f.sw('notice.enabled')}
@@ -340,7 +150,7 @@ function GlobalAccess({ st, draft, setDraft, toast, go }) {
         </Row>
         <Row
           label="在聊天里批准"
-          hint="Harness 请求可回复「确认」或「取消」。4 级文件申请仅接受主人私聊，批准时按提示填写操作码和完整路径。超时拒绝。"
+          hint="已核实的管理员和主人请求无需逐次审批。其他需要审批的请求可回复「确认」或「取消」。"
         >
           {f.sw('approvalViaChat')}
         </Row>
@@ -350,7 +160,7 @@ function GlobalAccess({ st, draft, setDraft, toast, go }) {
       </Card>
       <Card
         title="任务执行"
-        desc="在分级权限中分别管理子智能体委派和本机工具。任务完成后会回到原会话，发起人可以继续追问。"
+        desc="在权限管理的分级矩阵中分别管理子智能体委派和本机工具。任务完成后会回到原会话，发起人可以继续追问。"
       >
         <Row label="聊天与执行分离" hint="开启后，平台聊天中的命令、文件操作和浏览器任务交给独立子会话。缺少委派权限时无法执行。关闭时由主模型决定是否委派。">
           {f.sw('separateTasks')}

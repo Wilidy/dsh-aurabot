@@ -1,4 +1,4 @@
-import { admitsLevelZero } from '../../config/permissions.ts'
+import { hasFullAccess, admitsLevelZero } from '../../config/permissions.ts'
 import { addAbortListener } from 'node:events'
 import { provideChatPolicy } from '../kernel/chat-policy.ts'
 import { fetchImage } from '../../net/index.ts'
@@ -106,7 +106,7 @@ export function installContextServices(bindings: ContextBindings, root: () => Pl
   value('accessOf', (session: Parameters<PluginContext['accessOf']>[0]) => {
     if (session.authority === 0 && !admitsLevelZero(readRoot())) return 'blacklisted'
     const membership = listMembership(readRoot().inboundAccess, session.bot, session)
-    return membership === 'blacklisted' ? membership : session.authority === 5 ? 'owner' : membership
+    return membership === 'blacklisted' ? membership : hasFullAccess(session.authority) ? 'owner' : membership
   })
   value('lazy', (id: string) => lazyService(id))
   const generation = (name: 'generateImage' | 'generateVideo') => async (prompt, options?) => {

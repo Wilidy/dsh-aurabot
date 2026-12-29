@@ -1,3 +1,5 @@
+import { Matrix } from './Matrix.tsx'
+import { Policies } from './Policies.tsx'
 import { PageEdits } from '../../core/ui/page-edits.ts'
 import React from '../../core/ui/react.ts'
 import { useState, useRef } from '../../core/ui/react.ts'
@@ -6,9 +8,10 @@ import { Seg } from '../../core/ui/ui.ts'
 import { InboundAccessPage } from './InboundAccess.tsx'
 import { IdentityDirectoryPage } from './IdentityDirectory.tsx'
 function Access(props) {
+  const [person, setPerson] = useState(null)
   const [tab, setTab] = useState(() => {
     const value = window.location && new URL(window.location.href).searchParams.get('aurabotAccess')
-    return ['blacklist', 'directory'].includes(value) ? value : 'whitelist'
+    return ['blacklist', 'directory', 'matrix', 'rules'].includes(value) ? value : 'whitelist'
   })
   const edits = React.useContext(PageEdits)
   const selectTab = async (next) => {
@@ -23,19 +26,23 @@ function Access(props) {
       <div className="ab-page-tabs">
         <Seg
           sliding
-          tabs={{ label: '会话限制', id: 'access' }}
+          tabs={{ label: '权限管理', id: 'access' }}
           value={tab}
           onChange={selectTab}
           options={[
-            { value: 'whitelist', label: '平台白名单' },
-            { value: 'blacklist', label: '平台黑名单' },
-            { value: 'directory', label: '平台权限' },
+            { value: 'whitelist', label: '白名单' },
+            { value: 'blacklist', label: '拦截名单' },
+            { value: 'directory', label: '用户等级' },
+            { value: 'matrix', label: '分级矩阵' },
+            { value: 'rules', label: '授权与诊断' },
           ]}
         />
       </div>
       <div role="tabpanel" id={'access-panel-' + tab} aria-labelledby={'access-tab-' + tab}>
-      {tab === 'directory' ? (
-        <IdentityDirectoryPage />
+      {tab === 'matrix' ? <Matrix draft={props.draft} setDraft={props.setDraft} /> :
+        tab === 'rules' ? <Policies {...props} person={person} /> :
+        tab === 'directory' ? (
+        <IdentityDirectoryPage onRules={row => { setPerson(row); void selectTab('rules') }} />
       ) : (
         <InboundAccessPage {...props} key={tab} blacklist={tab === 'blacklist'} />
       )}

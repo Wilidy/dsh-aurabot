@@ -147,7 +147,6 @@
 .ab-root .v2-nav .v2-foot-actions .v2-item>button {width: 32px;height: 32px;min-height: 32px;padding: 0;justify-content: center}
 .ab-root .ab-runtime-pop {border: 1px solid var(--t-line);border-radius: 14px;background: var(--surface);box-shadow: var(--t-shadow-pop);padding: 14px 16px}
 .ab-root .ab-runtime-pop strong {color: var(--dim);font-size: 11px;font-weight: 600;letter-spacing: .1em}
-.ab-root .ab-runtime-hint {display: block;margin-top: 10px;padding-top: 8px;border-top: 1px solid var(--t-line);color: var(--sub)}
 .ab-root .v2-palette,.ab-root .v2-drawer {background: var(--surface);border: 1px solid var(--t-line);box-shadow: var(--t-shadow-pop)}
 .ab-root .v2-drawer::backdrop {background: color-mix(in srgb,#0b0f14 38%,transparent)}
 .ab-root .v2-palette[open] {width: min(560px,92vw);padding: 8px;border-radius: 18px}

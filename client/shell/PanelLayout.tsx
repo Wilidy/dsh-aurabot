@@ -144,7 +144,9 @@ export function renderPanelStartup({ data, preferences, navTabId, go, feedback }
               <span className="ab-muted ab-small">
                 {bootErr.code === 'AUTH'
                   ? '面板沿用 DSH 登录状态，无需单独登录 AuraBot。'
-                  : '会自动重试，也可以点「重试」马上再试一次。'}
+                  : bootErr.code === 'CONNECT' || bootErr.code === 'BOOTSTRAPPING'
+                    ? '正在自动重试。刚更新过 AuraBot 时，请等插件重载完成。若仍未连接，请在 DSH 的「插件」中检查 AuraBot 是否已启动。'
+                    : '会自动重试，也可以点「重试」马上再试一次。'}
               </span>
             </Fragment>
           ) : (

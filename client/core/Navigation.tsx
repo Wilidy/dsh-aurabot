@@ -63,6 +63,20 @@ export function NavBar({
     drawer = useRef(null),
     palette = useRef(null),
     search = useRef(null)
+  const returningToTop = useRef(false)
+  const [showReturn, setShowReturn] = useState(false)
+  const syncBrand = (scroll: HTMLElement) => {
+    const scrolled = scroll.scrollTop > 1
+    if (!scrolled) returningToTop.current = false
+    const next = scrolled && !returningToTop.current
+    if (next !== showReturn) setShowReturn(next)
+  }
+  const interruptReturn = () => {
+    if (!returningToTop.current) return
+    returningToTop.current = false
+    const scroll = root.current?.querySelector('.v2-nav-scroll')
+    if (scroll) syncBrand(scroll)
+  }
   const [query, setQuery] = useState(''),
     [folded, setFolded] = useState(readFolded)
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width:640px)').matches)
@@ -93,6 +107,7 @@ export function NavBar({
   const openGroup = (id) =>
     setFolded(prev => prev.includes(id) ? saveFolded(prev.filter(x => x !== id)) : prev)
   const select = (t) => {
+    interruptReturn()
     if (t.id === cur.id) revealSection()
     if (t.addPlugin) canvas.pickRoot(t.addPlugin, t.addPlugin)
     else go(t.id)
@@ -117,9 +132,8 @@ export function NavBar({
   const tree = canvas?.tree
   const mapped = new Map<string, any>(tree?.instances.map(row => [instanceTab(row), row]) || [])
   const pages = tabs.filter((t) => t.page && t.id !== 'page:/sandbox').map((t) => t.id)
-  const primaryWorkbench = ['overview', 'global']
-  const moreWorkbench = ['messages', ...pages]
-  const workbench = [...primaryWorkbench, ...moreWorkbench, 'logs'].filter((id) => byId.has(id))
+  const topWorkbenchIds = ['overview', 'messages', 'market'].filter(id => byId.has(id))
+  const workbench = [...topWorkbenchIds, 'logs', ...pages, 'global'].filter(id => byId.has(id))
   const defaults: Record<string, string[]> = { workbench, sections: [] }
   for (const { id, tabs } of navSections) {
     defaults[id] = tabs.filter(tab => byId.has(tab))
@@ -127,7 +141,7 @@ export function NavBar({
   }
   const rootTabs = new Set<string>()
   for (const t of tabs) {
-    if (t.id === 'bots' || workbench.includes(t.id) || footer.includes(t.id) || sectionForTab(t.id)) continue
+    if (['bots', 'modules'].includes(t.id) || workbench.includes(t.id) || footer.includes(t.id) || sectionForTab(t.id)) continue
     const entry = mapped.get(t.id)
     if (!entry || entry.groupId === tree.rootId) rootTabs.add(t.id)
   }
@@ -173,6 +187,9 @@ export function NavBar({
   const [paletteIndex, setPaletteIndex] = useState(0)
   const revealPending = useRef(false)
   React.useLayoutEffect(() => {
+    returningToTop.current = false
+    const scroll = root.current?.querySelector('.v2-nav-scroll')
+    if (scroll) syncBrand(scroll)
     revealPending.current = (!narrow || openDrawer) && !tour
   }, [cur.id, activeSection, tree?.revision, narrow, openDrawer, tour])
   React.useLayoutEffect(() => {
@@ -226,7 +243,7 @@ export function NavBar({
     database: databaseIcon,
   }
   const isEntry = (id) =>
-    Boolean(byId.get(id)?.page) || ['messages', 'database', 'logs'].includes(id)
+    Boolean(byId.get(id)?.page) || ['messages', 'market', 'database', 'logs'].includes(id)
   const grip = (
     <span className="v2-grip" aria-hidden>
       <svg width="12" height="18" viewBox="0 0 12 18" fill="currentColor">
@@ -234,6 +251,23 @@ export function NavBar({
       </svg>
     </span>
   )
+  const homeLabel = showReturn ? '返回顶部，再点一次打开运行概览' : '打开运行概览'
+  const onBrand = () => {
+    revealPending.current = false
+    const scroll = root.current?.querySelector('.v2-nav-scroll')
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+    // 只有侧栏需要回顶时才分两步。动画期间再点也能直接进入详情。
+    if (!(scroll?.scrollTop > 1) || returningToTop.current) {
+      if (cur.id === 'overview') document.getElementById?.('aurabot-content')?.scrollTo?.({ top: 0, behavior })
+      void go('overview', 'dashboard')
+      drawer.current?.close()
+      return
+    }
+    returningToTop.current = true
+    setShowReturn(false)
+    scroll.scrollTo({ top: 0, behavior })
+    document.getElementById?.('aurabot-content')?.scrollTo?.({ top: 0, behavior })
+  }
   const item = (id, scope?) => {
     const t = sidebarTarget(byId.get(id), cur)
     if (!t) return null
@@ -333,10 +367,8 @@ export function NavBar({
       </section>
     )
   }
-  const orderedApps = arrange('workbench')
-  const topWorkbenchIds = ['overview', 'messages'].filter(id => byId.has(id))
   const sections = arrange('sections').map(id => navSections.find(section => section.id === id)!)
-  const moreItems = orderedApps.filter((id) => id !== 'messages' && moreWorkbench.includes(id))
+  const moreItems = arrange('workbench').filter(id => pages.includes(id))
   const moreIconPath =
     'M4 5.5A1.5 1.5 0 0 1 5.5 4h4A1.5 1.5 0 0 1 11 5.5v4A1.5 1.5 0 0 1 9.5 11h-4A1.5 1.5 0 0 1 4 9.5zM13 5.5A1.5 1.5 0 0 1 14.5 4h4A1.5 1.5 0 0 1 20 5.5v4a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 13 9.5zM4 14.5A1.5 1.5 0 0 1 5.5 13h4a1.5 1.5 0 0 1 1.5 1.5v4A1.5 1.5 0 0 1 9.5 20h-4A1.5 1.5 0 0 1 4 18.5zM13 14.5a1.5 1.5 0 0 1 1.5-1.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a1.5 1.5 0 0 1-1.5-1.5z'
   const resetMenu = (scope) =>
@@ -369,18 +401,17 @@ export function NavBar({
         <Button variant="plain"
           type="button"
           className="v2-brand-btn"
-          title="将导航滚动到顶部"
-          aria-label="将导航滚动到顶部"
-          onClick={() => {
-            revealPending.current = false
-            root.current?.querySelector('.v2-nav-scroll')?.scrollTo({ top: 0, behavior: 'smooth' })
-          }}
+          title={homeLabel}
+          aria-label={homeLabel}
+          onClick={onBrand}
         >
           <BrandMark brand={brand} size={34} />
         </Button>
         <b>
-          {brand.name}
-          <small>{brand.subtitle}</small>
+          <button type="button" className="v2-brand-title" onClick={onBrand} data-hint={homeLabel}>
+            {brand.name}
+            <small>{brand.subtitle}</small>
+          </button>
         </b>
         {narrow && (
           <Button variant="plain" type="button" className="v2-close-nav" aria-label="关闭导航"
@@ -400,13 +431,19 @@ export function NavBar({
         <span>查找页面或插件</span>
         <kbd>Ctrl K</kbd>
       </Button>
-      <div className="v2-nav-scroll" {...hoverRowEvents}>
+      <div className="v2-nav-scroll" {...hoverRowEvents}
+        onWheel={interruptReturn} onPointerDown={interruptReturn} onKeyDown={interruptReturn}
+        onScroll={event => {
+          hoverRowEvents.onScroll(event)
+          syncBrand(event.currentTarget)
+        }}>
         <i className="ab-hover-track" aria-hidden="true" />
         <i className="v2-indicator" aria-hidden="true" />
         <section data-region="workbench">
           <h3 className="v2-sr" onContextMenu={(e) => toggleContext(e, 'workbench')}>工作台</h3>
           {resetMenu('workbench')}
           {topWorkbenchIds.map((id) => item(id, 'workbench'))}
+          {item('logs')}
           {moreItems.length === 1 ? item(moreItems[0]) : moreItems.length > 1 && (
             <MoreApps
               label="更多"
@@ -417,7 +454,6 @@ export function NavBar({
               {moreItems.map((id) => item(id))}
             </MoreApps>
           )}
-          {item('logs')}
         </section>
         <section data-region="settings">
           <hr onContextMenu={(e) => toggleContext(e, 'sections')} />

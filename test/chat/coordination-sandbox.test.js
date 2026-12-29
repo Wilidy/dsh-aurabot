@@ -147,12 +147,9 @@ test('沙盒 #553 #555 #331 私聊派活、群内临时授权、跨群隔离和�
   await wait(() => childReady)
   const agent = { session: { id: child.id } }
   assert.equal(guard({ agent, name: 'pwsh' }), undefined)
-  const answer = Promise.withResolvers()
-  const pending = approval({ agent, toolName: 'pwsh' }, () => answer.promise)
+  assert.equal(await approval({ agent, toolName: 'pwsh' }, assert.fail), 'allowed-once')
   await fake.call('/save', { ownerLevel: 'chat' })
   assert.equal(child.signal.aborted, true)
-  answer.resolve('allowed-once')
-  assert.equal(await pending, 'rejected')
   assert.ok(guard({ agent, name: 'pwsh' }))
   await fake.call('/save', { ownerLevel: 'full' })
   assert.ok(guard({ agent, name: 'pwsh' }))

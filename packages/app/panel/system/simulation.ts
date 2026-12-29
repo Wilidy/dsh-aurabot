@@ -1,3 +1,4 @@
+import { hasFullAccess } from '../../../../src/core/config/permissions.ts'
 import type { ToolDefinition } from '../../../../src/tools/index.ts'
 import { resolveTurnTool } from '../../../../src/core/llm/tool-turn.ts'
 import { randomUUID } from 'node:crypto'
@@ -133,7 +134,7 @@ export function registerSimulationRoutes({ mods, getConfig, hub, pipeline, bots,
         return owner ? rank : Math.min(rank, 1)
       },
     }
-    const fromOwner = () => session.authority === 5
+    const fromOwner = () => hasFullAccess(session.authority)
     const level = fromOwner() && chat.kind === 'private' ? 'full' : 'social'
     const tools = await withSessionOwner(sessionId, fromOwner, async () =>
       mods.buildTools(

@@ -1,3 +1,4 @@
+import { hasFullAccess } from '../config/permissions.ts'
 import { RegistrationConflict } from '../module/conflict.ts'
 import { defaultAuthoritiesFor } from './overrides.ts'
 import type {
@@ -158,6 +159,7 @@ export class CommandRegistry {
 
   protected allowed(session: PipelineSession, info: CommandInfo): boolean {
     if (this.allowCommand && !this.allowCommand(session, info)) return false
+    if (hasFullAccess(session.authority)) return true
     if (Array.isArray(info.override?.authorities)) {
       const level = session.authority ?? 1
       return info.override.authorities.includes(level)
@@ -171,6 +173,7 @@ export class CommandRegistry {
   }
 
   protected checkCooldown(session: PipelineSession, info: CommandInfo): boolean {
+    if (hasFullAccess(session.authority)) return true
     const sec = info.cooldownSec ?? 0
     if (sec <= 0) return true
     const key = `${info.name}\0${session.bot?.platform ?? ''}\0${session.channelId ?? ''}\0${session.userId ?? ''}`

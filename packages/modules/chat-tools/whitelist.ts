@@ -1,52 +1,13 @@
+import { changeChatList, changeAccess, diagnose } from '../../../src/core/config/access-policy.ts'
+import { configurable, hasFullAccess } from '../../../src/core/config/permissions.ts'
 import {
   acceptsInbound,
-  isChannelPrefixRule,
+  isChannelPrefixRule, identifier,
   listMembership,
-  type InboundAccess,
 } from '../../../src/chat/inbound/filter/global-access.ts'
-import { isChannelId } from '../../../src/core/bot/id.ts'
 import { defineTool, str } from '../../../src/tools/index.ts'
 
-export function changeChatList(
-  gate: InboundAccess,
-  scope: { platform: string; botId: string },
-  blacklist: boolean,
-  kind: string,
-  id: string,
-  add: boolean,
-) {
-  const key = blacklist
-    ? kind === 'group'
-      ? 'blockedGroups'
-      : 'blockedUsers'
-    : kind === 'group'
-      ? 'groups'
-      : 'privateUsers'
-  const rows = gate[key] ?? []
-  const matches = (row) =>
-    row.platform === scope.platform &&
-    row.botId === scope.botId &&
-    row.id === id &&
-    row.channels === undefined
-  if (
-    add &&
-    !blacklist &&
-    rows.some(
-      (row) =>
-        row.id === id &&
-        (row.platform === '*' || row.platform === scope.platform) &&
-        (!row.botId || row.botId === scope.botId) &&
-        row.channels === undefined,
-    )
-  )
-    return gate
-  const exists = rows.some(matches)
-  if (add && rows.some((row) => matches(row) && (!blacklist || row.enforced))) return gate
-  if (!add && !exists) return gate
-  const next = rows.filter((row) => !matches(row))
-  if (add) next.push({ ...scope, id, ...(blacklist && { enforced: true as const }) })
-  return { ...gate, [key]: next }
-}
+export { changeChatList } from '../../../src/core/config/access-policy.ts'
 
 export function chatListTools(ctx, { chat, target, session, actors, bot }) {
   if (
@@ -54,7 +15,7 @@ export function chatListTools(ctx, { chat, target, session, actors, bot }) {
     !['group', 'private', 'channel'].includes(chat.kind)
   )
     return []
-  if (session?.authority !== 5) return []
+  if (!hasFullAccess(session?.authority)) return []
   if (session.platformTurn === false || new Set(actors?.() ?? []).size !== 1) return []
   const scope = { platform: target.platform, botId: target.botId }
   const self = bot.selfId
@@ -62,7 +23,7 @@ export function chatListTools(ctx, { chat, target, session, actors, bot }) {
   function authorizedSource(cfg) {
     const senders = new Set<string>(typeof actors === 'function' ? actors() : [])
     if (
-      session?.authority !== 5 ||
+      !hasFullAccess(session?.authority) ||
       session.platformTurn === false ||
       senders.size !== 1 ||
       !self
@@ -76,17 +37,62 @@ export function chatListTools(ctx, { chat, target, session, actors, bot }) {
       current.status === 'online' &&
       (inGroup || target.id === userId) &&
       acceptsInbound(cfg.inboundAccess, bot, source) &&
-      ctx.require('identity-directory').authority(scope, source) === 5
+      hasFullAccess(ctx.require('identity-directory').authority(scope, source))
     )
       return source
   }
 
-  return [false, true].map((blacklist) => {
+  const rules = defineTool({
+    name: 'access_rules',
+    summary: '权限诊断、单项授权、禁止与恢复继承',
+    description: '仅按管理员本人明确要求操作当前机器人。指定用户适用于其所有会话，同时指定频道则仅限该频道。仅指定频道适用于所有普通成员。diagnose 必须提供用户。不得用等级变更替代单项授权。',
+    properties: {
+      action: { type: 'string', enum: ['diagnose', 'allow', 'deny', 'inherit', 'commands'] },
+      user_id: str('用户原始 ID'),
+      channel_id: str('频道原始 ID，当前群用 here'),
+      keys: { type: 'array', items: { type: 'string', enum: [...configurable] }, description: '绘画 drawing、视频 video、翻唱 cover，可批量' },
+      mode: { type: 'string', enum: ['only','except','inherit'], description:'commands 操作使用，仅允许、排除或恢复频道指令范围' },
+      commands: { type:'array', items:{type:'string'}, description:'指令主名称列表，按明确要求整批替换当前频道指令范围' },
+      minutes: { type: 'integer', minimum: 0, maximum: 525600, description: '有效分钟，0 或省略为永久' },
+    },
+    required: ['action'],
+    execute: async ({ action, user_id, channel_id, keys, minutes, commands, mode }) => {
+      const source = authorizedSource(ctx.root.config)
+      if (!source || source.userId !== session.userId || session.participantRanks?.length > 1 ||
+          (session.sourceMessage && (session.sourceMessage(session.messageId)?.userId !== source.userId ||
+            !hasFullAccess(session.sourceMessage(session.messageId)?.authority))))
+        return { ok: false, message: '需要管理员或主人本人在本轮明确请求。' }
+      if (channel_id === 'here' && !inGroup) return { ok: false, message: '请提供频道 ID' }
+      if (typeof action !== 'string' || (user_id !== undefined && typeof user_id !== 'string') ||
+          (channel_id !== undefined && typeof channel_id !== 'string')) return { ok: false, message: '请使用字符串 ID' }
+      const subject = { ...scope, userId: user_id as string, channelId: channel_id === 'here' ? target.id : channel_id as string }
+      const directory = ctx.require('identity-directory')
+      try {
+        if (action === 'diagnose') return { ok: true, ...diagnose(ctx.root.config, directory, subject, bot.instanceId || bot.id) }
+        if (action === 'commands') {
+          if (subject.userId || !subject.channelId || minutes !== undefined) throw Error('指令范围仅适用于频道，不支持临时授权')
+          const current = ctx.root.config.commandPolicies?.find(p => p.platform === scope.platform &&
+            p.botId === scope.botId && p.channelId === subject.channelId)
+          if (current?.groups?.length) throw Error('此频道已跟随分组，请在控制台编辑，以免覆盖动态规则。')
+          ctx.root.update(cur => changeAccess(cur, subject, {action, keys:commands, mode}))
+          return {ok:true, message:'已更新频道的指令范围。'}
+        }
+        if (!['allow','deny','inherit'].includes(action)) throw Error('操作无效')
+        if (user_id && action !== 'inherit' && hasFullAccess(directory.level({ ...scope, kind: 'user', id: user_id })))
+          throw Error('4 级及以上始终拥有完整权限')
+        ctx.root.update(cur => changeAccess(cur, subject, { action, keys, minutes }))
+        const report = subject.userId ? diagnose(ctx.root.config, directory, subject, bot.instanceId || bot.id) : undefined
+        return { ok: true, message: '已更新单项权限，未改变等级与准入名单。', action, keys, minutes: minutes || 0,
+          admitted: report?.admitted, decisions: report?.decisions.filter(d => Array.isArray(keys) && keys.includes(d.feature)) }
+      } catch (error) { return { ok: false, message: error.message } }
+    },
+  })
+  return [rules, ...[false, true].map((blacklist) => {
     const label = blacklist ? '黑名单' : '白名单'
     return defineTool({
       name: blacklist ? 'chat_blacklist' : 'chat_whitelist',
       description:
-        '仅按 5 级主人本轮明确要求增删当前机器人' +
+        '仅按 管理员或主人本轮明确要求增删当前机器人' +
         label +
         '（群内回执勿透露其他群号）。' +
         (blacklist ? '封禁用户覆盖私聊与群聊。' : '放行后仍按触发规则接话；仅问原因时不改名单。'),
@@ -98,7 +104,7 @@ export function chatListTools(ctx, { chat, target, session, actors, bot }) {
       },
       required: ['action', 'kind'],
       execute: async ({ action, kind, id, member_name }) => {
-        const denied = { ok: false, message: '仅接受已放行会话中 5 级主人本人的请求。' }
+        const denied = { ok: false, message: '仅接受已放行会话中 管理员或主人本人的请求。' }
         const source = authorizedSource(ctx.root.config)
         if (!source) return denied
         if (
@@ -127,7 +133,7 @@ export function chatListTools(ctx, { chat, target, session, actors, bot }) {
         }
         if (kind === 'group' && id === 'here' && inGroup) id = target.id
         const allowPrefix = !blacklist && kind === 'group'
-        if (!(isChannelId(id) || (allowPrefix && isChannelPrefixRule(id))))
+        if (!((identifier(id) && !id.includes('*')) || (allowPrefix && isChannelPrefixRule(id))))
           return { ok: false, message: '请提供有效的目标 ID。' }
         if (authorizedSource(ctx.root.config)?.userId !== source.userId) return denied
         const add = action === 'add'
@@ -170,5 +176,5 @@ export function chatListTools(ctx, { chat, target, session, actors, bot }) {
         return { ok: true, message }
       },
     })
-  })
+  })]
 }

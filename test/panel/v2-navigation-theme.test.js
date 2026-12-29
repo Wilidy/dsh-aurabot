@@ -159,6 +159,39 @@ function contrast(a, b) {
     y = luminance(b)
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
 }
+test('标签使用成对的主题色，普通、运行、停用、警告和错误标签对比度至少 4.5', () => {
+  const styles = readFileSync(new URL('../../client/core/ui/base-styles.css', import.meta.url), 'utf8')
+  const accents = readFileSync(new URL('../../src/core/config/appearance.css', import.meta.url), 'utf8')
+  const colors = rule => Object.fromEntries([...rule.matchAll(/--([a-z-]+):\s*(#[0-9a-f]{6})/gi)]
+    .map(([, key, value]) => [key, value]))
+  const rules = ['', '.ok', '.dim', '.warn', '.err'].map(state => {
+    const rule = styles.split('.ab-badge' + state + ' {')[1]?.split('}')[0]
+    assert.ok(rule, state)
+    const [, override, fg] = rule.match(/color: var\(--(badge-\w+), var\(--(\w+)\)\)/)
+    const [, bg] = rule.match(/background: var\(--([\w-]+)\)/)
+    return { state, override, fg, bg }
+  })
+  function check(id, palette) {
+    for (const { state, override, fg, bg } of rules) {
+      const ratio = contrast(palette[override] ?? palette[fg], palette[bg])
+      assert.ok(ratio >= 4.5, id + ' .ab-badge' + state + ' = ' + ratio)
+    }
+  }
+  for (const [id, theme] of Object.entries(themes)) {
+    const base = colors(paletteCss([id, theme]))
+    check(id, base)
+    if (!id.startsWith('default-')) continue
+    for (const accent of ['ocean', 'mono', 'ink', 'coffee']) {
+      const rule = accents.split('[data-scheme="' + id + '"][data-accent=' + accent + ']')[1].split('}')[0]
+      check(id + '/' + accent, { ...base, ...colors(rule) })
+    }
+  }
+  for (const hex of ['#F6F6F6', '#141414', '#777777']) {
+    const theme = { mode: 'dark', colors: tokens.split(' ').map(() => hex).join(' ') }
+    check('ext-check/' + hex, colors(paletteCss(['ext-check', theme])))
+  }
+})
+
 test('12 套主题与默认明暗的色值完整，正文和状态文字对比度至少 4.5', () => {
   assert.equal(schemeIds.length, 12)
   assert.equal(resolvedKey({ scheme: 'mono', mode: 'dark' }), 'mono-dark')

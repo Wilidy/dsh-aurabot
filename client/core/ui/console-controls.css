@@ -60,7 +60,7 @@
 @container ab-content (max-width:650px){
  .ab-identity-row {grid-template-columns: minmax(0,1fr) auto;gap: 4px 10px}
  .ab-identity-row small {grid-column: 1}
- .ab-identity-row button {grid-column: 2;grid-row: 1/4}
+ .ab-identity-row>.ab-flex {grid-column: 2;grid-row: 1/4}
 }
 .ab-route-rail .ab-runtime {position: static;inset: auto;margin-top: auto;display: grid;place-items: center}
 .ab-route-rail:has(.ab-runtime) button[data-rail=logs] {margin-top: 0}

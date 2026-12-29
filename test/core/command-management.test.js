@@ -51,7 +51,7 @@ test('指令覆盖：自定义别名、禁用主指令名、冷却时间与 0-5 
     userId: 'u4',
     channelId: 'g1',
   })
-  assert.equal(hits.length, 2)
+  assert.deepEqual(hits.at(-1), ['u4', '测速', 'again'])
 
   await pipe.dispatch({
     content: '/p other',

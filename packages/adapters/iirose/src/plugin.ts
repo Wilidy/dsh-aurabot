@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { Element } from '../../../../src/types/core/element.ts'
 import type { Message, MessageQuery } from '../../../../src/types/adapter/bot.ts'
 import { Schema } from '../../../../src/core/config/shape/schema.ts'
-import { MessagingBot, fallback, subscribe } from '../../messaging.ts'
+import { MessagingBot, SubscriptionRejected, fallback, subscribe } from '../../messaging.ts'
 import { heartbeatMs, heartbeatSetting } from '../../heartbeat.ts'
 import type { PluginContext } from '../../../../src/types/plugin/ctx.ts'
 
@@ -343,7 +343,7 @@ export async function apply(ctx: PluginContext, cfg) {
               buf[0] === 1 ? unzipSync(buf.subarray(1), { maxOutputLength: 16 * 1024 * 1024 }) : buf
             ).toString()
             if (/^%\*"(?:[012456x]|n0)/.test(text))
-              throw Error(
+              throw new SubscriptionRejected(
                 '蔷薇登录被拒绝：' +
                   ({
                     '0': '用户名被占用',
@@ -355,22 +355,25 @@ export async function apply(ctx: PluginContext, cfg) {
                     x: '账号被封禁',
                     n: '房间不允许进入',
                   }[text[3]] || '未知状态'),
+                text[3] === '0', // 掉线后旧连接可能短暂占用用户名。
               )
             if (text.startsWith('%')) ready()
             bot.connection.receive(text)
           },
-          () => {
+          (reason) => {
             if (bot.status !== 'online') bot.connection.cancel()
             if (cfg.debugMode || (!cfg.silentRetry && bot.status === 'offline'))
               runtime.log?.('蔷薇连接状态：' + bot.status)
-            runtime.statusChanged?.()
+            runtime.statusChanged?.(reason)
           },
-          cfg.loginRequestTimeout * 1000,
-          (cfg.maxRetryInterval || 1) * 60000,
-          cfg.keepAliveEnable ? (ws) => ws.send(new Uint8Array()) : undefined,
-          3,
-          cfg.timeout || 15000,
-          heartbeatMs(cfg.heartbeatSeconds),
+          {
+            timeout: cfg.loginRequestTimeout * 1000,
+            retryLimit: (cfg.maxRetryInterval || 1) * 60000,
+            heartbeat: ws => ws.send(new Uint8Array()),
+            initialNodes: 3,
+            handshakeTimeout: cfg.timeout || 15000,
+            heartbeatInterval: cfg.keepAliveEnable === false ? 0 : heartbeatMs(cfg.heartbeatSeconds),
+          },
         )
         return bot
       },

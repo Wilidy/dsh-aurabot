@@ -351,6 +351,8 @@ export function registerConnectionRoutes({
           blockedGroups: cfg.inboundAccess.blockedGroups?.filter((row) => !removedScope(row)),
         },
       }),
+      accessRules: cfg.accessRules?.filter(row => !removedScope(row)),
+      commandPolicies: cfg.commandPolicies?.filter(row => !removedScope(row)),
       owners: cfg.owners.filter((owner) => !removedScope(owner)),
     })
     pairing?.revoke?.(removedScope)

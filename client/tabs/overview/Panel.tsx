@@ -10,7 +10,7 @@ import {
 import { resetAccount, resetAccounts, resetTargets } from '../../core/ui/reset-accounts.ts'
 import { confirmAction } from '../../core/ui/dialog.ts'
 import { useState, useEffect, Fragment } from '../../core/ui/react.ts'
-import { get, post } from '../../core/api/api.ts'
+import { bustPanelGet, get, post } from '../../core/api/api.ts'
 import { timeAgo } from '../../core/ui/format.ts'
 import { modOn } from '../../core/nav.ts'
 import { Btn, Card, Select, ValueSwap, FlowNumber } from '../../core/ui/ui.ts'
@@ -106,6 +106,13 @@ export function Overview({
   const addPlugin = (search = '') => {
     if (typeof onAddBot === 'function') onAddBot(search)
     else go('global')
+  }
+  const reconnect = async (row: BotMoodRow) => {
+    const result = await post('/bots/reconnect', { instance: row.instanceId })
+    const message = result?.ok ? '已重新连接' : result?.message || '重新连接失败'
+    toast(`${row.displayName}：${message}`, result?.ok ? 'ok' : 'err')
+    bustPanelGet('/panel/state')
+    await reload()
   }
   const restartSessions = async (row: BotMoodRow) => {
     if (!row.isOnline || busyKey) return
@@ -220,6 +227,9 @@ export function Overview({
                     const selectedOwner =
                       owners.find((item) => item.key === pickedKey) || owners[0] || null
                     const canBind = row.isOnline && row.connection && needsOwner(row.connection, cfg)
+                    const canReconnect = !row.isDisabled && cfg.enabled !== false && row.instanceId &&
+                      row.connection && row.connection.configured !== false &&
+                      (row.status === 'offline' || row.status === 'error')
                     const showPurpose = purposeEnabled && row.platform !== 'sandbox' && (selectedOwner || !canBind)
                     const resetDisabledReason = row.isDisabled
                       ? '机器人已停用'
@@ -342,7 +352,15 @@ export function Overview({
                               {busyKey === 'fire:' + row.key ? '发送中…' : '主动私聊'}
                             </Btn>}
                           </div>
-                          {showPurpose && pokeDisabledReason ? (
+                          {canReconnect ? (
+                            <div className="ab-ov-bot-reconnect">
+                              <small className="ab-ov-bot-reason">{resetDisabledReason}</small>
+                              <Btn small kind="primary" disabled={Boolean(busyKey)}
+                                title={'重新连接 ' + row.displayName} onClick={() => reconnect(row)}>
+                                重新连接
+                              </Btn>
+                            </div>
+                          ) : showPurpose && pokeDisabledReason ? (
                             <small className="ab-ov-bot-reason">{pokeDisabledReason}</small>
                           ) : null}
                         </div>

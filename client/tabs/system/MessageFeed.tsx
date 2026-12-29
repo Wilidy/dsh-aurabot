@@ -1,3 +1,4 @@
+import { FeedInspector } from './FeedInspector.tsx'
 import { MediaPlayer } from '../../core/ui/MediaPlayer.tsx'
 import { FlowNumber } from '../../core/ui/CountText.tsx'
 import React, { useEffect, useMemo, useRef, useState } from '../../core/ui/react.ts'
@@ -119,15 +120,24 @@ function Attachment({ part }: { part: FeedAttachment }) {
   </span>
 }
 
-function MessageBody({ bot, room, message: m, epoch }: { bot: FeedBot; room: FeedRoom; message: FeedMessage; epoch: string }) {
+function MessageBody({ bot, room, message: m, epoch, inspect }: { inspect: (value: any) => void; bot: FeedBot; room: FeedRoom; message: FeedMessage; epoch: string }) {
   return <article className={m.outgoing ? 'message me right' : 'message'}>
-    <Avatar bot={bot} room={room} message={m} />
+    {m.outgoing ? <Avatar bot={bot} room={room} message={m} /> :
+      <button type="button" className="feed-person" aria-label={'查看用户权限 ' + m.sender}
+        onClick={()=>inspect({kind:'person',message:m})}
+        onContextMenu={e=>{ e.preventDefault(); inspect({kind:'person',message:m}) }}>
+        <Avatar bot={bot} room={room} message={m} />
+      </button>}
     <div>
       <div className="feed-sender">
         <span title={m.userId}>{m.outgoing ? bot.name : m.sender}</span>
         <time title={new Date(m.time).toLocaleString()}>{clock.format(m.time)}</time>
       </div>
-      <div className="feed-bubble">{m.parts?.map((part, index) => {
+      <div className="feed-bubble" onContextMenu={e=>{
+        if (window.getSelection?.()?.toString()) return
+        e.preventDefault()
+        inspect({kind:'menu',message:m,x:e.clientX,y:e.clientY})
+      }}>{m.parts?.map((part, index) => {
         if (typeof part === 'string') return part
         const detail = '/panel/messages/detail?epoch=' + encodeURIComponent(epoch) + '&seq=' + m.seq + '&index=' + index
         if (part.kind === 'quote') return <Quote key={index} part={part} detail={detail} />
@@ -141,6 +151,7 @@ function MessageBody({ bot, room, message: m, epoch }: { bot: FeedBot; room: Fee
 }
 
 function Conversation({ bot, room, matches, paused, pause, back, epoch, refreshNow }) {
+  const [view, inspect] = useState(null)
   const [page, setPage] = useState(0)
   const log = useRef(null)
   const end = matches.length - page * pageSize
@@ -167,8 +178,9 @@ function Conversation({ bot, room, matches, paused, pause, back, epoch, refreshN
       if (!paused && el.scrollHeight - el.clientHeight - el.scrollTop > 60) pause(true)
     }}>
       {matches.slice(start, end).map((message: FeedMessage) =>
-        <MessageBody key={message.seq} epoch={epoch} bot={bot} room={room} message={message} />)}
+        <MessageBody inspect={inspect} key={message.seq} epoch={epoch} bot={bot} room={room} message={message} />)}
     </div>
+    {view && <FeedInspector key={view.kind + view.message.seq} view={view} setView={inspect} epoch={epoch} />}
     <footer>
       <span>{paused ? '已暂停' : '实时'}{room.type !== 'group' && ' · 只读'}</span>
       <Button variant="plain" disabled={start === 0} onClick={() => { pause(true); setPage(page + 1) }}>更早</Button>

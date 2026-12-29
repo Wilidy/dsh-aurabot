@@ -153,6 +153,7 @@ export function createFakeDsh({ brain }) {
               return result
             }
             const reply = await brain({
+              sessionId,
               preset,
               text,
               inputText,

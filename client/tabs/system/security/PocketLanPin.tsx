@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from '../../core/ui/react.ts'
-import { get, post } from '../../core/api/api.ts'
-import { Btn, Row } from '../../core/ui/ui.ts'
-import { PasswordInput } from '../../core/ui/PasswordInput.tsx'
+import React, { useEffect, useState } from '../../../core/ui/react.ts'
+import { get, post } from '../../../core/api/api.ts'
+import { Btn, Row } from '../../../core/ui/ui.ts'
+import { PasswordInput } from '../../../core/ui/PasswordInput.tsx'
 
 const settingsHint = '也可在 DSH 左下角「设置 → 手机访问 → 局域网」中查看密码或选择「自定义」。'
 const pinPattern = /^[a-zA-Z0-9]{8,64}$/

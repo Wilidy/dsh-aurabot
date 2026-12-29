@@ -1,4 +1,4 @@
-import { actionName, actionEntries, actionCatalog, type ToolInfo } from './action-tools.ts'
+import { modelAction, actionName, actionEntries, actionCatalog, type ToolInfo } from './action-tools.ts'
 import { policyContributor } from './chat-policy.ts'
 import { originalToolName } from '../../../tools/instance.ts'
 import { inspectName, instanceToolName, toolConfigPath } from './tool-instance.ts'
@@ -164,6 +164,7 @@ export function createContributions(
 
   function claim(rec: ModuleRecord, builder: unknown, name: string) {
     const shared = actionName(rec, name)
+    const model = modelAction(rec, name)?.group ?? shared
     if ([name, shared].some(key => key === loaderName || key === inspectName || originalToolName(key) !== key))
       throw new RegistrationConflict('AI 工具', name, 'aurabot', rec.key)
     let entries = claims.get(rec)
@@ -176,6 +177,10 @@ export function createContributions(
         if (!other.tools.includes(factory)) continue
         if (other === rec && [...names].some(key => key !== name && (key === shared || actionName(other, key) === name)))
           throw new RegistrationConflict('AI 工具', shared, other.key, rec.key)
+        if (other !== rec && [...names].some(key => (modelAction(other, key)?.group ?? actionName(other, key)) === model)) {
+          mark(other, model)
+          mark(rec, model)
+        }
         if (other !== rec && [...names].some(key => actionName(other, key) === shared)) {
           mark(other, shared)
           mark(rec, shared)
@@ -206,7 +211,8 @@ export function createContributions(
     const full = withAuraToolPrefix(name)
     for (const rec of live.values()) {
       if (
-        rec.tools.some((builder) => [...registeredToolNames(rec, builder) ?? []].some(name => actionToolName(rec, name) === full || publishedName(rec, name) === full)) ||
+        rec.tools.some((builder) => [...registeredToolNames(rec, builder) ?? []].some(name => actionToolName(rec, name) === full || publishedName(rec, name) === full ||
+          publishedName(rec, modelAction(rec, name)?.group ?? name) === full)) ||
         rec.dshTools?.some((tool) => withAuraToolPrefix(tool.name) === full) ||
         (rec.tools.length &&
           Array.isArray(rec.def.toolNames) &&
@@ -222,7 +228,11 @@ export function createContributions(
       if (rec.tools.length && Array.isArray(rec.def.toolNames))
         for (const name of rec.def.toolNames) names.add(actionToolName(rec, name))
       for (const builder of rec.tools) {
-        for (const name of activeToolNames(rec, builder)) names.add(actionToolName(rec, name))
+        for (const name of activeToolNames(rec, builder)) {
+          names.add(actionToolName(rec, name))
+          const model = modelAction(rec, name)
+          if (model) names.add(publishedName(rec, model.group))
+        }
       }
       for (const tool of rec.dshTools || []) names.add(withAuraToolPrefix(tool.name))
     }
@@ -338,7 +348,7 @@ export function createContributions(
   function buildTools(where, sessionNative = false, allow?: (rec: ModuleRecord) => boolean) {
     const tools = collect(where, sessionNative, allow)
     const available = ({ base }) => where.session?.authority == null || where.chat?.kind === 'system' ||
-      permits(getConfig(), where.session.authority, toolFeature(stripAuraToolPrefix(base)))
+      permits(getConfig(), where.session.authority, toolFeature(stripAuraToolPrefix(base)), where.target, where.session.userId)
     const filtered = tools.filter(available).map(entry => ({
       ...entry, active: () => entry.active() && available(entry),
     }))

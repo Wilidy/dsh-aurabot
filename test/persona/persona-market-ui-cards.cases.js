@@ -251,7 +251,7 @@ export function registerCardsTests({ mountMarket, flush, findAll, text }) {
     const tablist = findAll(tree, (n) => n.props?.role === 'tablist')[0]
     assert.ok(tablist, '应存在 role="tablist"')
     const tabs = findAll(tablist, (n) => n.props?.role === 'tab')
-    assert.deepEqual(tabs.map(text), ['插件市场', '脚本市场', '人格市场'])
+    assert.deepEqual(tabs.map(text), ['插件市场', '脚本市场', '人格市场', '依赖管理'])
     assert.equal(tabs[0].props['aria-selected'], true)
     assert.equal(tabs[1].props['aria-selected'], false)
     assert.equal(text(tree).includes('模块市场地址'), false, '插件市场不应再展示模块市场地址选择卡片')

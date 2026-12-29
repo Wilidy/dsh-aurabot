@@ -1,5 +1,5 @@
 import { emitAdapterMessage } from '../../../../src/core/message/satori/event.ts'
-import { setTimeout as delay } from 'node:timers/promises'
+import { pollDelay, retryNotice, waitForPoll } from '../../heartbeat.ts'
 import { Schema } from '../../../../src/core/config/shape/schema.ts'
 import { h } from '../../../../src/core/message/element/element.ts'
 import { MessagingBot, fallback, mediaBlob } from '../../messaging.ts'
@@ -33,8 +33,8 @@ export const config = Schema.object({
       Schema.object({ name: Schema.string(), uid: Schema.string() }),
     ).default([]),
   }).description('私信屏蔽名单'),
-  pollFailureThreshold: Schema.natural().min(1).default(10),
-  pollAutoShutdownThreshold: Schema.natural().min(1).default(30),
+  pollFailureThreshold: Schema.natural().min(1).default(10).description('连续失败后至少等待四倍轮询间隔'),
+  pollAutoShutdownThreshold: Schema.natural().min(1).default(30).description('连续失败达到此次数后停止常规轮询，保留低频恢复探测'),
 })
 
 function privateUid(target: string) {
@@ -244,9 +244,17 @@ export async function apply(ctx: PluginContext, cfg) {
         )
         async function poll() {
           let failures = 0
+          let lastReason = ''
+          function recovered() {
+            if (bot.status === 'online') return
+            bot.status = 'online'
+            runtime.statusChanged?.()
+          }
           while (!signal.aborted) {
+            let wait = cfg.pollInterval
             try {
               const sessions = await account.messages.newSessions(since)
+              signal.throwIfAborted()
               const rows = [...(sessions.session_list || [])]
               let pageOfSessions = sessions
               let boundary = Number.POSITIVE_INFINITY
@@ -278,6 +286,7 @@ export async function apply(ctx: PluginContext, cfg) {
                     account.messages.history(partner, { next: String(before), limit: 20 }),
                 )
                 signal.throwIfAborted()
+                if (pending.length) recovered()
                 for (const m of pending) {
                   const key = String(m.msg_key),
                     time = m.timestamp * 1000
@@ -322,26 +331,28 @@ export async function apply(ctx: PluginContext, cfg) {
                 if (readThrough.size > cfg.maxCacheSize)
                   readThrough.delete(readThrough.keys().next().value!)
               }
+              signal.throwIfAborted()
               since = next
+              recovered()
               failures = 0
-              if (bot.status !== 'online') {
-                bot.status = 'online'
-                runtime.statusChanged?.()
-              }
-            } catch {
+              lastReason = ''
+            } catch (error) {
               if (signal.aborted) return
               failures++
-              bot.status = failures >= cfg.pollAutoShutdownThreshold ? 'error' : 'offline'
-              runtime.statusChanged?.('哔哩哔哩私信轮询失败')
-              if (bot.status === 'error') return
+              const probing = failures >= cfg.pollAutoShutdownThreshold
+              const minimum = cfg.pollInterval * (failures >= cfg.pollFailureThreshold ? 4 : 1)
+              wait = pollDelay(failures, {
+                interval: minimum,
+                slow: probing,
+                retryAfter: error?.retryAfter,
+              })
+              const changed = bot.status !== 'offline'
+              bot.status = 'offline'
+              const reason = retryNotice(probing ? '哔哩哔哩私信正在等待恢复' : '哔哩哔哩私信轮询失败', wait)
+              if (changed || lastReason !== reason) runtime.statusChanged?.(reason)
+              lastReason = reason
             }
-            await delay(
-              cfg.pollInterval * (failures >= cfg.pollFailureThreshold ? 4 : 1),
-              undefined,
-              {
-                signal,
-              },
-            ).catch(() => {})
+            await waitForPoll(wait, signal)
           }
         }
         control.startPolling()

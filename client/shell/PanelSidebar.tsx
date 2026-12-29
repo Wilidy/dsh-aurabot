@@ -17,7 +17,7 @@ export function createPanelSidebar({
   const { cfg, mods, curTab, pageMod, contributions, folderId, disabledPage, navTabs } = page
   const { reloadAccounts, changePlugin } = actions
   const TAB_KEYS = {
-    access: ['inboundAccess'],
+    access: ['inboundAccess', 'permissions'],
     character: ['personaLook'],
     connect: ['workspaceDir'],
     global: [
@@ -31,7 +31,6 @@ export function createPanelSidebar({
       'modelAlerts',
       'owners',
       'ownerLevel',
-      'permissions',
       'delegatedFiles',
       'notice',
       'approvalTimeoutSec',

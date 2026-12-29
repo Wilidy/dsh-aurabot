@@ -75,7 +75,7 @@ test('新代次、配置映射变化和撤权立即作废旧调用及配置查�
     f => f.live.set(f.b.key, f.make('living')),
     f => f.ids.set(f.b.key, randomUUID()),
     f => f.b.lifetime.abort(),
-    f => { f.cfg.permissions = { level5: [] } },
+    f => { Object.assign(f.where.session, { authority: 0, participantRanks: [0], privateOwner: false }) },
   ]) {
     const f = devices()
     const [, b, inspect] = f.tools()

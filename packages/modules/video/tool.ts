@@ -102,7 +102,7 @@ export function registerVideoTool(
                 id: id,
                 platform: target.platform,
                 botId: target.botId,
-              }), 'media'),
+              }), 'video', target, id),
           ))
       if (!allowed() || bot.status !== 'online') return []
       const self = bot.selfId

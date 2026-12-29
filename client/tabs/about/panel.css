@@ -35,6 +35,10 @@
   padding-bottom: 0;
 }
 .ab-root .canvas-about .environment-value {
+  display: flex;
+  gap: .35em .7em;
+  flex-wrap: wrap;
+  align-items: center;
   position: relative;
   min-width: 0;
 }
@@ -173,14 +177,14 @@
 .ab-root .canvas-about dl {
   margin: 1em 0 -0.5em;
 }
-.ab-root .canvas-about dl div {
+.ab-root .canvas-about dl > div {
   display: grid;
   grid-template-columns: 38% minmax(0, 1fr);
   align-items: center;
   min-height: 2.55em;
   overflow-wrap: anywhere;
 }
-.ab-root .canvas-about dl div + div {
+.ab-root .canvas-about dl > div + div {
   border-top: 1px solid var(--rim);
 }
 .ab-root .canvas-about dd {
@@ -211,14 +215,14 @@
   grid-template-columns: minmax(0,1.1fr) minmax(0,1.4fr) minmax(0,.8fr);
   margin: 1.35em 0 0;
 }
-.ab-root .canvas-about .runtime-stats div {
+.ab-root .canvas-about .runtime-stats > div {
   display: flex;
   flex-direction: column;
   gap: .75em;
   padding-right: 1em;
   min-width: 0;
 }
-.ab-root .canvas-about .runtime-stats div+div {border-top: none;border-left: 1px solid var(--rim);padding-left: clamp(20px,3vw,54px)}
+.ab-root .canvas-about .runtime-stats > div+div {border-top: none;border-left: 1px solid var(--rim);padding-left: clamp(20px,3vw,54px)}
 .ab-root .canvas-about .runtime-stats dt {color: var(--sub);font-size: .92em}
 .ab-root .canvas-about .runtime-stats dd {margin-block: auto}
 .ab-root .account-strip {display: flex;flex-wrap: wrap;gap: 10px;--avatar-size:clamp(38px,3.2vw,52px)}
@@ -231,8 +235,8 @@
 }
 @container ab-content (max-width: 680px) {
   .ab-root .canvas-about .runtime-stats {display: flex;flex-direction: column;gap: 14px}
-  .ab-root .canvas-about .runtime-stats div {flex-direction: row;align-items: center;justify-content: space-between;padding: 0;gap: 8px}
-  .ab-root .canvas-about .runtime-stats div+div {padding: 14px 0 0;border-left: none;border-top: 1px solid var(--rim)}
+  .ab-root .canvas-about .runtime-stats > div {flex-direction: row;align-items: center;justify-content: space-between;padding: 0;gap: 8px}
+  .ab-root .canvas-about .runtime-stats > div+div {padding: 14px 0 0;border-left: none;border-top: 1px solid var(--rim)}
   .ab-root .runtime-stats dt {flex: none}
   .ab-root .account-strip {justify-content: flex-end;--avatar-size:34px;gap: 6px}
   .ab-root .run-clock {text-align: right}

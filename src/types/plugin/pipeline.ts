@@ -19,6 +19,7 @@ export interface MiddlewareOptions {
 export type Next = () => Promise<PipelineResult>
 
 export interface PipelineSession {
+  readonly target?: import('../core/target.ts').Target
   readonly authority?: number
   content: string
   bot?: { platform?: string; id?: string; selfId?: string }

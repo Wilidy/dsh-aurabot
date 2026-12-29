@@ -28,6 +28,44 @@ export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }
     assert.ok(find(panel.render().raw, n => n.props?.onStarted && n.props?.visible))
   })
 
+  test('概览只重连选中的离线或出错实例，重复点击不重复请求，刷新状态保留配置草稿', async () => {
+    const panel = loadPanel()
+    const notifications = []
+    let refreshed = 0
+    const account = { platform: 'qq', status: 'offline', configured: true }
+    const st = {
+      ...minimalSt, modules: [],
+      connections: [
+        { ...account, instanceId: 'adapter-onebot', status: 'online' },
+        { ...account, instanceId: 'adapter-onebot@a', id: 'bot-a', status: 'error' },
+        { ...account, instanceId: 'adapter-onebot@b', id: 'bot-b' },
+        { ...account, instanceId: 'adapter-onebot@c', enabled: false },
+        { ...account, instanceId: 'adapter-onebot@d', status: 'connecting' },
+        { ...account, instanceId: 'adapter-onebot@e', configured: false },
+      ],
+    }
+    const render = () => panel.render('Overview', {
+      st, overviewMode: 'dashboard', dirty: true,
+      toast: (...args) => notifications.push(args),
+      reload: async () => { refreshed++ },
+      reloadAccounts: () => assert.fail('不应覆盖未保存的配置'),
+    }).tree
+    const buttons = tree => findAll(tree, n => n.type === 'button' && text(n) === '重新连接')
+    const initial = render()
+    assert.equal(buttons(initial).length, 2)
+    assert.match(text(initial), /机器人当前离线重新连接/)
+    const click = buttons(initial)[0].props.onClick
+    await Promise.all([click({ currentTarget: {} }), click({ currentTarget: {} })])
+    assert.deepEqual(panel.calls.filter(c => c.method === 'POST'), [
+      { url: '/aurabot/api/bots/reconnect', method: 'POST', body: { instance: 'adapter-onebot@a' } },
+    ])
+    assert.equal(refreshed, 1)
+    assert.equal(notifications[0][1], 'ok')
+    st.connections[1].status = 'online'
+    st.modules.push({ id: 'purpose', running: 'builtin' })
+    assert.equal(buttons(render()).length, 1)
+  })
+
   test('运行概览可为指定的在线账号单独绑定主人，不依赖主动私聊插件', async () => {
     const account = { platform: 'qq', instanceId: 'adapter-onebot', id: 'one', selfId: '123', status: 'online' }
     const st = {
@@ -177,6 +215,22 @@ export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }
     assert.ok(find(panel.render().tree, (n) => n.props?.['data-page'] === 'manage'))
   })
 
+  test('旧依赖管理地址进入工作台的插件市场，侧栏在顶部时单击品牌打开运行概览', async () => {
+    const panel = loadPanel('modules')
+    panel.render()
+    await flush()
+    const tree = panel.render().tree
+    assert.ok(find(tree, n => n.props?.id === 'market-panel-dependencies'))
+    assert.equal(find(tree, n => n.props?.['data-tab'] === 'market')?.props['aria-current'], 'page')
+    assert.equal(find(tree, n => n.props?.['data-tab'] === 'modules'), null)
+    const workbench = find(tree, n => n.props?.['data-region'] === 'workbench')
+    const entries = findAll(workbench, n => n.props?.['data-tab']).map(n => n.props['data-tab'])
+    assert.deepEqual(entries.slice(0, 4), ['overview', 'messages', 'market', 'logs'])
+    find(tree, n => n.props?.className === 'v2-brand-title').props.onClick()
+    await flush()
+    assert.ok(find(panel.render().tree, n => n.props?.className === 'canvas-dashboard'))
+  })
+
   test('人格卡包中间的市场按钮直达人格市场，常规入口仍打开插件市场', async () => {
     const panel = loadPanel('character')
     panel.render()
@@ -274,7 +328,11 @@ export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }
     assert.ok(actions)
     assert.match(text(actions), /重置全部数据[\s\S]*回退到 V1 版本/)
     assert.match(text(actions), /V2 新增的记忆和设置不会同步到 V1/)
-    assert.doesNotMatch(text(await readyPanel('about')), /回退到 V1 版本/)
+    const about = await readyPanel('about')
+    assert.doesNotMatch(text(about), /回退到 V1 版本/)
+    const version = find(about, node => node.props?.className === 'environment-value')
+    assert.ok(find(version, node => node.type === 'button' && text(node) === '检查更新'))
+    assert.ok(find(version, node => node.props?.['aria-label']?.startsWith('复制框架版本')))
   })
 
   test('分组详情有独立路由、启停与添加，折叠仅由箭头控制，暂停后保留子项开关', async () => {
@@ -333,7 +391,7 @@ export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }
       about: '鸣谢与许可',
       overview: '点击接入机器人',
       bots: '添加机器人',
-      access: '平台权限',
+      access: '平台白名单',
       voice: '说话（文字转语音）',
       memory: '记忆条目',
       manage: '聊天命令',

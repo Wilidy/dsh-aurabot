@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from '../core/ui/react.ts'
 import { get } from '../core/api/api.ts'
 import { cx } from '../core/ui/ui.ts'
 import { AccountIdentity, STATUS_DOT, STATUS_TEXT } from '../core/ui/bot-account.ts'
-import { memoryUsage, type Machine } from './environment.ts'
+import { hostUptime, memoryUsage, type Machine } from './environment.ts'
 
 export function RuntimeStatus({ rows }) {
   const panel = useRef(null)
@@ -133,12 +133,11 @@ export function RuntimeStatus({ rows }) {
               <dt>内存</dt>
               <dd>{memoryUsage(machine)}</dd>
               <dt>宿主已运行</dt>
-              <dd>{Math.floor(machine.uptime / 60) + ' 分钟'}</dd>
+              <dd>{hostUptime(machine.uptime)}</dd>
             </dl>
           ) : (
             <small>正在获取状态…</small>
           )}
-          <small className="ab-runtime-hint">点击关于查看并复制运行信息</small>
         </section>
       )}
     </aside>

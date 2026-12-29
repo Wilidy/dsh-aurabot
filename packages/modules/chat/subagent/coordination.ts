@@ -5,7 +5,7 @@ import { roomKey, targetForAccount } from '../../../../src/core/bot/room.ts'
 import { inRange } from '../../../../src/core/bot/adapter-range.ts'
 import { listMembership } from '../../../../src/chat/inbound/filter/global-access.ts'
 import { checkAllowed, isOwner } from '../../../../src/chat/policy/rules/access.ts'
-import { permits } from '../../../../src/core/config/permissions.ts'
+import { hasFullAccess, permits } from '../../../../src/core/config/permissions.ts'
 import { defineTool, int, str } from '../../../../src/tools/index.ts'
 import { taskBucket } from '../../chat-tools/workspace.ts'
 import type { Task } from './tasks.ts'
@@ -61,13 +61,13 @@ export function createCoordination(deps) {
   function valid(t: Task, room: string) {
     const cfg = getConfig()
     const source = targetForAccount(t.room, botOf())
-    return source && jobs.get(t.id) === t && t.rank === 5 && t.login === botOf()?.selfId &&
-      isOwner(cfg, t.user, { chatId: t.room }) && rankOf(source, t.user) === 5 &&
+    return source && jobs.get(t.id) === t && hasFullAccess(t.rank) && t.login === botOf()?.selfId &&
+      isOwner(cfg, t.user, { chatId: t.room }) && rankOf(source, t.user) === t.rank &&
       !muted?.(t.room) && eligible(t) && allowed(room, t.user) &&
       (t.room === room || permits(cfg, 5, 'relay'))
   }
   const owns = (t: Task, c) => c && !c.review && t.room === c.room && t.sid === c.sid &&
-    t.user === c.user && c.rank === 5 && t.rank === 5 && t.login === botOf()?.selfId &&
+    t.user === c.user && c.rank === t.rank && hasFullAccess(t.rank) && t.login === botOf()?.selfId &&
     isOwner(getConfig(), c.user, { chatId: c.room })
   const live = (t: Task) => ['starting', 'running'].includes(t.state) && t.deadline > now()
   function delegated(t: Task, c) {
@@ -93,7 +93,7 @@ export function createCoordination(deps) {
   function handoffs(room: string, user: string, id = '', receipt = '') {
     if (!user || !allowed(room, user)) return []
     const rank = rankOf(targetForAccount(room, botOf()), user)
-    if (!permits(getConfig(), rank, 'tools')) return []
+    if (!permits(getConfig(), rank, 'tools', targetForAccount(room, botOf()), user)) return []
     return [...jobs.values()].filter(t => t.login === botOf().selfId && t.delivery?.room === room &&
       t.delivery.receipt && (!id || id === t.id) && (!receipt || receipt === t.delivery.receipt))
       .slice(-10).map(t => ({ id: t.id, description: t.delivery.description, receipt: t.delivery.receipt }))
@@ -107,7 +107,7 @@ export function createCoordination(deps) {
   function tools(resolve) {
     function actor() {
       const c = resolve()
-      if (!c || c.review || !available() || !permits(getConfig(), c.rank, 'tools')) deny()
+      if (!c || c.review || !available() || !permits(getConfig(), c.rank, 'tools', targetForAccount(c.room, botOf()), c.user)) deny()
       return c
     }
     async function submit(t: Task, value: string) {
@@ -243,7 +243,7 @@ export function createCoordination(deps) {
     if (!g) return
     const target = targetForAccount(g.room, botOf())
     if (target && delegated(t, { room: g.room, user: g.uid }) &&
-        permits(getConfig(), rankOf(target, g.uid), 'tools')) return
+        permits(getConfig(), rankOf(target, g.uid), 'tools', target, g.uid)) return
     delete t.grant
     save()
   }

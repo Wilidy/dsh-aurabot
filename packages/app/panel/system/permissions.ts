@@ -1,9 +1,14 @@
+import { isOwnerOf } from '../../../../src/core/config/owners.ts'
+import { isHostOwner } from '../../../../src/core/runtime/host-owner.ts'
+import { changeChatList, changeAccess, diagnose } from '../../../../src/core/config/access-policy.ts'
+import { accessRules, hasFullAccess } from '../../../../src/core/config/permissions.ts'
+import { validInboundAccess } from '../../../../src/chat/inbound/filter/global-access.ts'
 import { registerIdentityRoutes } from './identity.ts'
 import { changePermissions } from '../../../../src/chat/policy/rules/permission.ts'
 import { normalizeCommandOverride } from '../../../../src/core/pipeline/overrides.ts'
 
 export function registerPermissionRoutes({
-  http,
+  http, ctx, adapterRegistry, mods,
   logger,
   pipeline,
   getConfig,
@@ -11,8 +16,61 @@ export function registerPermissionRoutes({
   bots,
   directory,
 }) {
-  registerIdentityRoutes(http, directory)
+  registerIdentityRoutes(http, directory, () => logger?.child?.('access').info('控制台已修改用户等级或备注'))
   const { route, query, readBody } = http
+
+  route('/permissions/policy', async req => {
+    if (!isHostOwner(ctx, req)) return { ok: false, message: '仅控制台所有者可以管理权限' }
+    const summary = () => ({
+      ok: true, recent: logger?.recent?.(15, {area:'access'}) || [], rules: accessRules(getConfig().accessRules), policies: getConfig().commandPolicies ?? [],
+    })
+    if (req.method === 'GET') return summary()
+    if (req.method !== 'POST' || !/^application\/json(?:\s*;|$)/i.test(req.headers?.['content-type'] || ''))
+      return { ok: false, message: '需要 POST JSON 请求' }
+    const data = await readBody(req)
+    const { platform, botId, userId, channelId, action } = data || {}
+    const subject = { platform, botId, userId, channelId }
+    const cfg = getConfig()
+    try {
+      const report = () => {
+        const result = diagnose(getConfig(), directory, subject, adapterRegistry.instanceOf(platform, botId) || botId)
+        if (mods?.accepts && result.admitted) {
+          const kind = channelId ? directory.conversationTargets(platform,botId,true).get('channel:' + channelId)?.kind || 'group' : 'private'
+          const target = {platform,botId,type:kind,id:channelId || userId}
+          const input = {target, userId, authority:result.rank, bot:bots.get(botId, platform)}
+          const allowed = mods.accepts(undefined, input)
+          result.stages.push({label:'接入分组过滤器',allowed})
+          result.admitted = allowed
+        }
+        return result
+      }
+      if (action === 'diagnose') return { ok: true, report: report() }
+      if (action === 'level') {
+        if (!userId || !platform || !botId || channelId || ![0,1,2,3,4].includes(data.level) ||
+            isOwnerOf(cfg,userId,platform,botId)) throw Error('五级主人请通过机器人私聊验证管理')
+        report()
+        await directory.grantFromConsole({platform,botId,kind:'user',id:userId},data.level)
+        logger?.child?.('access').info('控制台已设置用户为 ' + data.level + ' 级')
+        return {...summary(), report:report(), message:'用户等级已更新'}
+      }
+      if (action === 'list') {
+        const { kind, block, add } = data
+        if (!['private','group'].includes(kind) || typeof block !== 'boolean' || typeof add !== 'boolean')
+          throw Error('请选择名单操作')
+        const before = report()
+        const id = kind === 'group' ? channelId : userId
+        if (!id || (kind === 'private' && (block === add) && before.rank === 5))
+          throw Error('不能移除主人的访问权限')
+        const inboundAccess = changeChatList(cfg.inboundAccess, {platform, botId}, block, kind, id, add)
+        if (!validInboundAccess(inboundAccess)) throw Error('无效的名单 ID')
+        if (inboundAccess !== cfg.inboundAccess) setConfig({ ...cfg, inboundAccess })
+        return { ok: true, report: report(), message: inboundAccess === cfg.inboundAccess ? '名单无需变更' : '名单已更新' }
+      }
+      if (userId && action !== 'inherit' && hasFullAccess(report().rank)) throw Error('4 级及以上拥有完整权限')
+      setConfig(changeAccess(cfg, subject, data))
+      return { ...summary(), ...(userId && { report: report() }), message: '已保存权限' }
+    } catch (error) { return { ok: false, message: error.message } }
+  })
 
   route('/logs', async (req) => {
     const q = query(req)
@@ -126,25 +184,16 @@ export function registerPermissionRoutes({
       const wanted = new Set(exact.map((rule) => rule.id))
       for (const row of directory.labelsFor(wanted, users))
         remember(row.platform, row.botId, row.id, row.label)
-      const online = bots.list().filter((bot) => bot.status === 'online')
-      await Promise.all(
-        online.map(async (bot) => {
-          const missing = exact.filter(
-            (r) =>
-              (r.platform === bot.platform || (r.platform === '*' && online.length === 1)) &&
-              (!r.botId || r.botId === bot.id) &&
-              !byId.has(keyOf(r)),
-          )
-          if (!missing.length) return
-          const ids = new Set(missing.map((r) => r.id))
-          try {
-            const contacts = users ? await bot.getFriendList() : await bot.getGuildList()
-            for (const row of contacts)
-              if (ids.has(row.id)) remember(bot.platform, bot.id, row.id, row.name || row.nick)
-          } catch {
-          }
-        }),
-      )
+      // Only private contacts need a friend-list fallback. Channel names come from the Satori directory.
+      if (users) await Promise.all(bots.list().filter(b => b.status === 'online').map(async b => {
+        const missing = new Set(exact.filter(r => (r.platform === b.platform || r.platform === '*') &&
+          (!r.botId || r.botId === b.id) && !byId.has(keyOf(r))).map(r => r.id))
+        if (!missing.size) return
+        try {
+          for (const row of await b.getFriendList())
+            if (missing.has(row.id)) remember(b.platform, b.id, row.id, row.name || row.nick)
+        } catch {}
+      }))
       for (const rule of exact) {
         const key = keyOf(rule)
         const found = byId.get(key)

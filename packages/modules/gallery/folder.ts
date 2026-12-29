@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, open, realpath, rm, writeFile } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { permits, type Feature } from '../../../src/core/config/permissions.ts'
+import { hasFullAccess, permits, type Feature } from '../../../src/core/config/permissions.ts'
 import { chatFileRoots, workspaceDirOf } from '../../../src/core/config/workspace.ts'
 import { fileLimitBytes } from '../../../src/core/message/media/limits.ts'
 import { defineTool, str } from '../../../src/tools/index.ts'
@@ -138,7 +138,7 @@ export function folderTools(ctx: PluginContext, where, storeFor: () => Store) {
   const self = bot?.selfId
   const authority = () => Number(session?.authority || 0)
   const can = (feature: Feature) => ctx.root.config.files?.folderEnabled !== false &&
-    authority() >= 5 && permits(ctx.root.config, authority(), feature)
+    hasFullAccess(authority()) && permits(ctx.root.config, authority(), feature)
   const current = (feature: Feature) => can(feature) && session?.userId === user && user &&
     self && bot.status === 'online' && bot.selfId === self && ctx.bots.get(target.botId, target.platform) === bot
   const safe = (feature: Feature, run: (args: any) => Promise<any>) => async args => {
@@ -152,7 +152,7 @@ export function folderTools(ctx: PluginContext, where, storeFor: () => Store) {
   const tools = []
   if (can('localRead')) tools.push(defineTool({
     name: 'folder_archive',
-    description: '主人明确要求长期保存文件时使用。按用途分类，可收录本聊天收到的附件或工作区文件。编辑后用 previous 关联原件，另存为新版本，不覆盖原件。',
+    description: '管理员或主人明确要求长期保存文件时使用。按用途分类，可收录本聊天收到的附件或工作区文件。编辑后用 previous 关联原件，另存为新版本，不覆盖原件。',
     properties: {
       category: str('简短的用途分类，如合同、旅行照片、项目资料'),
       attachment: str('本聊天半小时内收到的文件名，与 path 二选一'),
@@ -203,7 +203,7 @@ export function folderTools(ctx: PluginContext, where, storeFor: () => Store) {
   }))
   if (can('localSend') && ctx.root.config.files?.enabled && bot?.supports?.('file', target.type)) tools.push(defineTool({
     name: 'folder_send',
-    description: '主人指定发送时，按 ID 将机器人的文件夹中的原件作为文件发送至当前聊天。',
+    description: '管理员或主人指定发送时，按 ID 将机器人的文件夹中的原件作为文件发送至当前聊天。',
     properties: { id: str('gallery_list 返回的文件 ID') },
     required: ['id'],
     execute: safe('localSend', async ({ id }) => {

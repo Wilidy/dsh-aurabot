@@ -4,7 +4,7 @@ import { recallNotice } from './notices.ts'
 import { createGroupReply } from './group-reply.ts'
 import { captureTarget } from '../../../../src/core/bot/target-scope.ts'
 import { isSandboxBot } from '../../../../src/core/config/owners.ts'
-import { permits } from '../../../../src/core/config/permissions.ts'
+import { hasFullAccess, permits } from '../../../../src/core/config/permissions.ts'
 import { consumeTurnRequest } from '../../../../src/core/pipeline/turn-request.ts'
 import { canCollectSticker } from '../../../../src/chat/policy/rules/sticker.ts'
 import { chatSettingsScope } from '../context/settings.ts'
@@ -66,11 +66,11 @@ export function createIncomingMessages({
     if (!account || (account.selfId && self && account.selfId !== self)) return
     activity.selfId = self || activity.selfId
     const cfg = getConfig()
-    if (!permits(cfg, session.authority ?? 1, 'chat')) return
-    const admin = session.authority === 5
+    if (!permits(cfg, session.authority ?? 1, 'chat', session?.target, session?.userId)) return
+    const admin = hasFullAccess(session.authority)
     const senderAuthority = Number(session.authority) || 0
     const botSender = !admin && Boolean(policy.isBot?.(session.bot, session.userId) ?? session.author?.isBot)
-    const senderRole = admin ? 'owner' : botSender ? 'bot' : senderAuthority >= 4 ? 'admin' : 'member'
+    const senderRole = session.authority === 5 ? 'owner' : botSender ? 'bot' : senderAuthority >= 4 ? 'admin' : 'member'
     const msg = parseInbound(session, faces.nameOf)
     if (msg.userId === activity.selfId || store.excluded?.(msg.chatId, session.deletedId || msg.messageId)) return
     const limits = mediaLimits(cfg.media)

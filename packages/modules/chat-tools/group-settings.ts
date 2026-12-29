@@ -29,7 +29,7 @@ export function groupSettingsTool(env, { chat, sessionId, bot, target }) {
   return defineTool({
     name: 'group_settings',
     description:
-      '仅主人私聊：查看或修改群接话设置，只在主人明确要求时改动，不猜群号。list 分页查机器人全部群（有 next_offset 续读）；get 单群查询；set 仅传要改的参数，别动的项必须省略；reset 仅恢复接话继承。放行或移出会话请用 chat_whitelist。以本次回执为准，有暂停/总开关/调试提示时一并说明。',
+      '仅管理员或主人私聊：查看或修改群接话设置，只在本人明确要求时改动，不猜群号。list 分页查机器人全部群（有 next_offset 续读）；get 单群查询；set 仅传要改的参数，别动的项必须省略；reset 仅恢复接话继承。放行或移出会话请用 chat_whitelist。以本次回执为准，有暂停/总开关/调试提示时一并说明。',
     properties: {
       action: {
         ...str('list 全群总览 / get 单群详情 / set 修改 / reset 恢复该群接话默认'),

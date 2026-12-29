@@ -148,9 +148,9 @@ test('OneBot 旧网关不支持状态接口时改用登录账号，支持 1 至 
   assert.equal(connection.verified, true)
 })
 
-test('OneBot 连接失败前十次等五秒，之后翻倍，健康后重置', async t => {
+test('OneBot 连接失败前五次等五秒，之后每分钟一次，健康后重置', async t => {
   const { sockets } = setup(t)
-  for (const delay of [...Array(10).fill(5000), 10000, 20000, 40000, 60000, 60000]) {
+  for (const delay of [...Array(5).fill(5000), 60000, 60000]) {
     const count = sockets.length
     sockets.at(-1).onerror()
     t.mock.timers.tick(delay - 1)
@@ -166,6 +166,18 @@ test('OneBot 连接失败前十次等五秒，之后翻倍，健康后重置', a
   socket.onerror()
   t.mock.timers.tick(5000)
   assert.notEqual(sockets.at(-1), socket)
+})
+
+test('OneBot 事件连接卡在关闭状态且没有 close 通知时主动重连', async t => {
+  const { connection, sockets } = setup(t)
+  await sockets[0].login()
+  sockets[0].readyState = 2
+  t.mock.timers.tick(5000)
+  assert.equal(connection.verified, false)
+  t.mock.timers.tick(5000)
+  assert.equal(sockets.length, 2)
+  await sockets[1].login()
+  assert.equal(connection.verified, true)
 })
 
 test('OneBot 已声明推送心跳后，即使状态请求正常也能发现推送中断', async t => {

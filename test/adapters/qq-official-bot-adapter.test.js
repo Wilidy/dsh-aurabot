@@ -392,6 +392,30 @@ test('QQ 网关重复 HELLO 替换心跳，断开后迟到的 HELLO 不会重建
   assert.equal(active.size, 0)
 })
 
+for (const code of [4004, 4006, 4007, 4009, 4900, 4913]) {
+  test(`官方机器人关闭码 ${code} 刷新令牌并恢复同一个机器人`, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const harness = createHarness()
+    const states = []
+    harness.runtime.statusChanged = reason => states.push(reason)
+    const bot = await harness.spec.connect({}, harness.runtime)
+    t.after(() => harness.spec.disconnect(bot, {}))
+    const original = harness.socket
+    original.emit('close', { code })
+    assert.equal(bot.status, 'offline')
+    assert.match(states.at(-1), /5 秒后自动重连/)
+    t.mock.timers.tick(5000)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.notEqual(harness.socket, original)
+    assert.equal(harness.requests.filter(r => r.url.endsWith('/app/getAppAccessToken')).length, 2)
+    assert.equal(harness.socket.sent[0].op, code === 4004 ? 6 : 2)
+    if (code === 4004) harness.socket.push({ op: 0, t: 'RESUMED' })
+    assert.equal(bot.status, 'online')
+    assert.equal(states.at(-1), undefined)
+    assert.equal(bot.selfId, 'bot-openid')
+  })
+}
+
 test('网关掉线、恢复与迟到的旧连接事件只影响原实例', async (t) => {
   const { BotRegistry } = await import('../../src/core/bot/instance/registry.ts')
   const { AdapterRegistry } = await import('../../src/core/bot/adapter/registry.ts')

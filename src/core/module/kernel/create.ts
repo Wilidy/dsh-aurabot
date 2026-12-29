@@ -102,6 +102,7 @@ export function createModules(options: Parameters<typeof createModuleState>[0]) 
     hasRenderer: renderers.has,
     hasListeners: events.has,
     accepts: access.allows,
+    commandFolders: (key: string) => runtime.groups.placement.get(key)?.folders ?? [],
     validateFilter: access.validate,
     nearestChat: (owner?: string) => {
       const key = nearestChat(runtime.groups, owner)

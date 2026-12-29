@@ -125,3 +125,20 @@ test('未放行群收到重复的主人指令，内置插件只回复一次', { 
   assert.equal(replies().length, 1)
   assert.match(JSON.stringify(replies()[0].params.message), /将此群添加至白名单/)
 })
+
+test('未准入频道可用口语别名放行并直接临时授权、查询和撤销', async () => {
+  const group = 30000004
+  const replies = () => mock.calls.filter(c => c.action === 'send_group_msg' && +c.params.group_id === group)
+  const invoke = async (id, text) => {
+    const before = replies().length
+    mock.push({...helpEvent(id), message_type:'group',sub_type:'normal',group_id:group,
+      message:[{type:'at',data:{qq:BOT}},{type:'text',data:{text:' '+text}}]})
+    assert.ok(await until(()=>replies().length > before), text)
+    return JSON.stringify(replies().at(-1).params.message)
+  }
+  assert.match(await invoke(7004,'我想要把这个群加到白名单里面'),/已将此群添加至白名单/)
+  assert.match(await invoke(7005,'/权限 允许 101 视频生成 30'),/30 分钟/)
+  assert.match(await invoke(7006,'/权限 查询 101'),/视频生成 允许 · 用户规则/)
+  assert.match(await invoke(7007,'/权限 继承 101 视频生成'),/已更新/)
+  assert.match(await invoke(7008,'/权限 查询 101'),/视频生成 禁止 · 1 级权限矩阵/)
+})

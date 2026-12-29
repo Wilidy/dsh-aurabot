@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { normalize } from '../../src/core/config/index.ts'
 import { readClientSource } from '../helpers/client-source.js'
+import { loadPanel, text } from '../helpers/panel-render.js'
 
 const client = readClientSource()
 const host = readFileSync(new URL('../../packages/app/environment.ts', import.meta.url), 'utf8')
@@ -27,6 +28,24 @@ test('安全防护页接上了页签、组件、搜索和 SSRF 模式配置', ()
     '缺 ssrfMode 归一化',
   )
   assert.ok(host.includes('setSsrpMode('), 'host 没把 ssrfMode 注入 net.js')
+})
+
+test('局域网访问只在安全防护页检测，位于 SSRF 防护上方', async () => {
+  const props = { st: {}, draft: normalize({}), setDraft() {} }
+  const global = loadPanel(['GlobalAccess'])
+  assert.doesNotMatch(text(global.render('GlobalAccess', props).tree), /局域网访问/)
+  assert.ok(!global.calls.some(({ url }) => /console-addresses|lan-console|pocket/.test(url)))
+
+  const ui = loadPanel(['Security'])
+  Object.assign(ui.env, { URL, location: { origin: 'http://localhost' }, AbortSignal })
+  ui.setReply({ host: 'localhost', port: 8787, entry: { provider: 'Pocket', urls: ['http://192.168.1.2:8787/'] } })
+  const first = text(ui.render('Security', props).tree)
+  assert.match(first, /局域网访问.*DSH 监听地址.*局域网控制台.*重新检测.*DSH Pocket.*SSRF 防护/s)
+  assert.ok(ui.calls.some(({ url }) => url.endsWith('/panel/console-addresses')))
+  assert.ok(ui.calls.some(({ url }) => url.endsWith('/panel/lan-console')))
+  assert.ok(ui.calls.some(({ url }) => url.endsWith('/dsh-pocket/pocket.status')))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.match(text(ui.render('Security', props).tree), /localhost:8787.*局域网入口已连通.*192\.168\.1\.2:8787/s)
 })
 
 test('危险命令确认放在安全防护页，不能藏在聊天页', () => {

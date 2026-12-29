@@ -4,10 +4,12 @@ import { readClientFile, readClientSource } from '../helpers/client-source.js'
 
 const access = readClientFile('tabs/access/Panel.tsx')
 
-test('平台准入页面提供白名单、黑名单和平台权限三个入口', () => {
-  assert.match(access, /平台白名单/)
-  assert.match(access, /平台黑名单/)
-  assert.match(access, /平台权限/)
+test('权限管理集中展示准入、等级、分级矩阵和授权诊断', () => {
+  assert.match(access, /白名单/)
+  assert.match(access, /拦截名单/)
+  assert.match(access, /用户等级/)
+  assert.match(access, /分级矩阵/)
+  assert.match(access, /授权与诊断/)
   assert.doesNotMatch(access, /value: 'groups'/)
 })
 

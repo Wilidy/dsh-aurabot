@@ -1,8 +1,6 @@
 import { CATEGORY_LABEL, marketCategories } from './market-categories.ts'
 import { VersionDialog } from '../../core/ui/VersionDialog.tsx'
 import { PluginRequirements } from '../../core/ui/PluginRequirements.tsx'
-import { PersonaMarket } from './PersonaMarket.tsx'
-import { ScriptMarket } from './ScriptMarket.tsx'
 import { MarketDate, MarketToolbar, MarketFilters } from './MarketToolbar.tsx'
 import { PluginGrid } from './PluginGrid.tsx'
 import { MarketUpdates } from './MarketUpdates.tsx'
@@ -10,12 +8,12 @@ import { MarketDescription } from './MarketDescription.tsx'
 import { formatMarketUpdatedAt } from './market-time.ts'
 import { MarketProgress, MarketStatus, useMarketCatalog, useMarketProgress } from './MarketStatus.tsx'
 import { confirmAction, confirmRemoval } from '../../core/ui/dialog.ts'
-import React, { useState, useRef, useMemo } from '../../core/ui/react.ts'
+import React, { useState, useRef, useMemo, useEffect } from '../../core/ui/react.ts'
 import { FieldControl } from '../../openaffectui/ui/FieldControl.tsx'
 import { Button } from '../../openaffectui/ui/Button.tsx'
 import { post } from '../../core/api/api.ts'
-import { pluginSettingsTab } from '../../core/nav.ts'
-import { Btn, Empty, Seg, Select } from '../../core/ui/ui.ts'
+import { instanceTab, pluginSettingsTab } from '../../core/nav-tabs.ts'
+import { Btn, Empty, Select } from '../../core/ui/ui.ts'
 
 export const DEVELOPMENT_GUIDE = 'https://aureth-labs.github.io/dsh-aurabot-qq-docs/llms.txt'
 
@@ -76,32 +74,8 @@ function marketQuery(input: string) {
   }
 }
 
-export function Market(props) {
-  const [section, setSection] = useState(props.initialMarketSection ?? 'modules')
-  const tabs = [
-    { value: 'modules', label: '插件市场' },
-    { value: 'scripts', label: '脚本市场' },
-    { value: 'personas', label: '人格市场' },
-  ]
-  return (
-    <div className="ab-grid ab-market">
-      <div className="ab-page-tabs">
-        <Seg sliding tabs={{ label: '市场切换', id: 'market' }} value={section} options={tabs} onChange={setSection} />
-      </div>
-      <div role="tabpanel" id={'market-panel-' + section} aria-labelledby={'market-tab-' + section}>
-        {section === 'personas' ? (
-          <PersonaMarket toast={props.toast} reload={props.reload} go={props.go} />
-        ) : section === 'scripts' ? (
-          <ScriptMarket st={props.st} toast={props.toast} reload={props.reload} go={props.go} />
-        ) : (
-          <PluginMarket {...props} />
-        )}
-      </div>
-    </div>
-  )
-}
 
-function PluginMarket({ st, toast, reload, go }) {
+export function PluginMarket({ st, toast, reload, go, canvas, navTabs }) {
   const { data, loading, load, active: inMarket } = useMarketCatalog('/modules/community')
   const [updateList, setUpdateList] = useState(null)
   const [busy, setBusy] = useState('')
@@ -129,9 +103,40 @@ function PluginMarket({ st, toast, reload, go }) {
     })
   }
   const [sort, setSort] = useState('updated')
-  const openSettings = (m, state = st) => {
-    const module = state.modules?.find((item) => item.id === m.id)
-    return go(pluginSettingsTab(m.id, module?.kind || m.kind, state))
+  const opening = useRef(false)
+  const [destination, setDestination] = useState('')
+  useEffect(() => {
+    if (!destination) return
+    setDestination('')
+    if (navTabs.some(tab => tab.id === destination)) void go(destination)
+    else toast('已找到插件配置，但设置页面尚未加载，请刷新后重试。', 'err')
+  }, [destination])
+  const openSettings = async (m) => {
+    if (opening.current) return false
+    const tree = canvas?.tree
+    if (!tree || canvas.error || canvas.busy) {
+      if (!canvas?.busy) canvas?.refresh()
+      toast('正在读取插件分组，请稍后再试。', 'err')
+      return false
+    }
+    const rows = tree.instances.filter(row => row.moduleId === m.id)
+    const existing = rows.find(row => !row.instance) || rows[0]
+    if (existing && navTabs.some(tab => tab.id === instanceTab(existing))) return go(instanceTab(existing))
+    opening.current = true
+    try {
+      const result = await canvas.apply({ type: 'instance', moduleId: m.id, groupId: tree.rootId, reuse: true })
+      if (!inMarket.current || !result?.ok) return false
+      const row = result.instances.find(item => item.id === result.created && item.moduleId === m.id)
+      if (!row) {
+        toast('没有找到对应的配置，请刷新后重试。', 'err')
+        return false
+      }
+      // Wait for the new configuration and its navigation entry to render together.
+      setDestination(instanceTab(row))
+      return true
+    } finally {
+      opening.current = false
+    }
   }
   const done = async (r, installed = null) => {
     toast(r.message, r.ok ? 'ok' : 'err')
@@ -140,8 +145,11 @@ function PluginMarket({ st, toast, reload, go }) {
         const state = await reload()
         if (!inMarket.current) return
         if (!state || state.ok === false) break
-        if (!state.modules?.some((m) => m.id === installed.id)) continue
-        if ((await openSettings(installed, state)) !== false) return
+        const mod = state.modules?.find(item => item.id === installed.id)
+        if (!mod) continue
+        // Installing an adapter still opens its onboarding flow. Only an explicit
+        // configuration request should create a new root instance.
+        if ((await go(pluginSettingsTab(installed.id, mod.kind || installed.kind, state))) !== false) return
         break
       }
       await load()
@@ -334,7 +342,7 @@ function PluginMarket({ st, toast, reload, go }) {
             {!m.localDevelopment && m.installed && !m.foreign && !m.modified && (
               <Btn small kind="primary" disabled={Boolean(busy)} onClick={() => install(m)}>版本</Btn>
             )}
-            {settings && <Btn small onClick={settings}>配置</Btn>}
+            {settings && <Btn small disabled={canvas?.busy || !!busy} onClick={settings}>配置</Btn>}
           </div>
         </div>
       </div>

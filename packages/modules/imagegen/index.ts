@@ -26,7 +26,7 @@ function reason(error) {
 
 export const name = '生图'
 export const usage =
-  '绘图需要二级及以上权限。关闭「只给主人画」后，管理员可通过聊天给用户授权。生成结果会发回发起请求的会话。'
+  '绘图默认从二级开放。关闭「只给主人画」后，管理员也可通过聊天单独授权或设置有效期。生成结果会发回发起请求的会话。'
 
 export const version = '2.0.0'
 
@@ -111,11 +111,11 @@ export function apply(ctx, config) {
           !(chat.kind === 'group' && hub.turnDirectFromOwner(sessionId))
         ) return false
         const direct = session?.drawingAuthority
-        if (direct != null) return permits(cfg, direct, 'drawing')
+        if (direct != null) return permits(cfg, direct, 'drawing', target, session.drawingUserId || session.userId)
         const ranks = session?.participantRanks
-        if (ranks?.length) return ranks.every((rank) => permits(cfg, rank, 'drawing'))
+        if (ranks?.length) return ranks.every((rank, i) => permits(cfg, rank, 'drawing', target, session.participantIds?.[i] || session.userId))
         if (session?.platformTurn === false && ctx.turnFromOwner(sessionId)) return permits(cfg, 5, 'drawing')
-        return session?.authority == null || permits(cfg, session.authority, 'drawing')
+        return session?.authority == null || permits(cfg, session.authority, 'drawing', target, session.userId)
       }
       return chat.kind !== 'system' && acceptsImage(target) && canDraw() && permitted()
         ? defineTool({

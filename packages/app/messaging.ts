@@ -114,6 +114,7 @@ export function createMessaging(environment: AppEnvironment) {
       hasListeners: (event) => app.mods?.hasListeners(event) ?? false,
       emitAsync: (event, data) => app.mods?.emitAsync(event, data) ?? Promise.resolve(),
       sendEvents,
+      commandFolders: key => app.mods?.commandFolders?.(key) ?? [],
       acceptsGroup: input => app.mods?.accepts(undefined, input) ?? true,
       canSend: input => app.mods?.canSend(input) ?? true,
       onReceive: messageFeed.receive,
@@ -211,6 +212,7 @@ export function createMessaging(environment: AppEnvironment) {
     setOwnerBots(
       () => botRegistry.list(),
       (platform, id) => adapterRegistry.instanceOf(platform, id) === sandboxAdapterId,
+      (platform, botId, id) => directory.level({ platform, botId, kind: 'user', id }),
     ),
   )
   const engines = createChatEngines({

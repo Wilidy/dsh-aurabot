@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { permits } from '../../../src/core/config/permissions.ts'
-import { accountOwners, isSandboxAccount } from '../../../src/core/config/owners.ts'
+import { hasFullAccess, permits } from '../../../src/core/config/permissions.ts'
+import { accountOwners, hasOwnerAccess, isSandboxAccount } from '../../../src/core/config/owners.ts'
 import { h } from 'aurabot'
 import { findFfmpeg } from '../../../src/core/runtime/executable.ts'
 import { readJson, writeJson } from '../../../src/core/store/index.ts'
@@ -38,12 +38,14 @@ export function createEnvironmentReview(ctx) {
   const scope = (bot, owner) => JSON.stringify([bot.platform, bot.id, bot.selfId, owner])
   ctx.middleware?.(async (input, next) => {
     const text = input.content.trim()
+    const canReview = () => hasFullAccess(input.authority) &&
+      hasOwnerAccess(ctx.root.config, input.userId, input.target.platform, input.target.botId)
     if (
       text === '撤销环境授权' &&
-      input.authority === 5 &&
-      ownerOf(input.target) === input.userId
+      canReview() &&
+      ownerOf(input.target)
     ) {
-      const key = scope(input.bot, input.userId)
+      const key = scope(input.bot, ownerOf(input.target))
       writeJson(
         grants(),
         read().filter((value) => !value.startsWith(key + '|')),
@@ -59,8 +61,7 @@ export function createEnvironmentReview(ctx) {
     if (
       !request ||
       request.expires <= Date.now() ||
-      input.userId !== request.owner ||
-      input.authority !== 5 ||
+      !canReview() ||
       input.target.platform !== request.target.platform ||
       input.target.botId !== request.target.botId ||
       ctx.bots.get(request.target.botId, request.target.platform) !== request.bot ||
@@ -71,7 +72,7 @@ export function createEnvironmentReview(ctx) {
       return next()
     const sameRoom =
       request.target.type === 'private'
-        ? input.target.type === 'private' && input.target.id === request.owner
+        ? input.target.type === 'private' && input.target.id === input.userId
         : input.target.type === request.target.type && input.target.id === request.target.id
     if (!sameRoom) return next()
     pending.delete(code)
@@ -97,7 +98,7 @@ export function createEnvironmentReview(ctx) {
   })
   return async ({ bot, target, session }) => {
     if (!permits(ctx.root.config, session.authority, 'environment')) return { ok: false, message: '当前用户没有访问权限' }
-    if (session.authority >= 4) return { ok: true, message: summary() }
+    if (hasFullAccess(session.authority)) return { ok: true, message: summary() }
     const owner = ownerOf(target)
     if (!owner || !ctx.dataDir || !ctx.middleware)
       return { ok: false, message: '没有可用的主人审批通道' }

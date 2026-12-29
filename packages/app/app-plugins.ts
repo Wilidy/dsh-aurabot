@@ -1,3 +1,4 @@
+import { hasFullAccess } from '../../src/core/config/permissions.ts'
 import { canvasTree } from '../../src/core/config/state/files.ts'
 import { createPluginJournal } from './runtime/journal.ts'
 import { registerConnectionRoutes } from './panel/platform/connect.ts'
@@ -106,8 +107,8 @@ export function createAppPlugins(
     authority: (session) => Math.min(session.authority,
       directory.authority({ platform: session.platform, botId: session.bot.id }, session)),
     isOwner: (session) =>
-      session.authority === 5 &&
-      directory.authority({ platform: session.platform, botId: session.bot.id }, session) === 5,
+      hasFullAccess(session.authority) &&
+      hasFullAccess(directory.authority({ platform: session.platform, botId: session.bot.id }, session)),
     tools: (where, options) => app.mods.chatTools(where, true, options),
     generate: (prompt, turn) =>
       generate({ ...prompt, module: 'chat', turn, observeChat: contextUsage.observe }),

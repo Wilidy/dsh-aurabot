@@ -8,11 +8,13 @@ const bundle = clientBundleText()
 const source = readClientSource()
 const chat = source.match(/function Group\(\{ draft, setDraft, st \}\) \{[\s\S]*?\n\}/)?.[0] || ''
 
-test('会话限制页面只展示平台名单与平台权限', () => {
+test('权限管理集中展示准入、等级、分级矩阵和授权诊断', () => {
   const access = readClientFile('tabs/access/Panel.tsx')
-  assert.match(access, /平台白名单/)
-  assert.match(access, /平台黑名单/)
-  assert.match(access, /平台权限/)
+  assert.match(access, /白名单/)
+  assert.match(access, /拦截名单/)
+  assert.match(access, /用户等级/)
+  assert.match(access, /分级矩阵/)
+  assert.match(access, /授权与诊断/)
   assert.doesNotMatch(access, /value: 'groups'/)
 })
 

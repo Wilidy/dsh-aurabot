@@ -118,8 +118,10 @@ test('Satori 心跳丢失后自动重连，重连握手卡住也能继续尝试'
   const first = FakeSocket.instances[0]
   first.receive({ op: 4, body: { logins: [{ user: { id: '42' } }] } })
   await ready
-  t.mock.timers.tick(1000)
+  // 启动阶段事件循环被阻塞，首次心跳延迟不能误判为离线。
+  t.mock.timers.tick(16000)
   beat()
+  assert.equal(client.connected, true)
   assert.equal(first.sent.at(-1).op, 1)
   first.receive({ op: 2 })
   t.mock.timers.tick(2000)
@@ -140,6 +142,35 @@ test('Satori 心跳丢失后自动重连，重连握手卡住也能继续尝试'
   await Promise.resolve()
   t.mock.timers.tick(60000)
   assert.equal(FakeSocket.instances.length, 3)
+})
+
+test('Satori 无 close 的半关闭连接会自动恢复，等待中不会重复建连', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  FakeSocket.instances.length = 0
+  let heartbeat
+  const states = []
+  const client = new SatoriClient({
+    endpoint: 'http://localhost:5140', webSocketImpl: FakeSocket, log: silentLog,
+    timers: { setInterval(fn) { heartbeat = fn; return () => { heartbeat = null } } },
+    onDown: reason => states.push(reason),
+  })
+  t.after(() => client.close())
+  const ready = client.connect()
+  await Promise.resolve()
+  const first = FakeSocket.instances[0]
+  const login = { op: 4, body: { logins: [{ user: { id: '42' } }] } }
+  first.receive(login)
+  await ready
+  first.readyState = 2
+  heartbeat()
+  assert.match(states[0], /5 秒后自动重连/)
+  await assert.rejects(client.connect(), /已经在连接中/)
+  t.mock.timers.tick(5000)
+  await Promise.resolve()
+  FakeSocket.instances[1].receive(login)
+  first.close(1006, 'late close')
+  assert.equal(client.connected, true)
+  assert.equal(states.length, 1)
 })
 
 test('事件翻成 InboundMessage：私聊、群聊、元素树都对', () => {

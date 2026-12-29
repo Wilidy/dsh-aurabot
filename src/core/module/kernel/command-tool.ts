@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { permits, toolFeature } from '../../config/permissions.ts'
+import { hasFullAccess, permits, toolFeature } from '../../config/permissions.ts'
 import { roomKey } from '../../bot/room.ts'
 import { withSessionOwner } from '../../llm/session-turn.ts'
 import { resolveTurnTool } from '../../llm/tool-turn.ts'
@@ -53,7 +53,7 @@ export async function runCommandTool(
     target.id !== (type === 'private' ? userId : channelId)
   )
     return { ok: false, message: '请在已启用且关闭调试的机器人上，使用有权限的真实会话。' }
-  if (!(rank() >= minimum) || !permits(cfg, rank(), toolFeature(name)))
+  if (!(rank() >= minimum) || !permits(cfg, rank(), toolFeature(name), target, userId))
     return { ok: false, message: '当前权限不足。' }
   if (
     (name === 'device_control' || name === 'balance_now' || name.includes('request')) &&
@@ -78,7 +78,7 @@ export async function runCommandTool(
       return bot.selfId === selfId && bot.status === 'online' ? rank() : 0
     },
   }
-  const owner = () => actor.authority >= 5
+  const owner = () => hasFullAccess(actor.authority)
   return withSessionOwner(sessionId, owner, async () => {
     const tools = buildTools(
       {

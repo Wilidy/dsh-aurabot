@@ -1,17 +1,17 @@
+import { changeAccess, changeChatList, diagnose } from '../../../src/core/config/access-policy.ts'
 import { roomKey } from '../../../src/core/bot/room.ts'
-import { permits } from '../../../src/core/config/permissions.ts'
+import { hasFullAccess, permits, configurable, features } from '../../../src/core/config/permissions.ts'
 import { Schema } from '../../../src/core/config/shape/schema.ts'
 import { createMutes } from '../../../src/chat/policy/mutes.ts'
 import { defaultInboundAccess } from '../../../src/chat/inbound/filter/global-access.ts'
 import type { SessionLike } from '../../../src/types/core/session.ts'
-import { changeChatList } from '../chat-tools/whitelist.ts'
 import { BUILTIN, runBuiltin, type ChatRef } from './actions.ts'
 
 export const name = '主人命令'
 export const usage =
-  '5 级主人可在任意群或频道使用本插件已启用的指令。无需知道群号，直接 @机器人 发送「将此群添加至白名单」即可。查询指令默认仅开启 inspect，其他指令可按需开启。'
+  '4 级管理员和主人可在任意群或频道使用本插件已启用的指令。无需知道群号，直接 @机器人 发送「将此群添加至白名单」即可。查询指令默认仅开启 inspect，其他指令可按需开启。'
 export const description =
-  '5 级主人可在白名单外使用本插件的指令。管理员可在已放行的会话中调整接话频率、思考档位、会话和记忆。'
+  '4 级管理员和主人可在白名单外使用本插件的指令。管理员可在已放行的会话中调整接话频率、思考档位、会话和记忆。'
 export const reloadOnConfig = true
 export const Config = Schema.object(
   Object.fromEntries(
@@ -85,25 +85,25 @@ const controls = [
 const GROUP_LIST_COMMANDS = [
   {
     name: '将此群添加至白名单',
-    description: '仅主人可用：将当前群聊加入此机器人的白名单',
+    description: '管理员和主人可将当前群聊或频道加入此机器人的白名单',
     blacklist: false,
     add: true,
   },
   {
     name: '将此群移出白名单',
-    description: '仅主人可用：将当前群聊移出此机器人的白名单',
+    description: '管理员和主人可将当前群聊或频道移出此机器人的白名单',
     blacklist: false,
     add: false,
   },
   {
     name: '将此群添加至黑名单',
-    description: '仅主人可用：将当前群聊加入此机器人的黑名单',
+    description: '管理员和主人可将当前群聊或频道加入此机器人的黑名单',
     blacklist: true,
     add: true,
   },
   {
     name: '将此群移出黑名单',
-    description: '仅主人可用：将当前群聊移出此机器人的黑名单',
+    description: '管理员和主人可将当前群聊或频道移出此机器人的黑名单',
     blacklist: true,
     add: false,
   },
@@ -113,13 +113,15 @@ export function apply(ctx) {
   const mutes = createMutes()
   ctx.provide('mutes', mutes)
   for (const item of GROUP_LIST_COMMANDS) {
-    ctx
+    const command = ctx
       .command(item.name, item.description, {
-        authority: 5,
+        authority: 4,
         silentUnpermitted: true,
       })
-      .action(async ({ session }) => {
-        if ((session.authority ?? 1) < 5) return
+    if (item.add && !item.blacklist)
+      command.alias?.('把这个群加到白名单','我想要把这个群加到白名单里面','将此频道添加至白名单')
+    command.action(async ({ session }) => {
+        if (!hasFullAccess(session.authority)) return
         if (session.isPrivate) {
           await session.send('此指令仅可在群聊中使用。')
           return
@@ -167,6 +169,30 @@ export function apply(ctx) {
         await session.send(done)
       })
   }
+  ctx.command('权限 <操作:text>', '查询、允许、禁止或继承单项权限，可指定有效分钟数', { authority: 4 })
+    .action(async ({ session, rawArgs }) => {
+      if (!hasFullAccess(session.authority)) return
+      const [verb, who, feature, duration, extra] = String(rawArgs || '').trim().split(/\s+/)
+      const scope = { platform: session.platform, botId: session.bot.id }
+      const subject = { ...scope, userId: who === '本群' ? undefined : who,
+        channelId: !session.isPrivate && (who === '本群' || verb === '查询') ? session.channelId : undefined }
+      const directory = ctx.require('identity-directory')
+      if (verb === '查询' && subject.userId) {
+        const d = diagnose(ctx.root.config, directory, subject, session.bot.instanceId || scope.botId)
+        return session.send([d.rank + ' 级 · ' + d.role, d.stages.find(s => !s.allowed)?.label || '已准入',
+          ...d.decisions.map(r => r.label + (r.allowed ? ' 允许' : ' 禁止') + ' · ' + r.source)].join('\n'))
+      }
+      const key = configurable.find(k => k === feature || features[k] === feature)
+      const action = new Map([['允许','allow'], ['禁止','deny'], ['继承','inherit']]).get(verb)
+      if (!key || !action || !who || extra || (duration && !/^\d+$/.test(duration)))
+        return session.send('权限 查询 用户ID，或 权限 允许 用户ID或本群 绘图 [分钟]。允许可换成禁止或继承，绘图可换成视频生成、翻唱等。用户规则适用本机器人全部会话。')
+      try {
+        if (subject.userId && action !== 'inherit' && hasFullAccess(directory.level({ ...scope, kind: 'user', id: who })))
+          return session.send('4 级及以上拥有完整权限。')
+        ctx.root.update(cur => changeAccess(cur, subject, { action, keys: [key], minutes: Number(duration || 0) }))
+        return session.send('已更新' + features[key] + '权限。' + (duration && +duration && action !== 'inherit' ? duration + ' 分钟后恢复继承。' : ''))
+      } catch (error) { return session.send(error.message) }
+    })
   const environment = (bot, permitted, commandsFor = () => []) => ({
     getConfig: () => ctx.root.config,
     setConfig: (next) => ctx.root.update(() => next),
@@ -190,14 +216,14 @@ export function apply(ctx) {
       .description(item.description)
       .authority(4)
       .action(async ({ session }) => {
-        if (!(session.authority >= 4)) return
+        if (!hasFullAccess(session.authority)) return
         const reply = await runBuiltin(
           item.name,
           '',
           chatOf(session),
           environment(
             session.bot,
-            () => session.authority >= 4,
+            () => hasFullAccess(session.authority),
             () => ctx.commands(session),
           ),
         )
@@ -206,7 +232,7 @@ export function apply(ctx) {
   }
   ctx.tool(({ target, sessionId, session }) => {
     const directory = ctx.services?.get('identity-directory')
-    const permitted = () => session?.authority === 5 && ctx.turnFromOwner(sessionId)
+    const permitted = () => hasFullAccess(session?.authority) && ctx.turnFromOwner(sessionId)
     if (!target || !directory || !permitted()) return []
     const scope = { platform: target.platform, botId: target.botId }
     return [ctx.defineTool({
@@ -236,7 +262,7 @@ export function apply(ctx) {
   ctx.tool(
     ({ session, sessionId, actors, target, chat }) => {
       const permitted = () => permits(ctx.root.config, session?.authority, 'management') &&
-        (session.authority === 5 ? ctx.turnFromOwner(sessionId) : actors?.().length === 1)
+        (hasFullAccess(session.authority) ? ctx.turnFromOwner(sessionId) : actors?.().length === 1)
       if (!target || !permitted()) return []
       const bot = ctx.bots.get(target.botId, target.platform)
       if (!bot) return []

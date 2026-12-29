@@ -1,4 +1,7 @@
-export const rankNames = ['黑名单', '普通用户', '创作用户', '表情维护员', '管理员', '主人']
+export const rankNames = ['受限用户', '普通用户', '创作用户', '表情维护员', '管理员', '主人']
+// Owner identity stays unique. Both trusted ranks have the same operational permissions.
+export const hasFullAccess = (rank: unknown): rank is 4 | 5 => rank === 4 || rank === 5
+
 export interface FileGrant {
   platform: string
   botId: string
@@ -36,10 +39,11 @@ export const features = {
   outputs: '生成工作区文件并发回',
   environment: '运行环境摘要',
   drawing: '绘图',
-  media: '视频与翻唱',
+  video: '视频生成',
+  cover: '翻唱',
   planning: '提醒与自主计划',
   teaching: '现场教学',
-  grants: '管理下级权限',
+  grants: '管理用户权限',
   management: '管理指令与群设置',
   localRead: '导入本机文件',
   localSend: '发送本机文件',
@@ -53,14 +57,15 @@ export type Permissions = Record<string, Feature[]>
 const keys = Object.keys(features) as Feature[]
 const minimum: Partial<Record<Feature, number>> = {
   drawing: 2,
-  media: 2,
+  video: 2,
+  cover: 2,
   teaching: 4,
   grants: 4,
   management: 4,
   localRead: 4,
   localSend: 4,
   localWrite: 4,
-  relay: 5,
+  relay: 4,
   delegation: 4,
   harness: 4,
   planning: 4,
@@ -72,12 +77,13 @@ export function normalizePermissions(raw?: unknown): Permissions {
   return Object.fromEntries(
     rankNames.map((_, rank) => {
       const id = 'level' + rank
+      if (hasFullAccess(rank)) return [id, [...keys]]
       const value = raw && typeof raw === 'object' && Object.hasOwn(raw, id) ? raw[id] : undefined
       return [
         id,
         value === undefined
-          ? availableFeatures(rank).filter(key => rank !== 4 || key !== 'harness')
-          : keys.filter(key => Array.isArray(value) && value.includes(key)),
+          ? availableFeatures(rank)
+          : keys.filter(key => Array.isArray(value) && (value.includes(key) || ((key === 'video' || key === 'cover') && value.includes('media')))),
       ]
     }),
   )
@@ -86,14 +92,9 @@ const defaults = normalizePermissions()
 
 export function migratePermissions(raw: unknown, version: unknown): Permissions {
   const permissions = normalizePermissions(raw)
-  if (version == null || Number(version) < 3) {
-    for (const level of [permissions.level4, permissions.level5]) {
-      if (level.includes('tools') && !level.includes('delegation')) level.push('delegation')
-    }
-  }
-  if (version != null || permissions.level2.includes('media')) return permissions
+  if (version != null || permissions.level2.includes('video') || permissions.level2.includes('cover')) return permissions
   const oldDefaults = Object.keys(defaults).every((id) => {
-    const previous = id === 'level2' ? defaults[id].filter((key) => key !== 'media') : defaults[id]
+    const previous = id === 'level2' ? defaults[id].filter((key) => key !== 'video' && key !== 'cover') : defaults[id]
     return permissions[id].length === previous.length && previous.every(key => permissions[id].includes(key))
   })
   if (oldDefaults) permissions.level2 = [...defaults.level2]
@@ -104,11 +105,72 @@ export function creationNotice(action: '画图' | '生成视频' | '翻唱') {
   return '你现在是一级权限，想要' + action + '需要二级权限，可以问我的主人或四级及以上的管理员是否给你授权。'
 }
 
-export function permits(cfg: any, rank: number, key: Feature): boolean {
-  if (!Number.isInteger(rank) || rank < 0 || rank >= rankNames.length || !Object.hasOwn(features, key)) return false
+// Rules are scoped by adapter account. Channel IDs and user IDs are opaque strings.
+export const configurable = ['chat', 'commands', 'tools', 'web', 'drawing', 'video', 'cover'] as const
+export interface AccessRule {
+  platform: string
+  botId: string
+  userId?: string
+  channelId?: string
+  feature: typeof configurable[number]
+  effect: 'allow' | 'deny'
+  expiresAt?: number
+}
+export const ruleKey = (r: AccessRule) =>
+  JSON.stringify([r.platform, r.botId, r.userId, r.channelId, r.feature])
+
+export const validSubjectId = (s: unknown): s is string =>
+  typeof s === 'string' && s.length <= 512 && s === s.trim() && !!s && s !== '*' && !/[\p{Cc}]/u.test(s)
+
+export function accessRules(raw: unknown, now = Date.now()): AccessRule[] {
+  if (!Array.isArray(raw)) return []
+  const valid = validSubjectId
+  const rules = new Map<string, AccessRule>()
+  for (const r of raw) {
+    if (!r || !valid(r.platform) || !valid(r.botId) ||
+        (r.userId !== undefined && !valid(r.userId)) || (r.channelId !== undefined && !valid(r.channelId)) ||
+        (!r.userId && !r.channelId) || !configurable.includes(r.feature) ||
+        !['allow', 'deny'].includes(r.effect) ||
+        (r.expiresAt !== undefined && (!Number.isSafeInteger(r.expiresAt) || r.expiresAt <= now))) continue
+    const key = ruleKey(r)
+    if (rules.get(key)?.effect !== 'deny') rules.set(key, {
+      platform: r.platform, botId: r.botId, ...(r.userId && { userId: r.userId }),
+      ...(r.channelId && { channelId: r.channelId }), feature: r.feature, effect: r.effect,
+      ...(r.expiresAt && { expiresAt: r.expiresAt }),
+    })
+  }
+  return [...rules.values()]
+}
+
+export function featureDecision(cfg: any, rank: number, key: Feature, target?: any, userId?: string) {
+  if (!Number.isInteger(rank) || rank < 0 || rank >= rankNames.length || !Object.hasOwn(features, key))
+    return { allowed: false, source: '未知身份或权限' }
+  if (hasFullAccess(rank)) return { allowed: true, source: '管理员与主人完整权限' }
+  let best: AccessRule | undefined
+  let weight = 0
+  if (target && userId && rank > 0 && Array.isArray(cfg?.accessRules)) {
+    const now = Date.now()
+    for (const rule of cfg.accessRules as AccessRule[]) {
+      if (rule.feature !== key || rule.platform !== target.platform || rule.botId !== target.botId ||
+          (rule.expiresAt != null && rule.expiresAt <= now) || (rule.userId && rule.userId !== userId) ||
+          (rule.channelId && (!['group', 'channel'].includes(target.type) || rule.channelId !== target.id))) continue
+      const score = (rule.userId ? 2 : 0) + (rule.channelId ? 1 : 0)
+      if (score > weight || (score === weight && rule.effect === 'deny')) {
+        best = rule
+        weight = score
+      }
+    }
+  }
+  if (best) return { allowed: best.effect === 'allow', source: ['','频道规则','用户规则','频道内用户规则'][weight], expiresAt: best.expiresAt }
   const id = 'level' + rank
   const values = cfg?.permissions?.[id]
-  return (values === undefined ? defaults[id] : Array.isArray(values) ? values : []).includes(key)
+  const set = values === undefined ? defaults[id] : Array.isArray(values) ? values : []
+  return { allowed: set.includes(key) || ((key === 'video' || key === 'cover') && set.includes('media')), source: rank + ' 级权限矩阵' }
+}
+
+export function permits(cfg: any, rank: number, key: Feature | 'media', target?: any, userId?: string): boolean {
+  if (key === 'media') return permits(cfg, rank, 'video', target, userId) && permits(cfg, rank, 'cover', target, userId)
+  return featureDecision(cfg, rank, key, target, userId).allowed
 }
 
 export function admitsLevelZero(cfg: unknown) {
@@ -120,8 +182,8 @@ export const fullHost = (cfg: any, rank = 5) =>
     permits(cfg, rank, key),
   )
 
-export function permitsTool(cfg: any, rank: number, name: string) {
-  return permits(cfg, rank, toolFeature(name)) ||
+export function permitsTool(cfg: any, rank: number, name: string, target?: any, userId?: string) {
+  return permits(cfg, rank, toolFeature(name), target, userId) ||
     (name === 'persona_supplement' && permits(cfg, rank, 'teaching'))
 }
 
@@ -136,8 +198,13 @@ const toolFeatures: Record<string, Feature> = {
   workspace_output: 'outputs',
   workspace_environment: 'environment',
   draw_image: 'drawing',
-  generate_video: 'media',
-  song_cover: 'media',
+  generate_video: 'video',
+  song_cover: 'cover',
+  chat_access: 'management',
+  chat_authority: 'grants',
+  chat_management: 'management',
+  chat_attachments: 'attachments',
+  access_rules: 'grants',
   grant_user_authority: 'grants',
   inspect_tool_config: 'management',
   group_settings: 'management',

@@ -16,9 +16,9 @@ import type { CommandOverrideConfig } from '../../../src/types/plugin/pipeline.t
 import styles from './command-editor.css'
 
 const AUTHORITY_CHECKBOX_SCHEMA = Schema.array(
-  Schema.union(rankNames.map((name, rank) => Schema.const(rank).description(rank + ' 级 · ' + name))),
+  Schema.union(rankNames.slice(0, 4).map((name, rank) => Schema.const(rank).description(rank + ' 级 · ' + name))),
 )
-  .default([1, 2, 3, 4, 5])
+  .default([1, 2, 3])
   .role('checkbox')
 
 const AUTHORITY_FIELD = schemaToField(AUTHORITY_CHECKBOX_SCHEMA, 'authorities')
@@ -312,15 +312,15 @@ export function CommandEditor({
               }
             />
           </Row>
-          <Row label="允许触发的权限等级" hint="勾选允许使用的等级（0–5）。框架权限优先，未勾选的等级将被静默忽略。">
+          <Row label="允许触发的权限等级" hint="可设置 0～3 级。4 级管理员与主人始终可以使用已启用的指令，且不受触发间隔限制。">
             <SchemaField
-              field={{ ...AUTHORITY_FIELD, label: '允许触发的权限等级', default: defaultAuth }}
-              value={authorities}
-              savedValue={savedAuthorities}
+              field={{ ...AUTHORITY_FIELD, label: '允许触发的权限等级', default: defaultAuth.filter(rank => rank < 4) }}
+              value={authorities.filter(rank => rank < 4)}
+              savedValue={savedAuthorities.filter(rank => rank < 4)}
               onReset={() => updateOverride({ authorities: defaultAuth })}
               onChange={(next) =>
                 updateOverride({
-                  authorities: Array.isArray(next) ? next.map(Number) : [],
+                  authorities: [...(Array.isArray(next) ? next.map(Number) : []), 4, 5],
                 })
               }
             />

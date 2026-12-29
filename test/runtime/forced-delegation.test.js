@@ -113,7 +113,7 @@ test('分离时聊天不执行本机操作，子会话按权限执行，发起�
   s.ctx.user = 'other'
   assert.equal((await s.run('detail', { id })).ok, false)
   s.ctx.user = owner
-  s.cfg.permissions.level5 = []
+  s.ctx.rank = 1
   assert.equal((await s.run('detail', { id })).ok, false)
 })
 
@@ -177,21 +177,20 @@ test('技术故障与明确拒绝分别记录，正文中的引文不作为拒�
   assert.equal(taskFailure({ output: [{ type: 'refusal' }] }, ''), 'refused')
 })
 
-test('四级桌面程序权限随统一授权变更', async t => {
+test('四级桌面权限与主人一致，撤销管理员身份后立即失效', async t => {
   const s = setup(t)
   s.ctx.user = 'other'
   s.ctx.rank = 4
-  for (const host of [false, true]) {
-    s.cfg.group.ownerTools = 'members'
-    if (host) s.cfg.permissions.level4.push('harness')
-    await s.start()
-    const child = childGuard(s.calls.at(-1).spec.childId)
-    assert.equal(child.allow('pwsh'), host)
-    for (const name of ['run_code', 'cua_run_code', 'cua']) {
-      assert.equal(child.visible(name), host)
-      assert.equal(child.allow(name), host)
-    }
+  await s.start()
+  const child = childGuard(s.calls.at(-1).spec.childId)
+  for (const name of ['pwsh', 'run_code', 'cua_run_code', 'cua']) {
+    assert.ok(child.visible(name))
+    assert.ok(child.allow(name))
   }
+  assert.ok(child.trusted())
+  s.ctx.rank = 3
+  assert.equal(child.trusted(), false)
+  assert.equal(child.allow('pwsh'), false)
 })
 
 test('验收轮次只给主会话任务入口，子模型按发起人权限操作插件', async t => {
@@ -214,7 +213,7 @@ test('验收轮次只给主会话任务入口，子模型按发起人权限操�
   assert.ok(child.allow('aura-tool-draw_image'))
   assert.equal(child.allow('aura-tool-grant_user_authority'), false)
   assert.equal(child.allow('aura-tool-unregistered'), false)
-  s.cfg.permissions.level5 = s.cfg.permissions.level5.filter(k => k !== 'drawing')
+  s.ctx.rank = 1
   assert.equal(child.allow('aura-tool-draw_image'), false)
   s.tasks.forget('main')
   await tick(t)

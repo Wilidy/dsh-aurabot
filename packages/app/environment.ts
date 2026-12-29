@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { processClock } from '../../src/core/support/time/time-zone.ts'
 import { lifecycle } from './runtime/lifecycle.ts'
 import { registerBackups } from './panel/system/backups.ts'
@@ -154,6 +155,11 @@ export function createEnvironment(ctx, {
     const before = cfg
 
     cfg = commitConfig(migrateBilibiliSessions(next), before, app.mods?.isReusable)
+    const changedAccess = [
+      ['inboundAccess','会话准入'],['permissions','分级矩阵'],['accessRules','单项权限'],
+      ['commandPolicies','频道指令'],['owners','主人与管理员'],['adapterRanges','适配器范围'],
+    ].filter(([key]) => !isDeepStrictEqual(before[key], cfg[key])).map(([,title])=>title)
+    if (changedAccess.length) logger.child('access').info('已更新 ' + changedAccess.join('、'))
     setTimeZone(cfg.timeZone)
     if (before.timeZone !== cfg.timeZone) app.mods?.rescheduleCron()
     app.hub?.recheckTasks?.()

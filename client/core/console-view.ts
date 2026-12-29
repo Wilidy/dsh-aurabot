@@ -37,6 +37,14 @@ export function conversationPatch() {
 }
 
 export const personaMarketRoute = 'market:personas'
+export const marketRoutes = {
+  modules: 'market',
+  scripts: 'market:scripts',
+  personas: personaMarketRoute,
+  dependencies: 'modules', // Preserve links from older panels and the search palette.
+}
+export const marketSection = (route: string) =>
+  Object.keys(marketRoutes).find(key => marketRoutes[key] === route)
 const editorPrefix = 'character:edit:'
 export const personaEditorRoute = (id: string) => editorPrefix + id
 

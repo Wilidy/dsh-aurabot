@@ -347,13 +347,50 @@ export function registerProfilesTests() {
     assert.deepEqual(links.filter(icon).map(n => n.props['data-tab']), ['folder:folder'])
     assert.ok(icon(find(nav, n => n.props?.['data-tab'] === 'database')))
     const menu = findAll(nav, n => ['backup', 'market', 'modules'].includes(n.props?.['data-tab']))
-    assert.deepEqual(menu.map(n => n.props['data-tab']), ['backup', 'market', 'modules'])
+    assert.deepEqual(menu.map(n => n.props['data-tab']), ['market', 'backup'])
     const grip = n => n.props?.className === 'v2-grip'
     assert.equal(findAll(nav, grip).length, 1)
     const selected = find(nav, n => n.props?.className === 'v2-item' && find(n, grip))
     assert.equal(find(selected, n => n.props?.['aria-current'] === 'page').props['data-tab'], 'global')
     assert.equal(find(find(nav, n => n.props?.className === 'v2-item canvas-root-link'), grip), null)
-    assert.equal(find(nav, n => n.props?.className === 'v2-brand-btn').props['aria-label'], '将导航滚动到顶部')
+    assert.equal(find(nav, n => n.props?.className === 'v2-brand-btn').props['aria-label'], '打开运行概览')
+  })
+
+  test('品牌点击只看侧栏位置，回顶动画期间可直接再点，手动滚动会中断回顶', () => {
+    const { render, env } = loadPanel(['NavBar'])
+    env.window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
+    env.window.addEventListener = () => {}
+    env.window.removeEventListener = () => {}
+    const visits = [], returns = []
+    env.document.getElementById = () => ({ scrollTop: 500, scrollTo() {} })
+    const cur = { id: 'overview', label: '概览' }
+    const props = { tabs: [cur], cur, go: (...args) => visits.push(args), mark: () => null }
+    const scroll = { scrollTop: 0, querySelector: () => null, scrollTo: opts => returns.push(opts.top) }
+    const draw = () => {
+      const tree = render('NavBar', props).tree
+      const byClass = name => find(tree, n => n.props?.className === name).props
+      byClass('v2-nav').ref.current.querySelector = selector => selector === '.v2-nav-scroll' ? scroll : null
+      return { icon: byClass('v2-brand-btn'), title: byClass('v2-brand-title'), list: byClass('v2-nav-scroll') }
+    }
+    const initial = draw()
+    assert.equal(initial.title['data-hint'], '打开运行概览')
+    initial.icon.onClick()
+    assert.deepEqual(visits, [['overview', 'dashboard']])
+    scroll.scrollTop = 240
+    initial.list.onScroll({ currentTarget: scroll })
+    const down = draw()
+    assert.equal(down.icon['aria-label'], '返回顶部，再点一次打开运行概览')
+    down.title.onClick()
+    assert.deepEqual(returns, [0])
+    assert.equal(visits.length, 1)
+    down.icon.onClick()
+    assert.equal(visits.length, 2)
+    down.list.onWheel()
+    down.icon.onClick()
+    assert.deepEqual(returns, [0, 0])
+    scroll.scrollTop = 0
+    down.list.onScroll({ currentTarget: scroll })
+    assert.equal(draw().icon['aria-label'], '打开运行概览')
   })
 
   test('侧栏等待分组展开，只在当前入口超出视口时滚动导航列表', () => {

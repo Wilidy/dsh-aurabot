@@ -22,7 +22,7 @@ function keyOf(body): SubjectKey {
   return { platform, botId, kind: body.kind, id }
 }
 
-export function registerIdentityRoutes(http, directory: IdentityDirectory) {
+export function registerIdentityRoutes(http, directory: IdentityDirectory, changed?: () => void) {
   http.route('/panel/identities', (req) => {
     if (req.method !== 'GET') return { ok: false, message: '请使用 GET 查询' }
     const q = http.query(req)
@@ -56,6 +56,7 @@ export function registerIdentityRoutes(http, directory: IdentityDirectory) {
         throw new Error('备注最长 128 字')
       await directory.edit(key, body.alias.trim(), body.level)
     } else throw new Error('请选择保存或移除')
+    changed?.()
     return { ok: true }
   })
 }

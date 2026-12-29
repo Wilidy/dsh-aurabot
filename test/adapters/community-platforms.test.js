@@ -1,4 +1,5 @@
 import { gzipSync } from 'node:zlib'
+import undici from 'undici'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { tempV2Dir } from '../helpers/v2-data.js'
@@ -154,10 +155,10 @@ test('IIROSE native room and private messages map to separate targets', async (t
       this.onclose?.()
     }
   }
-  const original = globalThis.WebSocket
-  globalThis.WebSocket = MockSocket
+  const original = undici.WebSocket
+  undici.WebSocket = MockSocket
   t.after(() => {
-    globalThis.WebSocket = original
+    undici.WebSocket = original
   })
   const ctx = {
     instanceId: 'instance',

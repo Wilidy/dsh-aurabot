@@ -1,8 +1,9 @@
+import { commandPolicies } from '../access-policy.ts'
 import { timeZoneId } from '../../support/time/time-zone.ts'
 import { normalizeRanges } from '../../bot/adapter-range.ts'
 import { normalizeAdapterChats } from '../adapter-chat.ts'
 import { LEGACY_SATORI_PLATFORMS } from './satori-platform.ts'
-import { migratePermissions, fileGrants } from '../permissions.ts'
+import { accessRules, migratePermissions, fileGrants } from '../permissions.ts'
 import { proxyOptions } from '../github-mirrors.ts'
 import { normalizeProactiveAccounts } from '../../../chat/proactive-settings.ts'
 import { defaultPatterns, usesPreviousDefaultPatterns } from '../shape/outbound-patterns.ts'
@@ -127,13 +128,13 @@ export function normalize(raw: RawConfig | null | undefined): AurabotConfig {
   c.media = mediaLimits(c.media)
   delete (c.model as Record<string, unknown>).vision
   c.ownerLevel = LEVELS.includes(c.ownerLevel) ? c.ownerLevel : 'full'
+  c.commandPolicies = commandPolicies(raw?.commandPolicies)
+  c.accessRules = accessRules(raw?.accessRules)
   c.permissions = migratePermissions(c.permissions, raw?.permissionVersion)
   c.permissionVersion = DEFAULTS.permissionVersion
   c.delegatedFiles = fileGrants(c.delegatedFiles)
   delete (c as RawConfig).longTasks
   delete (c as RawConfig).forceDelegation
-  if (raw?.delegateAdminHost === true && Number(raw.permissionVersion ?? 0) < 3 &&
-      !c.permissions.level4.includes('harness')) c.permissions.level4.push('harness')
   for (const key of ['delegateAdminHost', 'taskStrategy', 'subagentBackground']) delete (c as RawConfig)[key]
   c.separateTasks = raw?.separateTasks === true
   c.delegatedTaskMinutes = Math.max(1, Math.min(1440, Math.round(Number(c.delegatedTaskMinutes) || 180)))

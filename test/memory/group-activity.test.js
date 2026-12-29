@@ -44,17 +44,20 @@ test('群动态按消息去重、跨午夜、统计去重人数，撤回与掉�
   assert.doesNotMatch(brief('A'), /2条\/2人/)
 })
 
-test('策略在读取时核对来源、目标、账号和分群人格，不向管理员或其他会话展示', () => {
+test('策略在读取时核对来源、目标、账号和分群人格，仅向管理员和主人展示', () => {
   const { choices, cfg, service, account, brief } = setup()
   for (const t of [A, B, C, D, target('unlisted'), target('u', 'private')])
     service.record(t, 'one', '1', 'u', false, t.id + '名称')
   assert.match(brief('B'), /B名称/)
   assert.doesNotMatch(brief(), /unlisted|私密原文|u名称/)
   assert.match(brief('C'), /C名称/)
-  for (const dst of [roomKey(A), roomKey(B), roomKey(target('admin', 'private')), roomKey(target('u', 'private'))]) {
+  for (const dst of [roomKey(A), roomKey(B), roomKey(target('u', 'private'))]) {
     assert.equal(service.brief(dst, 'one', 'fish'), '')
     assert.equal(canReadGroup(cfg, dst, roomKey(D), 'one', 'fish'), false)
   }
+  const admin = roomKey(target('admin', 'private'))
+  assert.match(service.brief(admin, 'one', 'fish'), /B名称/)
+  assert.equal(canReadGroup(cfg, admin, roomKey(D), 'one', 'fish'), true)
   assert.equal(canReadGroup(cfg, owner, roomKey(B), 'one', 'fish'), true)
   assert.equal(canReadGroup(cfg, owner, roomKey(D), 'one', 'fish'), true)
   assert.equal(canReadGroup(cfg, owner, roomKey(D), '', 'fish'), false)

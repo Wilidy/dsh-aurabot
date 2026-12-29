@@ -62,6 +62,9 @@ export function publicConfig(cfg, schemas: PluginFields = new Map()) {
     for (const row of c.ext.voice.instances) row.config = voiceForm(values.get(row.id) ?? {})
   }
   delete c.ownerAuthorization
+  // Scoped permissions are managed through the owner-only policy endpoint.
+  delete c.accessRules
+  delete c.commandPolicies
 
   for (const path of allSecrets()) {
     const p = parentOf(c, path, false)

@@ -6,7 +6,7 @@ import { createSessionBindings } from './session/bindings.ts'
 import { targetForAccount } from '../../../src/core/bot/room.ts'
 import { describeReplyDifferences } from '../../../src/chat/reply/format/platform.ts'
 import { actors, currentInput, participantRank, participants } from './turn/principals.ts'
-import { fullHost, permits, permitsTool } from '../../../src/core/config/permissions.ts'
+import { hasFullAccess, fullHost, permits, permitsTool, featureDecision, toolFeature, features } from '../../../src/core/config/permissions.ts'
 import { access, directHost, mainTool } from './subagent/policy.ts'
 import { sessionKey } from './context/context.ts'
 
@@ -79,12 +79,15 @@ export function createSessionTools({
           const cfg = getConfig()
           return cfg.enabled && cfg.ownerLevel === 'full' && fullHost(cfg) &&
             permits(cfg, 5, 'chat') && permits(cfg, 5, 'tools') && isOwnerRoom(cfg, chat.chatId) &&
-            participantRank(services?.('session-authority'), target, target.id) === 5
+            hasFullAccess(participantRank(services?.('session-authority'), target, target.id))
         },
         get platformTurn() {
           const state = turnState.get(sessionKey(where.sessionId))
           return Boolean(state?.turnToken && !state.directOwner && !state.system)
         },
+        get permissionTarget() { return target },
+        get participantIds() { return participants(turnState.get(sessionKey(where.sessionId))) },
+        get drawingUserId() { return turnState.get(sessionKey(where.sessionId))?.directRequester?.uid },
         get drawingAuthority() {
           const state = turnState.get(sessionKey(where.sessionId))
           const requester = state?.directRequester
@@ -133,10 +136,19 @@ export function createSessionTools({
     const tool = name.startsWith('aura-tool-') ? name.slice('aura-tool-'.length) : name
     const ranks = session.participantRanks
     if (state.directOwner) ranks.push(5)
+    // Loading schemas never executes a plugin. The live loader already filters each action.
+    if (tool === 'load_tools' && cfg.enabled && ranks.length) return
     const requester = tool === 'draw_image' ? session.drawingAuthority : undefined
-    const allowed = requester != null ? permitsTool(cfg, requester, tool) :
-      ranks.length && ranks.every(rank => permitsTool(cfg, rank, tool))
-    if (!cfg.enabled || !allowed) return '本轮请求者没有此操作权限或权限已变更。'
+    if (!cfg.enabled || !ranks.length) return '本轮请求者没有此操作权限或权限已变更。'
+    const ids = session.participantIds
+    const subjects = requester != null ? [{rank:requester, id:session.drawingUserId}] :
+      ranks.map((rank, i) => ({rank, id:ids[i]}))
+    for (const { rank, id } of subjects) {
+      if (permitsTool(cfg, rank, tool, session.permissionTarget, id)) continue
+      const key = toolFeature(tool)
+      const reason = featureDecision(cfg, rank, key, session.permissionTarget, id)
+      return '本轮请求者没有此操作权限或权限已变更。' + features[key] + '未通过' + reason.source + '。'
+    }
   }
   const bindings = createSessionBindings({
     checkChatTool,

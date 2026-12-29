@@ -1,3 +1,4 @@
+import { UpdateNotes } from '../overview/UpdateNotes.tsx'
 import React from '../../core/ui/react.ts'
 import { Button } from '../../openaffectui/ui/Button.tsx'
 import { useState, useEffect } from '../../core/ui/react.ts'
@@ -25,7 +26,7 @@ function RunClock({ start }) {
   </React.Fragment>)}</b></>
 }
 
-function About({ st, openLayoutTour }) {
+function About({ st, openLayoutTour, toast }) {
   const first = React.useRef(null)
   const resources = React.useRef(null)
   React.useLayoutEffect(() => fitAboutScreens(first.current), [])
@@ -193,6 +194,7 @@ function About({ st, openLayoutTour }) {
                   onClick={() => copyText(label, value)}>
                   {label === '框架版本' ? <VersionText value={value} /> : value}
                 </Button>
+                {label === '框架版本' && <UpdateNotes st={st} toast={toast} compact />}
                 {feedback(label) && <span role="status">{feedback(label)}</span>}
               </dd>
             </div>

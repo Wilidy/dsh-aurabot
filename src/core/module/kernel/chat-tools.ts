@@ -4,7 +4,7 @@ import { isSchema } from '../../config/shape/schema.ts'
 import { defineTool, stripAuraToolPrefix, withAuraToolPrefix, type ToolDefinition } from '../../../tools/index.ts'
 import { estimateDefinition, estimateText } from '../../llm/usage/context.ts'
 import type { ModuleRecord } from '../loader.ts'
-import { permits, permitsTool, toolFeature } from '../../config/permissions.ts'
+import { hasFullAccess, permits, permitsTool, toolFeature } from '../../config/permissions.ts'
 
 export const loaderName = withAuraToolPrefix('load_tools')
 const bound = new WeakSet<object>()
@@ -16,7 +16,8 @@ const deferredByLoader = new WeakMap<object, ToolDefinition[]>()
 
 export function deferredChatTools(tools: readonly { name: string }[]): readonly ToolDefinition[] {
   const loader = tools.find(tool => tool.name === loaderName)
-  return (loader && deferredByLoader.get(loader)) ?? []
+  const direct = loader && deferredByLoader.get(loader)
+  return [...(direct ?? []), ...tools.flatMap(tool => tool !== loader ? deferredByLoader.get(tool) ?? [] : [])]
 }
 
 function invalidArgument({ parameters }: ToolDefinition, args: unknown) {
@@ -107,6 +108,7 @@ export function createChatTools(getConfig, collect, note, publish) {
     const read = (only?: ModuleRecord): Entry[] => {
       const cfg = getConfig()
       const participants = where.session?.participantRanks
+      const participantIds = where.session?.participantIds
       const ranks = participants?.length ? participants : [where.session?.authority]
       const collected: Entry[] = collect(
         where,
@@ -120,16 +122,16 @@ export function createChatTools(getConfig, collect, note, publish) {
         ranks[0] == null ||
         (participants?.length === 0 && where.session?.platformTurn === false)
       )
-        return actionEntries(entries, publish)
+        return actionEntries(entries, publish, !!options && where.chat?.kind !== 'system')
       return actionEntries(entries.filter(({ base }) => {
         const name = stripAuraToolPrefix(base)
         const feature = toolFeature(name)
         if (feature === 'drawing') {
           const requester = where.session?.drawingAuthority
-          if (requester != null) return permits(cfg, requester, feature)
+          if (requester != null) return permits(cfg, requester, feature, where.target, where.session.drawingUserId || where.session.userId)
         }
-        return ranks.every(rank => permitsTool(cfg, rank, name))
-      }), publish)
+        return ranks.every((rank, i) => permitsTool(cfg, rank, name, where.target, participantIds?.[i] || where.session?.userId))
+      }), publish, !!options)
     }
     const entries = read()
     if (where.chat?.kind === 'system') return entries.map(({ tool, active }) =>
@@ -177,6 +179,14 @@ export function createChatTools(getConfig, collect, note, publish) {
         },
       }
     }
+    // Historical tool calls can still use a child name. Dispatch through the same live group guard.
+    function aliases(entry: Entry, wrapped: ToolDefinition) {
+      if (!entry.modelBundle || !options) return []
+      return entry.members.map(member => ({
+        ...member.tool,
+        execute: (args, exec) => wrapped.execute({ ...args, actions: stripAuraToolPrefix(member.base) }, exec),
+      }))
+    }
     for (const entry of entries) {
       if (!deferred(entry)) visible.push(guarded(entry, 'resident'))
       else {
@@ -186,7 +196,7 @@ export function createChatTools(getConfig, collect, note, publish) {
       }
     }
     const mayInspect = () => where.level === 'full' && where.target?.type === 'private' && where.session?.platformTurn &&
-      where.session.privateOwner === true && where.session.authority === 5 &&
+      where.session.privateOwner === true && hasFullAccess(where.session.authority) &&
       where.session.participantRanks?.length === 1 && (getConfig().ownerLevel ?? 'full') === 'full' &&
       permits(getConfig(), 5, 'management') && options?.allowTool?.(inspectName) !== false
     if (mayInspect()) {
@@ -225,7 +235,11 @@ export function createChatTools(getConfig, collect, note, publish) {
       const selected = room.selected.get(id)?.names
       const folded = group.filter(entry => !selected?.has(entry.tool.name))
       for (const entry of group)
-        if (selected?.has(entry.tool.name)) visible.push(guarded(entry, 'loaded'))
+        if (selected?.has(entry.tool.name)) {
+          const wrapped = guarded(entry, 'loaded')
+          deferredByLoader.set(wrapped, aliases(entry, wrapped))
+          visible.push(wrapped)
+        }
       if (!folded.length) continue
       const tools = folded.map(e => stripAuraToolPrefix(e.tool.name))
       const shortNames = folded.flatMap(childNames)
@@ -241,14 +255,17 @@ export function createChatTools(getConfig, collect, note, publish) {
         const effect = line(tool.summary) || line(tool.description).split(/[。；\n]/u)[0] || brief || tools[i]
         return tools[i] + '（' + Array.from(effect).slice(0, 32).join('') + '）'
       })
-      const intro = brief && !actions.join('').includes(brief) && brief !== shortNames.join('、') ? brief + ' ' : ''
+      const intro = !folded.some(e => e.modelBundle) && brief && !actions.join('').includes(brief) && brief !== shortNames.join('、') ? brief + ' ' : ''
       catalog.push(id + '：' + intro + actions.join('、'))
       waiting.set(id, folded)
       for (const entry of folded) {
         byName.set(entry.tool.name, entry)
         for (const member of entry.members || []) byName.set(member.tool.name, entry)
         hiddenCost += estimateDefinition(entry.tool)
-        if (options && typeof entry.tool.execute === 'function') direct.push(guarded(entry, 'direct'))
+        if (options && typeof entry.tool.execute === 'function') {
+          const wrapped = guarded(entry, 'direct')
+          direct.push(wrapped, ...aliases(entry, wrapped))
+        }
       }
     }
     const loaded = visible.length - resident

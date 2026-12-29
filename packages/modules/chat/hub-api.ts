@@ -1,3 +1,4 @@
+import { hasFullAccess } from '../../../src/core/config/permissions.ts'
 import { isSharedRoom } from '../../../src/core/bot/room.ts'
 import { cleanOutboundText } from '../../../src/chat/reply/index.ts'
 import { sessionKey } from './context/context.ts'
@@ -87,6 +88,15 @@ export function createHubApi({
     sessionHealth,
     runSubagentTurn,
     subagentFor,
+    trustedTurn(sessionId) {
+      const chatId = chatOfSession(sessionId)
+      if (!chatId) return false
+      const { session } = turnContext({ sessionId, chat: { chatId } })
+      if (!session.platformTurn || !session.userId || session.participantRanks.length !== 1) return false
+      const source = session.sourceMessage(session.messageId)
+      return source?.userId === session.userId && hasFullAccess(source.authority) &&
+        hasFullAccess(session.authority)
+    },
     turnAuthority: (sessionId) =>
       turnContext({ sessionId, chat: { chatId: chatOfSession(sessionId) } }).session.authority,
     turnSendersAllOwner,

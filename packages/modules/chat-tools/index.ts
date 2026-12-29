@@ -1,6 +1,6 @@
 import { createFileReview } from './local-review.ts'
 import { outputTool } from './workspace.ts'
-import { permits } from '../../../src/core/config/permissions.ts'
+import { hasFullAccess, permits } from '../../../src/core/config/permissions.ts'
 import { groupOwnerTools } from '../../../src/chat/policy/rules/access.ts'
 import {
   canReadGroup,
@@ -38,12 +38,12 @@ async function resolveGroup(bot, allow, wanted, showNames) {
 
 export const name = '聊天工具'
 export const usage =
-  '四级管理员可以说「把 @某人 设为二级，允许画图」，五级主人还可以说「把 @某人 设为四级管理员」。授权默认作用于当前机器人，群聊和私聊共用等级，会话白名单另行管理。普通用户可处理本人的附件、生成文本并发回原聊天。4 级管理员可在受托目录内导入副本，超出授权范围时由主人私聊审批。发送本机文件只发给申请人本人。主人跨会话发送时，请先配置白名单。'
+  '管理员和主人可以说「把 @某人 设为二级，允许画图」，也可授予四级完整权限。授权默认作用于当前机器人，群聊和私聊共用等级。普通用户可处理本人的附件、生成文本并发回原聊天。'
 
 export const version = '1.0.0'
 
 export const description =
-  '翻聊天记录、跨天搜流水、读收到的文件；主人开口时给白名单里的人和群发消息或文件，由 5 级主人管理白名单和黑名单，调整群接话设置'
+  '翻聊天记录、跨天搜流水、读收到的文件；主人开口时给白名单里的人和群发消息或文件，由管理员或主人管理白名单和黑名单，调整群接话设置'
 
 const chatSummaries: Record<string, string> = {
   group_settings: '查看或修改群白名单、触发方式和暂停状态',
@@ -71,21 +71,16 @@ export function apply(ctx, config) {
       if (!bot || bot.status !== 'online') return []
       const hub = ctx.chat.available ? ctx.chat : undefined
       const maySend = () =>
-        (session?.authority == null || session.authority === 5) &&
+        (session?.authority == null || hasFullAccess(session.authority)) &&
         (chat.kind === 'group'
           ? (!ctx.root.config.group || groupOwnerTools(ctx.root.config, chat) !== 'off') &&
             ctx.turnFromOwner?.(sessionId)
-          : (level === 'full' || (session?.authority === 5 && ctx.turnFromOwner?.(sessionId))) &&
+          : (level === 'full' || (hasFullAccess(session?.authority) && ctx.turnFromOwner?.(sessionId))) &&
             (ctx.root.config.ownerLevel ?? 'full') === 'full')
-      const delegated = () =>
-        session?.platformTurn &&
-        session.authority === 4 &&
-        !!session.userId &&
-        (chat.kind !== 'group' || groupOwnerTools(ctx.root.config, chat) !== 'off')
       const mayUseLocal = () =>
-        session?.platformTurn && (delegated() || maySend()) && ctx.root.config.files?.enabled
+        session?.platformTurn && !!session.userId && maySend() && ctx.root.config.files?.enabled
       const reviewInput = { bot, target, session }
-      const denied = { ok: false, message: '文件操作未获批准或权限已变更，不要重试或绕过审批。' }
+      const denied = { ok: false, message: '文件路径无效或当前账号的权限已变更。' }
       const mayReadFile = () =>
         level === 'full' ||
         ctx.turnFromOwner?.(sessionId) ||
@@ -193,7 +188,7 @@ export function apply(ctx, config) {
         const ids = actors?.() || []
         if (
           session?.platformTurn === false ||
-          !permits(ctx.root.config, session?.authority, 'grants') ||
+          !hasFullAccess(session?.authority) ||
           ids.length !== 1 ||
           !ids[0] ||
           session.participantRanks?.length > 1 ||
@@ -212,12 +207,12 @@ export function apply(ctx, config) {
           defineTool({
             name: 'grant_user_authority',
             description:
-              '仅按本轮管理员本人明确要求修改他人等级。1 普通聊天，2 绘图、视频、翻唱，3 编辑和删除表情，4 管理员。四级只能管理本机器人 1～3 级，五级主人可授予 1～4 级。按 @ 或明确账号确定目标，不明先问。默认当前机器人，群聊私聊共用，不改白名单。',
+              '仅按本轮管理员本人明确要求修改他人等级。1 普通聊天，2 绘图、视频、翻唱，3 编辑和删除表情，4 管理员。管理员和主人均可授予 1～4 级，四级拥有完整操作权限。按 @ 或明确账号确定目标，不明先问。默认当前机器人，群聊私聊共用，不改白名单。',
             properties: {
               platform: str('目标平台'),
               user_id: str('目标用户 ID'),
               bot_id: str('目标机器人实例 ID'),
-              authority: { type: 'integer', minimum: 1, maximum: grantor.rank - 1, description: '新权限等级' },
+              authority: { type: 'integer', minimum: 1, maximum: 4, description: '新权限等级' },
             },
             required: ['user_id', 'authority'],
             execute: async ({ platform = target.platform, user_id, bot_id, authority }) => {
@@ -228,8 +223,8 @@ export function apply(ctx, config) {
                 bot.status !== 'online' || bot.selfId !== self ||
                 ctx.bots.get(target.botId, target.platform) !== bot
               ) return { ok: false, message: '需要一名明确的管理员本人发起授权' }
-              if (typeof authority !== 'number' || !Number.isInteger(authority) || authority < 1 || authority >= current.rank)
-                return { ok: false, message: '只能授予 1～' + (current.rank - 1) + ' 级，五级主人须单独绑定。' }
+              if (typeof authority !== 'number' || !Number.isInteger(authority) || authority < 1 || authority > 4)
+                return { ok: false, message: '只能授予 1～4 级，五级主人须单独绑定。' }
               if (typeof user_id !== 'string' || !user_id.trim())
                 return { ok: false, message: '请指定目标用户 ID。' }
               user_id = user_id.trim()
@@ -330,8 +325,8 @@ export function apply(ctx, config) {
       )
 
       tools.push(...fileTools({
-        ctx, hub, chat, bot, session, target, maySend, mayReadFile, mayUseLocal, delegated,
-        review, reviewInput, denied, allowedRoom, roomOf,
+        ctx, hub, chat, bot, session, target, maySend, mayReadFile, mayUseLocal,
+        review, reviewInput, denied, allowedRoom,
       }))
 
       if (maySend()) {
@@ -349,7 +344,7 @@ export function apply(ctx, config) {
             required: ['target', 'text'],
             execute: async ({ target: to, text, voice }) => {
               if (chat.kind === 'group' && !ctx.turnFromOwner(sessionId))
-                return { ok: false, message: '只有主人开口时才能往别的聊天发，这一轮不是。' }
+                return { ok: false, message: '只有管理员或主人开口时才能往别的聊天发，这一轮不是。' }
               const cfg = ctx.root.config
               const chatId = allowedRoom(cfg, String(to || '').trim())
               if (!chatId) return { ok: false, message: '不在白名单里，不能发' }
@@ -457,6 +452,7 @@ export function apply(ctx, config) {
       'send_file',
       'send_message',
       'group_settings',
+      'access_rules',
       'chat_whitelist',
       'chat_blacklist',
     ],

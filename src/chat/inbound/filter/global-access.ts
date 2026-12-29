@@ -1,4 +1,4 @@
-import { isSandboxAccount } from '../../../core/config/owners.ts'
+import { isSandboxAccount, trustedPrivateUser } from '../../../core/config/owners.ts'
 
 export interface InboundRule {
   platform: string
@@ -9,7 +9,7 @@ export interface InboundRule {
 }
 
 export interface InboundAccess {
-  allBots?: Array<{ platform: string; botId: string }>
+  allBots?: Array<{ platform: string; botId: string; only?: 'group' | 'private' }>
   platformLimits?: Array<{
     platform: string
     limitGroups: boolean
@@ -41,7 +41,7 @@ type Incoming = { type: string; channelId: string; userId: string }
 
 export function createInboundFilter(read: () => InboundAccess | undefined, allowLevelZero = () => false) {
   const membership = (bot: Actor, message: Incoming) =>
-    listMembership(read() ?? defaultInboundAccess, bot, message)
+    effectiveMembership(read() ?? defaultInboundAccess, bot, message)
   const accepts = (bot: Actor, message: Incoming) => membership(bot, message) === 'whitelisted'
   const filter = (session: Incoming & { bot?: Actor; platform?: string; botId?: string; authority?: number }) => {
     if (!session || (session.authority === 0 && !allowLevelZero())) return false
@@ -51,7 +51,7 @@ export function createInboundFilter(read: () => InboundAccess | undefined, allow
   return Object.freeze(Object.assign(filter, { membership, accepts }))
 }
 
-function identifier(value: unknown): value is string {
+export function identifier(value: unknown): value is string {
   return (
     typeof value === 'string' &&
     Boolean(value.trim()) &&
@@ -72,7 +72,8 @@ export function validInboundAccess(value: unknown): value is InboundAccess {
     (gate.allBots === undefined ||
       (Array.isArray(gate.allBots) &&
         gate.allBots.every(
-          (row) => row && identifier(row.platform) && row.platform !== '*' && identifier(row.botId),
+          (row) => row && identifier(row.platform) && row.platform !== '*' && identifier(row.botId) &&
+            (row.only === undefined || row.only === 'private' || row.only === 'group'),
         ) &&
         new Set(gate.allBots.map((row) => JSON.stringify([row.platform, row.botId]))).size ===
           gate.allBots.length)) &&
@@ -125,7 +126,15 @@ export function acceptsInbound(
   bot: Actor,
   message: Incoming,
 ): boolean {
-  return listMembership(gate ?? defaultInboundAccess, bot, message) === 'whitelisted'
+  return effectiveMembership(gate ?? defaultInboundAccess, bot, message) === 'whitelisted'
+}
+
+// Keep listMembership free of directory lookups: it is also used to resolve a user's rank.
+function effectiveMembership(gate: InboundAccess, bot: Actor, message: Incoming) {
+  const status = listMembership(gate, bot, message)
+  if (status === 'ordinary' && message.type === 'private' &&
+      trustedPrivateUser(bot.platform, bot.id, message.userId)) return 'whitelisted'
+  return status
 }
 
 export function listMembership(
@@ -157,7 +166,8 @@ export function listMembership(
   if (includeWholeBot && isSandboxAccount(bot.platform, bot.id)) return 'whitelisted'
   if (
     includeWholeBot &&
-    gate.allBots?.some((row) => row.platform === bot.platform && row.botId === bot.id)
+    gate.allBots?.some((row) => row.platform === bot.platform && row.botId === bot.id &&
+      (!row.only || row.only === (message.type === 'private' ? 'private' : 'group')))
   )
     return 'whitelisted'
   const listedHere =

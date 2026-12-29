@@ -61,6 +61,11 @@ export function startOneBotHeartbeat(
 
   async function tick() {
     if (stopped) return
+    // A healthy HTTP endpoint does not imply that the event socket is still open.
+    if (!client.isConnected()) {
+      client.reconnect('OneBot 事件连接已关闭')
+      return
+    }
     const started = Date.now()
     const reason = await probe().catch(() => '网关心跳请求失败或超时')
     if (stopped) return

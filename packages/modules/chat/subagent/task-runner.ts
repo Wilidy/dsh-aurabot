@@ -3,7 +3,7 @@ import { originalToolName } from '../../../../src/tools/instance.ts'
 import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { permitsTool, toolFeature } from '../../../../src/core/config/permissions.ts'
+import { hasFullAccess, permitsTool, toolFeature } from '../../../../src/core/config/permissions.ts'
 import { targetForAccount } from '../../../../src/core/bot/room.ts'
 import { deferredChatTools } from '../../../../src/core/module/kernel/chat-tools.ts'
 import { stripAuraToolPrefix } from '../../../../src/tools/index.ts'
@@ -115,7 +115,7 @@ export function createTaskRunner({
     if (!service()?.startActivation || service().getProvider?.('spawn')?.continuable !== true)
       throw Error('宿主不支持独立子会话，未启动任务，请检查 DSH 子智能体服务')
     if (!goal.trim() || goal.length > 6000) throw Error('请提供不超过 6000 字的任务和验收标准')
-    if (filename && (accessMode !== 'workspace' || !/^[\p{L}\p{N}_ -]{1,80}\.(txt|md|csv)$/iu.test(filename) ||
+    if (filename && (!cfg.files?.enabled || !/^[\p{L}\p{N}_ -]{1,80}\.(txt|md|csv)$/iu.test(filename) ||
         /^(con|prn|aux|nul|com\d|lpt\d) *\./i.test(filename))) throw Error('工作区仅可新建 txt、md 或 csv 文件')
     const activeJobs = [...jobs.values()].filter(active)
     if (activeJobs.length >= 12 || activeJobs.filter(t => t.room === room && t.user === user).length >= 3)
@@ -144,13 +144,14 @@ export function createTaskRunner({
       const current = getConfig()
       name = originalToolName(name)
       const tool = stripAuraToolPrefix(name)
-      if (!permitsTool(current, rank, tool)) return false
+      const destination = targetForAccount(room, botOf())
+      if (!permitsTool(current, rank, tool, destination, user)) return false
       if (tool === 'load_tools') return true
       if (tool.startsWith('browser_')) return t.scope === 'host' && workerTool(name)
       const target = targetForAccount(room, botOf())
       if (!target || rankOf(target, user) < rank) return false
       return !/^(?:task(?:_|$)|send_|autotelic_|set_user_bot$|search_chatlog$|chat_history$|subagent)/.test(tool) &&
-        ['tools', 'web', 'drawing', 'media', 'attachments', 'outputs'].includes(toolFeature(tool))
+        ['tools', 'web', 'drawing', 'video', 'cover', 'attachments', 'outputs'].includes(toolFeature(tool))
     }
     const visible = (name: string) => {
       if (!active(t) || !eligible(t)) return false
@@ -161,6 +162,7 @@ export function createTaskRunner({
     }
     const removeGuard = guardChild(t.child, {
       chatId: room,
+      trusted: () => hasFullAccess(t.rank) && active(t) && eligible(t),
       visible,
       allow(name, args, host) {
         if (!visible(name)) return false

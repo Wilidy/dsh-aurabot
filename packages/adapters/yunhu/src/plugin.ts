@@ -388,7 +388,7 @@ export async function apply(ctx: PluginContext, cfg) {
             (_, ready) => ready(),
             (raw) =>
               dispatch(JSON.parse(typeof raw === 'string' ? raw : Buffer.from(raw).toString())),
-            () => runtime.statusChanged?.(),
+            reason => runtime.statusChanged?.(reason),
           )
         }
         return bot

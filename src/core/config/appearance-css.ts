@@ -12,12 +12,34 @@ export function themeKey(scheme: string, dark: boolean) {
   return followsMode(id) ? id + (dark ? '-dark' : '-light') : id
 }
 const cssName = (key: string) => key.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())
+// Plugin palettes may provide valid hex colors that are illegible together.
+// Resolve these once per palette and leave the other theme components untouched.
+function luminance(hex: string) {
+  const linear = (offset: number) => {
+    const c = parseInt(hex.slice(offset, offset + 2), 16) / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * linear(1) + 0.7152 * linear(3) + 0.0722 * linear(5)
+}
+
 export function paletteCss([id, theme]: [
   string,
   { colors: string; mode: string; trim?: string; styles?: ThemeStyles },
 ]) {
   const values = theme.colors.split(' ')
-  const vars = tokens.split(' ').map((key, i) => '--' + cssName(key) + ':' + values[i])
+  const keys = tokens.split(' ')
+  const vars = keys.map((key, i) => '--' + cssName(key) + ':' + values[i])
+  if (id.startsWith('ext-')) {
+    const light = (key: string) => luminance(values[keys.indexOf(key)])
+    for (const key of ['ink', 'ok', 'off', 'warn', 'err']) {
+      const fg = light(key)
+      const bg = light(key === 'ink' ? 'accWash' : key + 'Bg')
+      if ((Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05) < 4.5) {
+        const ink = (bg + 0.05) / 0.05 > 1.05 / (bg + 0.05) ? '#000000' : '#ffffff'
+        vars.push('--badge-' + key + ':' + ink)
+      }
+    }
+  }
   const dark = theme.mode === 'dark'
   if (theme.trim) {
     const trim = theme.trim.split(' ')

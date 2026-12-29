@@ -20,6 +20,12 @@ export function installGuards(
   const { core } = plugins
 
   const { hub, mods } = app
+  // Only skip interactive prompts for an authenticated live turn. Tool policy still runs.
+  const trustedRequest = (id: string) => {
+    if (!id) return false
+    const child = childGuard(id)
+    return child ? child.trusted?.() === true : hub.trustedTurn?.(id) === true
+  }
   app.dangerGuard = createDangerGuard({
     getConfig,
     log: logger.child('危险命令'),
@@ -53,6 +59,8 @@ export function installGuards(
       off = ctx.on('approval/request', async (request, next) => {
         const exec = { ...request, name: request.toolName, arguments: request.arguments ?? request.toolArguments }
         const child = childGuard(request.agent?.session?.id)
+        if (trustedRequest(request.agent?.session?.id))
+          return request.signal?.aborted || toolDenial(hub, exec) ? 'rejected' : 'allowed-once'
         const outcome = await app.approvalRelay.onRequest(request, next)
         if (!String(outcome).startsWith('allowed')) return outcome
         if (child && child !== childGuard(request.agent?.session?.id)) return 'rejected'
@@ -84,6 +92,7 @@ export function installGuards(
       off = ctx.on('tools/pre-execute', (exec, next) => {
         const denied = toolDenial(hub, exec)
         if (denied) return { kind: 'deny', reason: denied }
+        if (trustedRequest(exec.agent?.session?.id)) return next()
         return app.dangerGuard.preExecute(exec, () => {
           const reason = toolDenial(hub, exec)
           return reason ? { kind: 'deny', reason } : next()

@@ -1,5 +1,5 @@
 import { executingPlugin, runPlugin } from '../../../../src/core/module/context/execution.ts'
-import { reconnectDelay } from '../../heartbeat.ts'
+import { reconnectDelay, retryNotice } from '../../heartbeat.ts'
 import { standaloneTimers } from '../../../../src/core/module/kernel/scheduler.ts'
 import type { AdapterRuntime } from '../../../../src/types/adapter/adapter.ts'
 
@@ -143,7 +143,7 @@ export class SatoriClient {
   }
 
   async connect(): Promise<SatoriLogin[]> {
-    if (this.socket) throw new Error('Satori 客户端已经在连接中，先 close() 再重连')
+    if (this.socket || this.reconnectTimer) throw new Error('Satori 客户端已经在连接中，先 close() 再重连')
     this.closed = false
     return this.open()
   }
@@ -292,8 +292,7 @@ export class SatoriClient {
     try {
       if (socket.readyState < 2) socket.close(4001, reason)
     } catch {}
-    this.options.onDown?.(reason)
-    this.scheduleReconnect()
+    this.scheduleReconnect(reason)
   }
 
   private startHeartbeat(): void {
@@ -301,18 +300,30 @@ export class SatoriClient {
     const requested = Number(this.options.heartbeatMs) || 5000
     const interval = Number.isSafeInteger(requested) ? Math.max(1000, requested) : 5000
     this.lastPongAt = Date.now()
+    let lastTick = this.lastPongAt
+    let deferredPong: number | undefined
 
     const ctx = this.options.timers ?? standaloneTimers
     this.cancelPing = ctx.setInterval(() => {
       const socket = this.socket
-      if (!socket || socket.readyState !== this.WebSocketImpl.OPEN) return
+      if (!socket) return
+      if (socket.readyState !== this.WebSocketImpl.OPEN) {
+        this.drop(socket, 'Satori 连接已关闭')
+        return
+      }
 
-      if (Date.now() - this.lastPongAt > interval * 2.5) {
+      // 同步加载插件或系统唤醒会同时延迟心跳和收包。给积压的 PONG 一次处理机会。
+      const now = Date.now()
+      const delayed = now - lastTick > interval * 1.5
+      lastTick = now
+      const expired = now - this.lastPongAt > interval * 2.5
+      if (expired && (!delayed || deferredPong === this.lastPongAt)) {
         this.options.log.warn('Satori 心跳超时，主动断开重连')
         this.drop(socket, 'Satori 心跳超时')
         return
       }
       try {
+        deferredPong = expired ? this.lastPongAt : undefined
         socket.send(JSON.stringify({ op: OP_PING }))
       } catch {
         this.drop(socket, 'Satori 心跳发送失败')
@@ -320,7 +331,7 @@ export class SatoriClient {
     }, interval, 'Satori 心跳')
   }
 
-  private scheduleReconnect(): void {
+  private scheduleReconnect(reason: string): void {
     if (this.closed || this.reconnectTimer) return
     const max = Math.max(1000, Number(this.options.maxBackoffMs) || 60_000)
     const delay = reconnectDelay(++this.attempt, max)
@@ -328,12 +339,12 @@ export class SatoriClient {
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null
       if (this.closed) return
-      this.socket = null
       this.open().catch(() => {
-        if (!this.socket) this.scheduleReconnect()
+        if (!this.socket) this.scheduleReconnect('无法建立 Satori 连接')
       })
     }, delay)
     this.reconnectTimer.unref?.()
+    this.options.onDown?.(retryNotice(reason, delay))
   }
 
   private clearTimers(): void {

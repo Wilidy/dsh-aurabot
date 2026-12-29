@@ -5,9 +5,9 @@ export const navSections = [
     tabs: ['manage', 'connect', 'security', 'database', 'backup'],
   },
   {
-    id: 'nav:extensions', label: '会话与扩展',
+    id: 'nav:extensions', label: '会话与人格',
     icon: 'M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-6 4V5a1 1 0 0 1 1-1zM9 10.5h6M12 7.5v6',
-    tabs: ['character', 'access', 'market', 'modules'],
+    tabs: ['character', 'access'],
   },
   {
     id: 'canvas-root', label: '插件配置',

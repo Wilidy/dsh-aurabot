@@ -1,3 +1,5 @@
+import { Dialog } from '../../affectui/Dialog.tsx'
+import updateStyles from './updates.css'
 import { FrameworkUpdate, SourceUpgrade, useFrameworkInstall } from '../../core/ui/FrameworkUpdate.tsx'
 import React from '../../core/ui/react.ts'
 import { confirmAction } from '../../core/ui/dialog.ts'
@@ -6,10 +8,11 @@ import { get, panelGet } from '../../core/api/api.ts'
 import { Btn, FlowNumber, VersionText } from '../../core/ui/ui.ts'
 
 export function UpdateNotes(props) {
-  return useUpdateNotes(props)
+  return useUpdateNotes(props, true, props.compact)
 }
 
-export function useUpdateNotes({ st, toast }, visible = true) {
+export function useUpdateNotes({ st, toast }, visible = true, compact = false) {
+  const [open, setOpen] = useState(false)
   const [hidden, setHidden] = useState('')
   const [upd, setUpd] = useState(null)
   const [notes, setNotes] = useState(null)
@@ -85,7 +88,7 @@ export function useUpdateNotes({ st, toast }, visible = true) {
     setNotes(null)
   }
   if (!visible) return null
-  return (
+  const details = (
     <Fragment>
       {!!checkingSince && !update.task && <FrameworkUpdate update={update} checkingSince={checkingSince} />}
       {!checkingSince && <div className="release-headline" role="status" data-new={showUpdate || undefined}>
@@ -104,7 +107,7 @@ export function useUpdateNotes({ st, toast }, visible = true) {
           <div style={{ whiteSpace: 'pre-wrap', marginTop: 6 }}>{notes}</div>
         </div>
       ) : null}
-      {upd ? (
+      {upd && (!compact || (!checking && (showUpdate || upd.message || (source && !upd.ok)))) ? (
         <div className="release-info">
           {showUpdate && (upd.count || upd.changes?.length || upd.releases) ? (
             <details className="release-changes"><summary>更新内容</summary>
@@ -122,13 +125,11 @@ export function useUpdateNotes({ st, toast }, visible = true) {
           ) : null}
           <div className="ab-flex ab-version-actions">
             {upd.message && <span style={{ visibility: checking ? 'hidden' : undefined }}>{upd.message}</span>}
-            <Btn
-              small
-              disabled={checking || installing || installed}
-              onClick={() => refresh(true)}
-            >
-              {checking ? '检查中…' : '检查更新'}
-            </Btn>
+            {!compact && (
+              <Btn small disabled={checking || installing || installed} onClick={() => refresh(true)}>
+                {checking ? '检查中…' : '检查更新'}
+              </Btn>
+            )}
             {showUpdate && (
               <Btn small kind="ghost" disabled={checking || installing} onClick={ignore}>
                 忽略此版本
@@ -151,5 +152,20 @@ export function useUpdateNotes({ st, toast }, visible = true) {
       {update.task && <FrameworkUpdate update={update} />}
       <small className="current-release">当前版本 <VersionText value={upd?.current || st.version} />{upd?.currentCommit && ' · ' + upd.currentCommit.slice(0, 8)}</small>
     </Fragment>
+  )
+  if (!compact) return <><style>{updateStyles}</style>{details}</>
+  return (
+    <span>
+      <style>{updateStyles}</style>
+      <Btn small kind={showUpdate ? 'primary' : 'ghost'} onClick={() => {
+        setOpen(true)
+        if (!showUpdate && !checking) void refresh(true)
+      }}>
+        {installing ? '正在安装…' : showUpdate ? '有新版本' : '检查更新'}
+      </Btn>
+      {open && <Dialog open title="版本更新" width={520} closeLabel="关闭" onOpenChange={setOpen}>
+        <div className="version-summary about-update">{details}</div>
+      </Dialog>}
+    </span>
   )
 }

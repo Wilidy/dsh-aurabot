@@ -1,3 +1,4 @@
+import { hasFullAccess } from '../../../src/core/config/permissions.ts'
 import { createMessageMedia } from './media/context.ts'
 import { createTurnQueue } from './turn/queue.ts'
 import { targetForAccount } from '../../../src/core/bot/room.ts'
@@ -164,10 +165,10 @@ export function createHubDelivery({
       if (!authority) return isOwner(cfg, userId, where)
       return Boolean(
         target &&
-          authority.read(
+          hasFullAccess(authority.read(
             { platform: target.platform, botId: target.botId },
             { type: target.type, channelId: target.id, userId },
-          ) === 5,
+          )),
       )
     },
     sessionKey,

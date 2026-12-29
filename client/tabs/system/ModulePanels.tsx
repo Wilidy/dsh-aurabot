@@ -9,8 +9,11 @@ import React, { useState, useEffect, useRef } from '../../core/ui/react.ts'
 import { get, panelGet, post } from '../../core/api/api.ts'
 import { copy } from '../../core/ui/format.ts'
 import { pluginSettingsTab } from '../../core/nav.ts'
-import { Btn, Card, Pending, RetryNotice, Switch, cx } from '../../core/ui/ui.ts'
-import { DEVELOPMENT_GUIDE } from './PluginMarket.tsx'
+import { Btn, Card, Pending, RetryNotice, Seg, Switch, cx } from '../../core/ui/ui.ts'
+import { PersonaMarket } from './PersonaMarket.tsx'
+import { ScriptMarket } from './ScriptMarket.tsx'
+import { marketRoutes } from '../../core/console-view.ts'
+import { DEVELOPMENT_GUIDE, PluginMarket } from './PluginMarket.tsx'
 
 const MOD_STATE = (m) => {
   if (m.safeSkipped) return { cls: 'dim', text: '安全模式，没加载' }
@@ -28,11 +31,11 @@ const MOD_STATE = (m) => {
                 ? '服务测试失败'
                 : '服务待验证',
         }
-  if (m.running === 'user' && m.builtin) return { cls: 'mine', text: '用的是你的版本' }
-  if (m.running === 'user') return { cls: 'mine', text: '在跑' }
+  if (m.running === 'user' && m.builtin) return { cls: 'ok', text: '用的是你的版本' }
+  if (m.running === 'user') return { cls: 'ok', text: '在跑' }
   if (m.running === 'builtin' && m.fallback)
     return { cls: 'warn', text: '你的版本没加载成功，先用内置的' }
-  if (m.running === 'builtin') return { cls: '', text: '在跑' }
+  if (m.running === 'builtin') return { cls: 'ok', text: '在跑' }
   return { cls: 'err', text: m.error ? '没加载成功' : '没在跑' }
 }
 
@@ -129,6 +132,34 @@ function ModuleRow({ m, st, toast, reload, go, canvas, rename, removeConfigurati
   )
 }
 
+export function Market(props) {
+  const section = props.initialMarketSection ?? 'modules'
+  const tabs = [
+    { value: 'modules', label: '插件市场' },
+    { value: 'scripts', label: '脚本市场' },
+    { value: 'personas', label: '人格市场' },
+    { value: 'dependencies', label: '依赖管理' },
+  ]
+  return (
+    <div className="ab-grid ab-market">
+      <div className="ab-page-tabs">
+        <Seg sliding tabs={{ label: '市场切换', id: 'market' }} value={section} options={tabs} onChange={value => props.go(marketRoutes[value])} />
+      </div>
+      <div role="tabpanel" id={'market-panel-' + section} aria-labelledby={'market-tab-' + section}>
+        {section === 'dependencies' ? (
+          <Modules {...props} />
+        ) : section === 'personas' ? (
+          <PersonaMarket toast={props.toast} reload={props.reload} go={props.go} />
+        ) : section === 'scripts' ? (
+          <ScriptMarket st={props.st} toast={props.toast} reload={props.reload} go={props.go} />
+        ) : (
+          <PluginMarket {...props} />
+        )}
+      </div>
+    </div>
+  )
+}
+
 function Modules({ st, toast, reload, go, canvas, rename, removeConfiguration }) {
   const [data, setData] = useState(null)
   const request = useRef(0)
@@ -192,11 +223,6 @@ function Modules({ st, toast, reload, go, canvas, rename, removeConfiguration })
       <Card
         className="ab-wide-options"
         title="依赖管理"
-        right={
-          <Btn small onClick={() => go('market')}>
-            逛模块市场
-          </Btn>
-        }
       >
         <div className="ab-module-directory">
           <code className="ab-small">{data.dir}</code>
@@ -253,5 +279,5 @@ function Modules({ st, toast, reload, go, canvas, rename, removeConfiguration })
 
 export { MOD_STATE, ModuleRow, CATEGORY_LABEL, marketCategories, Modules }
 
-export { CAP_LABEL, capText, marketTimeOf, sortMarketModules, Market } from './PluginMarket.tsx'
+export { CAP_LABEL, capText, marketTimeOf, sortMarketModules } from './PluginMarket.tsx'
 export { ExtPanel, ExtPage } from './ExtensionPage.tsx'

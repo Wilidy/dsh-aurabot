@@ -6,6 +6,7 @@ import type {
 } from '../../../../../src/types/adapter/adapter.ts'
 import type { BotLike } from '../../../../../src/types/adapter/bot.ts'
 import { AccessTokenProvider } from './common/access-token.ts'
+import { retryNotice } from '../../../heartbeat.ts'
 import { QQGateway, type GatewaySocket } from './common/gateway.ts'
 import { QQOpenApi } from './common/openapi.ts'
 import { QQOfficialBot } from './bot.ts'
@@ -77,9 +78,11 @@ export function createQQOfficialBotSpec(defaults: QQOfficialBotSpecOptions = {})
         token: () => token.get(),
         socketFactory: config.socketFactory,
         log: runtime.log,
-        onDown(reason) {
-          bot.markOffline(reason)
-          runtime.statusChanged?.(reason)
+        invalidateToken: () => token.invalidate(),
+        onDown(reason, retryMs) {
+          const detail = retryMs ? retryNotice(reason, retryMs) : reason
+          bot.markOffline(detail)
+          runtime.statusChanged?.(detail)
         },
         onDispatch: (type, data, sn) => {
           if (type === 'READY') {

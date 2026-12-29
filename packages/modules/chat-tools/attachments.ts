@@ -1,6 +1,6 @@
 import { rm, writeFile } from 'node:fs/promises'
 import { taskDirectory } from './workspace.ts'
-import { permits } from '../../../src/core/config/permissions.ts'
+import { hasFullAccess, permits } from '../../../src/core/config/permissions.ts'
 import { join } from 'node:path'
 import { workspaceDirOf } from '../../../src/core/config/workspace.ts'
 import { maxBytes, pcmAudio, readAudio } from '../../../src/core/message/media/audio-input.ts'
@@ -131,13 +131,13 @@ export function attachmentTools(ctx, { bot, hub, chat, target, session, environm
         if (send && !bot.supports?.('file', target.type))
           return { ok: false, message: '当前会话不支持发送文件' }
         const cached = asset && ctx.assets?.list(chat.chatId, '', '', undefined, String(asset)).find(row => row.id === asset &&
-          ['file', 'voice', 'video'].includes(row.kind) && (session.authority === 5 || row.uid === user))
+          ['file', 'voice', 'video'].includes(row.kind) && (hasFullAccess(session.authority) || row.uid === user))
         const file = asset ? cached && {
           name: cached.name || (cached.kind === 'voice' ? '语音' : 'video.mp4'),
           size: cached.size, kind: cached.kind, userId: cached.uid,
         } : items().findLast(
           (f) =>
-            f.kind !== 'forward' && (session.authority === 5 || f.userId === user) && (!name || f.name === name),
+            f.kind !== 'forward' && (hasFullAccess(session.authority) || f.userId === user) && (!name || f.name === name),
         )
         if (!file) return { ok: false, message: '当前聊天没有可用的对应附件，请重新发送' }
         const cfg = ctx.root.config

@@ -45,6 +45,8 @@ export class AccessTokenProvider {
     if (!appId || !clientSecret) throw new Error('QQ 适配器要填 appId 和 clientSecret')
     const fetchImpl = this.options.fetchImpl ?? fetch
     const response = await fetchImpl(this.options.endpoint ?? DEFAULT_ENDPOINT, {
+      // A stalled shared request must not block every subsequent gateway login.
+      signal: AbortSignal.timeout(15_000),
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ appId, clientSecret }),

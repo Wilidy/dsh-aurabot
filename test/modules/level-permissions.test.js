@@ -1,15 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { normalize } from '../../src/core/config/index.ts'
-import { isOwnerOf, ownerId } from '../../src/core/config/owners.ts'
+import { isOwnerOf, ownerId, setOwnerBots, isOwnerRoom } from '../../src/core/config/owners.ts'
 import { participantRank } from '../../packages/modules/chat/turn/principals.ts'
 import { createInboundFilter } from '../../src/chat/inbound/filter/global-access.ts'
-import { admitsLevelZero, permits, fullHost, normalizePermissions } from '../../src/core/config/permissions.ts'
+import { features, admitsLevelZero, permits, fullHost, normalizePermissions } from '../../src/core/config/permissions.ts'
 import { createContributions } from '../../src/core/module/kernel/contributions.ts'
 import { levelFor } from '../../src/chat/policy/rules/access.ts'
-import { createFileReview } from '../../packages/modules/chat-tools/local-review.ts'
+import { createFileReview, checkedSource } from '../../packages/modules/chat-tools/local-review.ts'
 import { outputTool } from '../../packages/modules/chat-tools/workspace.ts'
-import { mkdtemp, writeFile, mkdir, link, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, writeFile, link, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -23,7 +23,7 @@ test('等级默认值、空选、自定义授权及所有者身份', () => {
   assert.equal(isOwnerOf(cfg, '4', 'qq', 'bot'), false)
   assert.equal(
     levelFor(cfg, { kind: 'private', userId: '4', chatId: 'private:4#qq/bot' }),
-    'social',
+    'full',
   )
   for (let rank = 0; rank <= 5; rank++) {
     for (const [name, min] of Object.entries({
@@ -31,14 +31,15 @@ test('等级默认值、空选、自定义授权及所有者身份', () => {
       attachments: 1,
       outputs: 1,
       drawing: 2,
-      media: 2,
+      video: 2,
+      cover: 2,
       grants: 4,
       localRead: 4,
       localWrite: 4,
       localSend: 4,
       delegation: 4,
-      harness: 5,
-      relay: 5,
+      harness: 4,
+      relay: 4,
     }))
       assert.equal(permits(cfg, rank, name), rank >= min, name + ' ' + rank)
   }
@@ -56,8 +57,9 @@ test('等级默认值、空选、自定义授权及所有者身份', () => {
   assert.equal(permits({ permissions: { level6: ['chat'] } }, 6, 'chat'), false)
   assert.deepEqual(permissions.level1, [])
   assert.deepEqual(permissions.level2, ['web', 'localRead'])
-  assert.deepEqual(permissions.level4, ['harness'])
-  assert.equal(fullHost({ permissions }), false)
+  assert.deepEqual(permissions.level4, Object.keys(features))
+  assert.deepEqual(permissions.level5, permissions.level4)
+  assert.equal(fullHost({ permissions }), true)
   assert.deepEqual(normalize({ permissions }).permissions, permissions)
 })
 
@@ -90,13 +92,13 @@ test('零级聊天权限仍受白名单和显式封禁限制，撤销后立即�
 
 test('一级可单独开放创作，旧默认二级升级后可单独撤销视频和翻唱', () => {
   const old = normalizePermissions()
-  old.level2 = old.level2.filter((key) => key !== 'media')
+  old.level2 = old.level2.filter((key) => key !== 'video' && key !== 'cover')
   const updated = normalize({ permissions: old })
   assert.ok(permits(updated, 2, 'media'))
   updated.permissions.level2 = old.level2
   assert.equal(permits(normalize(updated), 2, 'media'), false)
   assert.equal(permits(normalize({ permissions: { level2: ['chat'] } }), 2, 'media'), false)
-  for (const key of ['drawing', 'media']) {
+  for (const key of ['drawing', 'video', 'cover']) {
     assert.equal(permits({ permissions: { level1: [key] } }, 1, key), true)
     assert.ok(normalizePermissions({ level1: [key] }).level1.includes(key))
   }
@@ -171,96 +173,58 @@ test('分级开关同时限制工具概览、已展开工具和指令调用，�
   assert.ok(list().length)
 })
 
-test('审批绑定当前机器人、主人私聊、申请人及本次操作，撤权和卸载立即失效', async () => {
+test('管理员和主人按当前机器人直接操作文件，撤权、切换账号与卸载立即失效', async t => {
   const target = { platform: 'qq', botId: 'bot', id: '4', type: 'private' }
   const session = { userId: '4', authority: 4, platformTurn: true }
   const config = normalize({ owners })
-  let answer, dispose, note
-  const bot = {
-    platform: 'qq',
-    id: 'bot',
-    selfId: '123',
-    status: 'online',
-    sendPrivateMessage: (id, msg) => {
-      assert.equal(id, '5')
-      note = msg.attrs.content
-    },
-  }
+  const bot = { selfId: '123', status: 'online', sendPrivateMessage: assert.fail }
+  let dispose
   const review = createFileReview({
-    root: { config },
-    bots: { get: () => bot },
-    middleware: (fn) => (answer = fn),
-    on: (_, fn) => (dispose = fn),
+    root: { config }, bots: { get: () => bot }, on: (_, fn) => (dispose = fn),
   })
-  const ask = () => review({ bot, target, session }, 'localWrite', process.cwd() + '/a.txt', 'new')
-  const reply = (over = {}) =>
-    answer(
-      {
-        content:
-          '同意文件 ' + note.match(/同意文件 ([\da-f]+)/)[1] + ' ' + process.cwd() + '/a.txt',
-        target: { ...target, id: '5' },
-        userId: '5',
-        bot,
-        authority: 5,
-        send: () => {},
-        ...over,
-      },
-      () => false,
-    )
-  const first = ask()
-  await Promise.resolve()
-  assert.match(note, /new/)
-  assert.equal(await reply({ authority: 4 }), false)
-  assert.equal(await reply({ target: { ...target, type: 'group' } }), false)
-  assert.equal(await reply({ bot: { ...bot, selfId: 'different' } }), true)
-  assert.equal(await reply(), true)
-  const valid = await first
+  const file = join(tmpdir(), 'note.txt')
+  const ask = (operation = 'localWrite') => review({ bot, target, session }, operation, file)
+  const valid = await ask()
   assert.ok(valid())
-  assert.equal(await reply(), true)
-  const second = ask()
-  await Promise.resolve()
-  config.permissions.level4 = []
+  for (const operation of ['localRead', 'localSend']) assert.ok((await ask(operation))())
+  session.authority = 3
   assert.equal(valid(), false)
-  await reply()
-  assert.equal(await second, undefined)
-  config.permissions = normalizePermissions()
-  const last = ask()
-  await Promise.resolve()
+  assert.equal(await ask(), undefined)
+  session.authority = 4
+  bot.selfId = 'other'
+  assert.equal(valid(), false)
+  bot.selfId = '123'
+  target.botId = 'other'
+  assert.equal(await ask(), undefined)
+  target.botId = 'bot'
+  session.authority = 5
+  target.id = session.userId = '5'
+  const ownerValid = await ask()
+  assert.ok(ownerValid())
   dispose()
-  assert.equal(await last, undefined)
+  assert.equal(ownerValid(), false)
+  const dir = await mkdtemp(join(tmpdir(), 'aura-links-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const path = join(dir, 'note.txt')
+  await writeFile(path, 'note')
+  await link(path, join(dir, 'link.txt'))
+  await assert.rejects(checkedSource(path), /链接/)
 })
 
-test('受托目录精确限定账号、范围和操作，文件链接与同名前缀目录不能获得许可', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'aura-grants-'))
-  t.after(() => rm(dir, { recursive: true, force: true }))
-  const directory = join(dir, 'work')
-  await mkdir(directory)
-  const file = join(directory, 'case.txt')
-  await writeFile(file, 'ok')
-  const target = { platform: 'qq', botId: 'bot', id: '4', type: 'private' }
-  const session = { userId: '4', authority: 4, platformTurn: true }
-  const config = normalize({
-    owners,
-    approvalViaChat: false,
-    delegatedFiles: [{ platform: 'qq', botId: 'bot', userId: '4', directory, send: false }],
-  })
-  const bot = { platform: 'qq', id: 'bot', selfId: '123', status: 'online' }
-  const review = createFileReview({ root: { config }, bots: { get: () => bot } })
-  const ask = (op, path = file) => review({ bot, target, session }, op, path)
-  const valid = await ask('localRead')
-  assert.ok(valid())
-  assert.equal(await ask('localSend'), undefined)
-  assert.equal(await ask('localWrite'), undefined)
-  assert.equal(await ask('localRead', join(dir, 'work2', 'case.txt')), undefined)
-  session.userId = 'other'
-  assert.equal(await ask('localRead'), undefined)
-  session.userId = '4'
-  config.delegatedFiles[0].send = true
-  assert.ok((await ask('localSend'))())
-  await link(file, join(dir, 'linked.txt'))
-  assert.equal(await ask('localRead'), undefined)
-  config.delegatedFiles = []
-  assert.equal(valid(), false)
+test('目录授权按平台和机器人生效，撤权即时生效，不修改主人的收件地址', t => {
+  const cfg = normalize({ owners })
+  let rank = 4
+  t.after(setOwnerBots(() => [], undefined, (platform, bot, id) =>
+    platform === 'qq' && bot === 'bot' && id === 'guest' ? rank : 1))
+  const filter = createInboundFilter(() => cfg.inboundAccess)
+  const source = { type: 'private', userId: 'guest', channelId: 'guest', platform: 'qq', botId: 'bot' }
+  assert.equal(filter(source), true)
+  assert.equal(filter({ ...source, botId: 'other' }), false)
+  assert.equal(isOwnerRoom(cfg, 'private:guest#qq/bot'), true)
+  assert.equal(ownerId(cfg), '5')
+  rank = 3
+  assert.equal(filter(source), false)
+  assert.equal(isOwnerRoom(cfg, 'private:guest#qq/bot'), false)
 })
 
 test('普通用户只能创建任务内的新文本并发回原会话，无法指定目录或覆盖同名文件', async (t) => {

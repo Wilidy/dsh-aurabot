@@ -232,9 +232,35 @@ test('空档案只装入框架预设，按分组添加、删除本地配置，�
     assert.equal(after.length, remaining)
     assert.ok(!after.some((row) => row.id === item.id))
   }
+  const marketSettings = async () => {
+    const current = await tree()
+    const result = await call('/modules/tree/edit', {
+      revision: current.revision,
+      change: { type: 'instance', moduleId: probe.id, groupId: root, reuse: true },
+    })
+    assert.ok(result.ok, result.message)
+    const rows = result.instances.filter(row => row.moduleId === probe.id)
+    return { rows, target: rows.find(row => row.id === result.created) }
+  }
+  const existing = await marketSettings()
+  assert.equal(existing.rows.length, 2)
+  assert.equal(existing.target.instance, '')
+  assert.equal(existing.target.groupId, groupId)
   await remove(probe.id, 1)
+  const onlyCopy = await marketSettings()
+  assert.equal(onlyCopy.rows.length, 1)
+  assert.equal(onlyCopy.target.instance, copy.id)
   assert.equal(loadConfig().ext[probe.id].instances.length, 1)
   await remove(probe.id)
+  const added = await marketSettings()
+  assert.equal(added.target.groupId, root)
+  assert.equal(added.rows.length, 1)
+  const repeated = await marketSettings()
+  assert.equal(repeated.rows.length, 1)
+  assert.equal(repeated.target.id, added.target.id)
+  await call('/modules/instance/remove', {
+    id: probe.id, uuid: added.target.id, instance: added.target.instance, revision: (await tree()).revision,
+  })
   await remove('voice')
   const set = async (modules) => {
     const change = await call('/save', { modules, chat: { maxInputWaitSec: 1 } })
@@ -265,13 +291,16 @@ test('空档案只装入框架预设，按分组添加、删除本地配置，�
   assert.equal(fake.variables.get('aurabot_persona')(), '')
   let state
   await wait(async () => (state = await call('/sandbox/status')).connected)
+  // 各阶段会重载插件，避免复用上一个阶段的空闲 HTTP 连接。发送失败不能自动重发。
+  const headers = { connection: 'close', 'content-type': 'application/json' }
   const send = async (text) => {
     const res = await fetch(state.url + '/_sandbox/send', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers,
       body: JSON.stringify({ kind: 'private', userId: '10001', userName: 'A', text }),
     })
     assert.ok(res.ok)
+    assert.equal((await res.json()).ok, true)
   }
   await send('没有人格')
   await wait(() => seen.length)
@@ -287,7 +316,7 @@ test('空档案只装入框架预设，按分组添加、删除本地配置，�
   }
   await send('普通问答')
   const messages = async () =>
-    JSON.stringify((await (await fetch(state.url + '/_sandbox/state')).json()).messages)
+    JSON.stringify((await (await fetch(state.url + '/_sandbox/state', { headers })).json()).messages)
   await wait(async () => (await messages()).includes('单次回答'))
   assert.equal(requests.at(-1).messages.length, 1)
   await set({ llm: { enabled: false }, chat: { enabled: true } })

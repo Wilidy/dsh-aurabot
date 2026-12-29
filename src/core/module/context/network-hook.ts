@@ -40,6 +40,21 @@ function currentPolicy() {
   return { signals, dispatcher: policy?.dispatcher }
 }
 
+// Both native sockets and adapters that need protocol-level ping must use the
+// owning plugin's dispatcher, cancellation scope and event context.
+export function withSocketPolicy<T extends WebSocket>(create: (dispatcher?: Dispatcher) => T): T {
+  const policy = currentPolicy()
+  if (!policy) return create()
+  const signal = AbortSignal.any(policy.signals)
+  signal.throwIfAborted()
+  const ws = runPlugin(undefined, () => create(policy.dispatcher))
+  const dispatch = AsyncLocalStorage.bind(ws.dispatchEvent)
+  Object.defineProperty(ws, 'dispatchEvent', { configurable: true, writable: true, value: dispatch })
+  const off = addAbortListener(signal, () => ws.close())
+  ws.addEventListener('close', () => off[Symbol.dispose](), { once: true })
+  return ws
+}
+
 function acceptsDispatcher(Socket: typeof WebSocket) {
   const probe = new Error()
   try {
@@ -75,24 +90,15 @@ function wrapNetwork() {
   })
   const socket = new Proxy(Socket, {
     construct(target, args, newTarget) {
-      const policy = currentPolicy()
-      if (!policy) return Reflect.construct(target, args, newTarget)
-      const signal = AbortSignal.any(policy.signals)
-      signal.throwIfAborted()
-      if (policy.dispatcher) {
+      return withSocketPolicy(dispatcher => {
+        if (!dispatcher) return Reflect.construct(target, args, newTarget)
         supported ??= acceptsDispatcher(target)
         if (!supported) throw Error('当前 Node WebSocket 不支持指定代理，已阻止直连')
         const [url, protocols] = args
         const options = protocols && typeof protocols === 'object' && !(Symbol.iterator in protocols)
           ? protocols : { protocols: protocols ?? [] }
-        args = [url, { ...options, dispatcher: policy.dispatcher }]
-      }
-      const ws = runPlugin(undefined, () => Reflect.construct(target, args, newTarget)) as WebSocket
-      const dispatch = AsyncLocalStorage.bind(ws.dispatchEvent)
-      Object.defineProperty(ws, 'dispatchEvent', { configurable: true, writable: true, value: dispatch })
-      const off = addAbortListener(signal, () => ws.close())
-      ws.addEventListener('close', () => off[Symbol.dispose](), { once: true })
-      return ws
+        return Reflect.construct(target, [url, { ...options, dispatcher }], newTarget)
+      })
     },
   })
   globalThis.fetch = fetch

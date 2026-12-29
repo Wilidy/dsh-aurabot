@@ -49,7 +49,7 @@ test('按 DSH 继承工具规则切换主会话的可见工具，混合发言时
   }
 })
 
-test('旧任务策略失效，沙盒主人委派权限可独立撤销', async t => {
+test('旧任务策略失效，沙盒主人始终可委派，仍支持任务分离', async t => {
   const old = process.env.AURABOT_DATA_DIR
   const root = tempV2Dir(join(tmpdir(), 'task-strategy-'))
   process.env.AURABOT_DATA_DIR = root
@@ -110,7 +110,7 @@ test('旧任务策略失效，沙盒主人委派权限可独立撤销', async t 
     assert.equal(response.status, 200)
     await wait(async () => (await (await fetch(url + '/_sandbox/state')).json()).messages
       .filter(m => m.direction === 'out').length > n)
-    assert.deepEqual(checks[n].slice(0, 3), [delegation, direct, true], mode + JSON.stringify(checks))
-    if (delegation) assert.equal(checks[n][3], true)
+    assert.deepEqual(checks[n].slice(0, 3), [true, direct, true], mode + JSON.stringify(checks))
+    assert.equal(checks[n][3], true)
   }
 })

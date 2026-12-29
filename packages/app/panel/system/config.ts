@@ -77,7 +77,7 @@ export function registerConfigRoutes({
     const assistant = Object.hasOwn(body, '_assistantRevision')
     if (assistant && (Object.hasOwn(body.modules ?? {}, 'filter') || Object.hasOwn(body.ext ?? {}, 'filter')))
       return saveEnvelope({ ok: false, message: '分组过滤器仅可在 WebUI 中设置。' })
-    for (const key of ['delegateAdminHost', 'subagentBackground', 'taskStrategy', 'permissionVersion']) delete body[key]
+    for (const key of ['commandPolicies', 'accessRules', 'delegateAdminHost', 'subagentBackground', 'taskStrategy', 'permissionVersion']) delete body[key]
     for (const key of ['permissions', 'delegatedFiles', 'timeZone']) {
       if (!Object.hasOwn(body, key)) continue
       if (isDeepStrictEqual(body[key], getConfig()[key])) delete body[key]

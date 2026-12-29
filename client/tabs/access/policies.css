@@ -1,0 +1,17 @@
+.ab-policy-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));align-items:start;gap:10px}
+.ab-policy-subject {min-width:0}
+.ab-policy-subject .ab-input {width:100%}
+.ab-policy-choices {display:grid;gap:4px;max-height:180px;overflow:auto;margin-top:6px}
+.ab-policy-choices button {white-space:normal;text-align:left;overflow-wrap:anywhere}
+.ab-policy-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:4px;margin-block:12px}
+.ab-policy-options label {padding:8px;border-radius:9px;overflow-wrap:anywhere;cursor:pointer}
+.ab-policy-options label:has(input:checked) {background:var(--acc-soft)}
+.ab-policy-options input {accent-color:var(--acc);margin-inline-end:7px}
+.ab-policy-scroll {max-height:300px;overflow:auto}
+.ab-policy-report {overflow-wrap:anywhere;margin-block:12px}
+.ab-policy-report>div {display:grid;grid-template-columns:minmax(6em,1fr) auto minmax(6em,1.5fr);align-items:center;padding-block:7px;border-top:1px solid var(--rim);gap:10px}
+.ab-policy-report small,.ab-policy-options small {color:var(--sub)}
+.ab-policy-report b[data-ok=true] {color:var(--ok)}
+.ab-policy-report b[data-ok=false] {color:var(--err,currentColor)}
+.ab-policy-report p {font-size:.92em}
+.ab-policy-fields~details summary {cursor:pointer;padding-block:8px;overflow-wrap:anywhere}

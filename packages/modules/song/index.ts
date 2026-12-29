@@ -113,7 +113,7 @@ export function apply(ctx) {
       platform: target.platform,
       botId: target.botId,
     })
-    if (!permits(ctx.root.config, authority, 'media')) return false
+    if (!permits(ctx.root.config, authority, 'cover', target, userId)) return false
     if (!settings().ownerOnly || authority >= 4) return true
     return canDelegate(ctx.root.config, { type: target.type, userId, bot, authority }, 'sing')
   }
@@ -163,9 +163,9 @@ export function apply(ctx) {
     .action(async ({ session, rawArgs: args }) => {
       const input = parseSingRequest(args)
       if (input.error || !input.song) return session.send(input.error || '请输入歌名')
-      if (session.authority === 1 && !permits(ctx.root.config, 1, 'media')) return session.send(creationNotice('翻唱'))
+      if (session.authority === 1 && !permits(ctx.root.config, 1, 'cover', session.target, session.userId)) return session.send(creationNotice('翻唱'))
       const permitted = () =>
-        permits(ctx.root.config, session.authority, 'media') && canSing(session.target, session.userId)
+        permits(ctx.root.config, session.authority, 'cover', session.target, session.userId) && canSing(session.target, session.userId)
       if (!permitted()) return session.send('当前等级或插件设置未允许翻唱，请联系主人检查权限。')
       const result = request(input, session.target, permitted, session.userId)
       return session.send(result.message)

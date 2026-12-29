@@ -1,7 +1,10 @@
+import type { CommandPolicy } from './access-policy.ts'
 import type { Owner } from './owners.ts'
-import { normalizePermissions, type Permissions, type FileGrant } from './permissions.ts'
+import { normalizePermissions, type AccessRule, type Permissions, type FileGrant } from './permissions.ts'
 
 export interface GlobalConfig {
+  commandPolicies: CommandPolicy[]
+  accessRules: AccessRule[]
   permissionVersion: number
   permissions: Permissions
   delegatedFiles: FileGrant[]
@@ -15,7 +18,9 @@ export interface GlobalConfig {
 }
 
 export const GLOBAL_CONFIG_DEFAULTS: GlobalConfig = {
-  permissionVersion: 3,
+  commandPolicies: [],
+  accessRules: [],
+  permissionVersion: 4,
   permissions: normalizePermissions(),
   delegatedFiles: [],
   commandPrefixes: [null, '/'],

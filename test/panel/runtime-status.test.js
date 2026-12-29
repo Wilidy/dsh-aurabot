@@ -4,7 +4,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { registerBootstrap } from '../../packages/app/panel/system/bootstrap.ts'
-import { issueEnvironment } from '../../client/shell/environment.ts'
+import { hostUptime, issueEnvironment } from '../../client/shell/environment.ts'
+
+test('宿主运行时间按整分钟、小时和天进位', () => {
+  assert.equal(hostUptime(45), '45 秒')
+  assert.equal(hostUptime(3599), '59 分钟')
+  assert.equal(hostUptime(3600), '1 小时')
+  assert.equal(hostUptime(402 * 60), '6 小时 42 分钟')
+  assert.equal(hostUptime(86400), '1 天')
+  assert.equal(hostUptime(86400 + 402 * 60), '1 天 6 小时 42 分钟')
+})
 
 function machineSnapshot() {
   const routes = new Map()

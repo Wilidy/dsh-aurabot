@@ -1,5 +1,7 @@
-import { setInterval as interval } from 'node:timers/promises'
-import { reconnectDelay } from './heartbeat.ts'
+import { channel } from 'node:diagnostics_channel'
+import undici, { ping } from 'undici'
+import { withSocketPolicy } from '../../src/core/module/context/network-hook.ts'
+import { reconnectDelay, retryNotice } from './heartbeat.ts'
 import { isAbsolute, extname } from 'node:path'
 import { realpath, stat } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -122,114 +124,148 @@ export class MessagingBot extends Bot {
   }
 }
 
+export class SubscriptionRejected extends Error {
+  readonly temporary: boolean
+  constructor(reason: string, temporary = false) {
+    super(reason)
+    this.temporary = temporary
+  }
+}
+
+const pong = channel('undici:websocket:pong')
+
 export async function subscribe(
   signal: AbortSignal,
   bot: MessagingBot,
   url: () => string,
   opened: (ws: WebSocket, ready: () => void) => void,
   message: (data: any, ready: () => void) => void,
-  status: () => void,
-  timeout = 20000,
-  retryLimit = 60000,
-  heartbeat?: (ws: WebSocket) => void,
-  initialNodes = 1,
-  handshakeTimeout = timeout,
-  heartbeatInterval = 5000,
+  status: (reason?: string) => void,
+  options: {
+    timeout?: number
+    retryLimit?: number
+    heartbeat?: (ws: WebSocket) => void
+    initialNodes?: number
+    handshakeTimeout?: number
+    heartbeatInterval?: number
+  } = {},
 ) {
-  let socket: WebSocket
-  let stopped = false
+  const { timeout = 20000, handshakeTimeout = timeout, heartbeatInterval = 5000 } = options
+  let initialNodes = options.initialNodes ?? 1
+  let socket: WebSocket | undefined
   let established = false
   let retry: ReturnType<typeof setTimeout>
   let attempts = 0
-  const stop = () => {
-    stopped = true
-    clearTimeout(retry)
-    socket?.close()
-  }
+  let release: (() => void) | undefined
   signal.throwIfAborted()
-  signal.addEventListener('abort', stop, { once: true })
   await new Promise<void>((resolve, reject) => {
+    function stop() {
+      clearTimeout(retry)
+      release?.()
+      bot.status = 'offline'
+      if (!established) reject(signal.reason)
+    }
+    signal.addEventListener('abort', stop, { once: true })
+
+    function failed(reason: string, permanent = false) {
+      if (signal.aborted) return
+      if (!established && !permanent && --initialNodes > 0) return connect()
+      if (!established || permanent) {
+        signal.removeEventListener('abort', stop)
+        bot.status = 'error'
+        status(reason)
+        reject(Error(reason))
+        return
+      }
+      bot.status = 'offline'
+      const delay = reconnectDelay(++attempts, options.retryLimit)
+      retry = setTimeout(connect, delay)
+      retry.unref?.()
+      status(retryNotice(reason, delay))
+    }
+
     function connect() {
-      if (stopped) return
+      if (signal.aborted) return
       let ws: WebSocket
       try {
-        ws = socket = new WebSocket(url())
-      } catch (error) {
-        if (established) retry = setTimeout(connect, reconnectDelay(++attempts, retryLimit))
-        else {
-          signal.removeEventListener('abort', stop)
-          reject(error)
-        }
+        const endpoint = url()
+        ws = socket = withSocketPolicy(dispatcher => new undici.WebSocket(endpoint, { dispatcher }))
+      } catch {
+        failed('无法建立 WebSocket 连接')
         return
       }
       ws.binaryType = 'arraybuffer'
       let active = false
-      let reason: string
-      let timer = setTimeout(() => ws.close(), handshakeTimeout)
-      const beat = new AbortController()
-      async function keepAlive() {
-        try {
-          for await (const _ of interval(heartbeatInterval, undefined, { signal: beat.signal })) {
-            if (active && ws.readyState === 1) heartbeat(ws)
-          }
-        } catch {
-          if (!beat.signal.aborted) ws.close()
-        }
+      let missed = 0
+      let timer = setTimeout(() => drop('WebSocket 握手超时'), handshakeTimeout)
+      const onPong = (event: { websocket?: WebSocket }) => {
+        if (event.websocket !== ws || socket !== ws) return
+        missed = 0
+        attempts = 0
       }
-      if (heartbeat) void keepAlive()
+      release = () => {
+        socket = undefined
+        release = undefined
+        clearTimeout(timer)
+        pong.unsubscribe(onPong)
+        try { ws.close() } catch {}
+      }
+      function drop(reason: string, permanent = false) {
+        if (socket !== ws) return
+        release()
+        failed(reason, permanent)
+      }
+      function tick() {
+        if (socket !== ws) return
+        if (ws.readyState !== 1) return drop('WebSocket 连接已关闭')
+        if (missed >= 2) return drop('WebSocket 心跳超时')
+        try {
+          missed++
+          ping(ws)
+          options.heartbeat?.(ws)
+        } catch {
+          return drop('WebSocket 心跳发送失败')
+        }
+        if (socket === ws) timer = setTimeout(tick, heartbeatInterval)
+      }
       const ready = () => {
-        if (active || stopped || socket !== ws) return
+        if (active || socket !== ws) return
         clearTimeout(timer)
         active = established = true
-        attempts = 0
+        if (heartbeatInterval > 0) {
+          pong.subscribe(onPong)
+          timer = setTimeout(tick, heartbeatInterval)
+        } else attempts = 0
         bot.status = 'online'
         status()
         resolve()
       }
       ws.onopen = () => {
-        if (stopped || socket !== ws) return
+        if (socket !== ws) return
         clearTimeout(timer)
-        timer = setTimeout(() => ws.close(), timeout)
+        timer = setTimeout(() => drop('平台登录超时'), timeout)
         try {
           opened(ws, ready)
         } catch {
-          ws.close()
+          drop('平台登录请求发送失败')
         }
       }
-      ws.onmessage = (e) => {
-        if (!stopped && socket === ws)
-          try {
-            message(e.data, ready)
-          } catch (error) {
-            reason = error instanceof Error ? error.message : '平台消息解码失败'
-            ws.close()
-          }
-      }
-      ws.onerror = () => ws.close()
-      ws.onclose = () => {
-        if (beat.signal.aborted) return
-        clearTimeout(timer)
-        beat.abort()
-        bot.status = reason ? 'error' : 'offline'
-        status()
-        if (!established && !reason && !stopped && --initialNodes > 0) {
-          connect()
-          return
-        }
-        if (!established) {
-          signal.removeEventListener('abort', stop)
-          reject(Error(reason || bot.platform + ' 连接或登录失败'))
-          return
-        }
-        if (!stopped && (!reason || active)) {
-          retry = setTimeout(connect, reconnectDelay(++attempts, retryLimit))
+      ws.onmessage = (event) => {
+        if (socket !== ws) return
+        try {
+          message(event.data, ready)
+        } catch (error) {
+          if (error instanceof SubscriptionRejected) drop(error.message, !established || !error.temporary)
+          else drop('平台消息解码或登录失败')
         }
       }
+      ws.onerror = () => drop('WebSocket 连接异常')
+      ws.onclose = event => drop('WebSocket 已断开' + (event?.code ? '（' + event.code + '）' : ''))
     }
     connect()
   })
   return (data: string | Uint8Array) => {
-    if (socket.readyState !== 1 || bot.status !== 'online') throw Error('机器人未连接')
+    if (socket?.readyState !== 1 || bot.status !== 'online') throw Error('机器人未连接')
     socket.send(data)
   }
 }

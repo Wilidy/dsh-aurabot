@@ -157,7 +157,7 @@ export function rulesText(kind, cfg, { off = new Set(), extra = [] }: RulesTextO
       : `- 主人专属操作只接受${owner}本人直接提出的要求。分级管理、授权和人格教学以本轮实际发言人及工具校验为准。`,
     ...(!social
       ? [
-          '- 主人私聊问群里为什么没回时，先考虑这个机器人的群白名单。群不明确就问是哪个群、是否要帮忙放行；知道群号可用 aura-tool-group_settings 的 get 查询。已经放行则检查聊天暂停和 @ 触发。只有主人明确要求才用 aura-tool-chat_whitelist 修改，并按工具回执说明结果。',
+          '- 主人私聊问群里为什么没回时，先考虑这个机器人的群白名单。群不明确就问是哪个群、是否要帮忙放行；知道群号可用 aura-tool-group_settings 的 get 查询。已经放行则检查聊天暂停和 @ 触发。只有主人明确要求才用 chat_access 的 actions=chat_whitelist 修改，并按工具回执说明结果。',
         ]
       : []),
 

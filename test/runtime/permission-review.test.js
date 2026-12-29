@@ -9,7 +9,7 @@ import { createFakeDsh } from '../helpers/fake-dsh.js'
 import { startMockOneBot } from '../helpers/mock-onebot.js'
 import { cleanupDir } from '../helpers/cleanup.js'
 
-test('OneBot 管理员逐次审批，主人拒绝或撤权后不能修改原件', async (t) => {
+test('OneBot 四级管理员无需另列白名单或审批即可修改原件，旧权限表不降级', async (t) => {
   const dir = tempV2Dir(join(tmpdir(), 'aurabot-role-'))
   const old = process.env.AURABOT_DATA_DIR
   process.env.AURABOT_DATA_DIR = dir
@@ -20,10 +20,14 @@ test('OneBot 管理员逐次审批，主人拒绝或撤权后不能修改原件'
     bot = '20000002'
   const mock = await startMockOneBot({ selfId: bot })
   const replies = []
+  const decisions = []
+  let approval
   let sendFile = false
   const fake = createFakeDsh({
-    brain: async ({ callTool, toolNames }) => {
+    brain: async ({ callTool, toolNames, sessionId }) => {
       const name = sendFile ? 'aura-tool-send_file' : 'aura-tool-edit_local_text'
+      const request = { agent: { session: { id: sessionId } }, toolName: name }
+      decisions.push(await approval(request, async () => 'rejected'))
       replies.push(
         toolNames.includes(name)
           ? await callTool(name, sendFile ? { file } : { file, content: 'after' })
@@ -32,6 +36,11 @@ test('OneBot 管理员逐次审批，主人拒绝或撤权后不能修改原件'
       return '<message>本轮结束</message>'
     },
   })
+  const on = fake.ctx.on.bind(fake.ctx)
+  fake.ctx.on = (event, handler) => {
+    if (event === 'approval/request') approval = handler
+    return on(event, handler)
+  }
   t.after(async () => {
     await fake.dispose()
     await mock.close()
@@ -51,11 +60,11 @@ test('OneBot 管理员逐次审批，主人拒绝或撤权后不能修改原件'
       ],
       inboundAccess: {
         limitPrivate: true,
-        privateUsers: [owner, admin].map((id) => ({ ...scope, id })),
+        privateUsers: [owner].map((id) => ({ ...scope, id })),
       },
       chat: { maxInputWaitSec: 1 },
       voice: { enabled: false },
-      files: { enabled: true, maxMB: 1, dirs: [] },
+      files: { enabled: true, maxMB: 1, dirs: [dir] },
       ext: {
         'adapter-onebot': {
           httpEnabled: true,
@@ -102,36 +111,19 @@ test('OneBot 管理员逐次审批，主人拒绝或撤权后不能修改原件'
   }
   const messages = (id) =>
     mock.sent('send_private_msg').filter((c) => String(c.params.user_id) === id)
-  const code = (n) =>
-    JSON.stringify(messages(owner)[n]?.params.message ?? '').match(/同意文件 ([a-f\d]{12})/)?.[1]
   send(admin, '帮我修改文件')
-  const first = await wait(() => code(0))
-  assert.ok(!JSON.stringify(messages(owner)).includes(dir.split(/[\\/]/).at(-2)))
-  assert.equal(replies.length, 0)
-  assert.equal(readFileSync(file, 'utf8'), 'before')
-  send(owner, '拒绝文件 ' + first)
   await wait(() => messages(admin).length)
-  assert.equal(replies[0].ok, false)
-  assert.equal(readFileSync(file, 'utf8'), 'before')
-  send(admin, '再试一次')
-  const second = await wait(() => code(2))
-  send(owner, '同意文件 ' + second + ' ' + file)
-  await wait(() => messages(admin).length >= 2)
-  assert.equal(replies[1].ok, true)
+  assert.deepEqual(decisions, ['allowed-once'])
+  assert.equal(replies[0].ok, true, JSON.stringify(replies[0]))
   assert.equal(readFileSync(file, 'utf8'), 'after')
+  assert.equal(messages(owner).length, 0)
   assert.equal((await call('/save', patch)).ok, true)
-  send(admin, '修改第三次')
-  await wait(() => replies.length >= 3)
-  assert.equal(replies[2].missing, true)
-  assert.equal(replies[2].toolNames.includes('aura-tool-send_message'), false)
-  assert.equal(messages(owner).length, 4)
-  await wait(() => messages(admin).length >= 3)
-  const delegatedFiles = [{ ...scope, userId: admin, directory: dir, send: true }]
-  assert.equal((await call('/save', { delegatedFiles })).ok, true)
+  assert.ok(app.getConfig().permissions.level4.includes('localWrite'))
   sendFile = true
-  send(admin, '把刚才的文件私发给我')
-  await wait(() => replies.length === 4)
-  assert.equal(replies[3].ok, true, JSON.stringify(replies[3]))
+  send(admin, '把刚才的文件发给我')
+  await wait(() => replies.length === 2)
+  assert.deepEqual(decisions, ['allowed-once', 'allowed-once'])
+  assert.equal(replies[1].ok, true, JSON.stringify(replies[1]))
   assert.ok(messages(admin).some((row) => row.params.message.some((el) => el.type === 'file')))
-  assert.equal(messages(owner).length, 4)
+  assert.equal(messages(owner).length, 0)
 })

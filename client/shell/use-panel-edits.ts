@@ -4,6 +4,7 @@ import { askDialog, confirmAction } from '../core/ui/dialog.ts'
 import { useState, useEffect, useRef, useCallback, useMemo } from '../core/ui/react.ts'
 import { bustPanelGet, clone, copySecretFlags, maskSecretFields, post } from '../core/api/api.ts'
 import { getPath, ptrToDots, setPath } from '../core/ui/format.ts'
+import { preparingOneBots, type Preparation } from './onebot-preparation.ts'
 import { usePanelData } from './use-panel-data.ts'
 
 function useFieldSpotlight() {
@@ -62,6 +63,7 @@ export function usePanelEdits(data: ReturnType<typeof usePanelData>, toast) {
     reload, loadConfigDraft,
   } = data
   const { spotlight, triggerFieldSpotlight } = useFieldSpotlight()
+  const [preparation, setPreparation] = useState(null as Preparation | null)
   const [saveConflict, setSaveConflict] = useState('')
   const saveRef = useRef(null)
   const pageEdits = usePageEdits()
@@ -151,7 +153,13 @@ export function usePanelEdits(data: ReturnType<typeof usePanelData>, toast) {
       }
     }
     bustPanelGet('/panel/config')
+    const targets = body.ext ? preparingOneBots(baseline, rest, st.modules?.find(m => m.id === 'adapter-onebot')) : []
+    if (targets.length) setPreparation({ targets, saved: false })
     const r = await post('/save', body)
+    if (targets.length) {
+      const saved = r.ok !== false && (!bootRef.current || !r.bootId || r.bootId === bootRef.current.bootId)
+      setPreparation(current => current && saved ? { targets, saved: true } : null)
+    }
     if (r.ok === false) {
       if (typeof r.message === 'string' && r.message.indexOf('连不上插件') === 0) {
         toast('保存结果未知：已重新读取插件当前配置，请核对后再决定是否重试。', 'err')
@@ -299,5 +307,6 @@ export function usePanelEdits(data: ReturnType<typeof usePanelData>, toast) {
   return {
     spotlight, triggerFieldSpotlight, pageEdits, configDirty, dirty, setD, discardDraft,
     saveConflict, savedAt, savingPage, savingRef, save, quickToggle,
+    preparation, closePreparation: () => setPreparation(null),
   }
 }

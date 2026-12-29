@@ -251,7 +251,24 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark {--ab-deep:#9cc4f5;--ab-sea:#
 }
 @media (min-width:761px){.ab-pm-back {display: none}}
 .ab-memory-entry .ab-flex {margin-top: 5px}
-.ab-badge {font-size: 10.5px;padding: 0 6px;border-radius: 999px;background: var(--ab-sea);color: #fff;font-weight: 500}
+.ab-badge {
+  display: inline-block;
+  vertical-align: middle;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: max(11px, .75em);
+  font-weight: 600;
+  line-height: 1.5;
+  background: var(--acc-wash);
+  color: var(--badge-ink, var(--ink));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent);
+}
+.ab-badge.ok {background: var(--ok-bg);color: var(--badge-ok, var(--ok))}
+.ab-badge.dim {background: var(--off-bg);color: var(--badge-off, var(--off))}
+.ab-badge.warn {background: var(--warn-bg);color: var(--badge-warn, var(--warn))}
+.ab-badge.err {background: var(--err-bg);color: var(--badge-err, var(--err))}
 .ab-psecs {display: flex;flex-direction: column;gap: 10px;margin-top: 12px}
 .ab-psec {--c:var(--ab-sea);position: relative;overflow: hidden;border: 1px solid var(--ab-line);border-radius: 14px;background: var(--ab-card);background: radial-gradient(120% 140% at 0 0,color-mix(in srgb,var(--c) 7%,transparent),transparent 46%),var(--ab-card);transition: border-color 100ms,box-shadow 100ms}
 .ab-psec:before {content: "";position: absolute;left: 0;top: 14px;bottom: 14px;width: 3px;border-radius: 0 3px 3px 0;background: var(--c);background: linear-gradient(180deg,var(--c),color-mix(in srgb,var(--c) 18%,transparent))}
@@ -464,10 +481,6 @@ body[data-ds-dark-theme] .ab-root,.ab-root.ab-dark {--ab-shadow:0 1px 2px rgba(0
 .ab-install-dl b {font-size: 18px;font-variant-numeric: tabular-nums}
 @media (max-width:640px){.ab-install-steps .st span {display: none}}
 @media (max-width:640px){.ab-row .ab-label {flex: none}.ab-row .ab-label small {max-width: none}}
-.ab-badge.dim {background: var(--ab-card-2);color: var(--ab-sub);border: 1px solid var(--ab-line)}
-.ab-badge.warn {background: rgba(191,135,0,.14);color: #9a6700;border: 1px solid rgba(191,135,0,.3)}
-.ab-badge.err {background: rgba(207,34,46,.1);color: var(--ab-err);border: 1px solid rgba(207,34,46,.3)}
-.ab-badge.mine {background: var(--ab-deep)}
 .ab-mod {display: flex;gap: 12px;align-items: flex-start;padding: 12px 0;border-top: 1px solid var(--ab-line)}
 .ab-mod:first-child {border-top: 0}
 .ab-mod .main {flex: 1;min-width: 0}

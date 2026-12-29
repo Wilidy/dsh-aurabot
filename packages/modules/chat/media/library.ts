@@ -1,3 +1,4 @@
+import { targetOfRoom } from '../../../../src/core/bot/room.ts'
 import { defineTool, int, str } from '../../../../src/tools/index.ts'
 import { imageToolBlock } from '../../../../src/core/message/media/img.ts'
 import { permits } from '../../../../src/core/config/permissions.ts'
@@ -32,7 +33,7 @@ export function mediaLibrary({ currentMedia, getConfig, botOf, store, dsh }) {
       async execute({ action, id, mid, uid, before }) {
         const ctx = resolve()
         const allowed = () => ctx && !ctx.review && resolve()?.user === ctx.user &&
-          permits(getConfig(), ctx.rank, 'tools')
+          permits(getConfig(), ctx.rank, 'tools', targetOfRoom(ctx.room), ctx.user)
         if (!allowed()) throw Error('当前轮次不能读取媒体')
         if (action === 'list') {
           const rows = list(ctx.room, String(mid || ''), String(uid || ''), Number(before) || undefined)

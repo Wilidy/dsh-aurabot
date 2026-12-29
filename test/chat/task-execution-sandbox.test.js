@@ -40,7 +40,7 @@ async function exercise(t, timed) {
       const worker = { spec, guard, disposed: false }
       children.push(worker)
       const result = (async () => {
-        if (spec.prompt[0].text.includes(goal) && guard.allow('write')) {
+        if (children.length > 1 && spec.prompt[0].text.includes(goal) && guard.allow('write')) {
           writeFileSync(join(root, 'first'), '1')
           await delay(40000, null, { signal: spec.signal })
           if (guard.allow('write')) writeFileSync(join(root, 'second'), '2')
@@ -101,8 +101,8 @@ async function exercise(t, timed) {
   assert.equal(turns.at(-1)[1], false)
   await send('执行长期任务', '10003')
   await wait(() => children.length)
-  assert.equal(children[0].spec.agentPreset, 'aurabot-social')
-  assert.equal(children[0].guard.allow('write'), false)
+  assert.equal(children[0].spec.agentPreset, 'aurabot-subagent')
+  assert.equal(children[0].guard.allow('write'), true)
   await wait(() => children[0].disposed)
   for (const stop of ['停停停，不要执行了', '刚才那个工作我改变主意了，请立即终止']) {
     await delay(800)

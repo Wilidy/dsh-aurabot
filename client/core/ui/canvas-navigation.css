@@ -1,3 +1,41 @@
+.ab-root .v2-nav > header {
+  position: relative;
+  isolation: isolate;
+}
+.ab-root .v2-nav > header::before {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 13px;
+  background: var(--hair);
+  opacity: 0;
+  transition: opacity 180ms var(--t-ease), transform 180ms var(--t-ease);
+}
+.ab-root .v2-nav > header:has(:is(.v2-brand-btn, .v2-brand-title):is(:hover, :focus-visible))::before {
+  opacity: 1;
+}
+.ab-root .v2-nav > header:has(:is(.v2-brand-btn, .v2-brand-title):active)::before {
+  opacity: 1;
+  background: var(--hair2);
+  transform: scale(.98);
+}
+.ab-root .v2-brand-title {
+  width: 100%;
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
 .ab-root[data-scheme] .v2-nav:not([data-collapsed]) > header {
   border: 0;
   gap: 15px;
@@ -16,6 +54,7 @@
   border-radius: 11px;
 }
 .ab-root[data-scheme] .v2-nav > header > b {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   font-size: 20px;
@@ -142,7 +181,7 @@
 }
 @container ab-nav (min-width: 218px) {
   .ab-root[data-scheme] .ab-wrap > .v2-nav:not([data-collapsed]) > header {
-    padding: 0 1px;
+    padding: 0 8px;
     gap: 13px;
     margin-bottom: 21px;
   }
@@ -308,7 +347,7 @@
     display: none;
   }
   .ab-root[data-scheme] .v2-nav:not([data-collapsed]) > header {
-    padding-inline: 0;
+    padding-inline: 7px;
     gap: 6px;
   }
 }

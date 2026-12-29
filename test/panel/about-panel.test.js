@@ -10,17 +10,19 @@ test('面板源码契约：「关于」在独立侧栏底部，全局设置固�
   assert.ok(src.includes("const footer = ['appearance', 'about']"), '底部入口固定为外观、关于')
   assert.ok(src.includes("const PINNED = ['global', ...footer]"), '固定入口不能重复进入分组')
   assert.match(src, /className="v2-foot-actions"[^>]*>\s*(?:<i [^>]+>\s*)*\{item\('appearance'\)\}\s*\{item\('about'\)\}/)
-  assert.ok(
-    src.includes("const primaryWorkbench = ['overview', 'global']"),
-  )
-  assert.ok(src.includes("const moreWorkbench = ['messages', ...pages]"), '数据库仅在系统管理中展示')
-  assert.match(src, /<\/MoreApps>\s*\)\}\s*\{item\('logs'\)\}/)
+  assert.ok(src.includes("const moreItems = arrange('workbench').filter(id => pages.includes(id))"))
   assert.ok(about.includes('about-first-screen') && about.includes('about-resources'))
   assert.doesNotMatch(about, /<details|QQ 交流群|项目链接/)
 
   assert.ok(src.includes('about: About'), '组件表缺 about → About 的接线')
   assert.ok(src.includes("about: '关于 关于我们 版本 许可 鸣谢 开源'"), '搜索索引缺「关于」关键词')
-  assert.ok(src.includes('function About({ st, openLayoutTour })'), '缺 About 组件')
+  assert.ok(src.includes('function About({ st, openLayoutTour, toast })'), '缺 About 组件')
+})
+
+test('关于页的两列布局只作用于信息行，不影响嵌套的版本更新弹窗', () => {
+  const css = readClientFile('tabs/about/panel.css')
+  assert.match(css, /\.canvas-about dl > div\s*\{/)
+  assert.doesNotMatch(css, /\.canvas-about dl\s+div\b/)
 })
 
 test('面板源码契约：「关于」页移除核心开发者和贡献者文字描述，只保留贡献者头像与鸣谢文档链接', () => {

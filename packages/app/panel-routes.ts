@@ -280,6 +280,7 @@ export function registerPanel(
   })
   registerOutboundPolicyRoutes({ http, getConfig, setConfig, outbound, log })
   registerPermissionRoutes({
+    ctx, adapterRegistry, mods,
     http,
     logger,
     pipeline,

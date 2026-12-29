@@ -235,6 +235,7 @@ export const BY_ROOM = new Set([
   'leaveTopic',
 ])
 export const BY_SESSION = new Set([
+  'trustedTurn',
   'turnAuthority',
   'turnSendersAllOwner',
   'turnDirectFromOwner',

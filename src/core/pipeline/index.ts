@@ -1,3 +1,4 @@
+import { hasFullAccess } from '../config/permissions.ts'
 import { isSendReceipt } from '../bot/send-events.ts'
 import type { SessionLike } from '../../types/core/session.ts'
 import { deliverMessage, runInteractiveCommand } from './prompt.ts'
@@ -174,7 +175,7 @@ export class Pipeline extends CommandRegistry {
     session: PipelineSession,
     revalidate: () => Promise<boolean>,
   ): Promise<PipelineResult | null> {
-    if (session.authority !== 5) return null
+    if (!hasFullAccess(session.authority)) return null
 
     this.ownerOnly.add(session)
     const parsed = this.findCommand(session)

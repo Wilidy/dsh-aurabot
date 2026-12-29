@@ -242,6 +242,8 @@
 .ab-root[data-scheme] .ab-ov-bot-btns .ab-btn.sm {flex: 0 1 auto;padding: 0 10px;font-size: 12px;min-height: 34px;white-space: nowrap}
 .ab-ov-bot-actions .ab-sel {min-width: 0}
 .ab-ov-bot-reason {color: var(--sub);font-size: 12px}
+.ab-ov-bot-reconnect {display: inline-flex;align-items: center;gap: 8px;flex-wrap: wrap}
+.ab-ov-bot-reconnect > * {white-space: nowrap}
 .ab-accounts .ab-account-grid {grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr));grid-auto-rows: 1fr}
 .ab-root .ab-accounts .ab-account-card .ab-account {flex: 1 1 17rem;min-width: 0}
 .ab-accounts .ab-account-identity {flex: 1}
@@ -331,38 +333,6 @@
 .ab-root .ab-mood-detail-item {display: grid;align-items: center;gap: 10px;grid-template-columns: minmax(5em,30%) minmax(0,1fr) 4em;color: var(--sub);font-size: .9em}
 .ab-root .ab-mood-detail-item span:last-child {text-align: right;font-variant-numeric: tabular-nums}
 .ab-root .ab-mood-detail .history {margin: 0}
-.ab-root .version-summary {gap: 12px;overflow-wrap: anywhere}
-.ab-root .version-summary .ab-release-poll {
-  display: grid;gap: 6px;align-content: center;min-height: clamp(32px,2.5vw,42px);
-  font-variant-numeric: tabular-nums;
-}
-.ab-root .version-summary .ab-release-poll small {color: var(--sub)}
-.ab-root .version-summary .ab-release-poll .ab-update-track {margin: 0}
-.ab-root .version-summary .ab-version-actions > button:first-of-type {min-inline-size: 7em}
-.ab-root .canvas-dashboard .version-summary h3 {margin: 0}
-.ab-root .release-headline {display: flex;align-items: baseline;gap: .4em .8em;flex-wrap: wrap;margin: auto 0 0}
-.ab-root .release-headline strong {font-size: clamp(21px,1.8vw,30px);font-weight: 550;line-height: 1.35}
-.ab-root .release-headline[data-new] strong {color: var(--acc)}
-.ab-root .release-headline span {font: 500 .92em var(--ab-mono)}
-.ab-root .release-changes {font-size: .88em;margin-bottom: 8px}
-.ab-root .version-summary .release-changes>summary {
-  width: fit-content;
-  min-height: 32px;
-  gap: 12px;
-  padding: 0;
-  font-weight: 400;
-  color: var(--sub);
-  background: transparent;
-}
-.ab-root .version-summary .release-changes>summary:hover {color: var(--ink)}
-.ab-root .version-summary .ab-version-actions .ab-btn.primary {
-  background: var(--acc-fill);
-  color: var(--acc-ink);
-}
-.ab-root .version-summary .ab-version-actions {flex-wrap: wrap;gap: 8px;align-items: center}
-.ab-root .version-summary .ab-version-actions>span {flex-basis: 100%;font-size: .82em;color: var(--sub)}
-.ab-root .version-summary .ab-version-actions .ab-btn {min-height: 36px;font-size: clamp(14px,1vw,17px);padding: 5px .85em}
-.ab-root .version-summary .current-release {text-align: right;margin-top: auto;font-size: .8em;color: var(--sub)}
 .ab-root .message-total>div:first-of-type {display: grid;grid-template-columns: repeat(2,minmax(0,1fr));margin: auto 0;line-height: 1.18;padding-block: 12px}
 .ab-root .message-total>div:first-of-type>span {container-type: inline-size}
 .ab-root .message-total>div:first-of-type>span+span {padding-left: clamp(12px,5cqi,80px);border-left: 1px solid var(--rim)}

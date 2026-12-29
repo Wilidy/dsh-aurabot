@@ -201,3 +201,10 @@
   background: var(--acc-wash); padding: 6px 10px; border-radius: 9px; color: inherit;
 }
 .ab-feed[data-compact=true] .feed-compose { padding: 0 8px 8px }
+
+.ab-feed .feed-person {border:0;background:none;padding:0;display:flex;flex:none;align-self:flex-start;cursor:pointer;border-radius:50%}
+.ab-feed .feed-context {position:fixed;z-index:1000;background:var(--surface);border:1px solid var(--rim);box-shadow:0 8px 28px #0002;max-width:calc(100vw - 16px)}
+.ab-dialog.feed-inspector {width:min(540px,94vw);max-height:85dvh;overflow:auto;overflow-wrap:anywhere}
+.ab-dialog.feed-inspector::backdrop {background:rgba(0,0,0,.33)}
+.feed-inspector pre {white-space:pre-wrap;font-size:.86em;padding:14px;background:var(--hair);border-radius:12px}
+.feed-inspector summary {cursor:pointer}

@@ -1,7 +1,7 @@
 import { fullHost } from '../../../core/config/permissions.ts'
 import { acceptsInbound } from '../../inbound/filter/global-access.ts'
 import { scopeOfRoom } from '../../../core/bot/room.ts'
-import { isOwnerOf, ownerId } from '../../../core/config/owners.ts'
+import { hasOwnerAccess, ownerId } from '../../../core/config/owners.ts'
 
 const scopeOf = (where) => {
   if (where?.platform && where?.botId)
@@ -63,5 +63,5 @@ export function isOwner(cfg, userId, where?) {
   if (String(userId || '') === '') return false
   const scope = scopeOf(where)
   if (!scope) return String(userId) === String(ownerId(cfg) || '')
-  return isOwnerOf(cfg, String(userId), scope.platform, scope.botId)
+  return hasOwnerAccess(cfg, String(userId), scope.platform, scope.botId)
 }

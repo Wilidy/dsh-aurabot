@@ -4,7 +4,7 @@ import { importLegacyTables } from './migrations/sqlite.ts'
 import type { ConnectedBot } from '../../types/adapter/protocol.ts'
 import type { TargetType } from '../../types/core/target.ts'
 import { accountOwners, type Owner } from '../config/owners.ts'
-import { permits } from '../config/permissions.ts'
+import { hasFullAccess } from '../config/permissions.ts'
 import {
   type SubjectKey,
   type IdentityRow,
@@ -299,25 +299,15 @@ export function createIdentityDirectory(
       const key: SubjectKey = { ...destination, kind: 'user', id: userId.trim() }
       return update(
         (change) => {
-          const rank = authority(scope, actor)
-          if (rank >= 4 && !permits(config(), rank, 'grants')) throw Error('当前等级已关闭下级授权')
-          if (rank === 4 && (scope.platform !== destination.platform || scope.botId !== destination.botId))
-            throw Error('管理员只能管理当前机器人的用户权限')
-          const previous = levels(key)
+          if (!hasFullAccess(authority(scope, actor))) throw Error('需要管理员或主人权限')
+          if (scope.platform === destination.platform && scope.botId === destination.botId &&
+              actor.userId === key.id) throw Error('不能修改自己的权限')
           const boundRank = owner(key)
             ? (accountOwners(config(), key.platform, key.botId).find((row) => row.userId === key.id)
                 ?.role ?? 5)
             : 0
-          if (rank !== 5 && (value === 0 || previous.some((row) => row.level === 0)))
-            throw Error('只有 5 级主人可以管理黑名单')
-          if (
-            rank < 4 ||
-            boundRank >= rank ||
-            previous.some((row) => Math.min(Number(row.level), 4) >= rank) ||
-            level(key) >= rank ||
-            value >= rank
-          )
-            throw new Error('管理员仅可为比自己权限低的账号授予低于自己的等级')
+          if (boundRank === 5 || value >= 5)
+            throw new Error('五级主人由机器人私聊验证绑定')
           return writeGrant(key, value, change)
         },
         (apply) => apply?.(),
@@ -325,7 +315,7 @@ export function createIdentityDirectory(
     },
     unblockUser(scope: Scope, actor: Incoming, userId: string) {
       return update((change) => {
-        if (authority(scope, actor) !== 5) throw Error('只有 5 级主人可以解除用户封禁')
+        if (!hasFullAccess(authority(scope, actor))) throw Error('需要管理员或主人权限')
         const key = { ...scope, kind: 'user' as const, id: userId }
         if (rows.get(keyOf(key))?.level !== 0) return false
         change(key, { level: null })

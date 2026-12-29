@@ -142,7 +142,7 @@ export function PanelContent({
       >
         {curTab.id === 'group' && window.history?.state?.aurabotRoute?.from === 'access' && (
           <Btn small kind="ghost" onClick={() => history.back()}>
-            ‹ 返回会话限制
+            ‹ 返回权限管理
           </Btn>
         )}
         {!featuredPage && !curTab.page && curTab.id !== 'market' && (
@@ -256,7 +256,6 @@ export function PanelContent({
             <TabBoundary onHome={() => go('overview')}>
               <PageEdits.Provider value={{ register: pageEdits.register, confirmLeave }}>
                 {tabContent(<PageView
-                  key={curTab.id === 'market' ? initialMarketSection : undefined}
                   {...props}
                   initialMarketSection={initialMarketSection}
                   usage={usage}

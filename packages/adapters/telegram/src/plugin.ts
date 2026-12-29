@@ -1,5 +1,6 @@
 import { emitAdapterMessage } from '../../../../src/core/message/satori/event.ts'
 import { setTimeout as delay } from 'node:timers/promises'
+import { pollDelay, retryNotice, waitForPoll } from '../../heartbeat.ts'
 import { Schema } from '../../../../src/core/config/shape/schema.ts'
 import type {
   AdapterHandle,
@@ -25,7 +26,7 @@ export const config = Schema.object({
     .max(50000)
     .default(25000)
     .description('长轮询等待时间（毫秒）'),
-  retryTimes: Schema.natural().default(6).description('首次轮询失败后的最大重试次数'),
+  retryTimes: Schema.natural().default(6).description('首次轮询失败后的常规重试次数，超过后转为低频探测'),
   retryInterval: Schema.natural()
     .min(100)
     .default(5000)
@@ -168,9 +169,10 @@ async function poll(
       .catch(() => {})
   }
   let offset: number | undefined
-  let backoff = settings.retryInterval ?? 5000
+  let lastReason: string | undefined
   const status = (next: TelegramBot['status'], reason?: string) => {
-    if (bot.status === next) return
+    if (bot.status === next && reason === lastReason) return
+    lastReason = reason
     bot.status = next
     runtime.statusChanged?.(reason)
   }
@@ -203,14 +205,16 @@ async function poll(
         timeout * 1000 + 10000,
       )
       if (signal.aborted) return
+      if (!Array.isArray(updates)) throw Error('Telegram 返回的更新列表无效')
       status('online')
-      started = true
-      backoff = settings.retryInterval ?? 5000
       for (const update of updates) {
+        if (signal.aborted) return
         if (offset !== undefined && update.update_id < offset) continue
         await dispatch(update, bot, runtime, api, deliver)
         offset = update.update_id + 1
       }
+      attempts = 0
+      started = true
     } catch (error) {
       if (signal.aborted) return
       const reason = error instanceof TelegramError ? error.message : '无法连接 Telegram Bot API'
@@ -218,15 +222,16 @@ async function poll(
         status('error', reason)
         return
       }
-      if (!started && attempts++ >= (settings.retryTimes ?? 6)) {
-        status('error', reason)
-        return
-      }
-      status('offline', reason)
-      const retry =
-        error instanceof TelegramError && error.retryAfter ? error.retryAfter * 1000 : backoff
-      await delay(retry, undefined, { signal }).catch(() => {})
-      backoff = Math.min(backoff * 2, 30_000)
+      attempts++
+      const interval = settings.retryInterval ?? 5000
+      const retry = pollDelay(attempts, {
+        interval,
+        fastInterval: interval,
+        slow: !started && attempts > (settings.retryTimes ?? 6),
+        retryAfter: error instanceof TelegramError ? error.retryAfter : 0,
+      })
+      status('offline', retryNotice(reason, retry))
+      await waitForPoll(retry, signal)
     }
   }
 }

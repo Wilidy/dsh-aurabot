@@ -30,8 +30,8 @@ interface Account {
 const lists: { key: ListKey; title: string; target: string }[] = [
   { key: 'groups', title: '群与频道白名单', target: '群或频道 ID' },
   { key: 'privateUsers', title: '私聊白名单', target: '私聊用户 ID' },
-  { key: 'blockedGroups', title: '群与频道黑名单', target: '群或频道 ID' },
-  { key: 'blockedUsers', title: '用户黑名单', target: '用户 ID' },
+  { key: 'blockedGroups', title: '受限群与频道', target: '群或频道 ID' },
+  { key: 'blockedUsers', title: '受限用户', target: '用户 ID' },
 ]
 
 function privateAccessHint(cfg, bot: Account, id: string) {
@@ -241,7 +241,7 @@ export function InboundAccessPage({ st, draft, setDraft, blacklist, toast, reloa
         rule.limitGroups || rule.limitPrivate || rule.blacklistEnabled ? [...others, rule] : others,
     })
   }
-  const title = blacklist ? '平台黑名单' : '平台白名单'
+  const title = blacklist ? '拦截名单' : '平台白名单'
   return (
     <div className="ab-grid">
       <Card
@@ -250,8 +250,8 @@ export function InboundAccessPage({ st, draft, setDraft, blacklist, toast, reloa
           inherited
             ? '所有平台已启用此限制。'
             : blacklist
-              ? '黑名单优先。主人通过聊天设置的封禁即时生效。群或频道被封禁时，5 级主人仍可使用内置「主人命令」。用户封禁仍然生效。'
-              : '沙盒的所有会话均在白名单内。其他机器人点击「待绑定主人」完成验证后，按名单接收消息。'
+              ? '黑名单优先。主人通过聊天设置的封禁即时生效。群或频道被封禁时，4 级管理员和主人仍可使用内置「主人命令」。用户封禁仍然生效。'
+              : '沙盒的所有会话均在白名单内。其他机器人完成主人绑定后按名单接收消息，4 级管理员和主人私聊免加白名单。'
         }
         right={
           blacklist && (
@@ -271,7 +271,7 @@ export function InboundAccessPage({ st, draft, setDraft, blacklist, toast, reloa
         )}
         {!blacklist && (
           <p className="ab-desc">
-            不知道群号或 OpenID 时，5 级主人可在目标群里 @机器人
+            不知道群号或 OpenID 时，4 级管理员和主人可在目标群里 @机器人
             发送「将此群添加至白名单」。请先启用内置「主人命令」，并按全局设置添加指令前缀。只有当前机器人会放行这个群。
           </p>
         )}
@@ -292,8 +292,8 @@ export function InboundAccessPage({ st, draft, setDraft, blacklist, toast, reloa
       </Card>
       {!blacklist && (
         <Card
-          title="允许机器人的所有会话"
-          desc="允许该机器人接收所有群、频道和私聊。启用的黑名单仍然优先。"
+          title="机器人准入范围"
+          desc="默认按白名单放行。可单独开放群与频道、私聊或全部会话。拦截名单优先。"
         >
           {displayedBots.length ? (
             displayedBots.map(({ platform: p, botId, name, selfId }) => {
@@ -311,17 +311,19 @@ export function InboundAccessPage({ st, draft, setDraft, blacklist, toast, reloa
                     {!bound && <Btn small onClick={() => setPairing(pairing === key ? '' : key)}>
                       {pairing === key ? '收起验证' : '待绑定主人'}
                     </Btn>}
-                    <Switch
-                      title={'允许 ' + name + ' 的所有会话'}
-                      on={allBots.some(matches)}
-                      onChange={(on) =>
-                        change({
-                          allBots: on
-                            ? [...allBots.filter((row) => !matches(row)), { platform: p, botId }]
-                            : allBots.filter((row) => !matches(row)),
-                        })
-                      }
-                    />
+                    <Select ariaLabel={name + ' 准入范围'}
+                      value={allBots.find(matches)?.only || (allBots.some(matches) ? 'all' : 'list')}
+                      options={[
+                        {value:'list',label:'按白名单'},
+                        {value:'group',label:'开放群与频道'},
+                        {value:'private',label:'开放私聊'},
+                        {value:'all',label:'开放全部会话'},
+                      ]}
+                      onChange={value => {
+                        const rows = allBots.filter(r => !matches(r))
+                        if (value !== 'list') rows.push({platform:p,botId,...((value === 'group' || value === 'private') && {only:value as 'group' | 'private'})})
+                        change({allBots:rows})
+                      }} />
                   </div>
                   {!bound && pairing === key && (
                     dirty ? <p role="status">请先保存或放弃当前修改，避免覆盖新绑定的主人名单。</p>

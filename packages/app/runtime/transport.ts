@@ -1,3 +1,4 @@
+import { commandAllowed } from '../../../src/core/config/access-policy.ts'
 import { inboundFromEvent } from '../../../src/core/message/satori/event.ts'
 import type { MessageEvent } from '../../../src/types/core/session.ts'
 import { captureTarget } from '../../../src/core/bot/target-scope.ts'
@@ -6,7 +7,7 @@ import { renderComponents } from '../../../src/core/module/context/application.t
 import { currentSendSession } from '../../../src/core/bot/send-events.ts'
 import { sandboxAdapterId } from '../../../src/core/bot/sandbox.ts'
 import { accountOwners } from '../../../src/core/config/owners.ts'
-import { admitsLevelZero, permits } from '../../../src/core/config/permissions.ts'
+import { hasFullAccess, admitsLevelZero, permits } from '../../../src/core/config/permissions.ts'
 import { canDelegate, commandKey } from '../../../src/chat/policy/rules/delegation.ts'
 import { oneBotAccountId, oneBotModule } from '../../../src/core/config/state/onebot.ts'
 import type { IdentityDirectory } from '../../../src/core/store/identity.ts'
@@ -48,6 +49,7 @@ interface TransportOptions {
   hasListeners(event: string): boolean
   emitAsync(event: string, data: unknown): Promise<void>
   sendEvents: ReturnType<typeof createSendEvents>
+  commandFolders?: (key: string) => string[]
   acceptsGroup?: (input: unknown) => boolean
   canSend?: (input: unknown) => boolean
   onReceive?(bot: BotLike, message: InboundMessage): void
@@ -70,6 +72,7 @@ export function createTransport({
   hasListeners,
   emitAsync,
   sendEvents,
+  commandFolders,
   acceptsGroup = () => true,
   canSend,
   onReceive,
@@ -85,7 +88,8 @@ export function createTransport({
     database ?? (() => null),
   )
   const pipeline = new Pipeline({
-    allowCommand: (session, info) => permits(getConfig(), session.authority, 'commands') &&
+    allowCommand: (session, info) => commandAllowed(getConfig(), session, info.name, info.instance || info.module, commandFolders) &&
+      permits(getConfig(), session.authority, 'commands', session?.target, session?.userId) &&
       (info.authority < 4 || permits(getConfig(), session.authority, 'management') ||
         (session.authority < 4 && canDelegate(getConfig(), session, commandKey(info)))),
     onError: ({ stage, error }) => log.warn('管线 ' + stage + ' 出错', String(error)),
@@ -108,7 +112,7 @@ export function createTransport({
     const slot = slots.get(session)
     if (slot) await slot.previous
     try {
-      if (!permits(getConfig(), session.authority, 'chat')) return
+      if (!permits(getConfig(), session.authority, 'chat', session?.target, session?.userId)) return
       return await respond(session)
     } finally {
       slot?.finish()
@@ -129,22 +133,16 @@ export function createTransport({
     return accountOwners(getConfig(), bot.platform, bot.id).some((owner) => (owner.role ?? 5) === 5)
   }
 
-  function isCommandOwner(bot: BotLike, message: InboundMessage) {
-    const cfg = getConfig()
+  function commandRank(bot: BotLike, message: InboundMessage) {
     const scope = { platform: bot.platform, botId: bot.id }
-    const bound = accountOwners(cfg, bot.platform, bot.id).some(
-      (owner) => owner.userId === message.userId && (owner.role ?? 5) === 5,
-    )
-    if (!bound && adapterRegistry.instanceOf(bot.platform, bot.id) !== sandboxAdapterId) return false
-    if (directory.authority(scope, message) === 5) return true
-
-    const gate = cfg.inboundAccess ?? defaultInboundAccess
-    return (
-      message.type !== 'private' &&
-      listMembership(gate, bot, message) === 'blacklisted' &&
-      listMembership({ ...gate, blockedGroups: [] }, bot, message) !== 'blacklisted' &&
-      directory.level({ ...scope, kind: 'user', id: message.userId }) === 5
-    )
+    const rank = directory.authority(scope, message)
+    if (hasFullAccess(rank)) return rank
+    // A trusted sender can restore a blocked group, but a blocked sender cannot.
+    const gate = getConfig().inboundAccess ?? defaultInboundAccess
+    if (message.type !== 'private' && listMembership(gate, bot, message) === 'blacklisted' &&
+        listMembership({ ...gate, blockedGroups: [] }, bot, message) !== 'blacklisted')
+      return directory.level({ ...scope, kind: 'user', id: message.userId })
+    return 0
   }
 
   const deniedPrivate = new WeakMap<BotLike, Map<string, number>>()
@@ -222,16 +220,17 @@ export function createTransport({
       const scope = { platform: bot.platform, botId: bot.id }
       const membership = filter.membership(bot, message)
       if (membership !== 'whitelisted') {
-        if (isCommandOwner(bot, message)) {
+        const rank = commandRank(bot, message)
+        if (hasFullAccess(rank)) {
           const cfg = getConfig()
           pipeline.config = {
             commandPrefixes: commandPrefixesOf(cfg),
             middlewareAfterCommand: !!cfg.middlewareAfterCommand,
           }
-          const session = inboundSession(bot, message, pipeline, undefined, 5, undefined, event)
+          const session = inboundSession(bot, message, pipeline, undefined, rank, undefined, event)
           const result = await pipeline.dispatchOwnerCommand(session, async () => {
             await directory.observe(scope, message)
-            return allowed(bot) && isCommandOwner(bot, message)
+            return allowed(bot) && commandRank(bot, message) === rank
           })
           if (result) return result
         }
