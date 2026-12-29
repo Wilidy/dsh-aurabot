@@ -357,10 +357,10 @@ test('观察窗口时间按本地墙上时间渲染（UTC 错时回归）', () =
   assert.equal(formatLocalObservationTime(Date.parse('2026-12-28T20:49:00Z'), 'Asia/Shanghai'), '2026-12-29 04:49')
   assert.equal(formatLocalObservationTime(Date.parse('2026-12-28T23:35:00Z'), 'Asia/Shanghai'), '2026-12-29 07:35')
   assert.equal(formatLocalObservationTime('not-a-date', 'Asia/Shanghai'), '时间不详')
-  const text = assembleIntentInput({
-    prefix: '',
-    observations: [{ id: 'o1', at: Date.parse('2026-12-28T20:49:00Z'), source: 'chat', text: '现在还能看IP？' }],
-  }).text
+  const obs = [{ id: 'o1', at: Date.parse('2026-12-28T20:49:00Z'), source: 'chat', text: '现在还能看IP？' }]
+  const text = assembleIntentInput({ prefix: '', observations: obs, timeZone: 'Asia/Shanghai' }).text
+  const utcText = assembleIntentInput({ prefix: '', observations: obs, timeZone: 'UTC' }).text
+  assert.ok(utcText.includes('2026-12-28 20:49'), '显式 UTC 时区按 UTC 渲染')
   assert.ok(text.includes('2026-12-29 04:49'), '提示词里应出现本地时间而非 UTC')
   assert.ok(!text.includes('2026-12-28 20:49'), '提示词里不该出现 UTC 时间')
 })

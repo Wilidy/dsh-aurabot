@@ -135,8 +135,8 @@ export function formatLocalObservationTime(at, timeZone) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-function renderObservation(o) {
-  const t = o?.at ? formatLocalObservationTime(o.at) : '时间不详'
+function renderObservation(o, timeZone) {
+  const t = o?.at ? formatLocalObservationTime(o.at, timeZone) : '时间不详'
   return `[${o?.id || '无id'}] ${t}（${o?.source || 'unknown'}）${String(o?.text || '').slice(0, 120)}`
 }
 
@@ -146,12 +146,12 @@ function renderObservation(o) {
  * → ③只剩前缀段仍超时**不裁前缀**（裁了它整个系统回到 v3），照原样保留并在 dropped 里标注。
  * @returns {{text:string, dropped:string[], keptObservations:object[]}}
  */
-export function assembleIntentInput({ prefix, selfState = '', skillIndex = '', observations = [], backgroundHistory = '', maxInputTokens = DEFAULT_BUDGETS.intentMaxInputTokens } = {}) {
+export function assembleIntentInput({ prefix, selfState = '', skillIndex = '', observations = [], backgroundHistory = '', maxInputTokens = DEFAULT_BUDGETS.intentMaxInputTokens, timeZone } = {}) {
   const dropped = []
   const keptObservations = [...observations]
   const sized = () =>
     estimateTokens(prefix) + estimateTokens(selfState) + estimateTokens(skillIndex) +
-    estimateTokens(keptObservations.map(renderObservation).join('\n')) + estimateTokens(backgroundHistory)
+    estimateTokens(keptObservations.map((o) => renderObservation(o, timeZone)).join('\n')) + estimateTokens(backgroundHistory)
   // ① 先裁背景历史（整段丢）
   if (sized() > maxInputTokens && backgroundHistory) {
     dropped.push('backgroundHistory')
@@ -173,7 +173,7 @@ export function assembleIntentInput({ prefix, selfState = '', skillIndex = '', o
     '【自身状态薄摘要】', selfState || '（暂无）', '',
     '【技能索引（id | 标题 | 标签）】', skillIndex || '（暂无）', '',
     '【观察窗口（近端原文，来源标签在行内）】',
-    keptObservations.map(renderObservation).join('\n') || '（暂无观察）', '',
+    keptObservations.map((o) => renderObservation(o, timeZone)).join('\n') || '（暂无观察）', '',
     backgroundHistory ? `【背景历史（可能被预算裁掉的部分）】\n${backgroundHistory}\n` : '',
   ].join('\n')
   return { text, dropped, keptObservations }
