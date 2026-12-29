@@ -330,7 +330,12 @@ export default {
         .filter((i) => i.layer === 'skills' || i.layer === 'instinct')
         .map((i) => `${i.id} | ${i.title || ''} | ${(i.tags || []).join('/')}`)
         .join('\n')
-      const selfState = `近期行动：${getBook().list().slice(-3).map((t) => `${t.title}:${t.status}`).join('；') || '（无）'}；观察总量 ${observe.stats().total}`
+      const tasks = getBook().list()
+      const selfState = `近期行动：${tasks.slice(-3).map((t) => `${t.title}:${t.status}`).join('；') || '（无）'}；观察总量 ${observe.stats().total}`
+      // 近期已办任务标题进意图侧：刚答完/办完的话题不该被 3 天窗口里的提问观察重新立项
+      const recentDoneTitles = tasks.filter((t) => t.status === 'done')
+        .filter((t) => Number(t.updatedAt || t.at || 0) >= Date.now() - 24 * 3600_000)
+        .slice(-10).map((t) => t.title)
 
       // 5) 三段决策环（①生成 → ②把关；constraintRules 已在前缀段与把关前置否决注入）
       const round = Math.floor(Date.now() / 60000)
@@ -342,6 +347,7 @@ export default {
         selfState,
         skillIndex,
         ticketBudget: { maxSteps: 4, timeoutMs: Number(s.scriptTimeoutMs) || 120000 },
+        recentDoneTitles,
         // D15：前缀段走 prefix.js 的缓存拼装（同一输入永远同一输出，version hash 没变就不重拼）
         systemPrefix: prefixText,
       })

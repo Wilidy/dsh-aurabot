@@ -113,8 +113,30 @@ function observationRank(o) {
   return 0
 }
 
+/**
+ * 观察窗口给模型看的时间要用本地墙上时间（+08 等），不能用 UTC：
+ * UTC 会把早 8 点读成前一天半夜，模型据此生成「昨晚问过、我惦记着核实」这类错时理由，
+ * 把刚答复完的话题当隔夜旧惦记反复立项。与 v2 的 formatLocalDateTime 同口径。
+ * @param {number|string|Date} at 观察时间
+ * @param {string} [timeZone] 可选 IANA 时区，缺省用本机时区（单测可传 Asia/Shanghai 固定断言）
+ */
+export function formatLocalObservationTime(at, timeZone) {
+  const d = new Date(at)
+  if (!Number.isFinite(d.getTime())) return '时间不详'
+  const pad = (n) => String(n).padStart(2, '0')
+  if (timeZone) {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit',
+    }).formatToParts(d)
+    const get = (type) => parts.find((p) => p.type === type)?.value || ''
+    return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')}`
+  }
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
 function renderObservation(o) {
-  const t = o?.at ? new Date(o.at).toISOString().slice(0, 16).replace('T', ' ') : '时间不详'
+  const t = o?.at ? formatLocalObservationTime(o.at) : '时间不详'
   return `[${o?.id || '无id'}] ${t}（${o?.source || 'unknown'}）${String(o?.text || '').slice(0, 120)}`
 }
 
@@ -160,10 +182,39 @@ export function assembleIntentInput({ prefix, selfState = '', skillIndex = '', o
 // ————— ① 意图生成 —————
 
 /**
+ * 近期已办标题归一化：剥掉标点空白，用于机械比对「刚办完又被旧观察重新立项」。
+ */
+function normalizeIntentTitle(x) {
+  return String(x ?? '').replace(/[\s，。！？、,.!?:：；;「」『』（）()]/g, '').toLowerCase()
+}
+
+/**
+ * 过滤与近期已办任务重复的候选（机械层，不依赖模型听不听 prompt）。
+ * 只拦完全一致或 ≥10 字的包含关系，避免误杀同主题的新进展。
+ * @returns {{candidates:object[], rejected:string[]}}
+ */
+export function filterRecentDoneCandidates(candidates, recentDoneTitles = []) {
+  const done = (Array.isArray(recentDoneTitles) ? recentDoneTitles : [])
+    .map(normalizeIntentTitle).filter((x) => x.length >= 6).slice(0, 10)
+  if (!done.length) return { candidates: Array.isArray(candidates) ? candidates : [], rejected: [] }
+  const kept = []
+  const rejected = []
+  for (const c of Array.isArray(candidates) ? candidates : []) {
+    const title = normalizeIntentTitle(c?.title)
+    const hit = done.some((d) => title === d || (title.length >= 10 && d.length >= 10 && (title.includes(d) || d.includes(title))))
+    if (hit) rejected.push(String(c?.title ?? '').trim())
+    else kept.push(c)
+  }
+  return { candidates: kept, rejected }
+}
+
+/**
  * ①意图生成 prompt（用户消息侧，§9.3）。system 侧只放稳定前缀段。
  * @param {object[]} observations 观察窗口条目 {id, at, source, text}
+ * @param {string[]} recentDoneTitles 近期已办任务标题（防旧观察重新立项）
  */
-export function buildIntentPrompt({ selfState = '', skillIndex = '', observations = [] } = {}) {
+export function buildIntentPrompt({ selfState = '', skillIndex = '', observations = [], recentDoneTitles = [] } = {}) {
+  const done = (Array.isArray(recentDoneTitles) ? recentDoneTitles : []).map((x) => String(x || '').trim()).filter(Boolean).slice(0, 10)
   return [
     '你此刻安静下来，回味这阵子的经历。下面是你的观察记录。',
     '想一想：我这阵子注意到了什么、我想干嘛？给出 2~4 个候选念头。',
@@ -175,6 +226,11 @@ export function buildIntentPrompt({ selfState = '', skillIndex = '', observation
     '- reason 必填：说清「因为哪天哪次经历」，说不出出处就别给这条。',
     '- 小而具体：一个念头不是宏大计划。',
     '- 允许全灭：真的没有想做的，就输出 []。',
+    ...(done.length ? [
+      '- 近期已经办完的事不重复立项（见下方【近期已办】），观察里那几句只是当时被问起，不是新惦记；',
+      '【近期已办】',
+      done.join('\n'),
+    ] : []),
     '',
     '只输出 JSON 数组，不要解释：',
     '[{"title":"...","tag":"词表内","reason":"因为...（哪天哪次经历）","want":"想达成什么（可选）","evidence":["观察id1","观察id2"]}]',
@@ -487,7 +543,7 @@ export function createPlanner({ decisionFile = '', hub = {}, settings = () => ({
      *   变更才重拼；不传则退回 buildSystemPrefix 现拼——两条路径不并存）
      * @returns {{outcome:'tickets'|'all-dead'|'error', candidates, deadReasons, verdicts, whys, tickets, dropped}}
      */
-    async decideRound({ round = 0, persona = {}, constraintRulesText = '', observations = [], selfState = '', skillIndex = '', backgroundHistory = '', ticketBudget = {}, systemPrefix = '' } = {}) {
+    async decideRound({ round = 0, persona = {}, constraintRulesText = '', observations = [], selfState = '', skillIndex = '', backgroundHistory = '', ticketBudget = {}, systemPrefix = '', recentDoneTitles = [] } = {}) {
       const out = { outcome: 'all-dead', candidates: [], deadReasons: [], verdicts: [], whys: [], tickets: [], dropped: [] }
       const logLine = createDecisionLog({ file: decisionFile, now })
       try {
@@ -499,10 +555,12 @@ export function createPlanner({ decisionFile = '', hub = {}, settings = () => ({
           maxInputTokens: budgetOf('intentMaxInputTokens', DEFAULT_BUDGETS.intentMaxInputTokens),
         })
         out.dropped = assembled.dropped
-        const raw = await doIntent(assembled.text + '\n' + buildIntentPrompt(), { timeoutMs: 120000, noTools: true, key: 'intent', maxOutputTokens: budgetOf('intentMaxOutputTokens', DEFAULT_BUDGETS.intentMaxOutputTokens) })
+        const raw = await doIntent(assembled.text + '\n' + buildIntentPrompt({ recentDoneTitles }), { timeoutMs: 120000, noTools: true, key: 'intent', maxOutputTokens: budgetOf('intentMaxOutputTokens', DEFAULT_BUDGETS.intentMaxOutputTokens) })
         const parsed = parseIntents(raw, { observations })
-        out.candidates = parsed.candidates
-        out.deadReasons = parsed.deadReasons
+        const filtered = filterRecentDoneCandidates(parsed.candidates, recentDoneTitles)
+        out.candidates = filtered.candidates
+        out.deadReasons = parsed.deadReasons.concat(filtered.rejected.map((t) => `近期已办，不重复立项：${t}`))
+        parsed.candidates = out.candidates
         await logLine.append('intent', round, {
           inputDropped: assembled.dropped,
           rawClipped: String(raw ?? '').slice(0, 2000),

@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import {
   TAG_VOCAB, TAG_SET, DEFAULT_BUDGETS, estimateTokens,
   buildSystemPrefix, assembleIntentInput, buildIntentPrompt, parseIntents,
+  formatLocalObservationTime, filterRecentDoneCandidates,
   shuffle, buildGatePrompt, parseGateVerdicts, buildTicket,
   createDecisionLog, verifyDecisionLog, createPlanner, reviewRound,
 } from '../src/autotelic/plan.js'
@@ -349,4 +350,32 @@ test('词表：≤20 个且 owner 类标记齐全（touch-owner 硬闸依据）'
   assert.equal(TAG_VOCAB.filter((x) => x.owner).every((x) => ['分享', '问候', '陪伴'].includes(x.tag)), true)
   const tk = buildTicket({ candidate: { ...GOOD_CANDIDATE, tag: '分享' } })
   assert.equal(tk.ownerSide, true, 'owner 类 tag → ownerSide=true，成员 C 据此走硬闸')
+})
+
+test('观察窗口时间按本地墙上时间渲染（UTC 错时回归）', () => {
+  // 2026-12-28 20:49Z = 北京 12-29 04:49；旧版 toISOString 会读成「昨晚8:49」
+  assert.equal(formatLocalObservationTime(Date.parse('2026-12-28T20:49:00Z'), 'Asia/Shanghai'), '2026-12-29 04:49')
+  assert.equal(formatLocalObservationTime(Date.parse('2026-12-28T23:35:00Z'), 'Asia/Shanghai'), '2026-12-29 07:35')
+  assert.equal(formatLocalObservationTime('not-a-date', 'Asia/Shanghai'), '时间不详')
+  const text = assembleIntentInput({
+    prefix: '',
+    observations: [{ id: 'o1', at: Date.parse('2026-12-28T20:49:00Z'), source: 'chat', text: '现在还能看IP？' }],
+  }).text
+  assert.ok(text.includes('2026-12-29 04:49'), '提示词里应出现本地时间而非 UTC')
+  assert.ok(!text.includes('2026-12-28 20:49'), '提示词里不该出现 UTC 时间')
+})
+
+test('近期已办任务不再被旧观察重复立项', () => {
+  const done = ['我想查清现在QQ还能不能看IP', '我想弄清16号那份记忆查出啥、自驱怎么挑这么久']
+  const prompt = buildIntentPrompt({ recentDoneTitles: done })
+  assert.ok(prompt.includes('【近期已办】'))
+  assert.ok(prompt.includes('不重复立项'))
+  const filtered = filterRecentDoneCandidates([
+    { title: '我想查清现在QQ还能不能看IP' },
+    { title: '我想查清现在 QQ 还能不能看 IP 呢' },
+    { title: '我想围绕白银之城升到47级' },
+  ], done)
+  assert.equal(filtered.candidates.length, 1)
+  assert.equal(filtered.candidates[0].title, '我想围绕白银之城升到47级')
+  assert.equal(filtered.rejected.length, 2)
 })
