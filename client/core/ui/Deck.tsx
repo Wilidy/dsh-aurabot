@@ -5,13 +5,14 @@ import { CoverFlow } from '../../affectui/CoverFlow.tsx'
 type Item = { id: string; label: string }
 
 export function Deck<T extends Item>({
-  label, items, initial, controlsFirst = false, reflection = false, renderCard, renderActions, activate,
+  label, items, initial, controlsFirst = false, reflection = false, renderCard, renderActions, activate, large = false,
 }: {
   label: string
   items: T[]
   initial?: string
   controlsFirst?: boolean
   reflection?: boolean
+  large?: boolean
   renderCard: (item: T, near: boolean) => ReactNode
   renderActions?: (item: T) => ReactNode
   activate?: (item: T) => void
@@ -36,7 +37,8 @@ export function Deck<T extends Item>({
         onIndexChange={i => setCurrent(items[i]?.id)}
         onTargetChange={i => setTarget(items[i]?.id)}
         onSelect={activate ? (_, i) => activate(items[i]) : undefined}
-        itemWidth={240} itemHeight={320}
+        itemWidth={large ? 480 : 240} itemHeight={large ? 640 : 320}
+        visibleWidths={large ? 1.6 : 3.2}
         controls={items.length > 1} ticks={items.length > 1} reflection={reflection}
       />
       {!controlsFirst && actions}

@@ -12,7 +12,8 @@ export function registerUpdateRoutes({ PKG, log, getConfig, http, ROOT, VERSION 
 
   const source = process.env.AURABOT_DEV === '1'
   const check = createUpdateChecker({
-    pkg: PKG, log, commit: source ? checkoutCommit(ROOT) : installedCommit(ROOT),
+    pkg: PKG, log, commit: source || process.env.AURABOT_SOURCE_PREVIEW === '1'
+      ? checkoutCommit(ROOT) : installedCommit(ROOT),
     readJson: (url, signal) => updateJson(url, signal, getConfig().github),
     sourceHead: (signal) => latestCheckoutCommit(ROOT, signal),
     channel: () => source ? 'source' : getConfig().update?.channel === 'stable' ? 'stable' : 'development',

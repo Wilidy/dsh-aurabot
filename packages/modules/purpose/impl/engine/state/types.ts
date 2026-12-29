@@ -182,7 +182,7 @@ export type FormGoalHypothesesOptions = Partial<
   >
 >
 export type ActionForNeedOptions = Partial<Record<'emotion' | 'hoursSinceMaster', any>>
-export type IntentForNeedOptions = Partial<Record<'emotion' | 'hoursSinceMaster' | 'relation', any>>
+export type IntentForNeedOptions = Partial<Record<'emotion' | 'hoursSinceMaster', any>>
 export type MinePurposeSeedsOptions = Partial<
   Record<'materials' | 'now' | 'roleName' | 'config' | 'drives' | 'history' | 'lastMasterAt', any>
 >

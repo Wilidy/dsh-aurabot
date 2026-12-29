@@ -17,7 +17,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { prepareStorage, storageRoot } from '../../src/core/store/layout.ts'
-import { versionStorageRoot, V2_DATA_FOLDER } from '../../src/core/store/version-root.ts'
+import { needsStorageSetup, prepareDirectory } from '../../src/core/store/storage-setup.ts'
+import { execFileSync } from 'node:child_process'
+import { saveDirectory, versionStorageRoot, V2_DATA_FOLDER } from '../../src/core/store/version-root.ts'
 import { dataDir } from '../../src/core/store/index.ts'
 import { applyPendingReset, scheduleReset } from '../../packages/app/backup/reset.ts'
 
@@ -37,6 +39,34 @@ function fixture(t) {
   })
   return base
 }
+test('首次选择后新进程读取相同数据位置，环境变量仍优先', t => {
+  const base = fixture(t)
+  const folder = join(process.env.DSH_HOME, '新 目录', 'canvas')
+  assert.equal(needsStorageSetup(), true)
+  saveDirectory(prepareDirectory(folder))
+  prepareStorage()
+  assert.equal(needsStorageSetup(), false)
+  assert.equal(storageRoot(), join(folder, 'dive'))
+  const source = new URL('../../src/core/store/version-root.ts', import.meta.url).href
+  const script = 'import { storageRoot } from ' + JSON.stringify(source) + '; process.stdout.write(storageRoot())'
+  assert.equal(execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' }), storageRoot())
+  assert.equal(existsSync(join(base, 'dive')), false)
+  process.env.AURABOT_DATA_DIR = join(base, 'other')
+  assert.equal(storageRoot(), join(base, 'other', 'dive'))
+})
+
+test('旧安装沿用原库，拒绝接管无关目录或将 V1 子目录设为新位置', t => {
+  const base = fixture(t)
+  const dir = join(process.env.DSH_HOME, '目录')
+  mkdirSync(join(dir, 'dive'), { recursive: true })
+  writeFileSync(join(dir, 'dive/other.txt'), 'untouched')
+  assert.throws(() => prepareDirectory(dir), /已有其他文件/)
+  assert.throws(() => prepareDirectory(join(base, 'memory-assets')), /旧数据子目录/)
+  assert.equal(prepareDirectory(base), base)
+  prepareStorage()
+  assert.equal(needsStorageSetup(), false)
+})
+
 test('正式版、Dive 和 Canvas 独立定位，不嵌套也不继承旧数据', t => {
   const base = fixture(t)
   const canvas = join(base, 'canvas')

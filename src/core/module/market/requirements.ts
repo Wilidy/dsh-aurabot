@@ -51,10 +51,21 @@ export function catalogRequirements(entries: readonly Entry[], installed: Readon
       if (named) { addPlugin(named); continue }
       const providers = services.get(id) || []
       const missing = !installed.has(id) && !available(id)
-      if (!providers.length || providers.some(row => result.has(row.id))) continue
+      if (!providers.length) {
+        if (missing) result.set(id, { label: id, query: id.includes('/') ? id : 'service:' + id, missing: true })
+        continue
+      }
+      const declared = providers.find(row => result.has(row.id))
+      if (declared) {
+        const row = result.get(declared.id)!
+        if (missing && !row.missing) row.problem = '当前版本未提供服务 ' + id
+        continue
+      }
       const target = providers.length === 1 ? providers[0] : null
       const key = target?.id || 'service:' + id
-      result.set(key, { label: providers.map(label).join(' 或 '), query: key, missing })
+      const present = providers.some(row => installed.has(row.id) || (row.packageName && installed.has(row.packageName)))
+      result.set(key, { label: providers.map(label).join(' 或 '), query: key, missing: missing && !present,
+        ...(missing && present && { problem: '当前版本未提供服务 ' + id }) })
     }
     return [...result.values()]
   }

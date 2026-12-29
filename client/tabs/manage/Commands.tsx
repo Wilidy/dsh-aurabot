@@ -63,9 +63,6 @@ function CommandList({
                   >
                     {c.name}
                   </Btn>
-                  {c.aliases.length ? (
-                    <div className="ab-muted ab-small">{c.aliases.join(' ')}</div>
-                  ) : null}
                 </td>
                 <td>{c.description}</td>
                 <td>

@@ -306,6 +306,8 @@ export async function installFramework(
   commit = '',
   control?: InstallControl,
 ) {
+  if (targetV2 && process.env.AURABOT_DEV === '1')
+    throw Error('请停止开发实例，在主框架根目录运行 pnpm run upgrade。')
   const manager = ctx?.get?.('pluginManager', false)
   const installed = (await manager?.listBundles?.())?.find((row) => row.name === name)
   if (
@@ -316,7 +318,7 @@ export async function installFramework(
   )
     throw Error(
       targetV2
-        ? '仅支持在 Harness 配置档内更换版本。本地开发请停止实例，在主框架根目录运行 pnpm run upgrade。'
+        ? '仅支持在 Harness 配置档内更换版本。请在 DSH 插件管理中确认当前配置档已安装 AuraBot。'
         : '源码或外部启动器无法自动回退，请关闭 V2 并启动原 V1。',
     )
 
@@ -425,6 +427,9 @@ export async function installFramework(
   })
   if (missing.length) throw Error('安装包缺少必要文件或文件为空 ' + missing.join('、'))
   if (targetV2) report({ installedCommit: installedCommit(root) })
+  // The checkout patch keeps dev.mjs mounted even after the profile package is replaced.
+  if (process.env.AURABOT_SOURCE_PREVIEW === '1')
+    return { restart: true, reason: '当前仍在加载本地源码，退出后用 pnpm start 启动已安装版本' }
   const canReload =
     typeof hmr?.runExclusive === 'function' && typeof hmr?.reconcileProfile === 'function'
   if (restart && (!canReload || (reason && reason !== 'no-hmr')))

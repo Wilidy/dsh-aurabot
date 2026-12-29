@@ -190,6 +190,31 @@ test('usePanelSubview：子视图持久化与回退行为正常', () => {
   }
 })
 
+test('聊天命令列表只显示名称、描述和来源，别名留在详情页', async () => {
+  const ui = load(['CommandList'])
+  const props = { st: { modules: [{ id: 'owner-commands', name: '主人命令' }] }, go() {} }
+  const command = { name: '将此群添加至白名单', description: '放行当前群', module: 'owner-commands',
+    aliases: ['把这个群加到白名单'] }
+  ui.setReply({ list: [command] })
+  ui.render('CommandList', props)
+  await new Promise(resolve => setImmediate(resolve))
+  const { tree } = ui.render('CommandList', props)
+  assert.deepEqual(findAll(tree, n => n.type === 'td').map(text), [command.name, command.description, '主人命令'])
+})
+
+test('插件依赖缺失和已安装都能点击搜索，只有缺失时显示警告', () => {
+  const ui = load(['PluginRequirements'])
+  for (const missing of [true, false]) {
+    const row = { label: '网上冲浪', query: 'shangxueink/bilibili-browse', missing }
+    let query
+    const { tree } = ui.render('PluginRequirements', { rows: [row], search: q => { query = q } })
+    assert.equal(text(tree), (missing ? '未安装' : '已安装') + row.label)
+    assert.equal(Boolean(find(tree, n => n.props?.['data-missing'])), missing)
+    find(tree, n => n.type === 'button').props.onClick()
+    assert.equal(query, row.query)
+  }
+})
+
 test('Manage：展示命令、工具和 XML 渲染器，工具折叠摘要包含名称和描述', async () => {
   const p = loadPanel()
   const props = { st: { modules: [] }, go() {} }

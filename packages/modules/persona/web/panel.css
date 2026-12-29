@@ -30,7 +30,7 @@
 }
 .ab-root .ab-persona-cover b {
   writing-mode: vertical-rl; text-align: center; letter-spacing: .42em;
-  text-indent: .42em; color: var(--acc); font-weight: 500; font-size: min(55px, calc(var(--ui-cf-h) * .17));
+  text-indent: .42em; color: var(--acc); font-weight: 500; font-size: calc(var(--ui-cf-h) * .17);
   white-space: nowrap; line-height: 1.25;
 }
 .ab-root .ab-persona-cover img[hidden] {display: none}
@@ -40,8 +40,15 @@
 .ab-root .ab-persona .ui-cf[data-reflection] { display: flex; flex-direction: column; }
 .ab-root .ab-persona .ui-cf[data-reflection] .ui-cf__footer {
   margin-top: calc(var(--ui-cf-h) * -.32);
-  gap: 6px;
+  gap: 12px;
 }
+.ab-root .ab-persona .ui-cf__row { max-width: 100cqi; gap: clamp(6px, 3cqi, 24px); }
+.ab-root .ab-persona .ui-cf__caption { width: min(440px, 50cqi); }
+.ab-root .ab-persona .ui-cf__title { font-size: clamp(20px, 6cqi, 30px); }
+.ab-root .ab-persona .ui-cf__counter { font-size: clamp(16px, 5cqi, 24px); line-height: 1.2; }
+.ab-root .ab-persona .ui-cf__nav { width: clamp(44px, 16cqi, 64px); height: auto; aspect-ratio: 1; }
+.ab-root .ab-persona .ui-cf__nav svg { width: 44%; height: 44%; }
+.ab-root .ab-persona .ui-cf__ticks { max-width: 100cqi; flex-wrap: wrap; justify-content: center; }
 .ab-root .ab-persona-cover { transition: filter .38s ease; }
 .ab-root .ab-persona-cover:not([data-default]) { filter: grayscale(1); }
 .ab-persona .ui-cf__item > .ui-cf__card {

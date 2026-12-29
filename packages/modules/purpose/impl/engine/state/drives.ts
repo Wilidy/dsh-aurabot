@@ -188,6 +188,11 @@ export function enrichMaterial(item, roleName = '', roleAliases = []) {
   }
 }
 
+// 没有聊天时间表示未知，不能凭空累计一天的孤独感。
+export function hoursSinceContact(now: number, lastMasterAt: number) {
+  return lastMasterAt > 0 ? Math.max(0, (now - lastMasterAt) / HOUR) : 0
+}
+
 export function deriveDrives({
   drives,
   drivesAt = 0,
@@ -228,7 +233,7 @@ export function deriveDrives({
       }
     }
   }
-  const hoursSinceMaster = lastMasterAt > 0 ? Math.max(0, (now - lastMasterAt) / HOUR) : 24
+  const hoursSinceMaster = hoursSinceContact(now, lastMasterAt)
 
   next.connect = Math.min(0.95, next.connect + Math.min(0.5, (hoursSinceMaster / 24) * 0.4))
 
@@ -268,7 +273,7 @@ export function appraiseMaterial({
   const text = `${material?.title ?? ''} ${material?.text ?? ''}`
   const cues = material?.cues ?? emotionCues(text)
   const self = Boolean(material?.selfRef)
-  const hoursSinceMaster = lastMasterAt > 0 ? Math.max(0, (now - lastMasterAt) / HOUR) : 24
+  const hoursSinceMaster = hoursSinceContact(now, lastMasterAt)
   if (self && RELATION_RE.test(text) && hoursSinceMaster >= 6) return 'lonely'
   if (/羡慕|嫉妒|别人|他们|都在/.test(text) && !self) return 'envious'
   if (need === 'care' && cues.negative) return 'worried'

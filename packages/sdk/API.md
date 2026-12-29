@@ -136,7 +136,7 @@ export function apply(ctx: Ctx, config: { reply: string }) {
 
 ### Canvas 更新与换机
 
-Dive、Canvas 和正式版分别使用 `DSH_HOME/plugins-data/aurabot/` 下的 `dive`、`canvas` 和 `harbor`。目录名由 `src/core/store/version-root.ts` 定义。Dive 遇到显式指定的旧版目录（含 Beta 的 `v2`）也会使用同级的独立目录，不自动迁移。
+Dive、Canvas 和正式版分别使用数据文件夹下的 `dive`、`canvas` 和 `harbor`。默认位置是 `DSH_HOME/plugins-data/aurabot/`，首次设置可另选位置，`AURABOT_DATA_DIR` 优先。目录由 `src/core/store/version-root.ts` 统一解析。Dive 遇到环境变量显式指定的旧版目录（含 Beta 的 `v2`）也会使用同级的独立目录，不自动迁移。
 
 V2 共用 [v2-latest 安装入口](https://github.com/aureth-labs/dsh-aurabot/releases/download/v2-latest/aurabot.tgz)。Canvas.7 及之前的用户在「备份 → V2 框架版本」先升级 Canvas.8，完全重启 Harness 后再选择 Dive。Dive 的跨版本数据导入仅提供「备份 → 导入 V1 数据」。常规 ZIP 备份仍可在「恢复」中手动选择。源码开发环境跟随 v2 分支。
 

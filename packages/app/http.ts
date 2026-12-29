@@ -7,7 +7,7 @@ export interface HttpOptions {
   getConfig: () => any
   log: any
   prefix: string
-  getMods: () => {
+  getMods?: () => {
     routeAccess: (path: string, method?: string) => string | null
     handle: (path: string, req: any, res: any) => unknown
   } | null
@@ -185,25 +185,26 @@ export function createHttp({ ctx, getConfig, log, prefix, getMods }: HttpOptions
     return false
   }
 
+  const registerRoute = (path, handler, opts: RouteOptions = {}) =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: prefix + path,
+      handler: (req, res, peer) =>
+        answer(req, res, () => {
+          bindHostPeer(req, peer)
+          if (panelBlocked(req, res, peer)) return undefined
+          if (!opts.skipHostCheck && adminHostBlocked(req, res, peer)) return undefined
+          if (csrfBlocked(req, res, peer)) return undefined
+          if (getConfig().enabled === false && !offlineRoutes.has(path)) return disabled()
+          return handler(req, res)
+        }),
+    })
   const route = (path, handler, opts: RouteOptions = {}) =>
     ctx.effect(
-      () =>
-        ctx.webServer.register({
-          kind: 'exact',
-          path: prefix + path,
-          handler: (req, res, peer) =>
-            answer(req, res, () => {
-              bindHostPeer(req, peer)
-              if (panelBlocked(req, res, peer)) return undefined
-              if (!opts.skipHostCheck && adminHostBlocked(req, res, peer)) return undefined
-              if (csrfBlocked(req, res, peer)) return undefined
-              if (getConfig().enabled === false && !offlineRoutes.has(path)) return disabled()
-              return handler(req, res)
-            }),
-        }),
+      () => registerRoute(path, handler, opts),
       `aurabot: 路由 ${path}`,
     )
-  ctx.effect(
+  if (getMods) ctx.effect(
     () =>
       ctx.webServer.register({
         kind: 'prefix',
@@ -233,6 +234,7 @@ export function createHttp({ ctx, getConfig, log, prefix, getMods }: HttpOptions
     readRaw,
     query,
     answer,
+    registerRoute,
     route,
   }
 }

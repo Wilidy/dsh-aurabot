@@ -26,26 +26,6 @@
   animation: ab-pending-appear .14s .12s both;
 }
 @keyframes ab-pending-appear { from { opacity: 0; } }
-.ab-root > .ab-pointer-layer {
-  position: absolute; inset: 0; pointer-events: none; overflow: clip; contain: strict;
-  border-radius: inherit; z-index: 5;
-}
-.ab-root .ab-pointer-layer > span {
-  position: absolute; left: -138px; top: -138px; width: 276px; height: 276px;
-  --ab-light-color: color-mix(in srgb, var(--acc) 10%, transparent);
-  opacity: 0; transition: opacity .16s var(--t-ease);
-}
-.ab-root .ab-pointer-layer > span::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  transition: scale .28s var(--ab-ease);
-  background: var(--ab-spotlight);
-}
-.ab-root .ab-pointer-layer > span[data-card]::before { scale: 1.26 }
-@media (hover: none) and (any-hover: none) {
-  .ab-root > .ab-pointer-layer { display: none }
-}
 .ab-root .ab-feedback {
   position: fixed; left: 50%; top: max(16px, env(safe-area-inset-top)); z-index: 80;
   transform: translateX(-50%); width: min(540px, calc(100% - 28px));

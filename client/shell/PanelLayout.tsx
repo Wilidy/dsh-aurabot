@@ -11,6 +11,7 @@ import { BrandMark } from '../core/ui/brand-mark.ts'
 import { NavBar, TABS } from '../core/nav.ts'
 import { Skeleton } from '../affectui/ShimmerLoader.tsx'
 import { Btn } from '../core/ui/ui.ts'
+import { WelcomeStorage } from './WelcomeStorage.tsx'
 
 export function PluginAlerts({ modules, go }) {
   const [failures, setFailures] = useState([] as string[])
@@ -115,6 +116,12 @@ export function renderPanelStartup({ data, preferences, navTabId, go, feedback }
       style={{ '--ab-scale': appearanceScale(appearance.fontSize, appearance.font) } as React.CSSProperties}
     >
       {extensionCss && <style>{extensionCss}</style>}
+      {boot?.storageSetup && (
+        <WelcomeStorage setup={boot.storageSetup} next={() => {
+          data.setBoot(null)
+          retryRef.current?.()
+        }} />
+      )}
       <PanelLayout
         navigation={<NavBar brand={preferences.brand} tabs={shellTabs} route={navTabId} cur={shellCur} go={go} mark={() => null} />}
       >

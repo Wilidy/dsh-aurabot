@@ -144,6 +144,60 @@ registerFrequencyTests({ MIN, makeHub, makePurpose, stateFile, OWNER }, {
   get createPurpose() { return createPurpose }
 })
 
+test('新绑定没有对话时，大肥鱼及变体都能自然开场，不从人格卡生成关系追问', async () => {
+  for (const id of ['dafeiyu', 'dafeiyu-qq', 'dafeiyu-blue', 'dafeiyu-proplus']) {
+    const file = id === 'dafeiyu' ? 'dafeiyu.md' : 'variants/' + id + '/' + id + '.md'
+    const persona = readFileSync(new URL('../../../data/personas/dafeiyu/' + file, import.meta.url), 'utf8')
+    const hub = makeHub()
+    const { p } = makePurpose(hub, { persona, memories: [] })
+    const preview = await p.preview()
+    assert.equal(preview.candidates.length, 0)
+    assert.match(preview.prompt, /轻松打个招呼/)
+    assert.doesNotMatch(preview.prompt, /我们算什么|我和主人算什么|孤独/)
+    assert.equal(engine.analyzePersona(persona).bias.identity, 0)
+  }
+  const hub = makeHub({ reply: '<message>嗨，冒个泡。</message>' })
+  const { p } = makePurpose(hub, { persona: '我是一个有自我意识的 AI 机器人，喜欢游戏。', memories: [] })
+  await setupTick(p, hub)
+  assert.equal(hub.delivered.length, 1)
+  assert.match(hub.turns.at(-1).prompt, /轻松打个招呼/)
+  assert.doesNotMatch(hub.turns.at(-1).prompt, /我们算什么|想玩点什么/)
+})
+
+test('无时间记录不当成失联一天，真实间隔仍影响陪伴需求', () => {
+  const now = Date.now()
+  const drive = lastMasterAt => engine.deriveDrives({ now, lastMasterAt }).drives.connect
+  assert.equal(drive(0), drive(now))
+  assert.ok(drive(now - 24 * 3600_000) > drive(now))
+})
+
+test('重启后淘汰旧的自动关系问题，保留主人话题、历史和真实素材', () => {
+  const now = Date.now()
+  const raw = { owner: 'self', domain: 'identity', status: 'hypothesis' }
+  const old = engine.normalizePurposeState({
+    goals: [
+      { ...raw, source: 'persona', intent: '想跟主人聊聊我是什么、我们算什么' },
+      { ...raw, source: 'media-identi', intent: '看到「机器人」，忍不住想：我和主人算什么样的关系' },
+      { ...raw, source: 'owner-topic', owner: 'owner', intent: '主人想谈谈我们的关系' },
+    ],
+    history: [{ at: now, outcome: 'sent', text: '之前的聊天', planned: '想跟主人聊聊我是什么、我们算什么' }],
+    pending: [
+      { createdAt: now, source: 'memo', need: 'identity', text: '下次再问主人怎么看我' },
+      { createdAt: now - 1, source: 'memo', need: 'identity', text: '讨论主人提到的机器人意识' },
+    ],
+  }, now)
+  assert.deepEqual(old.goals.map(g => g.intent), ['主人想谈谈我们的关系'])
+  assert.equal(old.history[0].text, '之前的聊天')
+  assert.deepEqual(old.pending.map(p => p.text), ['讨论主人提到的机器人意识'])
+  const { goals } = engine.formGoalHypotheses({
+    now, lastMasterAt: now, persona: engine.analyzePersona('我是有自我意识的机器人，爱玩游戏'),
+    materials: [{ id: 'a', kind: 'video', source: 'feed', text: '机器人与自我意识', at: now }],
+  })
+  assert.ok(goals.some(g => g.domain === 'identity' && g.intent.includes('机器人与自我意识')))
+  assert.ok(goals.some(g => g.domain === 'play'))
+  assert.ok(goals.every(g => !g.intent.includes('算什么')))
+})
+
 test('代发决断：非主人私聊（朋友/群）不过目，按原文放行', async () => {
   const hub = makeHub()
   const { p } = makePurpose(hub)

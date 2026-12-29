@@ -2,7 +2,7 @@ import { rollbackProfile, waitForRollback } from '../helpers/rollback-profile.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { tempV2Dir } from '../helpers/v2-data.js'
@@ -12,13 +12,19 @@ import { isHostOwner } from '../../src/core/runtime/host-owner.ts'
 
 test('总开关关闭时，只有所有者可在接入前检测和预览 V1，导入仍需开启总开关', async t => {
   const previous = process.env.AURABOT_DATA_DIR
+  const previousHome = process.env.DSH_HOME
   const dir = tempV2Dir(join(tmpdir(), 'aura-welcome-'))
+  process.env.DSH_HOME = dirname(dir)
   process.env.AURABOT_DATA_DIR = dir
   t.after(() => {
+    if (previousHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previousHome
     if (previous === undefined) delete process.env.AURABOT_DATA_DIR
     else process.env.AURABOT_DATA_DIR = previous
   })
-  writeFileSync(join(dirname(dir), 'config.json'), '{}')
+  const legacy = join(process.env.DSH_HOME, 'plugins-data', 'aurabot')
+  mkdirSync(legacy, { recursive: true })
+  writeFileSync(join(legacy, 'config.json'), '{}')
   const routes = new Map()
   const ctx = {
     effect: fn => fn(),

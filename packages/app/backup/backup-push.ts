@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import {
   copyFileSync,
   existsSync,
@@ -11,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { devNull } from 'node:os'
-import { copyFile, readFile, writeFile } from 'node:fs/promises'
+import { copyFile, link, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { dataDir } from '../../../src/core/store/index.ts'
 import { pushHooks, redact, prunePlan, type LogSink, type PushTarget } from './push-common.ts'
@@ -143,7 +144,17 @@ export async function recordLocalBackup({ file, name }: { file: string; name: st
   }
   if (!existsSync(join(cwd, '.git'))) await git(['init', '--quiet'])
   const snapshot = 'backup.zip'
-  await copyFile(file, join(cwd, snapshot))
+  // Replace the working copy atomically. Never write through a link to the previous export.
+  const tmp = join(cwd, randomUUID() + '.tmp')
+  try {
+    await link(file, tmp).catch(async error => {
+      if (!['EPERM', 'EACCES', 'EXDEV', 'ENOTSUP', 'ENOSYS'].includes(error.code)) throw error
+      await copyFile(file, tmp)
+    })
+    await rename(tmp, join(cwd, snapshot))
+  } finally {
+    await rm(tmp, { force: true })
+  }
   await git(['add', '--', snapshot])
   const changed = await git(['diff', '--cached', '--name-only', '--', snapshot])
   if (changed) await git(['commit', '-m', name, '--', snapshot])

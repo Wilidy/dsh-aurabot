@@ -24,6 +24,7 @@ export function failure(error: unknown) {
 }
 
 interface ModuleStatus {
+  userDir?: string
   localDevelopment?: boolean
   startupFailed?: boolean
   instances?: { id: string; error?: string; startupFailed?: boolean }[]

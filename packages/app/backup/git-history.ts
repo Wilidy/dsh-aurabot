@@ -11,7 +11,7 @@ type Source = 'local' | 'gitee'
 type Repo = { cwd: string; scratch: string; ref: string; source: Source; remote?: PushTarget }
 type Revision = { revision: string; timestamp: number; name: string }
 const hash = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
-const backupName = /^aurabot-backup-\d{8}-\d{4}\.zip$/
+const backupName = /^aurabot-backup-\d{8}-\d{4}(?:\d{5})?\.zip$/
 
 async function git(repo: Repo, args: string[], output?: FileHandle) {
   const remote = repo.remote

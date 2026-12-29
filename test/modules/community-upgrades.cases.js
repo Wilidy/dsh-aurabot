@@ -292,6 +292,28 @@ export function registerUpgradesTests({ fixture }, state) {
     assert.equal(await status(), '')
   })
 
+  test('本地开发版网上冲浪从实际目录提供服务，动态订阅不再重复报缺失', async () => {
+    const { index, entry, market, deps, target } = fixture('bilibili-dynamic')
+    const provider = fixture('bilibili-browse')
+    const source = 'https://github.com/author/plugins/blob/main/data/modules/bilibili-browse/package.json'
+    entry.requires = ['bilibili']
+    entry.requiredPlugins = [source]
+    index.entries.push({ ...provider.entry, source, displayName: '网上冲浪', provides: ['bilibili'] })
+    const lookup = async () => (await market.list({ force: true })).list[0]
+    const missing = await lookup()
+    assert.deepEqual(missing.requirements, [{ label: '网上冲浪', query: provider.id, missing: true }])
+    assert.match(missing.blocked, /网上冲浪/)
+    const userDir = join(target, '..', 'local-browse')
+    mkdirSync(userDir, { recursive: true })
+    writeFileSync(join(userDir, 'package.json'), JSON.stringify({
+      name: '@' + provider.id, version: '1.0.0', aurabot: { api: 3, provides: ['bilibili'] },
+    }))
+    deps.mods.status = () => [{ id: provider.id, localDevelopment: true, userDir }]
+    const present = await lookup()
+    assert.deepEqual(present.requirements, [{ label: '网上冲浪', query: provider.id, missing: false }])
+    assert.equal(present.blocked, '')
+  })
+
   test('旧插件先以原压缩包校验解压内容，同版本新包也可更新，本地改动优先保护', async () => {
     const { market, id, target, entry } = fixture('old-digest')
     assert.equal((await market.install(id)).ok, true)

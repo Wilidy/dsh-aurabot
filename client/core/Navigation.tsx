@@ -50,6 +50,7 @@ export function NavBar({
   tabs,
   cur,
   route = cur.id,
+  overviewMode = 'ambient',
   go,
   mark,
   runtimeStatus = null,
@@ -251,15 +252,17 @@ export function NavBar({
       </svg>
     </span>
   )
-  const homeLabel = showReturn ? '返回顶部，再点一次打开运行概览' : '打开运行概览'
+  const collapse = route === 'overview' && overviewMode === 'dashboard'
+  const action = collapse ? '收起运行概览详情' : '打开运行概览'
+  const homeLabel = showReturn ? '返回顶部，再点一次' + action : action
   const onBrand = () => {
     revealPending.current = false
     const scroll = root.current?.querySelector('.v2-nav-scroll')
     const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
-    // 只有侧栏需要回顶时才分两步。动画期间再点也能直接进入详情。
+    // 只有侧栏需要回顶时才分两步。动画期间再点也能直接切换概览。
     if (!(scroll?.scrollTop > 1) || returningToTop.current) {
       if (cur.id === 'overview') document.getElementById?.('aurabot-content')?.scrollTo?.({ top: 0, behavior })
-      void go('overview', 'dashboard')
+      void go('overview', collapse ? '' : 'dashboard')
       drawer.current?.close()
       return
     }

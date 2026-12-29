@@ -30,6 +30,7 @@ export type CoverFlowProps = {
   onSelect?: (item: CoverFlowItem, index: number) => void;
   itemWidth?: number;
   itemHeight?: number;
+  visibleWidths?: number;
   angle?: number;
   reflection?: boolean;
   caption?: boolean;
@@ -53,6 +54,7 @@ export function CoverFlow({
   onSelect,
   itemWidth = 280,
   itemHeight = 280,
+  visibleWidths = 3.2,
   angle = 50,
   reflection = true,
   caption = true,
@@ -159,13 +161,17 @@ export function CoverFlow({
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
-    const fit = () => setScale(Math.min(1, Math.max(0.5, el.clientWidth / (itemWidth * 3.2))));
+    const fit = () => {
+      const width = el.clientWidth;
+      if (width) setScale(Math.min(1, width * .9 / itemWidth,
+        Math.max(0.5, width / (itemWidth * visibleWidths))));
+    };
     fit();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [itemWidth]);
+  }, [itemWidth, visibleWidths]);
   useLayoutEffect(paint);
 
   const snapTimer = useRef(0);

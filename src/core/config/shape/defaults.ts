@@ -402,8 +402,8 @@ export const DEFAULTS = {
 
   backup: {
     remote: {
-      enabled: false,
-      provider: 'gitee',
+      enabled: true,
+      provider: 'local',
 
       webdav: { url: '', username: '', password: '', configOnly: true },
       owner: '',

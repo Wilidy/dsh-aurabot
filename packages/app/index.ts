@@ -1,6 +1,9 @@
 import { stopNotRainMeowDaemon } from '../adapters/qq/onebot-v11/src/notrainmeow.ts'
 import { registerNoticeHandling } from './panel/platform/notifications.ts'
 import { acquireInstance } from '../../src/core/runtime/instance.ts'
+import { needsStorageSetup } from '../../src/core/store/storage-setup.ts'
+import { controlRoot, saveDirectory, savedDirectory } from '../../src/core/store/version-root.ts'
+import { registerStorageSetup } from './storage-setup.ts'
 import { workspaceRootOf } from '../../src/core/config/workspace.ts'
 import { resetModelAvailability } from '../../src/core/llm/availability.ts'
 import { closeUsage } from '../../src/core/llm/usage/usage.ts'
@@ -27,11 +30,41 @@ export const inject = [
 
 export function apply(ctx) {
   const release = acquireInstance()
-  try {
-    ctx.effect(() => release, 'aurabot: 运行实例')
-    return startAuraBot(ctx)
-  } catch (error) {
+  let releaseData: () => void
+  const lockData = (base: string) => {
+    if (base && base !== controlRoot()) releaseData = acquireInstance('runtime', base)
+  }
+  const close = () => {
+    releaseData?.()
     release()
+  }
+  try {
+    ctx.effect(() => close, 'aurabot: 运行实例')
+    if (!needsStorageSetup()) {
+      if (!process.env.AURABOT_DATA_DIR) lockData(savedDirectory())
+      return startAuraBot(ctx)
+    }
+    // 宿主必须先能提供 WebUI，不能让 ready 等待用户操作。
+    const handle = { ready: Promise.resolve() } as ReturnType<typeof startAuraBot>
+    registerStorageSetup(ctx, (base, dispose) => {
+      lockData(base)
+      try {
+        saveDirectory(base)
+      } catch (error) {
+        releaseData?.()
+        throw error
+      }
+      dispose()
+      try {
+        Object.defineProperties(handle, Object.getOwnPropertyDescriptors(startAuraBot(ctx)))
+      } catch (error) {
+        ctx.logger.error('AuraBot 初始化失败：' + error.message)
+        throw Error('位置已保存，但初始化未完成。请检查日志后重启 AuraBot。', { cause: error })
+      }
+    })
+    return handle
+  } catch (error) {
+    close()
     throw error
   }
 }

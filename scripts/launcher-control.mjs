@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync, unlinkSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { storageRoot } from '../src/core/store/version-root.ts'
+import { controlRoot } from '../src/core/store/version-root.ts'
 import { acquireInstance } from '../src/core/runtime/instance.ts'
 
-const controlFile = () => join(dirname(storageRoot()), '.v2-launcher.control')
+const controlFile = () => join(controlRoot(), '.v2-launcher.control')
 
 function read(path) {
   try {

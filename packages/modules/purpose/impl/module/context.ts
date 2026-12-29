@@ -305,9 +305,15 @@ export function createPurposeContext({
       }) +
       `\n6) 这一轮不能用任何工具：直接输出你要发的那句话即可（会自动转发给${name}）。不想说就整段只输出 ${SILENCE}。`
     const body = friend ? prompt.replaceAll('主人', name) : prompt
+    const opening = !friend && !ctx.lastMasterAt && !state.lastInboundAt && !state.lastSentAt &&
+      !ctx.materials.items.length && !selected && !state.pending.length
     return [
       `你是「${selfName(cfg)}」。`,
       body,
+      opening
+        ? '没有可接续的对话。可以用自己的口吻轻松打个招呼，或从自己的兴趣聊一句具体的小事，不必提问。不要假设过去的相处经历，也可以保持沉默。'
+        : '',
+      '主动搭话以具体的事为主。除非对方主动聊起，别要求对方评价你或定义彼此的关系。',
       contactHint(channel?.recent() || [], now, state.lastInboundAt, config.idleThresholdMs, state.lastSentAt),
       state.socialDay === 'rest' ? '今天可以少主动打扰对方，是否开口由你按人格决定。' : '',
       selected?.kind === 'memory-follow-up' ? followUpHint(ctx.followUp) : '',
@@ -334,7 +340,7 @@ export function createPurposeContext({
       lastMasterAt,
       emotions: emotionItems(),
     })
-    const prompt = picked.purpose
+    const prompt = picked.purpose || ctx.persona?.hasText
       ? promptFor(
           cfg,
           config,

@@ -2,9 +2,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import { copyFile, mkdtemp, rm } from 'node:fs/promises'
 import { linkSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { isValidPersonaId, parsePersonaFrontMatter } from '../../../persona/frontmatter.ts'
-import { storageRoot } from '../version-root.ts'
+import { defaultStorageBase } from '../version-root.ts'
 import { readLegacyMemory } from './persona-memory.ts'
 import { serviceSettings, customScripts } from './v1-services.ts'
 import { regular, entries } from './v1-files.ts'
@@ -55,7 +55,7 @@ const defaultDigest = '70295531945326e1aa77fe26d01970124e3d011080cdadaa5e68f5f5f
 type Card = { id: string; raw: string; name: string; look?: ReturnType<typeof cardLook> }
 
 export async function scanV1() {
-  const root = dirname(storageRoot())
+  const root = defaultStorageBase()
   const config = join(root, 'config.json')
   const cfg = regular(config) ? JSON.parse(read(config)) : {}
   const current = valid(cfg.persona?.current) ? cfg.persona.current : 'dafeiyu'

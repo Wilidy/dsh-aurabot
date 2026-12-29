@@ -10,7 +10,6 @@ import {
   FOLLOW_UP_WEIGHT,
   DEFAULT_PURPOSE_CONFIG,
   MINUTE,
-  HOUR,
   DAY,
   isPlainObject,
   clampInt,
@@ -50,7 +49,7 @@ import type {
   AddPendingPurposeOptions,
   SummarizePurposeStateOptions,
 } from '../state/types.ts'
-import { DEFAULT_DRIVES } from '../state/drives.ts'
+import { DEFAULT_DRIVES, hoursSinceContact } from '../state/drives.ts'
 import { normalizeDrives } from '../state/drives.ts'
 import { needAffinity } from '../state/drives.ts'
 import { topNeedOf } from '../state/drives.ts'
@@ -85,7 +84,7 @@ export function minePurposeSeeds({
 }: MinePurposeSeedsOptions = {}) {
   const seeds = []
   const query = normalizeDrives(drives)
-  const hoursSinceMaster = lastMasterAt > 0 ? Math.max(0, (now - lastMasterAt) / HOUR) : 24
+  const hoursSinceMaster = hoursSinceContact(now, lastMasterAt)
   const selfTimes = materials
     .filter(
       (m) =>
@@ -246,7 +245,7 @@ export function selectPurpose({
 }: SelectPurposeOptions = {}) {
   const recent = (Array.isArray(history) ? history : []).slice(-10)
   const query = normalizeDrives(drives)
-  const hoursSinceMaster = lastMasterAt > 0 ? Math.max(0, (now - lastMasterAt) / HOUR) : 24
+  const hoursSinceMaster = hoursSinceContact(now, lastMasterAt)
   const candidates = []
   const add = (item, weight, fromPending) => {
     const text = clip(item?.text, 120)

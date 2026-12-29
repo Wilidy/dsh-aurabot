@@ -26,16 +26,18 @@ import { cleanupDir } from '../helpers/cleanup.js'
 import { listVoices } from '../../packages/modules/song/studio/vocal/voice.ts'
 
 function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(), 'aura-v1-guide-'))
+  const home = mkdtempSync(join(tmpdir(), 'aura-v1-guide-'))
+  const root = join(home, 'plugins-data', 'aurabot')
   const env = { ...process.env }
+  process.env.DSH_HOME = home
   process.env.AURABOT_DATA_DIR = root
   process.env.AURABOT_DEV = '0'
   t.after(() => {
-    for (const key of ['AURABOT_DATA_DIR', 'AURABOT_DEV']) {
+    for (const key of ['AURABOT_DATA_DIR', 'AURABOT_DEV', 'DSH_HOME']) {
       if (env[key] === undefined) delete process.env[key]
       else process.env[key] = env[key]
     }
-    cleanupDir(root)
+    cleanupDir(home)
   })
   const put = (name, value) => {
     const file = join(root, name)

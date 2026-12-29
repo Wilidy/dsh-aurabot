@@ -151,6 +151,10 @@ export function usePanelData(tab, toast) {
       }
       bootRef.current = r
       setBoot(r)
+      if (r.storageSetup) {
+        setBootErr(null)
+        return
+      }
       const [sr, cr] = await Promise.all([reload(), loadConfigDraft()])
       if (stopped) return
       if (!sr || sr.ok === false || !cr || cr.ok === false) {

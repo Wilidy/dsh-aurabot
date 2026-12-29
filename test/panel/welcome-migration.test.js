@@ -21,6 +21,31 @@ function welcome(replies, props = {}) {
 const detection = '/aurabot/api/panel/v1/detected'
 const preview = '/aurabot/api/panel/v1/preview'
 
+test('系统选择可以取消，手动路径保存失败后允许重试', async () => {
+  const page = loadPanel(['WelcomeStorage'])
+  let advanced = 0
+  const render = () => page.render('WelcomeStorage', {
+    setup: { directory: '/srv/default', folder: 'dive', sep: '/' }, next: () => advanced++,
+  }).tree
+  const click = label => find(render(), el => el.type === 'button' && text(el) === label).props.onClick()
+  page.setReply({ ok: true, cancelled: true })
+  await click('选择文件夹')
+  assert.ok(text(render()).includes('/srv/default/dive'))
+  page.setReply({ ok: true, path: '/mnt/磁盘/' })
+  await click('选择文件夹')
+  assert.ok(text(render()).includes('/mnt/磁盘/dive'))
+  await click('我无法选择文件夹')
+  find(render(), el => el.type === 'input').props.onChange({ target: { value: '/srv/手动' } })
+  page.setReply({ ok: false, message: '无法写入' })
+  await click('确认并继续')
+  assert.equal(page.calls[0].body.directory, '/srv/手动')
+  assert.match(text(render()), /无法写入/)
+  assert.equal(advanced, 0)
+  page.setReply({ ok: true })
+  await click('确认并继续')
+  assert.equal(advanced, 1)
+})
+
 test('直接接入首个机器人时也检查 V1，排除沙盒和未配置的适配器，不重复弹窗', () => {
   const { checkV1BeforeConnection: check } = loadPanel(['checkV1BeforeConnection']).panelTest
   assert.equal(check([], false), true)

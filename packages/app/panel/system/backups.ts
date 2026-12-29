@@ -2,6 +2,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { isHostOwner } from '../../../../src/core/runtime/host-owner.ts'
 import { pendingFile, restoreInProgress } from '../../backup/backup-files.ts'
 import { gitHistory, stageGitRevision } from '../../backup/git-history.ts'
+import { rotateLocalArchives } from '../../backup/local-archives.ts'
 import {
   listBackups,
   pendingRestore,
@@ -47,7 +48,6 @@ export function registerBackups({
   let receiving = false
   let gitProbe: Promise<boolean> | undefined
   const localGit = () => (gitProbe ??= detectGit().catch(() => false).finally(() => { gitProbe = undefined }))
-  const needsGit = (remote) => remote?.enabled && remote.provider === 'local'
   let scheduleId = 0
   let backupJob = null,
     zipJob = null,
@@ -132,7 +132,7 @@ export function registerBackups({
   route(
     '/backup/create',
     backupAction(async () => {
-      if (backupJob?.running || zipJob?.running) return { ok: false, message: '上一个备份还在进行' }
+      if (backupJob?.running || zipJob?.running || pushJob?.running) return { ok: false, message: '上一个备份还在进行' }
       zipJob = null
       backupJob = { running: true, kind: 'snapshot', done: 0, total: 0 }
       Promise.resolve()
@@ -157,8 +157,10 @@ export function registerBackups({
     }),
   )
   function startZip() {
+    const local = getConfig().backup?.remote?.provider === 'local'
     zipJob = { running: true, kind: 'zip', done: 0, total: 0 }
     createBackup({
+      local,
       database: database?.(),
       version: VERSION,
       workspaceDir: workspaceRootOf(getConfig()),
@@ -176,6 +178,7 @@ export function registerBackups({
             gitError = String(error?.message || error)
           }
         }
+        if (local) rotateLocalArchives(result, Boolean(revision))
         zipJob = { running: false, kind: 'zip', result, revision, gitError }
         log.info(`ZIP 备份完成：${result.name}，${result.files} 个文件`)
       })
@@ -185,7 +188,7 @@ export function registerBackups({
       })
   }
   route('/backup/create-zip', backupAction(async () => {
-    if (backupJob?.running || zipJob?.running) return { ok: false, message: '上一个备份还在进行' }
+    if (backupJob?.running || zipJob?.running || pushJob?.running) return { ok: false, message: '上一个备份还在进行' }
     startZip()
     return { ok: true, message: '开始打包 ZIP 备份…' }
   }))
@@ -286,8 +289,7 @@ export function registerBackups({
   })
   route('/backup/remote/state', async () => {
     const remote = remoteView()
-    const paused = needsGit(remote) && !(await localGit())
-    return { ok: true, remote, job: pushJob, nextAt: paused ? null : nextRemoteAt() }
+    return { ok: true, remote, job: pushJob, nextAt: nextRemoteAt() }
   })
   route(
     '/backup/remote/config',
@@ -302,10 +304,6 @@ export function registerBackups({
       if (patch.webdav?.password === '') delete patch.webdav.password
       const current = getConfig()
       const next = mergeFromPanel(current, { backup: { remote: patch } })
-      if (needsGit(next.backup.remote)) {
-        if (!(await localGit())) return { ok: false, message: '本地自动打包需要 Git，请安装后重试。' }
-        if (getConfig() !== current || !alive()) return { ok: false, message: '设置已变更，请刷新后重试。' }
-      }
       setConfig(next)
       const r = getConfig().backup.remote
       const where = r.provider === 'local' ? '本地' : r.provider === 'webdav' ? 'WebDAV' : 'Gitee'
@@ -400,15 +398,8 @@ export function registerBackups({
         pushTimer.unref?.()
         return
       }
-      const local = needsGit(config)
-      const ready = !local || await localGit()
-      if (id !== scheduleId || !alive()) return
       scheduleRemoteBackup()
-      if (!ready) {
-        log.warn('未检测到 Git，已跳过本次本地自动打包。')
-        return
-      }
-      if (local) {
+      if (config.provider === 'local') {
         if (!gitBusy && !backupJob?.running && !zipJob?.running && !pushJob?.running) startZip()
       } else void doPush(true)
     }

@@ -4,7 +4,6 @@ import {
   POSITIVE_RE,
   NEGATIVE_RE,
   appraiseMaterial,
-  RELATION_RE,
   PLAN_RE,
   PROMISE_RE,
 } from '../state/drives.ts'
@@ -69,8 +68,6 @@ export function hypothesesForEvent(
       at: Number(event.material?.at) || now,
     },
   ]
-  const relation =
-    RELATION_RE.test(event.text) && /人机|机器人|ai|爱情|关系|陪伴/.test(event.text.toLowerCase())
 
   if (event.subject === 'owner') {
     const ownerText = String(event.material?.text ?? '').trim()
@@ -208,7 +205,7 @@ export function hypothesesForEvent(
         owner: 'self',
         domain: event.domain,
         object: event.object,
-        intent: intentForNeed(event.domain, objectName, { emotion, hoursSinceMaster, relation }),
+        intent: intentForNeed(event.domain, objectName, { emotion, hoursSinceMaster }),
         action,
         evidence,
         confidence: Math.max(0.55, baseConfidence),
@@ -293,16 +290,14 @@ export function hypothesesForEvent(
           source: 'media',
         }),
       )
-    } else if (event.domain === 'identity' || relation) {
+    } else if (event.domain === 'identity') {
       out.push(
         makeGoal({
           owner: 'self',
           domain: 'identity',
           object: event.object,
-          intent: relation
-            ? `看到「${clip(objectName, 24)}」，忍不住想：我和主人算什么样的关系`
-            : `看到「${clip(objectName, 24)}」，觉得有点像我自己，想跟主人说说`,
-          action: 'confide',
+          intent: intentForNeed(event.domain, objectName),
+          action: 'share',
           evidence,
           confidence: Math.max(0.42, baseConfidence),
           value: Math.max(0.5, value),
@@ -321,7 +316,7 @@ export function hypothesesForEvent(
           owner: 'self',
           domain: event.domain,
           object: event.object,
-          intent: intentForNeed(event.domain, objectName, { emotion, hoursSinceMaster, relation }),
+          intent: intentForNeed(event.domain, objectName, { emotion, hoursSinceMaster }),
           action,
           evidence,
           confidence: baseConfidence,

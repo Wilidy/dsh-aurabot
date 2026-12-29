@@ -126,14 +126,18 @@ function migratePluginData(root: string) {
   }
 }
 
-export function prepareStorage() {
-  const root = storageRoot()
+export function validateStorageRoot(root: string) {
   for (const protectedPath of [homedir(), hostRoot(), tmpdir(), process.cwd()]) {
     const child = relative(root, protectedPath)
     if (!child || (!isAbsolute(child) && child.split(/[\\/]/)[0] !== '..')) {
       throw Error('不能将宿主、系统或项目目录作为 AuraBot 数据目录')
     }
   }
+}
+
+export function prepareStorage() {
+  const root = storageRoot()
+  validateStorageRoot(root)
   importPreviousV2(root)
   directory(root)
   const marker = join(root, 'config/.layout-v2')

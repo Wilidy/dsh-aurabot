@@ -3,7 +3,6 @@ import { CompanionStatus } from '../tabs/overview/Activity.tsx'
 import { platformSearch } from '../core/canvas.ts'
 import { useGroups } from '../core/use-groups.ts'
 import { Feedback } from '../core/ui/Feedback.tsx'
-import { PointerLight } from '../core/ui/PointerLight.tsx'
 import { createFeedback } from '../core/ui/feedback-channel.ts'
 import { personaEditorId, marketSection, visibleRoute } from '../core/console-view.ts'
 import React from '../core/ui/react.ts'
@@ -315,7 +314,6 @@ function AurabotPage() {
       data-saved={savedAt && !dirty ? '' : undefined}
       data-ambient-glow={appearance.ambientGlow === false ? 'off' : 'on'}
     >
-      <PointerLight />
       <div className="window-light" aria-hidden>
         {schemeKey.startsWith('default-')
           ? <CanvasArtwork accent={activeAccent(appearance.accent, schemeKey)} dark={schemeKey === 'default-dark'} />
@@ -382,6 +380,7 @@ function AurabotPage() {
             canvas={canvas}
             tabs={sidebarTabs}
             route={navTabId}
+            overviewMode={overviewMode}
             cur={selected}
             go={go}
             mods={mods}

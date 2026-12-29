@@ -24,13 +24,19 @@ import { installMemory } from '../helpers/memory-plugin.js'
 import { cleanupDir } from '../helpers/cleanup.js'
 
 function fixture(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'aura-v1-'))
+  const home = mkdtempSync(join(tmpdir(), 'aura-v1-'))
+  const dir = join(home, 'plugins-data', 'aurabot')
+  mkdirSync(dir, { recursive: true })
+  const oldHome = process.env.DSH_HOME
+  process.env.DSH_HOME = home
   const previous = process.env.AURABOT_DATA_DIR
   process.env.AURABOT_DATA_DIR = dir
   t.after(() => {
     if (previous === undefined) delete process.env.AURABOT_DATA_DIR
     else process.env.AURABOT_DATA_DIR = previous
-    cleanupDir(dir)
+    if (oldHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = oldHome
+    cleanupDir(home)
   })
   const put = (file, data) => {
     mkdirSync(dirname(join(dir, file)), { recursive: true })

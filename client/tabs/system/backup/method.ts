@@ -13,7 +13,7 @@ export function backupMethod(remote: State = {}) {
 export function backupForm(remote: State = {}) {
   return {
     provider: backupMethod(remote),
-    enabled: !!remote.enabled,
+    enabled: remote.enabled ?? (backupMethod(remote) === 'local'),
     owner: remote.owner || '',
     repo: remote.repo || '',
     token: '',

@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dshHome } from '../index.ts'
 import { dirname, join, relative, parse, isAbsolute } from 'node:path'
-import { STORAGE_FOLDERS, storageRoot } from '../version-root.ts'
+import { STORAGE_FOLDERS, defaultStorageBase } from '../version-root.ts'
 import { isV1Work } from './v1-files.ts'
 
 const names = new Set(
@@ -21,7 +21,7 @@ songs voice-cache voice-rvc local breeze-session.json codex-auth.json tmp usage.
   ),
 )
 const exec = promisify(execFile)
-export const legacyRoot = () => dirname(storageRoot())
+export const legacyRoot = defaultStorageBase
 export async function v1Inventory() {
   const root = legacyRoot()
   if (!existsSync(root))
@@ -160,5 +160,6 @@ async function legacyEntries(root: string) {
   return { all, top, previous }
 }
 export async function hasV1Data() {
-  return (await legacyEntries(legacyRoot())).top.length > 0
+  const root = legacyRoot()
+  return existsSync(root) && (await legacyEntries(root)).top.length > 0
 }

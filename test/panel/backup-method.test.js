@@ -8,7 +8,9 @@ test('空配置优先本地备份，已使用的云备份沿用原方式', () =>
   assert.equal(backupMethod({ owner: 'owner', repo: 'private' }), 'gitee')
   assert.equal(backupMethod({ provider: 'webdav' }), 'webdav')
   assert.equal(backupMethod({ provider: 'local', repo: 'private' }), 'local')
-  assert.equal(backupForm().enabled, false)
+  assert.equal(backupForm().enabled, true)
+  assert.equal(backupForm({ provider: 'local', enabled: false }).enabled, false)
+  assert.equal(backupForm({ provider: 'webdav' }).enabled, false)
 })
 
 test('备份保存只提交选中方式的设置，不带上其他方式的密码或令牌', () => {

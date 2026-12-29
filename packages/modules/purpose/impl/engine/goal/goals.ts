@@ -11,6 +11,7 @@ import {
   DEFAULT_DRIVES,
   PURPOSE_NEEDS,
   findAffirmative,
+  hoursSinceContact,
   NEED_LABELS,
   normalizeDrives,
   GOAL_OWNER_LABELS,
@@ -147,7 +148,7 @@ export function pruneGoals(goals, now = Date.now()) {
 function personaGoalSpec(
   need,
   persona,
-  { now = Date.now(), lastMasterAt = 0, hoursSinceMaster = 24 }: PersonaGoalSpecOptions = {},
+  { now = Date.now(), hoursSinceMaster = 0 }: PersonaGoalSpecOptions = {},
 ) {
   const bias = Number(persona?.bias?.[need]) || 0
   const specs = {
@@ -181,12 +182,6 @@ function personaGoalSpec(
       action: 'share',
       risk: 0.05,
       emotion: 'content',
-    },
-    identity: {
-      intent: '想跟主人聊聊我是什么、我们算什么',
-      action: 'confide',
-      risk: 0.05,
-      emotion: hoursSinceMaster >= 12 ? 'lonely' : 'curious',
     },
     create: { intent: '想给主人做/看点什么', action: 'share', risk: 0.1, emotion: 'curious' },
     consume: { intent: '想吃点/想去哪，想跟主人说', action: 'ask', risk: 0.4, emotion: 'excited' },
@@ -233,7 +228,7 @@ export function formGoalHypotheses({
   let list = normalizeGoals(goals, now)
   const feedbackStats = {}
   list = applyGoalFeedback(list, materials, now, feedbackStats)
-  const hoursSinceMaster = lastMasterAt > 0 ? Math.max(0, (now - lastMasterAt) / HOUR) : 24
+  const hoursSinceMaster = hoursSinceContact(now, lastMasterAt)
   let memoryGoals = 0
   for (const material of materials) {
     if (material?.kind === 'memory') {
@@ -256,6 +251,10 @@ export function formGoalHypotheses({
     }
   }
 
+  // 没有会话或素材时，让人格决定开场方式，不把卡片里的词当成刚发生的事。
+  if (!lastMasterAt && !materials.length) {
+    return { goals: pruneGoals(list.filter(g => g.source !== 'persona'), now), observations: obs, needFeedback: feedbackStats }
+  }
   const personaTraits = Array.isArray(persona?.traits) ? persona.traits.slice(0, 3) : []
   if (personaTraits.length) {
     for (const trait of personaTraits) {

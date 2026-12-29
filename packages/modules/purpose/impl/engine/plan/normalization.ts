@@ -14,6 +14,7 @@ import {
   type NormalizePurposeConfigOptions,
 } from '../state/types.ts'
 import { clamp01, normalizeGoals, updateObservations } from '../goal/goals.ts'
+import { legacyRelationshipGoal } from '../goal/goal-model.ts'
 import {
   DEFAULT_DRIVES,
   PURPOSE_NEEDS,
@@ -235,14 +236,17 @@ export function normalizePurposeState(raw, now = Date.now()) {
   base.lastCandidateCount = clampInt(raw.lastCandidateCount, 0, 0, 99)
   base.goals = normalizeGoals(raw.goals, now)
   base.observations = updateObservations(raw.observations, [], now)
-  base.pending = (Array.isArray(raw.pending) ? raw.pending : [])
-    .map(normalizePendingEntry)
-    .filter(Boolean)
-    .slice(-20)
   base.history = (Array.isArray(raw.history) ? raw.history : [])
     .map(normalizeHistoryEntry)
     .filter(Boolean)
     .slice(-200)
+  // 待续备忘和本轮历史用同一时间写入，模型改写过的追问也能按来源排除。
+  const retired = new Set(base.history.filter(h => legacyRelationshipGoal(h.planned)).map(h => h.at))
+  base.pending = (Array.isArray(raw.pending) ? raw.pending : [])
+    .map(normalizePendingEntry)
+    .filter(p => p && !(p.source === 'memo' && p.need === 'identity' &&
+      (retired.has(p.createdAt) || legacyRelationshipGoal(p.text))))
+    .slice(-20)
   base.lastSkip = isPlainObject(raw.lastSkip)
     ? { at: Number(raw.lastSkip.at) || 0, reason: String(raw.lastSkip.reason ?? '').slice(0, 80) }
     : null

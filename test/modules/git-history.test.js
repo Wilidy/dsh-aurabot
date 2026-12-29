@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -32,16 +32,27 @@ const current = join(data, 'config.json')
 const env = { ...gitEnv(''), GIT_CONFIG_GLOBAL: join(dirname(data), 'empty-global-config') }
 const skip = !(await hasLocalGit())
 
-test('无 Git 时阻止开启本地自动打包，旧任务到点重新检测，云备份不受影响', async t => {
-  let available = false, timer
-  let cfg = normalize({ backup: { remote: { provider: 'local', enabled: false } } })
+test('本地默认开启每日备份，保留用户关闭选项和旧版云端配置', () => {
+  const defaults = normalize({}).backup.remote
+  assert.equal(defaults.provider, 'local')
+  assert.equal(defaults.enabled, true)
+  assert.equal(normalize({backup: {remote: {provider: 'local', enabled: false}}}).backup.remote.enabled, false)
+  const legacy = normalize({backup: {remote: {owner: 'test', repo: 'test'}}}).backup.remote
+  assert.equal(legacy.provider, 'gitee')
+  assert.equal(legacy.enabled, false)
+  assert.equal(normalize({backup: {remote: {provider: 'webdav'}}}).backup.remote.enabled, false)
+})
+
+test('无 Git 时依然按时完成本地打包且仅保留最近三份，云备份可单独启用', async t => {
+  let timer
+  let cfg = normalize({ enabled: true, backup: { remote: { provider: 'local', enabled: false } } })
   const api = new Map()
-  const warnings = []
+  const completed = []
   const jobs = registerBackups({
     http: { route: (key, fn) => api.set(key, fn), readBody: async req => req.body },
-    detectGit: async () => available,
+    detectGit: async () => false,
     isUnloaded: () => false,
-    log: { info() {}, warn: message => warnings.push(message) },
+    log: { info: () => completed.shift()?.resolve(), error: (_, error) => completed.shift()?.reject(error) },
     getConfig: () => cfg,
     setConfig: next => { cfg = next },
   })
@@ -50,21 +61,26 @@ test('无 Git 时阻止开启本地自动打包，旧任务到点重新检测，
     method: 'POST', headers: { 'x-aurabot-backup': '1' }, body,
   })
   const state = api.get('/backup/remote/state')
-  assert.equal((await save({ enabled: true })).ok, false)
-  assert.equal(cfg.backup.remote.enabled, false)
   assert.ok((await save({ provider: 'webdav', enabled: true })).ok)
   assert.ok((await state()).nextAt)
-  assert.equal((await save({ provider: 'local' })).ok, false)
-  available = true
   assert.ok((await save({ provider: 'local', enabled: true })).ok)
   assert.ok((await state()).nextAt)
-  t.mock.method(globalThis, 'setTimeout', fn => { timer = fn; return { unref() {} } })
+  const clock = t.mock.method(globalThis, 'setTimeout', fn => { timer = fn; return { unref() {} } })
   jobs.scheduleRemoteBackup()
-  available = false
-  await timer()
-  assert.equal((await state()).nextAt, null)
-  assert.match(warnings[0], /跳过本次本地自动打包/)
+  const names = []
+  for (let i = 0; i < 4; i++) {
+    const job = Promise.withResolvers()
+    completed.push(job)
+    await timer()
+    await job.promise
+    const status = await api.get('/backup/state')()
+    names.unshift(status.zipJob.result.name)
+    assert.deepEqual(status.list.map(item => item.name), names.slice(0, 3))
+  }
+  clock.mock.restore()
+  assert.ok((await state()).nextAt)
   assert.ok((await save({ enabled: false })).ok)
+  assert.equal((await state()).nextAt, null)
 })
 
 test('Git 备份仅允许主机主人操作，拒绝未确认、任意版本和 WebDAV', async () => {
@@ -108,6 +124,29 @@ test('本地 Git 仅最近 5 条可回滚，保留工作区和当前数据，不
   assert.deepEqual(readFileSync(join(cwd, 'backup.zip')), before)
   cancelRestore()
   assert.equal(backup.restoreBusy(), false)
+})
+
+test('本地 Git 覆盖同一个导出文件，提交历史可回滚，其他 ZIP 不参与轮换', { skip }, async t => {
+  const { rotateLocalArchives } = await import('../../packages/app/backup/local-archives.ts')
+  const dir = join(data, 'backups')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'unrelated.zip'), 'untouched')
+  const names = []
+  for (const version of ['first', 'second']) {
+    const result = await createBackup({ version, local: true })
+    const bytes = readFileSync(result.file)
+    names.unshift(result.name)
+    await recordLocalBackup(result)
+    rotateLocalArchives(result, true)
+    assert.deepEqual(readdirSync(dir).filter(n => n.startsWith('aurabot-backup')), ['aurabot-backup.zip'])
+    assert.deepEqual(readFileSync(result.file), bytes)
+  }
+  assert.equal(readFileSync(join(dir, 'unrelated.zip'), 'utf8'), 'untouched')
+  const revisions = (await history()).list.slice(0, 2)
+  assert.deepEqual(revisions.map(r => r.name), names)
+  t.after(cancelRestore)
+  assert.equal((await rollback(revisions[1].revision)).ok, true)
+  assert.equal(pendingRestore().version, 'first')
 })
 
 test('云端 Git 只读已保存的私有仓库，自动合并分卷，缺卷拒绝恢复', { skip }, async t => {

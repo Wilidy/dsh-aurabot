@@ -332,7 +332,11 @@ export function normalize(raw: RawConfig | null | undefined): AurabotConfig {
   if (!isObj(c.backup)) c.backup = structuredClone(DEFAULTS.backup)
   if (!isObj(c.backup.remote)) c.backup.remote = { ...DEFAULTS.backup.remote }
   const br = c.backup.remote
-  br.enabled = bool(br.enabled, false)
+  const savedRemote = isObj(raw?.backup) && isObj(raw.backup.remote) ? raw.backup.remote : undefined
+  // Older Gitee configurations predate the provider field.
+  if (savedRemote && !savedRemote.provider && (savedRemote.owner || savedRemote.repo || savedRemote.token))
+    br.provider = 'gitee'
+  br.enabled = bool(savedRemote?.enabled, br.provider === 'local')
   br.owner = String(br.owner || '')
     .trim()
     .replace(/^https?:\/\//i, '')

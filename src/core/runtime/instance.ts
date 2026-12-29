@@ -1,10 +1,9 @@
 import { mkdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { storageRoot } from '../store/version-root.ts'
+import { controlRoot } from '../store/version-root.ts'
 
-export function acquireInstance(kind: 'runtime' | 'launcher' = 'runtime') {
-  const parent = dirname(storageRoot())
+export function acquireInstance(kind: 'runtime' | 'launcher' = 'runtime', parent = controlRoot()) {
   mkdirSync(parent, { recursive: true })
   const db = new DatabaseSync(join(parent, '.v2-' + kind + '.sqlite'))
   try {

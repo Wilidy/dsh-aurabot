@@ -25,7 +25,7 @@ function pickInitialDirectory(current: string): string {
   return ''
 }
 
-async function openNativeFileDialog(options: {
+export async function openNativeFileDialog(options: {
   title: string
   directoryOnly: boolean
   filters: string[]

@@ -6,6 +6,33 @@ import { schemaDefaults, schemaToSettings } from '../../src/core/config/shape/sc
 import * as outbound from '../../packages/modules/outbound-filter/index.ts'
 
 export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }) {
+  test('首次打开只加载目录选择，确认后重新读取面板并进入 V1 检测', async () => {
+    const panel = loadPanel()
+    let selected = false
+    const request = panel.env.fetch
+    panel.env.fetch = async (url, opts) => {
+      if (!selected && url.endsWith('/panel/bootstrap')) return {
+        ok: true, status: 200, json: async () => ({ ok: true,
+          storageSetup: { directory: '/srv/bot', folder: 'dive', sep: '/' } }),
+      }
+      if (url.endsWith('/panel/storage/select')) {
+        assert.equal(JSON.parse(opts.body).directory, '/srv/bot')
+        selected = true
+      }
+      return request(url, opts)
+    }
+    panel.render()
+    await flush()
+    const first = panel.render().tree
+    assert.match(text(first), /设定你的数据文件夹以后，所有的插件数据都会存在这里/)
+    assert.ok(text(first).includes('/srv/bot/dive'))
+    assert.ok(!panel.calls.some(c => /panel\/(state|config|v1)/.test(c.url)))
+    await find(first, n => n.type === 'button' && text(n) === '确认并继续').props.onClick()
+    await flush()
+    panel.render()
+    assert.ok(find(panel.render().raw, n => n.props?.onStarted && n.props?.visible))
+  })
+
   test('进入引导先检测旧数据，任务提交后可立即选择外观，再次打开导览会重新检测', async () => {
     const panel = loadPanel('about')
     panel.render()
@@ -228,7 +255,13 @@ export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }
     assert.deepEqual(entries.slice(0, 4), ['overview', 'messages', 'market', 'logs'])
     find(tree, n => n.props?.className === 'v2-brand-title').props.onClick()
     await flush()
-    assert.ok(find(panel.render().tree, n => n.props?.className === 'canvas-dashboard'))
+    const detail = panel.render().tree
+    assert.ok(find(detail, n => n.props?.className === 'canvas-dashboard'))
+    find(detail, n => n.props?.className === 'v2-brand-title').props.onClick()
+    await flush()
+    const simple = panel.render().tree
+    assert.ok(find(simple, n => n.props?.['data-page'] === 'overview'))
+    assert.equal(find(simple, n => n.props?.className === 'canvas-dashboard'), null)
   })
 
   test('人格卡包中间的市场按钮直达人格市场，常规入口仍打开插件市场', async () => {

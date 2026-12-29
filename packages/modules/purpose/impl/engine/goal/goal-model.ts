@@ -11,12 +11,19 @@ import { cleanTopic, PURPOSE_NEEDS, GOAL_OWNERS, GOAL_STATUSES } from '../state/
 import { hashId, isRoutineDeparture } from '../plan/materials.ts'
 import { clamp01 } from './observations.ts'
 
+// 仅识别旧版本自动生成的两个目标，不能按「关系」等关键词过滤真实对话。
+export function legacyRelationshipGoal(intent: string) {
+  return intent === '想跟主人聊聊我是什么、我们算什么' ||
+    (intent.startsWith('看到「') && intent.endsWith('」，忍不住想：我和主人算什么样的关系'))
+}
+
 function normalizeGoal(raw, now = Date.now()) {
   if (!isPlainObject(raw)) return null
   const domain = PURPOSE_NEEDS.includes(raw.domain) ? raw.domain : ''
   const intent = clip(raw.intent, 120)
   if (!domain || !intent) return null
   const owner = GOAL_OWNERS.includes(raw.owner) ? raw.owner : 'self'
+  if (owner === 'self' && domain === 'identity' && legacyRelationshipGoal(intent)) return null
   if (
     owner === 'owner' &&
     Array.isArray(raw.evidence) &&
@@ -169,7 +176,7 @@ export function kindForAction(action, need) {
 export function actionForNeed(
   need,
   topic,
-  { emotion = '', hoursSinceMaster = 24 }: ActionForNeedOptions = {},
+  { emotion = '', hoursSinceMaster = 0 }: ActionForNeedOptions = {},
 ) {
   switch (need) {
     case 'play':
@@ -196,7 +203,7 @@ export function actionForNeed(
 export function intentForNeed(
   need,
   topic,
-  { emotion = '', hoursSinceMaster = 24, relation = false }: IntentForNeedOptions = {},
+  { emotion = '', hoursSinceMaster = 0 }: IntentForNeedOptions = {},
 ) {
   const t = cleanTopic(topic || '那件事', 24)
   switch (need) {
@@ -207,9 +214,7 @@ export function intentForNeed(
         ? `看到「${t}」，觉得装在自己身上会很好用，想跟主人说`
         : '看到一个觉得适合自己的工具，想问问主人能不能装'
     case 'identity':
-      return relation
-        ? `看到「${t}」，忍不住想：我和主人算什么样的关系`
-        : `看到「${t}」，觉得有点像我自己，想跟主人说说`
+      return `想跟主人分享对「${t}」的看法`
     case 'connect':
       return hoursSinceMaster >= 12
         ? '有点想主人，想找他说说话'

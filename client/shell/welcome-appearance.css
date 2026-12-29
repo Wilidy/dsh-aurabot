@@ -22,6 +22,11 @@
 .ab-welcome-appearance .ab-migrate { display: grid; gap: 16px; padding: 8px 20px; line-height: 1.6; overflow-wrap: anywhere; }
 .ab-migrate p { margin: 4px 0; }
 .ab-migrate small { font-size: 13px; color: var(--ab-sub); }
+.ab-storage .ab-storage-path { display: grid; gap: 12px; padding: 14px; min-width: 0; border: 1px solid var(--hair2); border-radius: 12px; }
+.ab-storage .ab-storage-path code { white-space: normal; overflow-wrap: anywhere; font-size: 14px; }
+.ab-storage .ab-storage-path .ab-input { display: block; box-sizing: border-box; width: 100%; margin-top: 6px; }
+.ab-storage .ab-storage-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ab-storage .ab-storage-path label { min-width: 0; }
 .ab-migrate .ab-sel { display: block; min-width: 0; width: 100%; margin-top: 4px; }
 .ab-v1 .ab-migrate { gap: 10px; display: flex; flex-direction: column; min-height: 0; }
 .ab-v1 .ab-migrate > * { flex: none; }

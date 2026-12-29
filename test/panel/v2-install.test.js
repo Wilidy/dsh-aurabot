@@ -137,6 +137,26 @@ function setup(t, version = '2.0.0-beta.36', currentVersion = version) {
   }
 }
 
+test('开发模式要求源码升级，生产预览走安装流程并提示重启加载配置档', async t => {
+  const { start, finish, manager } = setup(t)
+  const before = process.env.AURABOT_SOURCE_PREVIEW
+  t.after(() => {
+    if (before === undefined) delete process.env.AURABOT_SOURCE_PREVIEW
+    else process.env.AURABOT_SOURCE_PREVIEW = before
+  })
+  process.env.AURABOT_DEV = '1'
+  await assert.rejects(start(), /pnpm run upgrade/)
+  assert.equal(manager.installBundle.mock.callCount(), 0)
+  process.env.AURABOT_DEV = '0'
+  process.env.AURABOT_SOURCE_PREVIEW = '1'
+  await start()
+  const task = await finish()
+  assert.equal(manager.installBundle.mock.callCount(), 1)
+  assert.equal(task.phase, 'done')
+  assert.equal(task.restart, true)
+  assert.match(task.message, /pnpm start/)
+})
+
 test('开发版多线路下载展示真实字节，禁止访客和旧任务取消，取消后没有缓存和安装', async (t) => {
   const { settings, dir, manager, fetcher, call, start, poll, finish, commit, busy } = setup(t)
   Object.assign(settings, { proxyEnabled: true, proxies: ['hk', 'edgeone'] })

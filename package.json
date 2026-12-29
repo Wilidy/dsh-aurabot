@@ -19,8 +19,9 @@
   "scripts": {
     "pnpm:devPreinstall": "node scripts/sync-harness.mjs",
     "build": "node scripts/with-dsh-node.mjs scripts/build.mjs",
-    "dev": "node scripts/dsh.mjs dev",
-    "demo": "node scripts/dsh.mjs demo",
+    "dev": "node scripts/dsh.mjs dev --env=development",
+    "prod": "node scripts/dsh.mjs dev --env=production",
+    "demo": "node scripts/dsh.mjs demo --env=development",
     "doctor": "node scripts/with-dsh-node.mjs scripts/maintenance.mjs doctor",
     "disable": "node scripts/with-dsh-node.mjs scripts/maintenance.mjs disable",
     "safe": "node scripts/with-dsh-node.mjs scripts/maintenance.mjs safe",

@@ -86,6 +86,7 @@ export interface CreateBackupOptions {
   version?: string
   workspaceDir?: string
   now?: Date
+  local?: boolean
   onProgress?: (progress: { done: number; total: number }) => void
   configOnly?: boolean
 }
@@ -218,6 +219,7 @@ export async function createBackup({
   version = '',
   workspaceDir = '',
   now = new Date(),
+  local = false,
   onProgress = () => {},
   configOnly = false,
 }: CreateBackupOptions = {}): Promise<BackupResult> {
@@ -225,7 +227,7 @@ export async function createBackup({
   await mkdir(root, { recursive: true })
   const data = dataBoundary(root)
   checkPath(data, 'backups', { directory: true, create: true })
-  const stamp = now.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 13)
+  const stamp = now.toISOString().replace(/[-:.]/g, '').replace('T', '-').slice(0, local ? 18 : 13)
   const name = `aurabot-${configOnly ? 'config' : 'backup'}-${stamp}.zip`
   const finalRel = 'backups/' + name
   const tmpRel = finalRel + '.' + randomUUID() + '.tmp'

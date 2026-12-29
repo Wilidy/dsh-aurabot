@@ -1,4 +1,5 @@
 import { safeLaunch } from '../src/core/runtime/safe-mode.ts'
+import { launchMode } from './launch-mode.mjs'
 import { listenForStop } from './launcher-control.mjs'
 import { formatRuntimeLabel, resolveHarnessRuntime } from './resolve-harness.mjs'
 import { availablePort, launcherNetwork } from './console-network.mjs'
@@ -21,35 +22,35 @@ import { AFFECT_FILE } from './client-options.mjs'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 
-const mode = process.argv[2] === 'start' ? 'start' : 'dev'
-const dev = mode === 'dev'
+const { checkout, development, AURABOT_DEV } = launchMode(process.argv.slice(2))
 const safe = safeLaunch(process.argv.slice(3))
 const network = launcherNetwork(process.env)
 
 const repository =
-  dev &&
+  development &&
   process.argv.find((arg) => arg.startsWith('--plugin-repo='))?.slice('--plugin-repo='.length)
 const env = {
   ...process.env,
   AURABOT_SAFE_MODE: safe ? '1' : '0',
-  AURABOT_DEV: dev ? '1' : '0',
+  AURABOT_DEV,
+  AURABOT_SOURCE_PREVIEW: checkout && !development ? '1' : '0',
   AURABOT_DEV_REPOSITORY: repository || '',
-  AURABOT_DEV_PLUGINS: dev ? join(import.meta.dirname, '..', 'plugins') : '',
+  AURABOT_DEV_PLUGINS: development ? join(import.meta.dirname, '..', 'plugins') : '',
 }
 
 const children = []
 const logDir = join(import.meta.dirname, '..', 'data')
-if (dev) mkdirSync(logDir, { recursive: true })
+if (checkout) mkdirSync(logDir, { recursive: true })
 const logFile = (name) => createWriteStream(join(logDir, name), { flags: 'a', mode: 0o600 })
-const outLog = dev ? logFile('dev.out.log') : null
-const errLog = dev ? logFile('dev.err.log') : null
+const outLog = checkout ? logFile('dev.out.log') : null
+const errLog = checkout ? logFile('dev.err.log') : null
 
 function forwardStream(source, output, file) {
   const color = process.env.FORCE_COLOR
   const useColor = color != null
     ? color !== '0' && color !== 'false'
     : output.isTTY && !process.env.NO_COLOR && process.env.TERM !== 'dumb'
-  if (dev) {
+  if (checkout) {
     createInterface({ input: source, crlfDelay: Infinity }).on('line', (line) => {
       file?.write(line + '\n')
       if (!shouldDisplayReloadLine(line)) return
@@ -74,7 +75,7 @@ process.once('beforeExit', () => {
 
 async function hostArgs(bin) {
   const args = [bin, '--profile', 'web']
-  if (!dev) return args
+  if (!checkout) return args
   args.unshift('--import', new URL('./builtin-resolution.mjs', import.meta.url).href)
   const root = join(import.meta.dirname, '..')
   const client = join(root, 'dist', 'client.js')
@@ -132,7 +133,7 @@ async function startConsole(runtime, args, firstPort, lastPort) {
     throw error
   }
   const runEnv = { ...env, ...runtime.env, AURABOT_DSH_NODE_ACTIVE: '1' }
-  if (dev && !compiler) {
+  if (checkout && !compiler) {
     compiler = spawn(runtime.nodeExec, [join(import.meta.dirname, 'dev.mjs')], {
       stdio: ['inherit', 'pipe', 'pipe'],
       env: runEnv,
@@ -167,7 +168,8 @@ async function startConsole(runtime, args, firstPort, lastPort) {
       tail = message.slice(-256)
     })
   }
-  const status = `[dsh] ${dev ? '开发' : '生产'}模式，监听 ${process.env.DSH_HOST || 'DSH 配置地址'}，端口 ${port || '自动分配'}`
+  const label = development ? '开发' : checkout ? '生产（本地源码热编译）' : '生产'
+  const status = `[dsh] ${label}模式，监听 ${process.env.DSH_HOST || 'DSH 配置地址'}，端口 ${port || '自动分配'}`
   console.log(status)
   outLog?.write(status + '\n')
   const code = await new Promise((resolve, reject) => {

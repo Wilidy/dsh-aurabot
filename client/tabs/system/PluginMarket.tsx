@@ -277,8 +277,8 @@ export function PluginMarket({ st, toast, reload, go, canvas, navTabs }) {
       : String(Number(n) || 0)
   const card = (m) => {
     const settings = m.installed || m.localDevelopment ? () => openSettings(m) : null
-    const showDependency = m.requirements?.some(row => row.missing) && m.blocked?.startsWith('要先装：')
-    const note = [m.foreign ? '有同名的本地插件，不会覆盖' : '', showDependency ? '' : m.blocked]
+    const dependencyShown = m.requirements?.length && m.blocked?.startsWith('要先装：')
+    const note = [m.foreign ? '有同名的本地插件，不会覆盖' : '', dependencyShown ? '' : m.blocked]
       .filter(Boolean)
       .join(' · ')
     const url = repoUrl(m)

@@ -58,11 +58,13 @@ export function createCommunity(options: CommunityDeps) {
 
   function installedDependencies() {
     const installed = new Set<string>()
-    for (const { id } of mods.status()) {
+    for (const { id, userDir } of mods.status()) {
       installed.add(id)
       installed.add(pluginPackage(id))
-      if (ID_RE.test(id) && existsSync(join(idDir(id), 'package.json'))) {
-        for (const service of readManifest(idDir(id)).manifest?.provides || []) installed.add(service)
+      if (!ID_RE.test(id)) continue
+      const dir = userDir || idDir(id)
+      if (existsSync(join(dir, 'package.json'))) {
+        for (const service of readManifest(dir).manifest?.provides || []) installed.add(service)
       }
     }
     return installed
@@ -78,14 +80,10 @@ export function createCommunity(options: CommunityDeps) {
       (r) => r.id === entry.id && r.versions.includes(entry.version),
     )
     if (revoked) return '发行版已撤回：' + revoked.reason
-    const missingPlugins = requirements.filter(row => row.missing)
+    const missingPlugins = requirements.filter(row => row.missing || row.problem)
     if (missingPlugins.length)
       return '要先装：' + missingPlugins.map(row => row.label + (row.problem ? '（' + row.problem + '）' : '')).join('、')
-    const missing = [...new Set(entry.requires?.filter((id) => !installed.has(id) && !mods.services?.get(id)).map((id) => {
-      const providers = index.entries.filter(row => row.provides?.includes(id)).map(row => row.displayName || row.id)
-      return providers.length ? providers.join(' 或 ') + '（service:' + id + '）' : id
-    }))]
-    return missing?.length ? '要先装：' + missing.join('、') : ''
+    return ''
   }
 
   async function localStatus(entry: CommunityModuleEntry, record?: Source) {
