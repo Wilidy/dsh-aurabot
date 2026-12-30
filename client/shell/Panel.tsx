@@ -4,7 +4,7 @@ import { platformSearch } from '../core/canvas.ts'
 import { useGroups } from '../core/use-groups.ts'
 import { Feedback } from '../core/ui/Feedback.tsx'
 import { createFeedback } from '../core/ui/feedback-channel.ts'
-import { personaEditorId, marketSection, visibleRoute } from '../core/console-view.ts'
+import { personaBindingRoute, personaEditorId, marketSection, visibleRoute } from '../core/console-view.ts'
 import React from '../core/ui/react.ts'
 import { Button } from '../openaffectui/ui/Button.tsx'
 import { CanvasArtwork } from '../core/ui/CanvasArtwork.tsx'
@@ -254,7 +254,7 @@ function AurabotPage() {
   const navTabId = commandEditName || tab === 'commands' || debugRoute ? 'manage'
     : tab === 'ext:outbound-filter' ? 'security'
     : section ? 'market'
-    : personaId ? 'character' : tab
+    : personaId || tab === personaBindingRoute ? 'character' : tab
 
   const [instanceList, setInstanceList] = useState('')
   const { tree: folderTree, connect: connectGroups } = useGroups(ready, configRevRef.current, boot?.navigationRevision)
@@ -458,6 +458,7 @@ function AurabotPage() {
         ) : null}
         <PanelContent {...{
           initialMarketSection: section,
+          personaBindings: tab === personaBindingRoute,
           data, preferences, edits, page, actions, sidebar, toast, go, confirmLeave, debugRoute,
           commandEditName, commandReturnTab, setCommandReturnTab, manageEntry, adapterChatTab, startingAdapter,
           tourConnect, finishGuide, openLayoutTour, overviewMode, overviewVisit,

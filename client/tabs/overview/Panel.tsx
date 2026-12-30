@@ -1,3 +1,4 @@
+import { personaBindingRoute } from '../../core/console-view.ts'
 import { platformSearch } from '../../core/canvas.ts'
 import { adapterLabel } from '../../core/ui/adapter-label.ts'
 import React from '../../core/ui/react.ts'
@@ -249,13 +250,10 @@ export function Overview({
                         className="ab-ov-bot-row"
                         data-offline={!row.isOnline || undefined}
                       >
-                        <Button variant="plain"
-                          type="button"
-                          className="ab-ov-bot-id"
-                          title="查看连接配置"
-                          aria-label={[row.displayName, row.platformText, row.statusText, '查看配置'].join(' · ')}
-                          onClick={() => go(row.instanceId ? 'ext:' + row.instanceId : 'global')}
-                        >
+                        <div className="ab-ov-bot-id">
+                          <button type="button" className="ab-ov-account-link" data-hint="查看连接配置"
+                            aria-label={[row.displayName, row.platformText, row.statusText, '查看配置'].join(' · ')}
+                            onClick={() => go(row.instanceId ? 'ext:' + row.instanceId : 'global')} />
                           <AccountFace row={row} />
                           <span className="ab-ov-bot-info">
                             <span className="ab-ov-bot-name-line">
@@ -272,10 +270,15 @@ export function Overview({
                                 {[adapterLabel({ id: row.instanceId, name: row.platformText }),
                                   row.platform !== 'sandbox' && row.displayId].filter(Boolean).join(' · ')}
                               </span>
-                              <span>人格：{row.personaName}</span>
+                              {row.platform === 'sandbox' || !row.instanceId ? <span>人格：{row.personaName}</span> :
+                                <button type="button" className="ab-ov-persona-link" data-hint="切换绑定人格"
+                                  aria-label={row.displayName + ' · 切换绑定人格 · ' + row.personaName}
+                                  onClick={() => go(personaBindingRoute)}>
+                                  人格：{row.personaName}
+                                </button>}
                             </small>
                           </span>
-                        </Button>
+                        </div>
                         {moodEnabled && <Button variant="plain"
                           type="button"
                           aria-haspopup="dialog"

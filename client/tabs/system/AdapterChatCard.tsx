@@ -7,7 +7,8 @@ import { ScopedModelFields } from '../../../packages/modules/llm/web/Panel.tsx'
 import { GroupFields, TriggerFields, MessageFields, rhythmFields, detailFields } from '../../../packages/modules/chat/web/ReplyFields.tsx'
 import { RoomReplySettings, SharedMediaSettings } from '../../../packages/modules/chat/web/Panel.tsx'
 import styles from '../../../packages/modules/chat/web/panel.css'
-import { adapterChatPatch, type AdapterChat } from '../../../src/core/config/adapter-chat.ts'
+import { changeAdapterChat } from './adapter-chat-draft.ts'
+import type { AdapterChat } from '../../../src/core/config/adapter-chat.ts'
 import { replyChanges, replyDraft, splitReplies } from './adapter-reply-draft.ts'
 
 const inherit = '跟随分组或全局设置'
@@ -35,16 +36,7 @@ export function AdapterChatCard({ instance, personas, draft, setDraft, initialOp
 
 function DialogueSections({ account, platforms, instance, personas, draft, setDraft, initialOpen, saved }) {
   const values: AdapterChat = draft.adapterChat?.[instance] ?? {}
-  const change = (patch: Partial<AdapterChat>) => setDraft(prev => {
-    const adapterChat = { ...prev.adapterChat }
-    const { chat, group, ...settings } = { ...adapterChat[instance], ...patch }
-    const next = adapterChatPatch(settings)
-    if (group && Object.keys(group).length) next.group = group
-    if (chat && Object.keys(chat).length) next.chat = chat
-    if (Object.keys(next).length) adapterChat[instance] = next
-    else delete adapterChat[instance]
-    return { ...prev, adapterChat }
-  })
+  const change = (patch: Partial<AdapterChat>) => setDraft(prev => changeAdapterChat(prev, instance, patch))
   const persona = (cfg, id) => personas?.find(card => card.id === (id || cfg.persona?.current))
   const card = persona(draft, values.personaId)
   const base = replyDraft(draft, card)

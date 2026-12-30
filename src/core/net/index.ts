@@ -44,7 +44,7 @@ export interface FetchOptions {
 }
 
 interface GuardedOptions extends FetchOptions {
-  fetchImpl?: typeof fetch
+  mediaRequest?: boolean
 }
 
 interface MediaElement {
@@ -265,6 +265,16 @@ export async function assertPublicUrl(url: string): Promise<void> {
   if (ssrfBlocked(ips)) throw new Error('不允许访问内网地址')
 }
 
+// The public playback CDN expects the Bilibili player origin. Recompute this
+// for each checked media URL so redirects never forward it to another site.
+function mediaHeaders(url: string) {
+  const u = new URL(url)
+  if (u.protocol === 'https:' && !u.username && !u.password && !u.port &&
+      /\.bilivideo\.(?:com|cn)$/.test(u.hostname)) {
+    return { Referer: 'https://www.bilibili.com/' }
+  }
+}
+
 export async function fetchGuarded(url: string, o: GuardedOptions = {}): Promise<Response> {
   const fetchImpl = o.fetchImpl ?? undiciFetch
   let current = String(url)
@@ -273,7 +283,11 @@ export async function fetchGuarded(url: string, o: GuardedOptions = {}): Promise
     const timeout = AbortSignal.timeout(o.timeoutMs ?? 20000)
     const signal = o.signal ? AbortSignal.any([o.signal, timeout]) : timeout
     const mode = currentSsrpMode()
-    const request = { signal, redirect: 'manual' as const, dispatcher: publicAgents[mode] }
+    const headers = o.mediaRequest && mediaHeaders(current)
+    const request = {
+      signal, redirect: 'manual' as const, dispatcher: publicAgents[mode],
+      ...(headers ? { headers } : {}),
+    }
     let r: Response
     try {
       r = await fetchImpl(current, request)
@@ -443,7 +457,7 @@ export async function fetchImage(src: unknown, o: FetchOptions = {}): Promise<Bu
           credentials: 'omit',
           signal: o.signal ? AbortSignal.any([o.signal, timeout]) : timeout,
         })
-      : await fetchGuarded(s, o)
+      : await fetchGuarded(s, { ...o, mediaRequest: true })
     if (!r.ok) {
       await r.body?.cancel()
       throw new Error(`HTTP ${r.status}`)

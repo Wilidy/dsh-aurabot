@@ -202,7 +202,12 @@
   grid-area: identity;
   display: flex;align-items: center;gap: 12px;width: 100%;min-width: 0;max-width: 100%;overflow: hidden;padding: 0;border: 0;background: transparent;text-align: left;color: inherit;font: inherit;cursor: pointer;
 }
-.ab-ov-bot-id:hover .ab-ov-bot-name-line b {color: var(--acc)}
+.ab-ov-bot-id {position: relative}
+.ab-ov-account-link,.ab-ov-persona-link {padding: 0;border: 0;background: none;color: inherit;font: inherit;cursor: pointer}
+.ab-ov-account-link {position: absolute;inset: 0;z-index: 1;border-radius: 8px}
+.ab-ov-account-link:focus-visible {outline-offset: -2px}
+.ab-ov-persona-link {position: relative;z-index: 2;min-width: 0;max-width: 100%;overflow: hidden;text-overflow: ellipsis;white-space: nowrap;text-decoration: underline;text-underline-offset: 3px;text-decoration-color: color-mix(in srgb,currentColor 40%,transparent)}
+.ab-ov-account-link:hover~.ab-ov-bot-info b,.ab-ov-persona-link:hover {color: var(--acc)}
 .ab-ov-bot-info {flex: 1 1 0;width: auto;min-width: 0;max-width: 100%;display: grid;gap: 3px;writing-mode: horizontal-tb;text-orientation: mixed}
 .ab-ov-bot-name-line {display: flex;align-items: center;gap: 8px;min-width: 0;width: 100%;writing-mode: horizontal-tb}
 .ab-ov-bot-name-line b {color: var(--ink);font-size: 14px;font-weight: 650;min-width: 0;overflow: hidden;text-overflow: ellipsis;overflow-wrap: normal;word-break: keep-all;white-space: nowrap}

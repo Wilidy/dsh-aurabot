@@ -85,11 +85,12 @@ test('视频入站按场景分镜，同会话只下载一次，放大不跨群�
   }
   const [a, b] = await Promise.all([incoming(), incoming()])
   assert.equal(a.text, b.text)
-  assert.match(a.text, /3×3.*0、1、2、3、4/)
+  assert.match(a.text, /1 张.*#1 0\.5 秒、#2 1\.5 秒、#3 2\.5 秒、#4 3\.5 秒、#5 4\.5 秒/)
   assert.equal(downloads, 1)
   const image = Buffer.from(a.images[0].attrs.url.split(',')[1], 'base64')
   const size = imageSize(image)
-  assert.equal(size.width, size.height)
+  assert.ok(size.width > 384 && size.height > 144 && Math.max(size.width, size.height) <= 2048)
+  assert.match(a.images[0].attrs.videoSheet, /^aurabot-video-[\da-f-]+-0\.jpg$/)
   const videoId = a.text.match(/videoId=([a-f0-9-]+)/)[1]
   const zoom = (frame, id = target.id) =>
     build({ target: { ...target, id }, selfId: bot.selfId })[0].execute({ videoId, frame })
@@ -115,6 +116,21 @@ test('视频入站按场景分镜，同会话只下载一次，放大不跨群�
   assert.equal(biliDownloads, 0)
   assert.equal(downloads, 1)
   const tools = build({ target, selfId: bot.selfId })
+  const action = (name, args = {}) => tools.find(t => t.name === 'aura-tool-video_' + name).execute({ videoId, ...args })
+  const info = JSON.parse((await action('info')).message)
+  assert.equal(info.duration, 5)
+  assert.deepEqual(info.seconds, [0.5, 1.5, 2.5, 3.5, 4.5])
+  assert.equal((await action('frame', { second: 2.25 })).ok, true)
+  assert.equal((await action('frame', { second: 5 })).ok, false)
+  assert.equal((await action('frame', { frame: 1, second: 2 })).ok, false)
+  assert.equal((await action('subtitle')).ok, false)
+  assert.equal((await action('zoom', { from: 3, to: 1 })).ok, false)
+  const zoomed = await action('zoom', { from: 1, to: 4, frames: 3 })
+  assert.ok(zoomed.ok, zoomed.message)
+  assert.notEqual(zoomed.videoId, videoId)
+  assert.match(zoomed.message, /00:01\.00–00:04\.00/)
+  assert.equal((await action('zoom', { from: 1, to: 4, frames: 3 })).videoId, zoomed.videoId)
+  assert.equal(downloads, 1)
   const read = tools.find((tool) => tool.name === 'aura-tool-read_bilibili_video')
   const [grid, cached] = await Promise.all([
     read.execute({ source: share }),

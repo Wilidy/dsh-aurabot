@@ -132,15 +132,32 @@ export function usePanelEdits(data: ReturnType<typeof usePanelData>, toast) {
         return false
       }
       if (oldPath && !sameWorkspaceFolder(oldPath, body.workspaceDir)) {
+        const preview = await post('/workspace/transfer', { from: oldPath, to: body.workspaceDir, preview: true })
+        if (!preview.ok || !preview.to || !preview.sourceReal) {
+          toast(preview.moduleOff ? '当前服务不支持迁移预检，请更新 AuraBot 并完整重启 DSH。' :
+            preview.message || '未能确认真实路径，工作区未切换。', 'err')
+          return false
+        }
+        body.workspaceDir = preview.to
         const decision = await askDialog({
-          title: '检测到工作区变更',
-          message: '从 ' + oldPath + ' 切换到 ' + body.workspaceDir + '。迁移会将文件复制到空目录并校验，保留原件。请先结束正在写入文件的任务。',
-          accept: '迁移并保存', discard: '只更改路径',
+          title: '确认工作区方向',
+          message: [
+            preview.linked ? '原路径为链接：' + oldPath : '',
+            '原文件夹：' + preview.sourceReal,
+            '新文件夹：' + preview.to,
+            preview.canCopy ? '复制聊天文件到新文件夹并校验，不建立链接。请先结束正在写入文件的任务。'
+              : preview.reason + '，只能切换路径，不复制或删除文件。',
+            preview.linked ? '旧链接与原件均会保留。' : '',
+          ].filter(Boolean).join('\n'),
+          accept: preview.canCopy ? '复制并切换' : '只更改路径',
+          discard: preview.canCopy ? '只更改路径' : undefined,
         })
         if (decision.action === 'cancel') return false
-        if (decision.action === 'accept') {
+        if (preview.canCopy && decision.action === 'accept') {
           toast('正在复制并校验工作区文件…')
-          migration = await post('/workspace/move', { from: oldPath, to: body.workspaceDir })
+          migration = await post('/workspace/transfer', {
+            from: oldPath, to: preview.to, sourceReal: preview.sourceReal,
+          })
           if (!migration.ok) {
             toast(migration.message, 'err')
             return false
@@ -153,7 +170,7 @@ export function usePanelEdits(data: ReturnType<typeof usePanelData>, toast) {
       if (await confirmAction('已复制并校验 ' + migration.count + ' 个文件。是否删除 ' + oldPath + ' 下已迁移的原文件？取消会同时保留两份。', {
         title: '迁移已完成', accept: '删除原文件', destructive: true,
       })) {
-        const result = await post('/workspace/move', { receipt: migration.receipt, confirm: true })
+        const result = await post('/workspace/transfer', { receipt: migration.receipt, confirm: true })
         toast(result.message, result.ok ? 'ok' : 'err')
       }
     }

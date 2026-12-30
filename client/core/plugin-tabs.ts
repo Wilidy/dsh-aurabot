@@ -1,5 +1,5 @@
 import type { GroupCatalog } from './canvas.ts'
-import { marketSection } from './console-view.ts'
+import { isPersonaShelf, marketSection } from './console-view.ts'
 import { pluginTab } from './nav-tabs.ts'
 
 const pairs = [
@@ -45,6 +45,7 @@ export function pluginTabs(mods: PluginEntry[], tree?: GroupCatalog) {
 // These routes have their own history entries, but share one mounted page and tab strip.
 export function isPanelTabChange(from: string, to: string, mods: PluginEntry[], tree?: GroupCatalog) {
   if (from === to) return false
+  if (isPersonaShelf(from)) return isPersonaShelf(to)
   if (marketSection(from)) return !!marketSection(to)
   const pair = pluginTabs(mods, tree).get(from)
   return !!pair?.options.some(option => option.value === to)

@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import dns from 'node:dns/promises'
+import { syncBuiltinESMExports } from 'node:module'
 
 const { ssrfBlocked, setSsrpMode, currentSsrpMode, assertPublicUrl, isPrivateIp, fetchImage } =
   await import('../../src/core/net/index.ts')
@@ -137,4 +139,39 @@ test('重定向到内网地址时，每一跳都会重新检查', async () => {
   )
   assert.deepEqual(calls, ['https://[2606:4700:4700::1111]/a'], '第二跳不应该真的发出去')
   setSsrpMode(null)
+})
+
+test('B 站播放器来源仅用于 HTTPS 视频 CDN 的媒体下载，跳转后重新判断', async t => {
+  const { fetchGuarded } = await import('../../src/core/net/index.ts')
+  const lookup = t.mock.method(dns, 'lookup', async () => [{ address: '8.8.8.8', family: 4 }])
+  syncBuiltinESMExports()
+  t.after(() => {
+    lookup.mock.restore()
+    syncBuiltinESMExports()
+  })
+  const referers = []
+  const fetchImpl = async (url, init) => {
+    assert.equal(init.redirect, 'manual')
+    referers.push(new Headers(init.headers).get('referer'))
+    if (url.endsWith('/redirect')) {
+      return new Response(null, { status: 302, headers: { location: 'https://example.org/media' } })
+    }
+    return new Response('video')
+  }
+  const player = 'https://www.bilibili.com/'
+  await fetchImage('https://a.bilivideo.com/redirect', { fetchImpl })
+  await fetchImage('https://b.c.bilivideo.cn/part', { fetchImpl })
+  assert.deepEqual(referers, [player, null, player])
+  for (const url of [
+    'http://a.bilivideo.com/a',
+    'https://notbilivideo.com/a',
+    'https://a.bilivideo.cn.example.org/a',
+    'https://a.bilivideo.com:9090/a',
+    'https://user@a.bilivideo.cn/a',
+  ]) {
+    await fetchImage(url, { fetchImpl })
+    assert.equal(referers.at(-1), null, url)
+  }
+  await fetchGuarded('https://a.bilivideo.com/a', { fetchImpl })
+  assert.equal(referers.at(-1), null)
 })

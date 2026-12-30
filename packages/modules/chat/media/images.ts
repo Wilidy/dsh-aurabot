@@ -67,6 +67,7 @@ export function createImageReader({
           frames,
           index: index + 1,
           ...(source ? { name: `qqref-${source.messageId}-${source.imageIndex}` } : {}),
+          ...(/^aurabot-video-[a-f0-9-]{36}-\d+\.jpg$/.test(el.attrs?.videoSheet) ? { name: el.attrs.videoSheet } : {}),
         })
       } catch (error) {
         log.debug('图片下载失败：', error.message)

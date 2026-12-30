@@ -13,6 +13,7 @@ import { isAbsolute as absolutePath, dirname as parentPath, resolve as resolvePa
 import { allowNewOwnerChats, validInboundAccess } from '../../../../src/chat/inbound/filter/global-access.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { clearReasoningCache, clearVisionCache } from '../../../../src/core/llm/index.ts'
+import { workspaceDestination } from '../../../../src/core/runtime/workspace-transfer.ts'
 import { registerDataRoutes } from './data-routes.ts'
 
 export function registerConfigRoutes({
@@ -264,6 +265,8 @@ export function registerConfigRoutes({
     if (Object.hasOwn(body, 'owners'))
       next.inboundAccess = allowNewOwnerChats(next.inboundAccess, next.owners, base.owners)
     try {
+      if (Object.hasOwn(body, 'workspaceDir') && next.workspaceDir !== base.workspaceDir && next.workspaceDir)
+        next.workspaceDir = await workspaceDestination(next.workspaceDir)
       mods.normalizeSettings?.(base.ext, next.ext, body?.ext)
       if (body.adapterChat) {
         for (const [key, { personaId }] of Object.entries(next.adapterChat)) {

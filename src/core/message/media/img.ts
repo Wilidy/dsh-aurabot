@@ -3,6 +3,7 @@ import { modelPreviews, previewLimits } from './preview.ts'
 export { findFfmpeg, findSharp, shrinkImage, shrinkWithSharp } from './resize.ts'
 
 type ImageToolBlockOptions = {
+  name?: string
   ffmpegPath?: string
   maxSide?: number
   maxBytes?: number
@@ -25,7 +26,8 @@ export async function imageToolBlock(dsh, buf: Buffer, options: ImageToolBlockOp
     })
     if (!preview) return null
     const [block] = await att.admitPromptContent([
-      { type: 'image', data: preview.bytes.toString('base64'), mediaType: mimeOf(preview.bytes) },
+      { type: 'image', data: preview.bytes.toString('base64'), mediaType: mimeOf(preview.bytes),
+        ...(options.name ? { name: options.name } : {}) },
     ])
     if (block?.type === 'image' && block.attachment) {
       const registered = { ...block }

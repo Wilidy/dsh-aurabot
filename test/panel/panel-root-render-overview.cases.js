@@ -264,6 +264,55 @@ export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }
     assert.equal(find(simple, n => n.props?.className === 'canvas-dashboard'), null)
   })
 
+  test('概览优先显示适配器实际绑定的人格，点击名称进入独立绑定页', () => {
+    const panel = loadPanel()
+    const id = 'adapter-onebot@second'
+    const bot = { platform: 'qq', id: 'b', instanceId: id, selfId: '10', enabled: true, status: 'online' }
+    const st = {
+      ...minimalSt, connections: [bot], personas: [{ id: 'new', name: '新卡' }],
+      config: { ...minimalSt.config, adapterChat: { [id]: { personaId: 'new' } } },
+      moodBots: [{ ...bot, botId: 'b', personaId: 'default', personaName: '旧卡' }],
+    }
+    const paths = []
+    const tree = panel.render('Overview', { st, overviewMode: 'dashboard', go: path => paths.push(path) }).tree
+    const link = find(tree, n => n.props?.className === 'ab-ov-persona-link')
+    assert.match(text(link), /新卡/)
+    link.props.onClick()
+    assert.deepEqual(paths, ['character:bindings'])
+  })
+
+  test('人格卡和适配器绑定分别成页，列出停用的多开实例，不把沙盒或未配置项列进来', async () => {
+    const ext = minimalSt.config.ext
+    const previous = ext['adapter-onebot']
+    ext['adapter-onebot'] = { selfId: 'one', instances: [{ id: 'other', enabled: false, config: { selfId: 'two' } }] }
+    minimalSt.modules.push(
+      { id: 'adapter-onebot', name: 'OneBot', kind: 'adapter', enabled: true, configured: true, running: 'builtin' },
+      { id: 'adapter-no-config', name: '空适配器', kind: 'adapter', configured: false },
+    )
+    try {
+      const panel = loadPanel('character')
+      panel.render()
+      await flush()
+      const strip = panel.render().tree
+      const binding = find(strip, n => n.props?.role === 'tab' && text(n) === '适配器绑定')
+      assert.ok(binding)
+      assert.ok(find(strip, n => n.props?.className?.includes('ab-persona-files')))
+      await binding.props.onClick()
+      await flush()
+      const tree = panel.render().tree
+      assert.equal(find(tree, n => n.props?.['data-tab'] === 'character').props['aria-current'], 'page')
+      const view = find(tree, n => n.props?.id === 'ab-personas-view')
+      assert.match(text(view), /OneBot|adapter-onebot/)
+      assert.match(text(view), /two/)
+      assert.doesNotMatch(text(view), /空适配器|沙盒|导入人格文件|新建人格/)
+      assert.equal(findAll(view, n => n.props?.['aria-label']?.endsWith?.(' 使用人格')).length, 2)
+    } finally {
+      if (previous) ext['adapter-onebot'] = previous
+      else delete ext['adapter-onebot']
+      minimalSt.modules.splice(-2)
+    }
+  })
+
   test('人格卡包中间的市场按钮直达人格市场，常规入口仍打开插件市场', async () => {
     const panel = loadPanel('character')
     panel.render()

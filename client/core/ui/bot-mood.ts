@@ -163,11 +163,10 @@ export function buildBotMoodRows(st: any, draft?: any, fetchedBots?: any[] | nul
         ? '在线'
         : STATUS_TEXT[status] || pseudoRow.reason || '离线'
     const statusDot = isDisabled ? '' : STATUS_DOT[status] || ''
-    const personaId =
-      moodRaw?.personaId ||
-      cfg?.persona?.current || ''
+    const binding = cfg.adapterChat?.[pseudoRow.instanceId || botId]?.personaId
+    const personaId = binding || moodRaw?.personaId || cfg.persona?.current || ''
     const personaName =
-      moodRaw?.personaName ||
+      (personaId === moodRaw?.personaId && moodRaw?.personaName) ||
       personas.find((item) => item.id === personaId)?.name ||
       personaId ||
       '默认人格'

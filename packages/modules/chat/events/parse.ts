@@ -211,8 +211,8 @@ export function parseInbound(
           texts.push(attrs.title || attrs.name ? `[视频 ${attrs.title || attrs.name}]` : '[视频]')
           const grid = el.children?.find((child) => child.type === 'videoGrid')
           if (grid?.attrs.hint) texts.push('[' + grid.attrs.hint + ']')
-          const image = grid?.children?.[0]
-          if (image?.type === 'image' && String(image.attrs.url).startsWith('data:image/jpeg;base64,')) {
+          for (const image of grid?.children?.slice(0, 4) || []) {
+            if (image?.type !== 'image' || !String(image.attrs.url).startsWith('data:image/jpeg;base64,')) continue
             out.media.push(image)
             out.images.push(image)
           }

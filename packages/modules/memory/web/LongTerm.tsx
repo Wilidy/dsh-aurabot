@@ -6,6 +6,7 @@ import { Btn, Card, Select } from '../../../../client/core/ui/ui.ts'
 import { FieldControl, AreaControl } from '../../../../client/openaffectui/ui/FieldControl.tsx'
 import { MemoryAccounts, usePersonApi } from './person-api.ts'
 import { keys, labels, parseCells, pasteCells, sheetChanges, sheetRows } from './sheet.ts'
+import { memoryUpgradeHint, readLongTerm } from './read-long-term.ts'
 import styles from './long-term.css'
 
 const filterOptions = Object.entries({
@@ -90,10 +91,7 @@ export function LongTerm({ toast, personas = [] }) {
     setError('')
     const timer = setTimeout(
       async () => {
-        const result = await get(
-          '/memory/long-term?' +
-            new URLSearchParams({ ...filter, offset: String(filter.offset), limit: String(size) }),
-        )
+        const result = await readLongTerm(get, filter, size, () => !cancelled)
         if (cancelled) return
         setLoading(false)
         if (!result.ok) {
@@ -104,6 +102,11 @@ export function LongTerm({ toast, personas = [] }) {
         }
         if (filter.offset && result.total <= filter.offset) {
           setFilter((f) => ({ ...f, offset: Math.max(0, f.offset - size) }))
+          return
+        }
+        if (result.readOnly) {
+          setData({ ...result, legacy: result.items, items: [] })
+          reset([])
           return
         }
         const items = sheetRows(result.items)
@@ -120,7 +123,7 @@ export function LongTerm({ toast, personas = [] }) {
 
   const save = async () => {
     if (!dirty) return true
-    if (busy || !data) return false
+    if (busy || !data || data.readOnly) return false
     if (changes.length > 200) {
       setError('一次最多修改 200 条')
       return false
@@ -134,8 +137,9 @@ export function LongTerm({ toast, personas = [] }) {
     })
     setSaving(false)
     if (!result.ok) {
-      setError(result.message || '未保存，请重试')
-      toast(result.message || '未保存，请重试', 'err')
+      const message = result.moduleOff ? '改动还在当前页面，未写入。' + memoryUpgradeHint : result.message || '未保存，请重试'
+      setError(message)
+      toast(message, 'err')
       return false
     }
     reset(data.items)
@@ -252,6 +256,29 @@ export function LongTerm({ toast, personas = [] }) {
       }
     },
   })
+  if (data?.readOnly) return (
+    <Card title="长期记忆" desc={bot && (bot.platform + ' · ' + bot.botId)}>
+      <style>{styles}</style>
+      <div className="lt-grid">
+        <p className="ab-note warn" role="status">当前为只读模式。{memoryUpgradeHint}</p>
+        <div className="lt-tools">
+          <FieldControl className="ab-input" type="search" aria-label="搜索长期记忆" placeholder="搜索记忆"
+            value={filter.q} onChange={e => changeFilter({ q: e.target.value })} />
+          <Btn small disabled={loading} onClick={() => reload(n => n + 1)}>重试表格接口</Btn>
+        </div>
+        {loading ? <div className="lt-empty">正在读取记忆…</div> : data.legacy.length ?
+          data.legacy.map((m, i) => <p key={m.id || i} className="lt-legacy-row">{m.text}</p>) :
+          <div className="lt-empty">没有符合条件的记忆</div>}
+        <div className="lt-tools lt-footer">
+          <Btn small disabled={loading || !filter.offset}
+            onClick={() => setFilter(f => ({ ...f, offset: Math.max(0, f.offset - size) }))}>上一页</Btn>
+          <span>共 {data.total} 条</span>
+          <Btn small disabled={loading || filter.offset + size >= data.total}
+            onClick={() => setFilter(f => ({ ...f, offset: f.offset + size }))}>下一页</Btn>
+        </div>
+      </div>
+    </Card>
+  )
   const columns = room ? ['text'] : keys
   return (
     <Card

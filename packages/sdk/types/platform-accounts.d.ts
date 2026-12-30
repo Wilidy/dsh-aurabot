@@ -14,7 +14,8 @@ export interface PlatformPage {
   waitForSelector(selector: string, options?: object): Promise<unknown>
   evaluate<T>(script: string): Promise<T>
   url(): string
-  videoFrame?(): Promise<string | undefined>
+  /** 传入秒数时，仅截取已暂停在该位置且无遮挡的目标播放器。 */
+  videoFrame?(second?: number): Promise<string | undefined>
 }
 export interface PlatformAccounts {
   status(site: BrowserPlatform): PlatformAccountStatus

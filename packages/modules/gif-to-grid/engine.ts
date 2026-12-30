@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { findFfmpeg } from '../../../src/core/runtime/executable.ts'
 import { gifFrames } from '../../../src/core/message/media/inspect.ts'
+import { difference, planVideo, selectFrames } from './timeline.ts'
 
 const execFileAsync = promisify(execFile)
 const SAMPLE_SIZE = 64
@@ -19,9 +20,10 @@ export interface GifGridOptions {
   ffmpegPath?: string
   runFfmpeg?: (
     args: string[],
-    opts?: { timeoutMs?: number },
+    opts?: { timeoutMs?: number; signal?: AbortSignal },
   ) => Promise<{ stdout: Buffer; stderr: Buffer }>
   timeoutMs?: number
+  signal?: AbortSignal
 }
 
 export interface GifGridResult {
@@ -50,11 +52,7 @@ export function frameDiff(
   offsetB: number,
   pixelCount = FRAME_PIXELS,
 ): number {
-  let sum = 0
-  for (let i = 0; i < pixelCount; i++) {
-    sum += Math.abs(buf[offsetA + i] - buf[offsetB + i])
-  }
-  return sum / (pixelCount * 255)
+  return difference(buf.subarray(offsetA, offsetA + pixelCount), buf.subarray(offsetB, offsetB + pixelCount))
 }
 
 export function selectMotionKeyframes(
@@ -154,7 +152,8 @@ export async function invokeFfmpeg(
   options: GifGridOptions,
 ): Promise<{ stdout: Buffer; stderr: Buffer }> {
   const timeoutMs = Math.max(5_000, Math.min(60_000, options.timeoutMs ?? 25_000))
-  if (options.runFfmpeg) return options.runFfmpeg(args, { timeoutMs })
+  options.signal?.throwIfAborted()
+  if (options.runFfmpeg) return options.runFfmpeg(args, { timeoutMs, signal: options.signal })
   const bin = findFfmpeg(options.ffmpegPath || '')
   if (!bin) throw Error('未找到 FFmpeg，无法解析媒体帧')
   const res = await execFileAsync(bin, args, {
@@ -162,6 +161,7 @@ export async function invokeFfmpeg(
     timeout: timeoutMs,
     windowsHide: true,
     maxBuffer: 48 * 1024 * 1024,
+    signal: options.signal,
   })
   return { stdout: Buffer.from(res.stdout), stderr: Buffer.from(res.stderr) }
 }
@@ -204,20 +204,26 @@ export async function gifBufferToGrid(
       }
     }
 
-    const { stdout: grayStream } = await render([
+    // Keep the analysis pass small. GIF frames have irregular durations, so keep their
+    // original frame numbers instead of resampling them onto a video clock.
+    const { stdout: pixels } = await render([
       '-vf',
-      `scale=${SAMPLE_SIZE}:${SAMPLE_SIZE}:flags=fast_bilinear,format=gray`,
+      'scale=32:32:flags=fast_bilinear,format=rgb24',
       '-f',
       'rawvideo',
       '-pix_fmt',
-      'gray',
+      'rgb24',
       'pipe:1',
     ])
 
-    const { totalFrames, indices } = selectMotionKeyframes(grayStream, {
-      maxFrames,
-      changeThreshold,
+    const stride = 32 * 32 * 3
+    const totalFrames = Math.floor(pixels.length / stride)
+    const samples = Array.from({ length: Math.min(2400, totalFrames) }, (_, i) => {
+      const frame = totalFrames <= 2400 ? i : Math.round(i * (totalFrames - 1) / 2399)
+      return { second: frame, rgb: pixels.subarray(frame * stride, (frame + 1) * stride) }
     })
+    const indices = selectFrames(samples, planVideo(Math.max(1, totalFrames), { mode: 'quick', frames: Math.floor(maxFrames) }),
+      undefined, changeThreshold).map(f => f.second)
     const safeIndices = indices.length ? indices : [0]
     const { cols, rows } = computeGridLayout(safeIndices.length)
     const selectExpr = safeIndices.map((idx) => `eq(n\\,${idx})`).join('+')

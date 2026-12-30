@@ -14,7 +14,7 @@ import { ExtPage } from '../tabs/system/modules.ts'
 import { CapabilityNotice, NotRainMeowUsageLink } from './PluginNotices.tsx'
 
 export function PanelContent({
-  initialMarketSection,
+  initialMarketSection, personaBindings,
   data, preferences, edits, page, actions, sidebar, toast, go, confirmLeave, debugRoute,
   commandEditName, commandReturnTab, setCommandReturnTab, manageEntry, adapterChatTab, startingAdapter,
   tourConnect, finishGuide, openLayoutTour, overviewMode, overviewVisit,
@@ -253,6 +253,7 @@ export function PanelContent({
                   key={pair ? curTab.id : undefined}
                   {...props}
                   initialMarketSection={initialMarketSection}
+                  personaBindings={personaBindings}
                   usage={usage}
                   outboundSettings={filter && (
                     <ExtPage {...props} mod={filter.id} canvas={canvas}

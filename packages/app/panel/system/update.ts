@@ -56,9 +56,12 @@ export function registerUpdateRoutes({ PKG, log, getConfig, http, ROOT, VERSION,
     }
   })
   const transfer = workspaceTransfer(() => workspaceDirOf(getConfig()))
-  route('/workspace/move', async req => {
+  const transferRoute = async req => {
     if (req.method !== 'POST') return { ok: false, message: '请使用 POST 请求迁移工作区。' }
     return transfer(await readBody(req))
-  })
+  }
+  // Older beta hosts interpret any /workspace/move request as an immediate junction move.
+  route('/workspace/transfer', transferRoute)
+  route('/workspace/move', transferRoute)
   return check
 }

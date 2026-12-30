@@ -5,12 +5,14 @@ import { defineTool, int, str, type ToolContentBlock } from '../../../src/tools/
 import { registerImagePolicy } from '../../../src/core/message/media/preview.ts'
 import { imageToolBlock } from '../../../src/core/message/media/img.ts'
 import { gifBufferToGrid, Semaphore, type GifGridOptions } from './engine.ts'
-import { videoReader } from './video-input.ts'
+import { videoReader, videoToolNames } from './video-input.ts'
+import { videoService } from './video.ts'
+import { offloadVideoSheets } from './offload.ts'
 
 export const name = '图片预处理功能'
 export const description = '为模型生成静态图预览、长截图分段、GIF 和视频分镜，保留原始消息。'
 export const usage =
-  '长宽比达到 3 倍且超过预览长边限制时，分段保留重叠区域。GIF 和视频按变化最多抽九帧。视频附件自动处理，B 站分享链接仅在模型调用工具时读取公开画面。视频需要 FFmpeg，每条消息最多处理三个视频的前 180 秒，仅分析画面。网络视频下载上限 60 MB，同时受框架下载限制。最近 8 个视频可在原会话按格放大，最多缓存 30 分钟。'
+  'GIF 和视频按镜头变化选帧。聊天附件自动生成分镜，B 站链接按需读取。支持快速浏览、标准阅读和深度阅读，长视频最多分成 4 张图。每条消息最多处理 3 个视频，下载上限 60 MB，并遵守框架下载限制。最近 8 个视频可在原会话内补看 30 分钟。按需识别画面文字会调用视觉模型，音轨转写使用已启用的语音识别服务。'
 
 export const config = Schema.object({
   autoConvertInbound: Schema.boolean().default(true).title('将 GIF 动图转为关键帧网格'),
@@ -33,7 +35,7 @@ export const config = Schema.object({
     .max(9)
     .step(1)
     .default(9)
-    .title('最多提取关键帧数（上限 3×3 九宫格）'),
+    .title('每张分镜图的帧数上限'),
   changeThreshold: Schema.number()
     .min(0.01)
     .max(0.5)
@@ -76,6 +78,7 @@ export function apply(ctx: PluginContext) {
       cellMaxSide: Number(ctx.config.cellMaxSide) || 384,
       format: ctx.config.format === 'webp' ? 'webp' : 'jpeg',
       ffmpegPath: ctx.root.config.local?.ffmpegPath || '',
+      signal: ctx.signal,
       ...(ffmpegSvc?.run ? { runFfmpeg: (args, opts) => ffmpegSvc.run!(args, opts) } : {}),
       ...overrides,
     }
@@ -86,6 +89,8 @@ export function apply(ctx: PluginContext) {
   }
 
   const videoTools = videoReader(ctx, limiter, () => buildOptions({ timeoutMs: 12_000 }))
+  ctx.provide('video-understanding', videoService(limiter, () => buildOptions({ timeoutMs: 12_000, cellMaxSide: 500 })))
+  offloadVideoSheets(ctx)
   if (ctx.harness) {
     const remove = registerImagePolicy(ctx.harness, () => ({
       slices:
@@ -103,7 +108,7 @@ export function apply(ctx: PluginContext) {
     ctx.on('dispose', remove)
   }
 
-  ctx.toolSummary?.('查看 GIF 网格、按需阅读 B 站视频或放大视频分镜。')
+  ctx.toolSummary?.('查看 GIF、阅读视频与 B 站分镜，按秒补看、读字幕、识别文字或转写。')
   ctx.tool(
     (where) => {
       if (!['private', 'group', 'channel'].includes(where.target?.type || '')) return []
@@ -174,7 +179,7 @@ export function apply(ctx: PluginContext) {
         }),
       ]
     },
-    ['gif_to_grid', 'video_frame', 'read_bilibili_video'],
+    ['gif_to_grid', ...videoToolNames],
   )
 
   const api = { convertBuffer }

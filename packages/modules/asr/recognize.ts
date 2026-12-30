@@ -1,4 +1,7 @@
 import { fileURLToPath } from 'node:url'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { PluginContext } from '../../../src/types/plugin/ctx.ts'
 import { archiveAudio, pcmAudio } from '../../../src/core/message/media/audio-input.ts'
 import { asrSettings, transcribeAudio } from './cloud.ts'
@@ -21,11 +24,12 @@ export function createRecognizer(ctx: PluginContext, media: string) {
     input: VoiceInput,
     localOnly = false,
     current = active,
+    preparedWav?: Buffer,
   ): Promise<Recognition> {
     if (!current()) throw Error('语音识别已关闭')
     const voice = ctx.root.config.voice
     let url: string | undefined, bytes: Buffer | undefined
-    try {
+    if (!preparedWav) try {
       bytes = await input.read()
       if (!current()) return { text: '' }
       url = await archiveAudio(bytes, media)
@@ -33,7 +37,7 @@ export function createRecognizer(ctx: PluginContext, media: string) {
       ctx.logger.debug('未取得语音文件', error.message)
     }
     let converted: Promise<Buffer> | undefined
-    const wav = () =>
+    const wav = () => preparedWav ? Promise.resolve(preparedWav) :
       (converted ??=
         bytes && url
           ? ctx.scope.run((signal) => pcmAudio(bytes, ctx.root.config.local.ffmpegPath, signal))
@@ -49,6 +53,17 @@ export function createRecognizer(ctx: PluginContext, media: string) {
     const providers = [
       local?.active('asr') &&
         (async () => {
+          if (preparedWav) {
+            const dir = await mkdtemp(join(tmpdir(), 'aurabot-transcribe-'))
+            try {
+              const file = join(dir, 'speech.wav')
+              await writeFile(file, preparedWav, { mode: 0o600 })
+              const r = await local.call('asr', { file })
+              return typeof r === 'string' ? r : r?.text
+            } finally {
+              await rm(dir, { recursive: true, force: true, maxRetries: 3 })
+            }
+          }
           const file = fileURLToPath(await archiveAudio(await wav(), media))
           const r = await local.call('asr', { file })
           return typeof r === 'string' ? r : r?.text
@@ -89,5 +104,11 @@ export function createRecognizer(ctx: PluginContext, media: string) {
     }
     return { url, text: '' }
   }
-  return { recognize, active }
+  // Video snippets are already 16 kHz mono WAV. Do not archive them as chat messages.
+  const transcribeWav = async (wav: Buffer, current: () => boolean = active) => {
+    if (!active() || !current() || wav.length > 1_000_000 || wav.toString('ascii', 0, 4) !== 'RIFF') return ''
+    const result = await recognize({ read: async () => wav }, false, () => active() && current(), wav)
+    return result.text
+  }
+  return { recognize, active, transcribeWav }
 }

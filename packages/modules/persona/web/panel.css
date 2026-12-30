@@ -1,4 +1,4 @@
-.ab-root .ab-persona { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.ab-root .ab-persona, .ab-root .ab-persona-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .ab-root .ab-persona-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
 .ab-root .ab-persona-back button { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding-inline: 18px; font-weight: 650; }
 .ab-root .ab-persona-back svg { transition: transform .2s ease; }

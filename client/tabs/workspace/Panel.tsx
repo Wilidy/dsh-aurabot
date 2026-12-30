@@ -50,6 +50,8 @@ function Connect({ st, draft, setDraft, toast, save }) {
               <div style={{ overflowWrap: 'anywhere' }}>
                 <strong>{layout.root}</strong>
                 <div>聊天文件 · {layout.chat}</div>
+                {st.workspaceReal && !sameWorkspaceFolder(st.workspaceReal, layout.chat) &&
+                  <div className="ab-note warn">实际存放位置 · {st.workspaceReal}</div>}
                 <div>后台工具 · {layout.tools}</div>
               </div>
             </Row>

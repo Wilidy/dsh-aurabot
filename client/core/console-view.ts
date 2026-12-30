@@ -37,6 +37,8 @@ export function conversationPatch() {
 }
 
 export const personaMarketRoute = 'market:personas'
+export const personaBindingRoute = 'character:bindings'
+export const isPersonaShelf = (route: string) => route === 'character' || route === personaBindingRoute
 export const marketRoutes = {
   modules: 'market',
   scripts: 'market:scripts',

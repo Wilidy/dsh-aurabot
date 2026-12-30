@@ -1,4 +1,4 @@
-import { actionEntries, childNames, type ToolEntry as Entry, type ToolBrief } from './action-tools.ts'
+import { actionEntries, childNames, modelAction, type ToolEntry as Entry, type ToolBrief } from './action-tools.ts'
 import { inspectName, inspectSettings } from './tool-instance.ts'
 import { isSchema } from '../../config/shape/schema.ts'
 import { defineTool, stripAuraToolPrefix, withAuraToolPrefix, type ToolDefinition } from '../../../tools/index.ts'
@@ -235,7 +235,8 @@ export function createChatTools(getConfig, collect, note, publish) {
       if (!entry.modelBundle || !options) return []
       return entry.members.map(member => ({
         ...member.tool,
-        execute: (args, exec) => wrapped.execute({ ...args, actions: stripAuraToolPrefix(member.base) }, exec),
+        execute: (args, exec) => wrapped.execute({ ...args,
+          actions: modelAction(entry.rec, member.base)?.action ?? stripAuraToolPrefix(member.base) }, exec),
       }))
     }
     for (const entry of entries) {

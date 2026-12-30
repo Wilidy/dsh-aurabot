@@ -225,7 +225,7 @@ export const NAV_ALIAS = {
   manage: '管理功能 功能管理 聊天命令 指令管理 指令配置 别名 权限 冷却 禁用 AI 工具 调试 XML 渲染器 适配器元素',
   bots: '机器人 适配器 平台 在线 多平台 接入 连接 重连 诊断 主人',
   connect: '工作区 会话 文件夹',
-  character: '人设 性格 设定 头像 群聊角色 人格分配',
+  character: '人设 性格 设定 头像 群聊角色 人格分配 适配器绑定 切换人格',
   'ext:server-satori': 'Satori 服务端 server satori server-satori',
   access: '权限管理 分级矩阵 临时授权 权限诊断 受限用户 会话限制 主人 平台白名单 平台黑名单 权限 群管 改资料',
   group: '聊天 旧版 无效配置',

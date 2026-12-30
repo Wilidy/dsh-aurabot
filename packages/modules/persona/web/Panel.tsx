@@ -1,18 +1,19 @@
 import { usePageEdit } from '../../../../client/core/ui/page-edits.ts'
-import { personaMarketRoute } from '../../../../client/core/console-view.ts'
+import { AdapterBindings } from './AdapterBindings.tsx'
+import { personaBindingRoute, personaMarketRoute } from '../../../../client/core/console-view.ts'
 import styles from './panel.css'
 import { Deck } from '../../../../client/core/ui/Deck.tsx'
 import React, { useState, useEffect, useRef } from '../../../../client/core/ui/react.ts'
 import { AreaControl, FieldControl } from '../../../../client/openaffectui/ui/FieldControl.tsx'
 import { API, panelGet, post } from '../../../../client/core/api/api.ts'
-import { Btn, Card, Empty, Row, Switch } from '../../../../client/core/ui/ui.ts'
+import { Btn, Card, Empty, Row, Seg, Switch } from '../../../../client/core/ui/ui.ts'
 import { DEFAULT_GROUP_POLICY } from '../../../../src/chat/policy/rules/group.ts'
 import { PersonaImageSettings, PersonaLook } from './PersonaLook.tsx'
 import { personaDraftKey, usePersonaEditor } from './usePersonaEditor.ts'
 
 type PersonaCover = { id: string; label: string; tags?: string[]; chars?: number }
 
-function Persona({ st, toast, personaId, go, reload, reloadAccounts: refreshConfig = reload, draft, setDraft }) {
+function Persona({ st, toast, personaId, navTabs = [], personaBindings = false, go, reload, reloadAccounts: refreshConfig = reload, draft, setDraft }) {
   const {
     list, sel, current, editing, shelfError, refresh, importError, createCard, importInputRef,
     handleImportMarkdown, openCard, switching, chooseDefault, loaded, saving, showDeck, edit,
@@ -27,60 +28,72 @@ function Persona({ st, toast, personaId, go, reload, reloadAccounts: refreshConf
     }))
   }, [list])
   const initial = cards.some(card => card.id === sel) ? sel : current
+  const section = personaBindings ? personaBindingRoute : 'character'
   if (!editing) return (
     <div className="ab-persona">
       <style>{styles}</style>
       {shelfError && <div className="ab-note err" role="alert">{shelfError} <Btn small onClick={refresh}>重试</Btn></div>}
-      {importError && <div className="ab-note warn ab-persona-import-msg" role="alert">{importError}</div>}
-      <div className="ab-persona-actions ab-persona-files">
-        <Btn kind="ghost" onClick={() => importInputRef.current?.click?.()}>
-          导入人格文件
-        </Btn>
-        <Btn kind="ghost" onClick={() => go(personaMarketRoute)}>
-          打开人格市场
-        </Btn>
-        <Btn
-          kind="ghost"
-          onClick={() => post('/personas/open').then((r) => toast(r.message, r.ok ? 'ok' : 'err'))}
-        >
-          打开人格文件夹
-        </Btn>
-        <input
-          ref={importInputRef}
-          type="file"
-          accept=".md,.markdown,text/markdown"
-          aria-label="导入人格文件"
-          style={{ display: 'none' }}
-          onChange={handleImportMarkdown}
-        />
+      <div className="ab-flex">
+        <Seg tabs={{ label: '人格管理子视图', id: 'ab-personas', panel: 'ab-personas-view' }}
+          options={[{ value: 'character', label: '人格卡' }, { value: personaBindingRoute, label: '适配器绑定' }]}
+          value={section} onChange={value => go(value)} />
       </div>
-      {cards.length ? (
-        <Deck large loop reflection activate={openCard} items={cards} label="人格卡" initial={initial}
-          renderCard={(card, near) => (
-            <span className="ab-persona-cover" data-default={current === card.id || undefined}>
-              <b aria-hidden="true">人格</b>
-              {near && <img alt="" draggable={false} loading="lazy" decoding="async"
-                src={API + '/persona/look/image?id=' + encodeURIComponent(card.id) + '&avatar=1'}
-                onLoad={event => { event.currentTarget.dataset.ready = '' }}
-                onError={event => { event.currentTarget.hidden = true }} />}
-              {current === card.id && <span className="v2-sr">默认人格</span>}
-            </span>
-          )}
-          renderActions={card => (
-            <div className="ab-deck-actions">
-              <div className="ab-persona-actions">
-                <Btn kind="ghost" onClick={createCard}>新建人格</Btn>
-                <Btn onClick={() => openCard(card)}>编辑人格</Btn>
-                <Btn kind="danger" disabled={switching || current === card.id} onClick={() => deleteCard(card.id)}>删除人格</Btn>
-                <Btn kind="primary" disabled={switching || current === card.id} onClick={() => chooseDefault(card.id)}>设为默认人格</Btn>
-              </div>
-            </div>
-          )}
-        />
-      ) : <>
-        {!shelfError && <p className="ab-muted" role="status">{loaded ? '还没有人格卡，可以新建或导入 Markdown。' : '正在读取人格卡…'}</p>}
-        <div className="ab-persona-actions"><Btn onClick={createCard}>新建人格</Btn></div>
-      </>}
+      <div className="ab-persona-view" role="tabpanel" id="ab-personas-view" aria-labelledby={'ab-personas-' + section}>
+        {personaBindings ? (
+          <AdapterBindings st={st} navTabs={navTabs} cards={cards} draft={draft} setDraft={setDraft} />
+        ) : <>
+          {importError && <div className="ab-note warn ab-persona-import-msg" role="alert">{importError}</div>}
+          <div className="ab-persona-actions ab-persona-files">
+            <Btn kind="ghost" onClick={() => importInputRef.current?.click?.()}>
+              导入人格文件
+            </Btn>
+            <Btn kind="ghost" onClick={() => go(personaMarketRoute)}>
+              打开人格市场
+            </Btn>
+            <Btn
+              kind="ghost"
+              onClick={() => post('/personas/open').then((r) => toast(r.message, r.ok ? 'ok' : 'err'))}
+            >
+              打开人格文件夹
+            </Btn>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".md,.markdown,text/markdown"
+              aria-label="导入人格文件"
+              style={{ display: 'none' }}
+              onChange={handleImportMarkdown}
+            />
+          </div>
+          {cards.length ? (
+            <Deck large loop reflection activate={openCard} items={cards} label="人格卡" initial={initial}
+              renderCard={(card, near) => (
+                <span className="ab-persona-cover" data-default={current === card.id || undefined}>
+                  <b aria-hidden="true">人格</b>
+                  {near && <img alt="" draggable={false} loading="lazy" decoding="async"
+                    src={API + '/persona/look/image?id=' + encodeURIComponent(card.id) + '&avatar=1'}
+                    onLoad={event => { event.currentTarget.dataset.ready = '' }}
+                    onError={event => { event.currentTarget.hidden = true }} />}
+                  {current === card.id && <span className="v2-sr">默认人格</span>}
+                </span>
+              )}
+              renderActions={card => (
+                <div className="ab-deck-actions">
+                  <div className="ab-persona-actions">
+                    <Btn kind="ghost" onClick={createCard}>新建人格</Btn>
+                    <Btn onClick={() => openCard(card)}>编辑人格</Btn>
+                    <Btn kind="danger" disabled={switching || current === card.id} onClick={() => deleteCard(card.id)}>删除人格</Btn>
+                    <Btn kind="primary" disabled={switching || current === card.id} onClick={() => chooseDefault(card.id)}>设为默认人格</Btn>
+                  </div>
+                </div>
+              )}
+            />
+          ) : <>
+            {!shelfError && <p className="ab-muted" role="status">{loaded ? '还没有人格卡，可以新建或导入 Markdown。' : '正在读取人格卡…'}</p>}
+            <div className="ab-persona-actions"><Btn onClick={createCard}>新建人格</Btn></div>
+          </>}
+        </>}
+      </div>
     </div>
   )
   return (

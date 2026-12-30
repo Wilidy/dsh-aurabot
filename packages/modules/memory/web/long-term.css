@@ -5,6 +5,13 @@
 .lt-identity {
   overflow-wrap: anywhere;
 }
+.lt-legacy-row {
+  margin: 0;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--t-line);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
 .lt-grid {
   min-width: 0;
   container-type: inline-size;

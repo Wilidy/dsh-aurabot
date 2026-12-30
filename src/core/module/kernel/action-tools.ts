@@ -10,9 +10,10 @@ type Action = { group: string; action: string; summary: string }
 // Model-only bundles never change command names or the public plugin/bridge catalog.
 // Keep always-on tools, local file operations and separate task boundaries independent.
 const bundles = new Map<string, Map<string, Action>>()
-function bundle(plugin: string, name: string, summary: string, children: string[]) {
+function bundle(plugin: string, name: string, summary: string, children: string[] | Record<string, string>) {
   const map = bundles.get(plugin) ?? new Map<string, Action>()
-  for (const child of children) map.set(withAuraToolPrefix(child), { group: withAuraToolPrefix(name), action: child, summary })
+  const items = Array.isArray(children) ? children.map(child => [child, child]) : Object.entries(children)
+  for (const [child, action] of items) map.set(withAuraToolPrefix(child), { group: withAuraToolPrefix(name), action, summary })
   bundles.set(plugin, map)
 }
 bundle('chat-tools', 'chat_access', '会话白名单与拦截名单', ['chat_whitelist','chat_blacklist'])
@@ -26,6 +27,10 @@ bundle('stickers', 'sticker_edit', '导入、编辑与删除表情', ['edit_stic
 bundle('memory', 'memory_people', '人物查询、聊天印象与群活跃情况', ['lookup_person','chat_impression','group_activity'])
 bundle('meme-wiki', 'meme_actions', '查询与记录梗', ['lookup_meme','record_meme'])
 bundle('autotelic', 'autotelic_proposals', '提出计划和发言建议', ['autotelic_propose','autotelic_propose_say'])
+bundle('gif-to-grid', 'video', '视频分镜、按时间补看、字幕与按需转写', {
+  video_info: 'info', read_bilibili_video: 'read', video_frame: 'frame', video_zoom: 'zoom',
+  video_subtitle: 'subtitle', video_transcribe: 'transcribe', video_ocr: 'ocr',
+})
 
 export function modelAction(rec: ModuleRecord, base: string) {
   if (rec.source !== 'builtin') return
