@@ -206,6 +206,29 @@ test('表格与旧记忆接口互通，拒绝跨机器人和过期版本写入',
   assert.equal(legacy.find((m) => m.id === item.id)?.text, text)
 })
 
+test('仅更改适配器绑定后表格跟随实例，仍可回看同一登录的原人格记忆', async () => {
+  const query = '?platform=qq&botId=adapter-onebot'
+  const page = async (extra = '') => (await fake.call('/memory/long-term' + query + extra)).json()
+  const before = await page()
+  const previous = api.getConfig().adapterChat || {}
+  try {
+    const change = (await fake.call('/save', {
+      adapterChat: { ...previous, 'adapter-onebot': { personaId: 'dafeiyu' } },
+    })).json()
+    assert.ok(change.ok, change.message)
+    const active = await page()
+    assert.equal(active.persona, 'dafeiyu')
+    assert.equal(api.getConfig().persona.current, 'xiaoxing')
+    assert.ok(!active.items.some(item => item.text.includes('草莓蛋糕')))
+    assert.ok(active.personas.includes(before.persona))
+    assert.equal((await page('&persona=' + before.persona)).account, before.account)
+    assert.equal((await page('&persona=other-login-unsaved')).ok, false)
+  } finally {
+    assert.ok((await fake.call('/save', { adapterChat: previous })).json().ok)
+  }
+  assert.equal((await page()).account, before.account)
+})
+
 test('切回大肥鱼不继续小星的会话', async () => {
   await use('dafeiyu')
   await say(OWNER, '回来啦')

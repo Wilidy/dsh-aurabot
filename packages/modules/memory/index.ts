@@ -19,6 +19,7 @@ import {
 import { openBotMemories } from './engine/store/store.ts'
 import { join } from 'node:path'
 import { dataDir, readJson, writeJson } from '../../../src/core/store/index.ts'
+import { panelPersonas } from '../../../src/persona/bindings.ts'
 import { personaScope, personaNow } from '../../../src/persona/personas.ts'
 import { registerGroupMemory, registerMemoryChat } from './memory-chat.ts'
 import { registerMemoryRoutes } from './memory-routes.ts'
@@ -334,7 +335,12 @@ export async function apply(ctx, config) {
     if (platform && botId) return { platform, botId }
     return undefined
   }
+  const panelStore = (bot?: BotRef) => {
+    const ref = resolveBotRef(bot) ?? resolveBotRef(defaultBotRef())
+    return storeEntryFor(ref, panelPersonas(ctx).get(ref?.key)).store
+  }
   const listBots = () => {
+    const byAccount = panelPersonas(ctx)
     const seen = new Map<string, { platform: string; botId: string }>()
     for (const bot of ctx.bots?.list?.() || []) {
       const ref = resolveBotRef(bot)
@@ -356,7 +362,7 @@ export async function apply(ctx, config) {
       platform,
       botId,
       isDefault: resolveBotRef(defaultBotRef())?.key === key,
-      stats: storeFor({ platform, botId }).stats(),
+      stats: storeEntryFor({ platform, botId }, byAccount.get(key)).store.stats(),
     }))
   }
 
@@ -546,10 +552,12 @@ export async function apply(ctx, config) {
   async function sheet(req, body?) {
     const query = http.query(req) || {}
     const ref = resolveBotRef(botFromReq(req, body) ?? defaultBotRef())
-    const current = partition(ref)
+    const current = partition(ref, panelPersonas(ctx).get(ref?.key))
     const personas = new Set([current.persona])
+    // The original login's first store has no persona suffix. Keep it selectable
+    // after an override without exposing it to a different login.
     if (ref)
-      for (const key of [...repository.scopes(), ...activeStores.keys()]) {
+      for (const key of [ref.key, ...repository.scopes(), ...activeStores.keys()]) {
         const identity = storedScope(key, ref.key)?.identity
         if (!identity) continue
         try {
@@ -595,7 +603,7 @@ export async function apply(ctx, config) {
   registerMemoryRoutes(ctx, {
     listBots,
     http,
-    storeFor,
+    storeFor: panelStore,
     botFromReq,
     memoryConfig,
     loginStores,

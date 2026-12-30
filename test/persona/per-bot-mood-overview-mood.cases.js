@@ -13,7 +13,7 @@ export function registerMoodTests({ withTempDataDir, loadPanelComponents }) {
     withTempDataDir(t)
     seedPersonas(true)
 
-    const cfg = normalize({
+    let cfg = normalize({
       enabled: true,
       persona: { current: 'dafeiyu', dataOwner: 'dafeiyu' },
       mood: { enabled: true, halfLifeHours: 24, base: 60, judge: false },
@@ -164,6 +164,17 @@ export function registerMoodTests({ withTempDataDir, loadPanelComponents }) {
     })
     assert.equal(mood.current(account), first)
     assert.equal(mood.state(account).reason, '只夸了机器人 A')
+
+    cfg = { ...cfg, adapterChat: { 'adapter-onebot@a': { personaId: 'another-persona' } } }
+    const selected = mood.listBots()
+    assert.equal(selected.find(b => b.botId === 'bot-a').personaId, 'another-persona')
+    assert.equal(selected.find(b => b.botId === 'bot-a').reason, '另一个人格的经历')
+    assert.equal(selected.find(b => b.botId === 'bot-b').personaId, 'dafeiyu')
+    const rebound = await mods.handle('/aurabot/api/mood/history', { method: 'GET', query: account }, {})
+    assert.ok(rebound.history.some(h => h.reason === '另一个人格的经历'))
+    assert.ok(!rebound.history.some(h => h.reason === '只夸了机器人 A'))
+    cfg = { ...cfg, adapterChat: {} }
+    assert.equal(mood.listBots().find(b => b.botId === 'bot-a').reason, '只夸了机器人 A')
   })
 
   test('概览页与心情页共用 bot 心情数据源：账号与心情合并、操作与禁用逻辑、心情隔离与同人格提示', async () => {

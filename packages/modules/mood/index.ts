@@ -2,7 +2,7 @@ import { readJson, writeJson } from '../../../src/core/store/index.ts'
 import { accountState } from '../../../src/core/module/context/bot-scope.ts'
 import { join } from 'node:path'
 import { resolveBotRef, type BotRef } from '../../../src/core/bot/ref.ts'
-import { boundPersona } from '../../../src/persona/bindings.ts'
+import { boundPersona, panelPersonas } from '../../../src/persona/bindings.ts'
 import {
   listPersonas,
   personaDataDir,
@@ -203,15 +203,12 @@ export function apply(ctx, config) {
       }
     }
     const personas = listPersonas()
-    const fallbackPersona = cfg?.persona?.current || ''
+    const byAccount = panelPersonas(ctx, configured)
     return [...seen.values()].map((meta) => {
       const target = { platform: meta.platform, botId: meta.botId, type: 'group' as const, id: '' }
-      let personaId = boundPersona(cfg, target)
-      if (personaId === fallbackPersona && meta.instanceId && meta.instanceId !== meta.botId) {
-        personaId = boundPersona(cfg, { ...target, botId: meta.instanceId })
-      }
+      const personaId = byAccount.get(meta.key) || boundPersona(cfg, target)
       const personaName = personas.find((p) => p.id === personaId)?.name || personaId
-      const s = moodFor({ platform: meta.platform, botId: meta.botId }).state()
+      const s = personaScope.run(personaId, () => moodFor(target).state())
       const { history: _history, ...summary } = s
       return {
         ...meta,
@@ -232,13 +229,18 @@ export function apply(ctx, config) {
     }
   })
 
+  const panelState = (req) => {
+    const bot = resolveBotRef(botFromReq(req)) ?? resolveBotRef(defaultBotRef())
+    const persona = panelPersonas(ctx).get(bot?.key)
+    return persona ? personaScope.run(persona, () => moodFor(bot).state()) : moodFor(bot).state()
+  }
   ctx.server.get('/mood/history', async (req) => ({
     ok: true,
-    history: moodFor(botFromReq(req)).state().history || [],
+    history: panelState(req).history || [],
   }))
 
   ctx.server.get('/mood/emotions', async (req) => {
-    const state = moodFor(botFromReq(req)).state()
+    const state = panelState(req)
     const s = state.affect || state
     return {
       ok: true,
