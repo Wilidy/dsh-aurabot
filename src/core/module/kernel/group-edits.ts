@@ -1,3 +1,8 @@
+import { randomUUID } from 'node:crypto'
+import { configRevision } from '../../config/state/persist.ts'
+import type { GroupSnapshot, ScopeEdit } from '../../config/state/scoped-edit.ts'
+import { readPersona, safeId } from '../../../persona/personas.ts'
+import { channelList, scopeKey } from '../../config/canvas/scope.ts'
 import type { CloneDefinition, CloneRequest } from '../../config/canvas/clone.ts'
 import { groupState, groupChanges, checkDirtyDependencies } from './groups.ts'
 import { editTree, type TreeEdit } from '../../config/canvas/edit.ts'
@@ -20,13 +25,72 @@ export function createModuleEdits(
   queue: ModuleQueue,
 ) {
   const {
-    readGroups, writeGroups, insertInstance, copyGroup, builtinDefs, devDir, definitions, live, errors,
+    readGroups, writeGroups, insertInstance, saveScope, copyGroup, builtinDefs, devDir, definitions, live, errors,
     runtime, bumpNavigation, userSeen, instanceSeen, report, scopes, coreModules, moving, modCfg,
     installed, installedDefinition, instancesOf, hasModule, probes,
   } = kernel
   const { status } = bindings
   const { disableAfterFailure, stop } = lifecycle
   const { scheduleSync } = queue
+
+  let last: { token: string; revision: number; config: number; deadline: number; snapshot: GroupSnapshot } | undefined
+  function remember(snapshot: GroupSnapshot, revision: number) {
+    last = { token: randomUUID(), revision, config: configRevision(), deadline: Date.now() + 90_000, snapshot }
+  }
+  function undoToken(revision: number, previousRevision?: number) {
+    // Reconciliation may disable a failed instance, or another editor may write while
+    // this request waits for plugins. Only issue a ticket for this exact transition.
+    return last && last.revision === revision && last.config === configRevision() &&
+      (previousRevision === undefined || last.snapshot.tree.revision === previousRevision) &&
+      Date.now() <= last.deadline ? last.token : undefined
+  }
+
+  async function editScope(change: ScopeEdit | { type: 'undo'; token: string }, revision: number,
+    dirty = new Set<string>()) {
+    if (runtime.disposed || !readGroups || !saveScope) throw Error('分组管理不可用')
+    if (dirty.size) throw Error('请先处理未保存的插件设置')
+    const tree = readGroups()
+    if (tree.revision !== revision) throw Error('分组已更新，请刷新后再操作')
+    let restore: GroupSnapshot | undefined
+    if (change.type === 'undo') {
+      if (!last || !change.token || change.token !== undoToken(revision)) throw Error('已发生其他更改或撤销已过期')
+      restore = last.snapshot
+    } else {
+      kernel.access.validate(change.rule)
+      if (change.personaId !== undefined) {
+        const id = change.personaId
+        if (typeof id !== 'string' || !id || safeId(id) !== id || !readPersona(id)) throw Error('所选人格卡已失效')
+        const account = channelList(change.rule)?.[0]
+        const adapter = tree.instances.find(r => r.id === account?.adapterId)
+        if (!account || !adapter || !kernel.isAdapter(adapter.moduleId) || adapter.moduleId === sandboxAdapterId ||
+            !kernel.core.bots.list().some(bot => bot.status === 'online' && bot.platform === account.platform &&
+              bot.selfId === account.selfId && kernel.core.adapters.instanceOf(bot.platform, bot.id) === scopeKey(adapter)))
+          throw Error('机器人已离线或已切换账号，请重新选择')
+      }
+    }
+    const before = kernel.getConfig().ext
+    const result = saveScope(change.type === 'undo' ? { restore: restore! } : change, revision)
+    last = undefined
+    const saved = readGroups()
+    if (result.snapshot) remember(result.snapshot, saved.revision)
+    // Reconcile removals as well as new instances. A newly scoped persona may also need the implicit root provider.
+    const next = groupState(saved)
+    if (result.touched.length) {
+      runtime.groups = next
+      runtime.selectPolicy = undefined
+      scopes.prune()
+      bumpNavigation()
+      // The reconciler diffs copy settings. Restarting the whole module here would invalidate
+      // unrelated groups' in-flight replies each time a destination was added or removed.
+      const after = kernel.getConfig().ext
+      const primary = result.touched.filter(id => live.has(id) && (
+        before?.[id]?.personaId !== after?.[id]?.personaId ||
+        JSON.stringify(before?.[id]?.rule) !== JSON.stringify(after?.[id]?.rule)))
+      prepareChange(primary)
+      await scheduleSync(new Set(result.touched))
+    } else await applyGroups(next)
+    return { groupId: result.groupId, undo: restore ? undefined : undoToken(readGroups().revision, revision) }
+  }
 
   function prepareChange(keys: Iterable<string>) {
     for (const key of keys) {
@@ -74,9 +138,14 @@ export function createModuleEdits(
 
   async function changeGroup(change: Exclude<TreeEdit, { type: 'disable' }>, revision: number, dirty?: ReadonlySet<string>) {
     if (runtime.disposed || !readGroups || !writeGroups) throw Error('分组管理不可用')
-    if (!['add', 'move', 'moves', 'update', 'remove'].includes(change.type)) throw Error('无效的分组操作')
+    if (!['add', 'move', 'moves', 'moveInstances', 'update', 'remove'].includes(change.type)) throw Error('无效的分组操作')
     const tree = readGroups()
     if (revision !== tree.revision) throw Error('分组已更新，请刷新后再操作')
+    if (change.type === 'moveInstances') {
+      const ids = new Set(change.ids)
+      if (tree.instances.some(r => ids.has(r.id) && (coreModules.has(r.moduleId) || kernel.isAdapter(r.moduleId))))
+        throw Error('请单独调整适配器和内核功能')
+    }
     const current = groupState(tree)
     const target = groupState(editTree(tree, change, dirty))
     const changes = groupChanges(current, target)
@@ -90,6 +159,7 @@ export function createModuleEdits(
       await applyGroups(groupState(readGroups()), prepared)
       throw error
     }
+    if (saveScope) remember({ tree }, saved.revision)
     await applyGroups(groupState(saved), prepared)
     return readGroups()
   }
@@ -231,7 +301,7 @@ export function createModuleEdits(
   }
 
   return {
-    refreshGroups, changeGroup, reloadBranch, isReusable, addGroupInstance, cloneGroup, reload,
+    refreshGroups, changeGroup, editScope, undoToken, reloadBranch, isReusable, addGroupInstance, cloneGroup, reload,
     reloadOnConfigChange,
   }
 }

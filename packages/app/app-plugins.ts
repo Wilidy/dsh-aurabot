@@ -7,7 +7,7 @@ import { qrSessions } from '../qr-sessions.ts'
 import { qqScanSessions } from '../adapters/qq/qq-official/src/qr.ts'
 import { createNotRainMeowController } from '../adapters/qq/onebot-v11/src/notrainmeow.ts'
 import { connectionRows, registerBootstrap } from './panel/system/bootstrap.ts'
-import { commitGroupClone, commitNewInstance } from '../../src/core/config/index.ts'
+import { commitGroupClone, commitNewInstance, commitScope } from '../../src/core/config/index.ts'
 import { checkAllowed } from '../../src/chat/policy/rules/access.ts'
 import { localMediaServices } from '../../src/local/services.ts'
 import { defaultModel } from '../../src/core/llm/index.ts'
@@ -76,6 +76,7 @@ export function createAppPlugins(
     ask: generate,
 
     listModels,
+    cachedModels: () => app.modelCache,
     defaultModel: () => defaultModel(ctx, { model: {} }),
     http: { body: readBody, raw: readRaw, query, send },
     media: createMediaAccess({ root: ROOT, use, config: getConfig }),
@@ -130,6 +131,11 @@ export function createAppPlugins(
       const { config, uuid } = commitNewInstance(request, reusable)
       app.cfg = config
       return uuid
+    },
+    saveScope(change, revision) {
+      const { config, ...result } = commitScope(change, revision)
+      if (config) app.cfg = config
+      return result
     },
     copyGroup(request, catalog) {
       const { config, summary } = commitGroupClone(request, catalog)

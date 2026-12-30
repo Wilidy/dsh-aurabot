@@ -60,7 +60,7 @@ export function registerModuleRoutes({
       }
       if (source === 'aurabot.bot' || source === 'aurabot.channel') return await targetOptions({
         bots, adapterUuid: mods.adapterUuid,
-        conversations: (platform, id) => directory.conversationTargets(platform, id, false).values(),
+        conversations: (platform, id) => directory.conversationTargets(platform, id, false, true).values(),
       }, source, draft)
       const id = typeof moduleId === 'string' ? moduleId : ''
       const key = id && typeof instance === 'string' && instance ? id + '@' + instance : id

@@ -331,3 +331,40 @@ test('群聊发送限定当前记录和所有者，按文本和附件发送，�
   assert.equal((await send({})).ok, false)
   assert.equal(calls.length, 1)
 })
+
+test('同一登录名下同号频道按服务器区分，缺少服务器的回执不能混入另一个服务器', () => {
+  const feed = createMessageFeed()
+  const first = { ...msg, type: 'channel', guildId: 'dc:a' }
+  feed.receive(bot, first)
+  feed.sent({ bot, type: 'channel', target: { id: '42' }, elements: [{ type: 'text', attrs: { content: 'hi' } }] })
+  const rooms = () => [...groupMessages([], feed.read('', 0).rows).values()][0].rooms
+  assert.equal(rooms().size, 1)
+  feed.receive(bot, { ...first, guildId: 'dc:b', content: 'another' })
+  assert.equal(rooms().size, 3)
+  const all = [...rooms().values()]
+  assert.equal(all.find(r => r.guildId === 'dc:a').messages.length, 1)
+  assert.equal(all.find(r => r.guildId === 'dc:b').messages[0].text, 'another')
+  assert.ok(all.find(r => !r.guildId).messages[0].outgoing)
+})
+
+test('处理记录仅随原消息传递，合并回复同步更新，复用消息 ID 不串记录', async () => {
+  const { beginReceipt, linkReceipt, readReceipt, recordStep, recordDelivery } =
+    await import('../../src/core/message/receipt.ts')
+  const a = { ...msg }, b = { ...msg }, c = { ...msg }
+  const row1 = {}, row2 = {}, row3 = {}, session = {}, batch = {}
+  beginReceipt(a, row1)
+  beginReceipt(b, row2)
+  beginReceipt(c, row3)
+  linkReceipt(a, session)
+  recordStep(session, '群聊呼叫')
+  linkReceipt(session, batch)
+  linkReceipt(b, batch, true)
+  recordStep(batch, '已合并')
+  recordStep(batch, '已合并')
+  recordDelivery(batch, { failed: true, sent: true })
+  assert.deepEqual(readReceipt(row1).steps, ['群聊呼叫', '已合并', '部分发送失败'])
+  assert.deepEqual(readReceipt(row2).steps, ['已合并', '部分发送失败'])
+  assert.deepEqual(readReceipt(row3), {})
+  assert.deepEqual(a, msg)
+  assert.deepEqual(batch, {})
+})

@@ -1,3 +1,4 @@
+import { linkReceipt } from '../../../../src/core/message/receipt.ts'
 export function replySenders(state) {
   return [...new Set([...(state.senders || []), ...(state.authoritySenders || [])])]
 }
@@ -12,7 +13,7 @@ export function replyAuthor(state): string | undefined {
 export function replySnapshot(token, state) {
   if (!token) return token
   const version = token.version
-  return {
+  const snapshot = {
     ...token,
     answeredIds: (state.answeredIds ??= new Set<string>()),
     get superseded() {
@@ -41,4 +42,6 @@ export function replySnapshot(token, state) {
       token.sent = value
     },
   }
+  linkReceipt(token, snapshot)
+  return snapshot
 }

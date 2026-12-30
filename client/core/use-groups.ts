@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from './ui/react.ts'
 import { panelGet, post } from './api/api.ts'
 import { askText, askDialog } from './ui/dialog.ts'
+import { groupContents } from '../../src/core/config/canvas/scope.ts'
 import type { GroupCatalog } from './canvas.ts'
 import { previewMove, type NavMove } from './group-order.ts'
 import { visibleTree } from './console-view.ts'
@@ -14,6 +15,8 @@ export function useGroups(ready: boolean, revision: unknown, navigation: unknown
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [query, setQuery] = useState(0)
+  const [wizard, setWizard] = useState(null)
+  const latestApply = useRef(null)
   const lock = useRef(false)
   const sequence = useRef(0)
   const moves = useRef(null as MoveBatch | null)
@@ -43,11 +46,23 @@ export function useGroups(ready: boolean, revision: unknown, navigation: unknown
     }
   }, [ready, revision, navigation, query])
 
-  function connect({ reloadAccounts, dirtyIds, toast, go, tab }) {
+  function connect({ reloadAccounts, dirtyIds, toast, go, tab, unsaved = false }) {
     const selected = tab.startsWith('folder:') ? tab.slice(7) : ''
     const show = (id: string) => go(id === tree?.rootId ? 'global' : 'folder:' + id)
     const dirty = new Set<string>(tree ? dirtyIds(tree.instances) : [])
     latestDirty.current = dirty
+    function openScope(options) {
+      if (options && unsaved) return toast('请先保存或撤销当前更改', 'err')
+      setWizard(options && { ...options, revision: tree.revision, configRevision: tree.configRevision })
+    }
+    function offerUndo(result, message: string, restoreOrder?: () => void) {
+      if (!result.undo) return
+      const change = { type: 'undo', token: result.undo }
+      toast(message, 'ok', { label: '撤销', run: async () => {
+        const saved = await latestApply.current?.(change, result.revision, undefined, result.configRevision)
+        if (saved?.ok) restoreOrder?.()
+      } })
+    }
     function move(change: NavMove, restoreShortcut: () => void) {
       if (!tree || (lock.current && !moves.current)) return false
       const active = moves.current
@@ -92,6 +107,7 @@ export function useGroups(ready: boolean, revision: unknown, navigation: unknown
             break
           }
           batch.saved = visibleTree(result)
+          if (!batch.pending.length) offerUndo(result, '已移动', rollback)
           setError('')
         }
       } finally {
@@ -104,30 +120,47 @@ export function useGroups(ready: boolean, revision: unknown, navigation: unknown
         }
       }
     }
-    async function apply(change, expected = tree?.revision) {
+    async function apply(change, expected = tree?.revision, onError?: (s: string) => void,
+      expectedConfig = wizard?.configRevision ?? tree?.configRevision) {
       if (!tree || !change || lock.current) return
-      if (expected !== tree.revision) {
-        toast('分组已更新，请重新操作', 'err')
+      const fail = (s: string) => onError ? onError(s) : toast(s, 'err')
+      const scope = change.type === 'scope' || change.type === 'undo' || change.type === 'moveInstances'
+      if (scope && unsaved) { fail('请先保存或撤销当前更改'); return }
+      if (expected !== tree.revision || (scope && expectedConfig !== tree.configRevision)) {
+        fail('分组或设置已更新，请重新操作')
         return
+      }
+      if (change.type === 'update' && change.enabled !== undefined) {
+        const count = groupContents(tree, change.id).length
+        if (count > 1) {
+          const action = change.enabled ? '启用' : '停用'
+          const choice = await askDialog({ title: action + '分组', accept: action,
+            message: '此操作会影响本组及下级的 ' + count + ' 份配置，保留每个插件自己的开关。' })
+          if (choice.action !== 'accept' || lock.current) return
+        }
       }
       lock.current = true
       sequence.current++
       setBusy(true)
       try {
         const result = await post('/modules/tree/edit', {
-          revision: expected, change, dirty: [...dirty],
+          revision: expected, change, dirty: [...latestDirty.current], ...(scope && { configRevision: expectedConfig }),
         })
         if (!result.ok) {
-          toast(result.message || '分组操作失败', 'err')
+          fail(result.message || '分组操作失败')
           if (result.message?.includes('未保存')) signalUnsaved(change.id)
           refresh()
           if (change.type === 'reload') await reloadAccounts()
           return
         }
-        const toggling = change.type === 'update' && change.enabled !== undefined
-        if (toggling) await reloadAccounts()
         setTree(visibleTree(result))
         setError('')
+        if (change.type === 'undo') {
+          if (selected && !result.groups.some(g => g.id === selected)) await show(tree.rootId)
+          toast('已撤销', 'ok')
+        } else if (result.undo) offerUndo(result, change.type === 'scope' ? '已保存应用范围' :
+          change.type === 'moveInstances' ? '已移入 ' + change.ids.length + ' 份配置' :
+          change.type === 'add' ? '分组已创建' : change.type === 'remove' ? '分组已删除' : '分组已更新')
         if (change.type === 'remove' && change.id === selected)
           await show(tree.groups.find(row => row.id === change.id).parentId)
         if (change.type === 'reload') toast('重载完成', 'ok')
@@ -137,17 +170,15 @@ export function useGroups(ready: boolean, revision: unknown, navigation: unknown
           toast('已复制 ' + instances + ' 份配置，副本已关闭' +
             (skipped.length ? '。跳过不可复用的插件 ' + skipped.map(x => x.moduleId).join('、') : ''))
         }
-        if (!toggling) {
-          try {
-            await reloadAccounts()
-          } catch {
-            toast('分组已更新，账号信息暂未刷新。', 'err')
-            refresh()
-          }
+        try {
+          await reloadAccounts()
+        } catch {
+          toast('分组已更新，账号信息暂未刷新。', 'err')
+          refresh()
         }
         return result
       } catch (err) {
-        toast(err.message || '分组操作失败', 'err')
+        fail(err.message || '分组操作失败')
         refresh()
       } finally {
         lock.current = false
@@ -166,13 +197,9 @@ export function useGroups(ready: boolean, revision: unknown, navigation: unknown
       setError('')
       return true
     }
-    async function add(parentId: string) {
-      const input = await askText('新分组名称', '新分组1', '请输入分组名称')
-      if (input === null) return
-      const result = await apply({ type: 'add', parentId, label: input.trim() })
-      const added = result?.groups.find(row => row.parentId === parentId && !tree.groups.some(old => old.id === row.id))
-      if (added) await show(added.id)
-      return result
+    latestApply.current = apply
+    function add(parentId: string) {
+      openScope({ parentId })
     }
     async function renameGroup(row) {
       const input = await askText('重命名分组', row.label, '请输入分组名称')
@@ -195,7 +222,7 @@ export function useGroups(ready: boolean, revision: unknown, navigation: unknown
       }
       pick(null, search, moduleId)
     }
-    return { tree, picker: picker.id ?? tree?.rootId, pickerSearch: picker.search, pickerModule: picker.moduleId,
+    return { tree, wizard, openScope, picker: picker.id ?? tree?.rootId, pickerSearch: picker.search, pickerModule: picker.moduleId,
       pick, pickRoot, selected, busy, moving: !!moves.current, move, error, dirty, refresh, locateCopy, apply, add, show, renameGroup, removeGroup, empty }
   }
   return { tree, connect }

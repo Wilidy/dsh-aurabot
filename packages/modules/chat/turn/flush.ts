@@ -1,3 +1,4 @@
+import { linkReceipt, recordStep } from '../../../../src/core/message/receipt.ts'
 import type { PrivateMessage } from './enqueue.ts'
 import { promptMessage } from '../format/prompt-message.ts'
 import { mediaLimits } from '../../../../src/core/message/media/limits.ts'
@@ -103,6 +104,8 @@ export function createFlush({
       const [first, ...rest] = [...p.senders]
       try {
         const token = busyTurns.get(chatId)
+        recordStep(p, '补充到当前对话')
+        linkReceipt(p, token, true)
         for (const [mid, source] of p.sourceMessages) token?.sourceMessages?.set(mid, source)
         await pushToSession(p.chat, content, first, {
           wantVoice: p.wantVoice,
@@ -116,10 +119,12 @@ export function createFlush({
         })
       } catch (error) {
         if (isSessionBackoff(error)) {
+          recordStep(p, '保留消息，等待重试')
           retainSessionMessages(chatId, p, content)
           return
         }
         stats.bump('errors')
+        recordStep(p, '提交会话失败')
         log.error(`插话进 DSH 失败（${chatId}）：`, error.message)
       }
       return
@@ -143,7 +148,10 @@ export function createFlush({
     delete p.parent
     delete p.deferredPrivate
     takeBatch(chatId, p)
-    if (p.count > 1) log.info(`${chatId}：合并了 ${p.count} 条消息一起交给她`)
+    if (p.count > 1) {
+      recordStep(p, '合并 ' + p.count + ' 条消息')
+      log.info(`${chatId}：合并了 ${p.count} 条消息一起交给她`)
+    }
     let content
     const inputIds = new Set(p.messageIds)
     const interject = p.mode === 'interject'
@@ -174,6 +182,7 @@ export function createFlush({
           onDiscard: interject ? (reason: string) => {
             if (reported) return
             reported = true
+            recordStep(p, reason === '话题已切换' ? '话题已切换，取消插话' : reason.endsWith('超时') ? '插话超时' : '本次插话已取消')
             log.info(chatId + '：主动插话取消，' + reason)
           } : undefined,
           revoked: p.revoked,
@@ -183,6 +192,7 @@ export function createFlush({
           interrupted: false,
           delivery: new AbortController(),
         }
+    linkReceipt(p, turnToken, true)
     if (append) {
       parent.steering = true
       parent.steerReadOnly = p.revoked.size > 0 && !p.sourceMessages.size
@@ -229,6 +239,7 @@ export function createFlush({
           !p.budgetCharged &&
           groupBurstReached(policy, groups.groupSaid?.get(chatId) || [], now)
         ) {
+          recordStep(p, '短时间发言已达上限')
           log.debug?.(`${chatId} 场景 ${p.sceneId} 跳过本轮：短时间发言已达上限`)
           release(chatId, turnToken)
           return
@@ -243,6 +254,7 @@ export function createFlush({
               [...p.senders].some((id) => isOwner(cfg, id, p.chat)))
           const reason = groupBudgetReason(p.mode, policy, times, now, exempt)
           if (reason) {
+            recordStep(p, reason)
             log.debug?.(`${chatId} 场景 ${p.sceneId} 跳过本轮：${reason}`)
             release(chatId, turnToken)
             return
@@ -333,6 +345,7 @@ export function createFlush({
         if (p.directRequester && p.revoked.has(p.directRequester.mid)) p.directRequester = null
         p.archiveMessages ??= []
       }
+      recordStep(p, append ? '补充到当前对话' : '提交聊天会话')
       await pushToSession(p.chat, content, first, {
         wantVoice: p.wantVoice,
         extraSenders: rest,
@@ -363,12 +376,14 @@ export function createFlush({
       if (append && running.has(chatId)) {
         log.warn(chatId + '：追加消息未完成，等待本轮结束', error.message)
         if (!turnToken.steerId) {
+          recordStep(p, '保留消息，等待重试')
           retainSessionMessages(chatId, p, content)
           p.waiting = true
         }
         return
       }
       if (isSessionBackoff(error)) {
+        recordStep(p, '保留消息，等待重试')
         retainSessionMessages(chatId, p, content)
         busyTurns.delete(chatId)
         busySessions.delete(chatId)
@@ -378,6 +393,7 @@ export function createFlush({
       }
       release(chatId, turnToken)
       stats.bump('errors')
+      recordStep(p, '提交会话失败')
       log.error(`转进 DSH 失败（${chatId}）：`, error.message)
     } finally {
       if (append) {

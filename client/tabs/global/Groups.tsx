@@ -1,3 +1,5 @@
+import { groupPath, ruleSummary, scopedValues } from '../../../src/core/config/canvas/scope.ts'
+import { Btn } from '../../core/ui/ui.ts'
 import { FlowNumber } from '../../core/ui/CountText.tsx'
 import styles from './panel.css'
 import React, { useEffect, useRef, useState } from '../../core/ui/react.ts'
@@ -120,6 +122,28 @@ export function GroupActions({ canvas, root }) {
   </ActionStrip>
 }
 
+function GroupScope({ canvas, group, openPlugin, cfg }) {
+  const { tree } = canvas
+  const path = new Set(groupPath(tree, group.id))
+  const filters = tree.instances.filter(row => row.moduleId === 'filter' && path.has(row.groupId))
+  const direct = filters.filter(row => row.groupId === group.id)
+  const simple = !group.sharedRoot && direct.length <= 1 && direct[0]?.enabled !== false
+  const original = scopedValues(cfg, direct[0])?.rule
+  const active = direct.filter(row => row.enabled !== false)
+  const title = !active.length ? '沿用上级范围' : active.length === 1 ? ruleSummary(scopedValues(cfg, active[0])?.rule) :
+    active.length + ' 个过滤器同时生效'
+  const inherited = filters.filter(row => row.groupId !== group.id && row.enabled !== false)
+  return <div className="ab-scope-line ab-group-range">
+    <div><span>应用范围 · {title}</span>
+      {inherited.length > 0 && <small className="ab-muted">上级条件 · {inherited.map(r => ruleSummary(scopedValues(cfg, r)?.rule)).join(' 且 ')}</small>}
+      {active.length !== direct.length && <small className="ab-muted">已停用 {direct.length - active.length} 个过滤器</small>}
+    </div>
+    {simple && <Btn small disabled={canvas.busy} onClick={() => canvas.openScope({ group, filterRow: direct[0], original })}>
+      {direct.length ? '编辑范围' : '设置范围'}</Btn>}
+    {!simple && direct.length === 1 && <Btn small onClick={() => openPlugin(direct[0])}>查看过滤器</Btn>}
+  </div>
+}
+
 export function Groups({ st, canvas, openPlugin }) {
   const { tree, selected, error, busy, refresh, show } = canvas
   if (error) return <RetryNotice message={error} retry={refresh} />
@@ -141,6 +165,7 @@ export function Groups({ st, canvas, openPlugin }) {
           <p className="ab-desc"><FlowNumber value={groupCount} /> 个子分组 · <FlowNumber value={instanceCount} /> 份插件配置{view.current.sharedRoot && ' · 与全局设置共享服务、聊天策略和渲染器'}</p>
         </div>
       </header>
+      <GroupScope canvas={canvas} group={view.current} openPlugin={openPlugin} cfg={st.config} />
       {!view.children.length ? (
         <div className="ab-canvas-empty">
           <EmptyGroupArt />

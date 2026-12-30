@@ -10,6 +10,12 @@ export function rootSingleton(id: string | undefined) {
   return key === '@local/subscriptions' || rootOnly.has(key.replace(/^@aurabot-plugin\//, ''))
 }
 
+// Infrastructure and policy changes need their own explicit action. Only ordinary
+// plugins can be collected from several groups or moved via chat.
+export const isGroupPlugin = (id: string) => !rootSingleton(id) &&
+  !['chat', 'chat-tools', 'image-recovery', 'llm', 'persona', 'filter', 'gallery',
+    'aurabot-default-persona', 'aurabot-default-llm'].includes(id)
+
 type Ordered = { id: string; order: number }
 
 export const siblingOrder = (a: Ordered, b: Ordered) =>

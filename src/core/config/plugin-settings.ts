@@ -101,6 +101,8 @@ export function restorePluginSettings(
     const old = previous[id] ?? {}
     const config = (next[id] = structuredClone(next[id]))
     restoreCompositeFields(config, patch, fields)
+    // A logical expression replaces its predecessor. Merging leaves behind incompatible operators.
+    if (id === 'filter' && Object.hasOwn(patch, 'rule')) config.rule = structuredClone(patch.rule)
     restore(config, old, fields)
     if (!Array.isArray(patch.instances) || !Array.isArray(config.instances)) continue
     const prior = new Map(

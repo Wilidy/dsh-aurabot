@@ -56,6 +56,35 @@ export function groupOrder(tree: GroupCatalog, preceding?: readonly string[]) {
 export type GroupOrder = ReturnType<typeof groupOrder>
 
 export type NavMove = NonNullable<ReturnType<GroupOrder['move']>>
+// Called when the drop target changes, never on every pointer event.
+export function moveScopeHint(index: GroupOrder, move?: NavMove) {
+  if (!move || move.id === GLOBAL_LINK) return ''
+  const row = index.nodes.get(move.id)
+  const target = index.nodes.get(move.groupId)
+  if (!row || !target || rowParent(row) === move.groupId) return ''
+  const name = '「' + target.label + '」'
+  const path = [move.groupId, ...index.ancestors(move.groupId)]
+  const paused = path.some(id => index.nodes.get(id)?.enabled === false)
+  const count = (root: string) => {
+    const ids = new Set([root])
+    let total = 0
+    for (const id of ids) for (const item of index.children.get(id) || []) {
+      if ('parentId' in item) ids.add(item.id)
+      else if (item.moduleId !== 'filter' && item.id !== GLOBAL_LINK) total++
+    }
+    return total
+  }
+  if ('moduleId' in row && row.moduleId === 'filter') {
+    const before = rowParent(row)
+    const affects = index.ancestors(move.groupId).includes(before) ? count(before) - count(move.groupId) :
+      index.ancestors(before).includes(move.groupId) ? count(move.groupId) - count(before) : count(before) + count(move.groupId)
+    return '过滤器移到' + name + (affects ? '，' + affects + ' 份配置的适用范围可能变化' : '')
+  }
+  const total = 'parentId' in row ? count(row.id) : 0
+  const subject = 'parentId' in row ? total ? total + ' 份配置' : '此分组' : '此配置'
+  return subject + (paused ? '移入' + name + '后暂停运行' : '将沿用' + name + '的范围')
+}
+
 export function previewMove(tree: GroupCatalog, move: NavMove): GroupCatalog {
   const index = groupOrder(tree)
   const source = index.nodes.get(move.id)

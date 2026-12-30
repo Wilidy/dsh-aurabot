@@ -1,3 +1,4 @@
+import { beginReceipt, readReceipt } from '../../../src/core/message/receipt.ts'
 import { randomUUID } from 'node:crypto'
 import { messageFeedLimit, type FeedMessage } from '../../../src/types/core/feed-message.ts'
 import type { BotLike } from '../../../src/types/adapter/bot.ts'
@@ -51,7 +52,7 @@ export function createMessageFeed(ffmpegPath?: () => string) {
       const room = msg.type === 'private' ? msg.userId : msg.channelId
       if (!room) return
       const identity = (id: string) => JSON.stringify(
-        [bot.platform, bot.id, bot.selfId, msg.type, room, id].map((v) => String(v).slice(0, 256)),
+        [bot.platform, bot.id, bot.selfId, msg.type, msg.guildId || '', room, id].map((v) => String(v).slice(0, 256)),
       )
       const key = msg.messageId && identity(msg.messageId)
       if (key && seen.has(key)) return
@@ -61,11 +62,12 @@ export function createMessageFeed(ffmpegPath?: () => string) {
       const row: FeedMessage = {
         seq: seq + 1, time: Date.now(), outgoing, text, ...(parts && { parts }),
         platform: clean(bot.platform, 128), botId: clean(bot.id, 256), selfId: clean(bot.selfId),
-        type: msg.type, room: clean(room, 512),
+        type: msg.type, room: clean(room, 512), ...(msg.guildId && { guildId: clean(msg.guildId, 512) }),
         name: clean(msg.type === 'private' ? msg.userName : msg.channelName || msg.guildName),
         sender: outgoing ? '我' : clean(msg.memberName || msg.userName || msg.userId),
         userId: clean(outgoing ? bot.selfId : msg.userId, 512),
       }
+      if (!outgoing) beginReceipt(msg, row)
       try { details.set(row, elementSnapshot(msg)) } catch {}
       rows.push(row)
       seq = row.seq
@@ -90,7 +92,7 @@ export function createMessageFeed(ffmpegPath?: () => string) {
       record(event.bot, {
         type: event.type, userId: event.userId || event.target.id,
         channelId: event.channelId || event.target.id, elements: event.elements,
-        messageId: event.messageId,
+        messageId: event.messageId, guildId: event.guildId || event.event?.guild?.id,
       }, true)
     },
     locate(token: string, number: number) {
@@ -130,7 +132,7 @@ export function registerMessageFeed(
     const { epoch, seq } = http.query(req)
     const row = feed.locate(epoch, Number(seq))
     const data = row && feed.elements(row)
-    return data ? { ok: true, ...data } : { ok: false, message: '该消息已不在实时记录中' }
+    return data ? { ok: true, ...data, ...readReceipt(row) } : { ok: false, message: '该消息已不在实时记录中' }
   })
   http.route('/panel/messages/media', async (req, res) => {
     if (!isHostOwner(ctx, req)) return http.send(res, 403, '')

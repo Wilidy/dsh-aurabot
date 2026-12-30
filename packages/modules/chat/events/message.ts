@@ -1,3 +1,4 @@
+import { linkReceipt, recordStep } from '../../../../src/core/message/receipt.ts'
 export { directDrawingRequest } from './queue-message.ts'
 import { queueIncomingMessage } from './queue-message.ts'
 import { recallNotice } from './notices.ts'
@@ -66,13 +67,14 @@ export function createIncomingMessages({
     if (!account || (account.selfId && self && account.selfId !== self)) return
     activity.selfId = self || activity.selfId
     const cfg = getConfig()
-    if (!permits(cfg, session.authority ?? 1, 'chat', session?.target, session?.userId)) return
+    if (!permits(cfg, session.authority ?? 1, 'chat', session?.target, session?.userId)) return recordStep(session, '聊天权限受限')
     const admin = hasFullAccess(session.authority)
     const senderAuthority = Number(session.authority) || 0
     const botSender = !admin && Boolean(policy.isBot?.(session.bot, session.userId) ?? session.author?.isBot)
     const senderRole = session.authority === 5 ? 'owner' : botSender ? 'bot' : senderAuthority >= 4 ? 'admin' : 'member'
     const msg = parseInbound(session, faces.nameOf)
-    if (msg.userId === activity.selfId || store.excluded?.(msg.chatId, session.deletedId || msg.messageId)) return
+    linkReceipt(session, msg)
+    if (msg.userId === activity.selfId || store.excluded?.(msg.chatId, session.deletedId || msg.messageId)) return recordStep(session, '自身或已排除的消息')
     const limits = mediaLimits(cfg.media)
     const incoming = msg.media
     const accepted = new Set(incoming.slice(0, limits.maxImages))
@@ -107,7 +109,7 @@ export function createIncomingMessages({
         !quoteDeleted &&
         hooks?.attention?.observe(pnow(), msg.chatId, self, msg.userId, msg.messageId, now) === false
       )
-        return
+        return recordStep(session, '此消息已经处理')
       if (msg.kind === 'private') hooks?.attention?.focus(pnow(), msg.chatId, self, '', admin ? 9 : 6, true)
       account.assets?.remember(msg, session.elements || [], now)
       if (msg.kind === 'private') activity.lastPrivateAt.set(msg.userId, now)
@@ -164,6 +166,7 @@ export function createIncomingMessages({
       }
     }
     if (!allowed.allowed) {
+      recordStep(session, '未通过聊天准入规则')
       log.debug(`忽略 ${msg.chatId}（${allowed.reason}）`)
       return
     }
@@ -206,6 +209,7 @@ export function createIncomingMessages({
       const result = await decision
       if (isDisposed() || wasCleared()) return
       if (result?.handled) {
+        recordStep(session, '由后台任务控制处理')
         await logChat(msg.chatId, msg.nickname, msg.text, msg.userId, { at: now, mid: msg.messageId })
         if (
           result.message &&
@@ -271,6 +275,7 @@ export function createIncomingMessages({
 
     if (wasCleared()) return
     if (!getConfig().enabled) {
+      recordStep(session, '机器人总开关已关闭')
       log.info(`总开关关着，收到 ${msg.chatId} 的消息但不处理：${msg.text.slice(0, 30)}`)
       return
     }
@@ -290,12 +295,14 @@ export function createIncomingMessages({
       policy.clearMute?.(msg.chatId)
       pace = undefined
     } else if (muted) {
+      recordStep(session, '当前会话已静音')
       log.debug(`${msg.chatId}：主人让她闭嘴中，不回`)
       await logIncoming()
       return
     }
     const dislikeChance = Math.max(0, Math.min(1, Number(cfg.memory?.dislikeSilence ?? 0.85) || 0))
     if (dislikeChance > 0 && !admin && dislikes?.(msg.userId) && random() < dislikeChance) {
+      recordStep(session, '关系设置触发静默')
       await logIncoming()
       onActivity?.({
         kind: 'silent',
@@ -332,6 +339,7 @@ export function createIncomingMessages({
     if (hooks?.message) {
       try {
         if (await hooks.message({ ...msg, session, raw: session.raw })) {
+          recordStep(session, '已由扩展插件处理')
           if (isDisposed() || wasCleared()) return
           await logIncoming()
           return
@@ -343,6 +351,7 @@ export function createIncomingMessages({
     if (isDisposed() || wasCleared()) return
 
     if (msg.kind === 'group' && groupResponseMode(getConfig(), msg.groupId, msg) !== 'chat') {
+      recordStep(session, '该群未开启聊天回复')
       await logIncoming()
       return
     }
@@ -352,6 +361,7 @@ export function createIncomingMessages({
       session.trigger === 'poke' ||
       (session.elements?.length && session.elements.every((el) => el.type === 'onebot:poke'))
     if (poke ? triggers.poke !== true : msg.kind === 'private' && triggers.private === false) {
+      recordStep(session, poke ? '戳一戳触发已关闭' : '私聊回复已关闭')
       await logIncoming()
       return
     }
@@ -372,6 +382,7 @@ export function createIncomingMessages({
     )
       conversation.outbox?.discardReplies?.(msg.chatId, msg.userId, self)
 
+    recordStep(session, msg.kind === 'private' ? '私聊触发' : mode === 'must' ? '群聊呼叫' : mode === 'engaged' ? '延续话题' : '群聊插话')
     return queueIncomingMessage({
       msg, maybeReact, cfg, groupEntry, transcribe:transcribeOnce, isDisposed, wasCleared, senderAuthority,
       interaction, logIncoming, conversation, quoteDeleted, quotedInfo, personMeta, senderRole,

@@ -1,3 +1,4 @@
+import { recordStep } from '../../../../src/core/message/receipt.ts'
 import { chatPolicy } from '../../../../src/core/module/context/chat-policy.ts'
 import { personaScope, personaGroupPolicy, personaWakeWords } from '../../../../src/persona/personas.ts'
 import { policyFor, decideGroupReply } from '../../../../src/chat/policy/rules/group.ts'
@@ -51,6 +52,7 @@ export function createGroupReply({ groups, policy, turnGuard, log, pnow, isDispo
       (quotedBot && triggers.quote !== false) ||
       (wake && triggers.name !== false)
     if (!poke && called && !enabledCall) {
+      recordStep(msg, '对应的提及、引用或唤醒词触发已关闭')
       await logIncoming()
       return
     }
@@ -97,6 +99,7 @@ export function createGroupReply({ groups, policy, turnGuard, log, pnow, isDispo
       mediaOnly: groupEntry.mediaOnly,
     })
     if (scene.duplicate) {
+      recordStep(msg, '重复消息已忽略')
       const entries = groupBuf.get(msg.chatId)
       if (entries?.includes(groupEntry)) entries.splice(entries.indexOf(groupEntry), 1)
       return
@@ -146,6 +149,7 @@ export function createGroupReply({ groups, policy, turnGuard, log, pnow, isDispo
       botReplyTimes: groupSaid.get(msg.chatId) || [],
       mustTimes: groupMusts.get(msg.chatId) || [],
     })
+    const initialReason = decision.reply ? '' : decision.reason
     if (hooks?.groupDecide) {
       try {
         const next = await hooks.groupDecide(decision, {
@@ -165,6 +169,7 @@ export function createGroupReply({ groups, policy, turnGuard, log, pnow, isDispo
     hooks?.attention?.focus(pnow(), msg.chatId, account.selfId, scene.sceneId, priority, decision.reply)
     void maybeReact(msg)
     if (!decision.reply) {
+      recordStep(msg, initialReason && initialReason === decision.reason ? '未接话 · ' + initialReason : '扩展插件选择不接话')
       log.debug(
         `群 ${msg.groupId} 消息 ${msg.messageId}：${scene.kind}（${scene.reason}），${decision.reason}`,
       )

@@ -1,3 +1,4 @@
+import { linkReceipt, recordStep } from '../../../src/core/message/receipt.ts'
 import { commandAllowed } from '../../../src/core/config/access-policy.ts'
 import { inboundFromEvent } from '../../../src/core/message/satori/event.ts'
 import type { MessageEvent } from '../../../src/types/core/session.ts'
@@ -112,7 +113,7 @@ export function createTransport({
     const slot = slots.get(session)
     if (slot) await slot.previous
     try {
-      if (!permits(getConfig(), session.authority, 'chat', session?.target, session?.userId)) return
+      if (!permits(getConfig(), session.authority, 'chat', session?.target, session?.userId)) return recordStep(session, '聊天权限受限')
       return await respond(session)
     } finally {
       slot?.finish()
@@ -180,6 +181,7 @@ export function createTransport({
     event?: MessageEvent,
   ) {
     let slot: ReturnType<typeof reserve> | undefined
+    const original = message
     try {
       if (!allowed(bot)) return
       if (!accepts(bot, message.type, message.channelId))
@@ -275,8 +277,11 @@ export function createTransport({
       if (!admittedLevel()) return privateNotice(bot, message, '用户权限为 0，请检查身份目录')
       const admitted = () => admittedLevel() && acceptsGroup({ ...message, platform: bot.platform, botId: bot.id, bot, authority })
       if (!admitted() || beforeMessage(bot, message)) return
-      if (fromAdapter && allowed(bot) && accepts(bot, message.type, message.channelId))
+      if (fromAdapter && allowed(bot) && accepts(bot, message.type, message.channelId)) {
         onReceive?.(bot, message)
+        linkReceipt(message, original)
+        recordStep(original, '会话准入通过')
+      }
       emit('adapter/message', { ...message, authority, platform: bot.platform, botId: bot.id })
       let reparsed = false
       if (hasListeners('before-parse')) {
@@ -311,7 +316,7 @@ export function createTransport({
           log.warn('引用记录不可用', String(error))
         }
       }
-      if (!allowed(bot) || !admitted() || !accepts(bot, message.type, message.channelId)) return
+      if (!allowed(bot) || !admitted() || !accepts(bot, message.type, message.channelId)) return recordStep(original, '接入范围或权限已变化')
       const actor = { type: message.type, channelId: message.channelId, userId: message.userId }
       const login = bot.selfId
       const session = inboundSession(
@@ -327,7 +332,8 @@ export function createTransport({
             session.type === actor.type && session.authority === authority && canSend?.(session) !== false
         } : undefined,
       )
-      if (!session.content.trim() && !session.elements.length) return
+      linkReceipt(original, session)
+      if (!session.content.trim() && !session.elements.length) return recordStep(session, '解析后无有效内容')
       slots.set(session, slot)
       session.reparsed = reparsed
       const result = await captureTarget(session.target).run(() => personaScope.run(
@@ -335,7 +341,7 @@ export function createTransport({
         async () => {
           if (hasListeners('message-created')) await emitAsync('message-created', session)
           if (hasListeners('message')) await emitAsync('message', session)
-          if (!allowed(bot) || !admitted()) return
+          if (!allowed(bot) || !admitted()) return recordStep(session, '接入范围或权限已变化')
           const cfg = getConfig()
           pipeline.config = {
             commandPrefixes: commandPrefixesOf(cfg),
@@ -345,9 +351,15 @@ export function createTransport({
           return pipeline.dispatch(session)
         },
       ))
-      if (result?.error) log.error('处理消息出错', result.by, result.error)
+      if (result?.error) {
+        recordStep(original, '消息处理失败')
+        log.error('处理消息出错', result.by, result.error)
+      } else if (result?.by === 'command') recordStep(original, '已由聊天命令处理')
+      else if (result?.by === 'middleware') recordStep(original, '已由中间件处理')
+      else if (result && !result.handled) recordStep(original, '没有处理器接收此消息')
       return result
     } catch (error) {
+      recordStep(original, '消息处理失败')
       log.error('处理消息出错', String(error))
       return { handled: false, by: null, error: String(error) }
     } finally {

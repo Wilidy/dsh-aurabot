@@ -1,3 +1,4 @@
+import { targetText, validTarget } from '../../../../src/core/config/shape/targets.ts'
 import { isOwnerOf } from '../../../../src/core/config/owners.ts'
 import { isHostOwner } from '../../../../src/core/runtime/host-owner.ts'
 import { changeChatList, changeAccess, diagnose } from '../../../../src/core/config/access-policy.ts'
@@ -18,6 +19,37 @@ export function registerPermissionRoutes({
 }) {
   registerIdentityRoutes(http, directory, () => logger?.child?.('access').info('控制台已修改用户等级或备注'))
   const { route, query, readBody } = http
+
+  route('/permissions/effective', async req => {
+    if (!isHostOwner(ctx, req)) return { ok: false, message: '仅控制台所有者可以查看匹配结果' }
+    if (req.method !== 'POST' || !/^application\/json(?:\s*;|$)/i.test(req.headers?.['content-type'] || ''))
+      return { ok: false, message: '需要 POST JSON 请求' }
+    try {
+      const { current, channel, userId: sender, test } = await readBody(req)
+      const bot = current ? bots.get(current.botId, current.platform) :
+        validTarget('channel', channel) && bots.list().find(b => b.platform === channel.platform &&
+          b.selfId === channel.selfId && mods.adapterUuid(b.platform, b.id) === channel.adapterId)
+      if (!bot || bot.status !== 'online' || bot.selfId !== (current || channel).selfId)
+        throw Error('机器人已离线或已更换账号')
+      const { platform, id: botId } = bot
+      const type = current ? current.type : channel.type
+      const id = current ? current.room : channel.channelId
+      const guildId = current ? current.guildId : channel.guildId
+      const userId = type === 'private' ? id : sender || undefined
+      if (!['group','channel','private'].includes(type) || !targetText(id) ||
+          (guildId !== undefined && !targetText(guildId)) || (userId !== undefined && !targetText(userId)))
+        throw Error('请选择会话并检查用户 ID')
+      const subject = { platform, botId, channelId: type === 'private' ? undefined : id, userId }
+      const access = userId ? diagnose(getConfig(), directory, subject,
+        adapterRegistry.instanceOf(platform, botId) || botId, type) : undefined
+      const input = { bot, platform, botId, target: { platform, botId, type, id },
+        type, channelId: id, userId, guildId, authority: access?.rank }
+      if (test) return { ok: true, ...mods.testScope(input, test) }
+      const result = mods.inspectScope(input)
+      return { ok: true, ...result, stages: access?.stages, admitted: access?.admitted, role: access?.role,
+        chatAllowed: access?.decisions?.find(d => d.feature === 'chat')?.allowed }
+    } catch (error) { return { ok: false, message: error.message } }
+  })
 
   route('/permissions/policy', async req => {
     if (!isHostOwner(ctx, req)) return { ok: false, message: '仅控制台所有者可以管理权限' }

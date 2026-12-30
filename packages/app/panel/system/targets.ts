@@ -1,8 +1,10 @@
 import type { BotRegistry } from '../../../../src/core/bot/instance/registry.ts'
 import { conversation, targetText, validTarget, type BotSelection, type ChannelSelection } from '../../../../src/core/config/shape/targets.ts'
 
-type Option<T> = { value: T; label: string; desc: string }
-type Conversation = { kind: string; id: string; name: string }
+import { typeLabels } from '../../../../src/core/config/canvas/scope.ts'
+
+type Option<T> = { value: T; label: string; desc: string; name?: string; aliases?: string[] }
+type Conversation = { kind: string; id: string; name: string; aliases?: string[] }
 interface Lists {
   bots: Pick<BotRegistry, 'list'>
   adapterUuid: (platform: string, id: string) => string | undefined
@@ -12,8 +14,10 @@ interface Lists {
 function distinguish<T>(items: Option<T>[], suffix: (item: T) => string) {
   const counts = new Map<string, number>()
   for (const { label } of items) counts.set(label, (counts.get(label) || 0) + 1)
-  for (const item of items)
-    if (counts.get(item.label)! > 1) item.label += ' · ' + suffix(item.value)
+  for (const item of items) if (counts.get(item.label)! > 1) {
+    item.name = item.label
+    item.label += ' · ' + suffix(item.value)
+  }
   return items
 }
 
@@ -48,9 +52,15 @@ export async function targetOptions(lists: Lists, source: string, draft: Record<
     if (guild && targetText(guild.id) && id !== guild.id) value.guildId = guild.id
     const existing = known.get(key(type, id))
     const label = name?.trim() && name !== id ? name : existing?.name || id
-    const desc = [type === 'private' ? '私聊' : type === 'channel' ? '频道' : '群聊', guild?.name, id].filter(Boolean).join(' · ')
-    entries.set(JSON.stringify([type, id, value.guildId]), { value, label, desc })
+    const desc = [typeLabels[type], guild?.name || value.guildId, id].filter(Boolean).join(' · ')
+    const aliases = [...new Set([existing?.name, ...(existing?.aliases || [])].filter(v => v && v !== label && v !== id))]
+    entries.set(JSON.stringify([type, id, value.guildId]), { value, label, desc, ...(aliases.length && { aliases }) })
     offered.add(key(type, id))
+  }
+  // Batch selectors start from the identity directory, without enumerating every guild.
+  if (draft.cached === true && known.size) {
+    for (const row of known.values()) add(row.kind, row.id, row.name)
+    return { ok: true, options: distinguish([...entries.values()], v => [typeLabels[v.type], v.channelId].join(' · ')) }
   }
   let unavailable = false
   async function list<T>(request: () => Promise<T[]>): Promise<T[]> {
@@ -83,6 +93,6 @@ export async function targetOptions(lists: Lists, source: string, draft: Record<
   }
   if (current()?.bot !== bot) return offline
   for (const [id, row] of known) if (!offered.has(id)) add(row.kind, row.id, row.name)
-  const options = distinguish([...entries.values()], v => [v.type, v.guildId, v.channelId].filter(Boolean).join(' · '))
+  const options = distinguish([...entries.values()], v => [typeLabels[v.type], v.guildId, v.channelId].filter(Boolean).join(' · '))
   return { ok: true, options, message: unavailable ? '部分列表未能读取，请检查平台权限或适配器支持情况' : '' }
 }

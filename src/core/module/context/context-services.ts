@@ -243,6 +243,12 @@ export function installContextServices(bindings: ContextBindings, root: () => Pl
       })
     }),
   })
+  // Built-in tools alone may request scoped edits. The public plugin config still hides filter rules.
+  if (api.source === 'builtin' && api.id === 'chat-tools' && api.core.modules?.scopeControl)
+    Object.defineProperty(ctx, 'scopeControl', { value: () => {
+      api.assertActive?.()
+      return api.core.modules.scopeControl()
+    } })
   value('turnFromOwner', (sessionId: string) => api.turnFromOwner(sessionId))
   value('text', api.text)
   value('tempDir', (...parts: string[]) => api.tempDir(...parts))

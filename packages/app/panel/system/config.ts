@@ -1,3 +1,4 @@
+import { canvasTree } from '../../../../src/core/config/state/files.ts'
 import { imageGenStartupFields, isPluginImageProvider } from '../../../../src/core/config/shape/imagegen.ts'
 import { missingRequiredFields } from '../../../../src/core/module/kernel/settings.ts'
 import { registeredThemes } from '../../../../src/core/config/plugin-themes.ts'
@@ -75,9 +76,16 @@ export function registerConfigRoutes({
   route('/panel/pocket-enable', (req) => listener.enablePocket(req))
   route('/save', async (req) => {
     const body = await readBody(req)
+    const guard = body._scopeGuard
+    delete body._scopeGuard
+    const guardChanged = () => guard && (guard.bootId !== bootId || guard.configRevision !== configRevision() ||
+      (guard.treeRevision !== undefined && guard.treeRevision !== canvasTree().revision))
+    const conflict = () => saveEnvelope({ ok: false, code: 'group_settings_conflict',
+      message: '分组或设置已在别处更新，请先读取最新设置。' })
+    if (guardChanged()) return conflict()
     const assistant = Object.hasOwn(body, '_assistantRevision')
     if (assistant && (Object.hasOwn(body.modules ?? {}, 'filter') || Object.hasOwn(body.ext ?? {}, 'filter')))
-      return saveEnvelope({ ok: false, message: '分组过滤器仅可在 WebUI 中设置。' })
+      return saveEnvelope({ ok: false, message: '请在 WebUI 中编辑过滤器，或在授权私聊中使用 group_settings 管理会话分组。' })
     for (const key of ['commandPolicies', 'accessRules', 'delegateAdminHost', 'subagentBackground', 'taskStrategy', 'permissionVersion']) delete body[key]
     for (const key of ['permissions', 'delegatedFiles', 'timeZone']) {
       if (!Object.hasOwn(body, key)) continue
@@ -378,6 +386,7 @@ export function registerConfigRoutes({
         }
       }
     }
+    if (guardChanged()) return conflict()
     reconcileGuideRequests(before, next)
     setConfig(next)
     await waitPlugins()
@@ -393,6 +402,7 @@ export function registerConfigRoutes({
     }
 
     const saveReceipt = () => ({
+      ...(guard && { treeRevision: canvasTree().revision }),
       bootId,
       configRevision: configRevision(),
       committedPaths,

@@ -231,8 +231,8 @@ export function createIdentityDirectory(
       const row = rows.get(keyOf(key))
       return row?.nickname || row?.alias || row?.name || ''
     },
-    conversationTargets(platform: string, botId: string, groupsOnly: boolean) {
-      const targets = new Map<string, { kind: TargetType; id: string; name: string }>()
+    conversationTargets(platform: string, botId: string, groupsOnly: boolean, includeAliases = false) {
+      const targets = new Map<string, { kind: TargetType; id: string; name: string; aliases?: string[] }>()
       for (const row of rows.values()) {
         if (row.platform !== platform || (botId && row.botId !== botId)) continue
         const { kind, id } = row
@@ -240,7 +240,10 @@ export function createIdentityDirectory(
         const user = kind === 'private' && rows.get(keyOf({ ...row, kind: 'user' }))
         const name = row.alias || row.name || (user && (user.alias || user.name)) || id
         const key = kind + ':' + id
-        if (!targets.has(key) || name !== id) targets.set(key, { kind, id, name })
+        if (targets.has(key) && name === id) continue
+        const aliases = includeAliases ? [...new Set([row.alias, row.name, row.nickname,
+          ...(user ? [user.alias, user.name, user.nickname] : [])].filter(v => v && v !== name && v !== id))] : []
+        targets.set(key, { kind, id, name, ...(aliases.length && { aliases }) })
       }
       return targets
     },

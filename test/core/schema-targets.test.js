@@ -89,3 +89,21 @@ test('换号、断线和权限错误均不覆盖原选择，不返回上个登�
   one.status = 'offline'
   assert.equal((await ask()).ok, false)
 })
+
+test('批量选会话先查本机目录，重名保留原始名称和别名，手动刷新再访问平台', async () => {
+  const { lists, one } = fixtures()
+  let requests = 0
+  one.getGuildList = async () => { requests++; return [] }
+  lists.conversations = () => [
+    { kind: 'channel', id: '0009', name: '同名', aliases: ['读书会'] },
+    { kind: 'channel', id: '教室:A', name: '同名' },
+  ]
+  const cached = await targetOptions(lists, 'aurabot.channel', { bot, cached: true })
+  assert.equal(requests, 0)
+  assert.deepEqual(cached.options.map(o => o.value.channelId), ['0009', '教室:A'])
+  assert.deepEqual(cached.options[0].aliases, ['读书会'])
+  assert.notEqual(cached.options[0].label, cached.options[1].label)
+  assert.equal(cached.options[1].name, '同名')
+  await targetOptions(lists, 'aurabot.channel', { bot })
+  assert.equal(requests, 1)
+})

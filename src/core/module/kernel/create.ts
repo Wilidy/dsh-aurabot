@@ -1,6 +1,7 @@
+import { groupPath, scopeKey } from '../../config/canvas/scope.ts'
 import { indexChatPolicies } from './chat-policy.ts'
 import { adapterChatPolicy } from '../../config/adapter-chat.ts'
-import { normalizeSelection } from '../../config/chat-model.ts'
+import { normalizeSelection, resolveChatModel } from '../../config/chat-model.ts'
 import { executingPlugin, runPlugin } from '../context/execution.ts'
 import { nearestChat } from './groups.ts'
 import { instanceSettings } from '../../config/plugin-settings.ts'
@@ -66,10 +67,13 @@ export function createModules(options: Parameters<typeof createModuleState>[0]) 
     const id = core.adapters?.instanceOf?.(platform, botId)
     return id ? config[id] : undefined
   }
-  function resolvePolicy(key: string, input: any) {
+  function resolvePolicy(key: string, input: any, detail?: {
+    candidates: NonNullable<Parameters<ReturnType<typeof indexChatPolicies>>[5]>
+    personaSource?: string; modelSource?: string
+  }) {
     runtime.selectPolicy ??= indexChatPolicies(runtime.groups, isAdapter, live)
     const patch = adapterChatFor(input?.bot?.platform, input?.bot?.id)
-    const roomModels = patch?.model ? new Set<string>() : undefined
+    const roomModels = patch?.model || detail ? new Set<string>() : undefined
     const policy = runtime.selectPolicy(key, input, access, key => {
       if (!input?.target || !input.bot?.selfId) return
       const services = scopes.get(key).services
@@ -78,8 +82,17 @@ export function createModules(options: Parameters<typeof createModuleState>[0]) 
       const model = provider?.config?.model?.get?.(input.target, input.bot.selfId)
       if (roomModels && normalizeSelection(model, true)) roomModels.add(key)
       return model
-    })
-    return adapterChatPolicy(policy, patch, roomModels?.has(policy.modelInstance ?? ''))
+    }, patch?.independentPolicies, detail?.candidates)
+    const scopedPersona = !!policy.personaId && !!runtime.groups.placement.get(policy.personaInstance ?? '')?.ancestors.length
+    const roomModel = roomModels?.has(policy.modelInstance ?? '')
+    const result = adapterChatPolicy(policy, patch, roomModel, scopedPersona)
+    if (detail) {
+      const location = (id?: string | null) => runtime.groups.placement.get(id ?? '')?.ancestors.at(-1) || 'global'
+      detail.personaSource = !policy.personaInstance ? 'off' :
+        patch?.personaId && (!scopedPersona || patch.personaMode !== 'default') ? 'adapter' : location(policy.personaInstance)
+      detail.modelSource = !policy.modelInstance ? 'off' : roomModel ? 'room' : patch?.model ? 'adapter' : location(policy.modelInstance)
+    }
+    return result
   }
   function basicPolicy(input: any) {
     const config = getConfig()
@@ -104,6 +117,50 @@ export function createModules(options: Parameters<typeof createModuleState>[0]) 
     accepts: access.allows,
     commandFolders: (key: string) => runtime.groups.placement.get(key)?.folders ?? [],
     validateFilter: access.validate,
+    testScope(input, { groupId, instanceId, rule }: { groupId: string; instanceId?: string; rule: unknown }) {
+      const tree = kernel.readGroups?.()
+      if (!tree || !tree.groups.some(g => g.id === groupId)) throw Error('请先选择有效分组')
+      const path = groupPath(tree, groupId)
+      const row = instanceId && tree.instances.find(r => r.id === instanceId && r.groupId === groupId && r.moduleId === 'filter')
+      if (instanceId && !row) throw Error('过滤器已移动，请刷新后重试')
+      const steps = access.explain(input, path.slice(1), { key: row ? scopeKey(row) : undefined, rule })
+      const inactive = tree.groups.find(g => path.includes(g.id) && !g.enabled)
+      if (inactive) steps.unshift({ key: '', group: inactive.id, pass: false, reason: '分组已停用' })
+      return { steps, pass: steps.every(s => s.pass === true) }
+    },
+    inspectScope(input) {
+      const branches = new Set<string>()
+      const instances: string[] = []
+      const chats = []
+      let tools = 0
+      const config = getConfig()
+      const defaults = resolveChatModel(config, { kind: input.type ?? input.target?.type }, core.cachedModels?.())
+      const summarize = (key: string) => {
+        const detail: NonNullable<Parameters<typeof resolvePolicy>[2]> = { candidates: [] }
+        const policy = resolvePolicy(key, input, detail)
+        const model = policy.modelInstance && (policy.model || defaults || normalizeSelection(config.model, true) || core.defaultModel?.())
+        if (model && !policy.model) detail.modelSource = defaults ? 'chatDefault' : config.model?.model ? 'global' : 'host'
+        chats.push({ key, ...detail, personaId: policy.personaInstance &&
+          (policy.personaId || config.persona?.current || 'dafeiyu'), model: model?.model, provider: model?.provider })
+      }
+      for (const [key, rec] of live) {
+        if (rec.stopped || !rec.exports || !access.allows(key, input)) continue
+        const platforms = rec.def.platforms
+        if (Array.isArray(platforms) && platforms.length && !platforms.includes('*') && !platforms.includes(input.bot?.platform)) continue
+        const row = runtime.groups.placement.get(key)
+        if (row) {
+          for (const id of row.folders) branches.add(id)
+          instances.push(row.uuid)
+        }
+        tools += rec.tools.length
+        if (rec.moduleId === 'chat') summarize(key)
+      }
+      if (!chats.length && basicPolicy(input)) summarize('chat')
+      const adapter = adapterChatFor(input.bot?.platform, input.bot?.id)
+      return { chats, groups: [...branches], instances, tools, independent: !!adapter?.independentPolicies,
+        fixed: !!adapter?.personaId && adapter.personaMode !== 'default',
+        filters: access.explain(input), allowed: access.allows(undefined, input) }
+    },
     nearestChat: (owner?: string) => {
       const key = nearestChat(runtime.groups, owner)
       if (key || runtime.groups.placement.has('chat')) return key
@@ -199,6 +256,21 @@ export function createModules(options: Parameters<typeof createModuleState>[0]) 
     reloadOnConfigChange,
     refreshGroups,
     changeGroup,
+    editScope: edits.editScope,
+    scopeControl: () => {
+      const tree = kernel.readGroups?.()
+      if (!tree) throw Error('分组管理不可用')
+      const filters = getConfig().ext?.filter
+      return {
+        tree, adapterUuid, isAdapter, isCoreModule: (id: string) => coreModules.has(id),
+        online: (platform: string, botId: string, selfId: string) => core.bots.list().some(bot =>
+          bot.status === 'online' && bot.platform === platform && bot.id === botId && bot.selfId === selfId),
+        filters: filters && structuredClone(filters),
+        inspect: core.modules.inspectScope,
+        edit: edits.editScope, change: changeGroup, undo: edits.undoToken,
+      }
+    },
+    undoToken: edits.undoToken,
     reloadBranch,
     cloneGroup,
     syncSelected: (ids: string[]) => scheduleSync(new Set(ids)),

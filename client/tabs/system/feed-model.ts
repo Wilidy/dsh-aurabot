@@ -18,6 +18,7 @@ export interface FeedRoom {
   key: string
   id: string
   type: FeedMessage['type']
+  guildId?: string
   name: string
   messages: FeedMessage[]
   last: FeedMessage
@@ -56,14 +57,25 @@ export function groupMessages(connections: Connection[], rows: FeedMessage[], co
     if (row.status === 'online')
       account(row.platform, row.id, row.selfId, row)
   }
+  // Some transports omit the guild on outbound acknowledgements. Associate them
+  // with the only known guild for this room, never guess between two servers.
+  const guilds = new Map<string, string | null>()
+  const roomKey = (m: FeedMessage) => JSON.stringify([m.platform, m.botId, m.selfId, m.type, m.room])
+  for (const m of rows) if (m.guildId) {
+    const key = roomKey(m)
+    guilds.set(key, guilds.has(key) && guilds.get(key) !== m.guildId ? null : m.guildId)
+  }
   for (const m of rows) {
     const bot = account(m.platform, m.botId, m.selfId)
-    const key = JSON.stringify([bot.key, m.type, m.room])
+    const guild = guilds.get(roomKey(m))
+    const key = JSON.stringify([bot.key, m.type, m.room, ...(guild === null ? [m.guildId || ''] : [])])
     let room = bot.rooms.get(key)
     if (!room) {
-      room = { key, id: m.room, type: m.type, name: m.room, messages: [], last: m, received: 0 }
+      room = { key, id: m.room, type: m.type, name: m.room, messages: [], last: m, received: 0,
+        guildId: m.guildId || guild || undefined }
     }
-    if (m.name && m.name !== m.room) room.name = m.name
+    if (!room.messages.length || m.name && m.name !== m.room)
+      room.name = (m.name || m.room) + (guild === null ? ' · ' + (m.guildId || '服务器未知') : '')
     room.messages.push(m)
     room.last = m
     if (!m.outgoing) room.received = m.seq

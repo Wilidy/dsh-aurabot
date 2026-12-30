@@ -2,13 +2,16 @@ import React from './ui/react.ts'
 import { FieldControl } from '../openaffectui/ui/FieldControl.tsx'
 import { DialogSurface } from '../openaffectui/ui/Modal.tsx'
 import { Button } from '../openaffectui/ui/Button.tsx'
+import { personaBindingRoute } from './console-view.ts'
 import { NAV_ALIAS } from './nav-tabs.ts'
 import { groupPlugins } from './canvas.ts'
 import { adapterSearchAlias } from './ui/adapter-label.ts'
 
 export function NavPalette({ tabs, tree, mods = [], plugin, select, sorting, palette, search, query, setQuery, paletteIndex, setPaletteIndex }) {
   const needle = query.trim().toLowerCase(),
-    results = [...tabs, ...(tree?.groups || []).filter(row => row.parentId).map(row => ({
+    bindings = needle && tabs.some(t => t.id === 'character') && !tabs.some(t => t.id === personaBindingRoute)
+      ? [{ id: personaBindingRoute, label: '人格管理 · 适配器绑定' }] : [],
+    results = [...bindings, ...tabs, ...(tree?.groups || []).filter(row => row.parentId).map(row => ({
       id: 'folder:' + row.id, label: row.label, navLabel: row.label,
     }))].filter((t) => {
       if (!needle) return !t.pluginTabs || t.pluginTabs.primary === t.id

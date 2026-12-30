@@ -19,6 +19,8 @@ function reset(custom, onClick) {
     : <small className="ab-muted">{inherit}</small>
 }
 
+import { AdapterPolicyOptions } from './AdapterPolicyOptions.tsx'
+
 export function AdapterChatCard({ instance, personas, draft, setDraft, initialOpen, saved, account, platforms }) {
   const [open, setOpen] = useState(initialOpen)
   return (
@@ -56,12 +58,13 @@ function DialogueSections({ account, platforms, instance, personas, draft, setDr
   return <>
     <Card title="对话设置" collapsible defaultOpen={initialOpen}
       desc="仅对这份适配器生效。保存后从下一轮对话开始使用，会话中单独指定的模型仍然优先。"
-      right={reset(values.model || values.personaId || values.timeContext !== undefined,
-        () => change({ model: undefined, personaId: undefined, timeContext: undefined }))}>
+      right={reset(values.model || values.personaId || values.independentPolicies || values.timeContext !== undefined,
+        () => change({ model: undefined, personaId: undefined, independentPolicies: undefined, timeContext: undefined }))}>
       <ScopedModelFields scope="适配器" inherit={inherit} values={values.model ?? {}}
         change={patch => change({ model: { ...values.model, ...patch } })} />
       <PersonaChoice cards={personas} value={values.personaId} inherit={inherit}
         onChange={personaId => change({ personaId })} />
+      <AdapterPolicyOptions values={values} change={change} />
       <Row label="提供当前时间" hint="每轮对话向模型提供本机时间。">
         <Select ariaLabel="提供当前时间" value={values.timeContext === undefined ? '' : String(values.timeContext)}
           options={[{ value: '', label: inherit }, { value: 'true', label: '开启' }, { value: 'false', label: '关闭' }]}

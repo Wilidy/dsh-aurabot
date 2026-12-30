@@ -7,6 +7,7 @@ import guide from './guide.css'
 import theme from './console-theme.css'
 import controls from './console-controls.css'
 import fieldActions from './field-actions.css'
+import scopes from '../../tabs/system/scopes.css'
 import dependencies from '../../tabs/system/dependencies.css'
 import pathPicker from '../../tabs/system/schema-path.css'
 import redesign from './redesign.css'
@@ -66,5 +67,6 @@ export const CSS = [
   mediaPlayer,
   dependencies,
   folds,
+  scopes,
   typographyCss('.ab-root'),
 ].join('\n')

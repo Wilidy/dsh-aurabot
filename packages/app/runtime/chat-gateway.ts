@@ -1,3 +1,4 @@
+import { recordStep } from '../../../src/core/message/receipt.ts'
 import timers from 'node:timers'
 import { consumeTurnRequest } from '../../../src/core/pipeline/turn-request.ts'
 import { isSandboxBot } from '../../../src/core/config/owners.ts'
@@ -104,13 +105,16 @@ export function createChatGateway({
           session.elements.some(item => item.type === 'at' && String(item.attrs?.id) === session.bot.selfId)
       if (addressed && session.userId !== session.bot.selfId && session.content.trim()) {
         const result = basic(session)
-        if (result) return { result }
+        if (result) {
+          recordStep(session, '已交给基础聊天服务')
+          return { result }
+        }
       }
     }
     const hubs = matches
       .filter(binding => !session.parent || chat.canContinue(binding))
       .map(binding => chat.hubFor(session.bot, binding)).filter(Boolean)
-    if (!hubs.length) return
+    if (!hubs.length) return recordStep(session, matches.length ? '聊天服务暂不可用' : '未匹配聊天实例，请检查分组和过滤器')
     if (session.sentLog?.length) {
       const chatId = roomKey(session.target)
       for (const item of session.sentLog.splice(0)) {

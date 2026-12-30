@@ -4,7 +4,7 @@ import { Btn, Select } from '../../core/ui/ui.ts'
 import type { BotSelection, ChannelSelection } from '../../../src/core/config/shape/targets.ts'
 
 type Target = BotSelection & Partial<ChannelSelection> & { pending?: boolean }
-type Option = { value: Target; label: string; desc: string }
+type Option = { value: Target; label: string; desc: string; name?: string; aliases?: string[] }
 
 function identity(value?: Target, channel = false) {
   if (!value?.adapterId) return ''
@@ -14,15 +14,15 @@ function identity(value?: Target, channel = false) {
 }
 
 const requests = new Map<string, Promise<any>>()
-function useOptions(source: string, bot: Target | undefined, refresh: number) {
-  const key = source && JSON.stringify([source, bot, refresh])
+export function useOptions(source: string, bot: Target | undefined, refresh: number, cached = false) {
+  const key = source && JSON.stringify([source, bot, refresh, cached])
   const [result, setResult] = React.useState(null)
   React.useEffect(() => {
     if (!key) return
     let alive = true
     let request = requests.get(key)
     if (!request) {
-      request = post('/modules/schema-options', { source, draft: bot ? { bot } : {} })
+      request = post('/modules/schema-options', { source, draft: bot ? { bot, ...(cached && { cached: true }) } : {} })
         .catch(() => ({ ok: false, message: '读取列表失败，请重试' }))
         .finally(() => requests.delete(key))
       requests.set(key, request)
@@ -54,7 +54,7 @@ export function TargetPicker({ kind, value, onChange }: {
   const selected = staged || (!saved?.pending && identity(saved)) || ''
   const bots = useOptions('aurabot.bot', undefined, refresh)
   const bot = bots.options.find(row => identity(row.value) === selected)?.value
-  const channels = useOptions(channel && bot ? 'aurabot.channel' : '', bot, refresh)
+  const channels = useOptions(channel && bot ? 'aurabot.channel' : '', bot, refresh, !refresh)
   const channelKey = staged || saved?.pending ? '' : original
   const unavailable = selected && !bot && !bots.loading
   const missing = channel && channelKey && bot && !channels.loading &&

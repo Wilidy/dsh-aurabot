@@ -13,6 +13,7 @@ export interface SendEvent {
   botId: string
   type: Target['type']
   channelId?: string
+  guildId?: string
   userId?: string
   authority?: number
   review?: ReviewCategory
@@ -142,6 +143,7 @@ export function createSendEvents(
       type: target.type,
       channelId: same ? context.channelId : type === 'private' ? undefined : id,
       userId: type === 'private' ? id : same ? context.userId : undefined,
+      ...(same && context.guildId && { guildId: context.guildId }),
       ...(same && context.authority !== undefined && { authority: context.authority }),
       elements: structuredClone(elements),
     }
@@ -197,13 +199,14 @@ export function createSendEvents(
           const sent = adapterMessage({
             type: target.type,
             channelId: channelId ?? target.id,
+            ...(channelId === data.channelId && data.guildId && { guildId: data.guildId }),
             userId: login,
             author: { id: login, isBot: true },
             elements: data.elements,
             messageId: receipt.id,
           })
           await emit('send', {
-            ...data, channelId, messageId: receipt.id,
+            ...data, channelId, ...(channelId !== data.channelId && { guildId: undefined }), messageId: receipt.id,
             event: messageEvent(bot, sent.event, sent.context),
           })
         }

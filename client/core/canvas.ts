@@ -3,12 +3,12 @@ import { groupOrder } from './group-order.ts'
 import { NAV_ALIAS } from './nav-tabs.ts'
 import type { CanvasTree, CanvasGroup, CanvasInstance } from '../../src/core/config/canvas/types.ts'
 import { sandboxAdapterId } from '../../src/core/bot/sandbox.ts'
-import { rootSingleton, siblingOrder } from '../../src/core/config/canvas/placement.ts'
+import { isGroupPlugin, rootSingleton, siblingOrder } from '../../src/core/config/canvas/placement.ts'
 
 export type GroupEntry = CanvasGroup | CanvasInstance
-export type GroupCatalog = Omit<CanvasTree, 'format'>
+export type GroupCatalog = Omit<CanvasTree, 'format'> & { configRevision?: number }
 
-export function instanceDirectory(tree: GroupCatalog, moduleId: string) {
+export function instanceDirectory(tree: GroupCatalog, moduleId?: string) {
   const { children, nodes } = groupOrder(tree)
   const items: { row: CanvasInstance; path: string; status: string }[] = []
   function visit(group: CanvasGroup, prefix: string, paused: boolean) {
@@ -16,7 +16,7 @@ export function instanceDirectory(tree: GroupCatalog, moduleId: string) {
     const frozen = paused || !group.enabled
     for (const row of children.get(group.id) || []) {
       if ('parentId' in row) visit(row, path, frozen)
-      else if (row.moduleId === moduleId) {
+      else if (moduleId === undefined || row.moduleId === moduleId) {
         items.push({ row, path, status: row.enabled === false ? '已停用' : frozen ? '已暂停' : '已启用' })
       }
     }
@@ -117,6 +117,11 @@ export function displayNameKey(tab: { id: string; instance?: string; ext?: strin
 
 export function isPlatformAdapter(row?: { id: string; kind?: string; navigationKind?: string }) {
   return !!row && row.id !== sandboxAdapterId && (row.kind === 'adapter' || row.navigationKind === 'adapter')
+}
+
+export function moveOptions(tree: GroupCatalog, mods: any[], target: string) {
+  const available = new Set(mods.filter(m => isGroupPlugin(m.id) && !isPlatformAdapter(m)).map(m => m.id))
+  return instanceDirectory(tree).filter(({ row }) => row.groupId !== target && available.has(row.moduleId))
 }
 
 export function pluginQuery(query: string) {

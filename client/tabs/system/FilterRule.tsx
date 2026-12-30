@@ -2,6 +2,9 @@ import React from '../../core/ui/react.ts'
 import { FieldControl } from '../../openaffectui/ui/FieldControl.tsx'
 import { Btn, Select } from '../../core/ui/ui.ts'
 import { compileCondition } from '../../../src/core/config/shape/condition.ts'
+import { validTarget } from '../../../src/core/config/shape/targets.ts'
+import { ruleConflict } from '../../../src/core/config/canvas/scope.ts'
+import { ChannelList } from './ScopeTargets.tsx'
 import { TargetPicker } from './TargetPicker.tsx'
 
 const fields = { channel: '频道 ID', bot: '机器人', platform: '平台', userId: '用户 ID', type: '会话类型', authority: '权限等级' }
@@ -28,12 +31,16 @@ function Operand({ field, value, onChange }: Edit & { field: string }) {
 function Predicate({ value, onChange }: Edit) {
   const { field, op, value: operand } = value
   const list = many(op) && Array.isArray(operand) && operand.length ? operand : [operand]
+  const multiChannels = field === 'channel' && many(op) &&
+    (!operand || Array.isArray(operand) && operand.every(item => !item || validTarget('channel', item)))
   const set = (next: unknown) => onChange({ field, op, value: next })
   return <div className="ab-predicate">
     <Select ariaLabel="条件字段" value={field} options={options(fields)} onChange={next => onChange(leaf(next))} />
     <Select ariaLabel="运算符" value={op} options={options(field === 'authority' ? levels : operators)}
       onChange={next => onChange({ field, op: next, value: many(next) ? list : list[0] })} />
-    <div className="ab-operands">
+    {multiChannels ? <div className="ab-scope-bulk">
+      <ChannelList value={(operand || []).filter(Boolean)} onChange={set} />
+    </div> : <div className="ab-operands">
       {list.slice(0, 512).map((item, i) => <div key={i}>
         <Operand field={field} value={item} onChange={next =>
           set(many(op) ? list.map((old, j) => i === j ? next : old) : next)} />
@@ -41,7 +48,7 @@ function Predicate({ value, onChange }: Edit) {
       </div>)}
       {many(op) && list.length < 512 &&
         <Btn small onClick={() => set([...list, initial(field)])}>添加值</Btn>}
-    </div>
+    </div>}
   </div>
 }
 
@@ -82,6 +89,7 @@ export function FilterRule({ value, onChange }: Edit) {
   try { compileCondition(value) } catch { incomplete = true }
   return <div className="ab-rule">
     <Condition value={value || leaf()} onChange={onChange} />
+    {!incomplete && ruleConflict(value) && <small className="ab-note warn" role="status">{ruleConflict(value)}</small>}
     {incomplete && <small role="status">条件尚未填完整或引用无效，启用后会拦截本组及下级的全部事件。</small>}
   </div>
 }

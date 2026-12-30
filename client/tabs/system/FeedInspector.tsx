@@ -51,6 +51,8 @@ export function FeedInspector({ view, setView, epoch }) {
     {!result ? <p>读取中…</p> : !result.ok ? <p>{result.message}</p> : kind === 'raw' ? <>
       <p>{m.sender} · {new Date(m.time).toLocaleString()} · {result.messageId}</p>
       <p>{m.text}</p>
+      {result.steps?.length > 0 && <div className="ab-scope-steps"><b>处理记录</b>
+        <span>{result.steps.join(' → ')}</span></div>}
       <b>原始消息元素</b><small>　已省略附件地址及敏感字段</small>
       <pre>{JSON.stringify(result.elements,null,2)}</pre>
     </> : <>

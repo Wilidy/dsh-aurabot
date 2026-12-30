@@ -1,3 +1,4 @@
+import { recordStep } from '../../../../src/core/message/receipt.ts'
 import { stripGlimpses } from '../../../../src/chat/reply/format/glimpse.ts'
 import { reviewCategories } from '../../../../src/core/bot/review.ts'
 import { isSharedRoom, roomOf, targetOfRoom } from '../../../../src/core/bot/room.ts'
@@ -51,6 +52,7 @@ export function createTurnDelivery({
     if (opts.modelReply) {
       text = replyMessageFrames(stripGlimpses(text))
       if (!text) {
+        if (!opts.interim) recordStep(token, '没有可发送的消息元素')
         if (parseMoodTag(rawReply)) onActivity?.({ kind: 'mood', chatId, rawReply })
         return opts.interim ? { silent: true } : silenceTurn(chatId)
       }
@@ -63,7 +65,10 @@ export function createTurnDelivery({
     if (text.trim() && hooks?.reply) {
       try {
         const next = await hooks.reply(text, { chatId, userText: opts.userText || '' })
-        if (next === null) return log.info(`${chatId}：扩展模块拦下了这次回复`)
+        if (next === null) {
+          recordStep(token, '回复被扩展插件拦截')
+          return log.info(`${chatId}：扩展模块拦下了这次回复`)
+        }
         if (typeof next === 'string' && next !== text) {
           replyChanged = true
           text = next
@@ -99,6 +104,7 @@ export function createTurnDelivery({
         source: opts.interim ? 'interim' : 'message',
       })
       if (!guarded.ok) {
+        recordStep(token, '输出保护拦截')
         log.info(
           `${chatId}：这条没发出去（${guarded.reason}）：${String(text || '')
             .replace(/\s+/g, ' ')
@@ -115,6 +121,7 @@ export function createTurnDelivery({
       modelReply: opts.modelReply,
     })
     if (r.silent) {
+      recordStep(token, '回复标记为沉默')
       if (endScene) scenes?.close(token.sceneScope, token.sceneId)
       return silenceTurn(chatId)
     }
@@ -212,7 +219,10 @@ export function createTurnDelivery({
       try {
         const before = itemsToLine(items)
         const next = await hooks.items(items, { chatId, text, userText: opts.userText || '' })
-        if (next === null) return log.info(`${chatId}：扩展模块拦下了这次回复`)
+        if (next === null) {
+          recordStep(token, '回复被扩展插件拦截')
+          return log.info(`${chatId}：扩展模块拦下了这次回复`)
+        }
         if (Array.isArray(next)) items = next
         if (itemsToLine(items) !== before) replyChanged = true
       } catch (error) {
@@ -359,6 +369,7 @@ export function createTurnDelivery({
     if (opts.replyToken?.superseded && !sentItems.length) return { silent: true }
     const scope = outputScope.getStore()
     if (scope.review && !opts.simulate) {
+      recordStep(token, '输出审查拦截')
       const category = Object.hasOwn(reviewCategories, scope.review) ? reviewCategories[scope.review] : '敏感内容'
       const reason = scope.review === 'invalid' ? '输出审查规则异常，消息未发送' : category + '被输出审查拦截'
       failures.push(reason)
@@ -376,7 +387,10 @@ export function createTurnDelivery({
         }
       }
     }
-    if (outputScope.getStore().blocked && !outputScope.getStore().sent) return silenceTurn(chatId)
+    if (scope.blocked && !scope.sent) {
+      recordStep(token, '出站规则拦截')
+      return silenceTurn(chatId)
+    }
     if (opts.simulate) return items
 
     const confirmed = outputScope.getStore().bubbles

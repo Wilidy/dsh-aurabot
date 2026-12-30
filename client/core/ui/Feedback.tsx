@@ -55,8 +55,9 @@ export function Feedback({ channel, children }: { channel: ReturnType<typeof cre
   return <div className="ab-feedback" data-ui="feedback">
     {children}
     {list.map((item: Notice) => <FeedbackItem key={item.id} kind={item.kind}
-      close={() => channel.dismiss(item.id)} duration={item.kind === 'err' ? 7500 : 3500}>
-      <span className="ab-feedback-text">{item.text}</span>
+      close={() => channel.dismiss(item.id)} duration={item.action ? 8000 : item.kind === 'err' ? 7500 : 3500}>
+      <span className="ab-feedback-text">{item.text}{item.action && <Button type="button" variant="plain" className="ab-notice-action"
+        onClick={() => { channel.dismiss(item.id); void item.action.run() }}>{item.action.label}</Button>}</span>
     </FeedbackItem>)}
   </div>
 }

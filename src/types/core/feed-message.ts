@@ -32,6 +32,7 @@ export interface FeedMessage {
   selfId: string
   type: TargetType
   room: string
+  guildId?: string
   name: string
   sender: string
   userId: string

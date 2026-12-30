@@ -35,6 +35,7 @@ import { usePanelEdits } from './use-panel-edits.ts'
 import { createPluginActions } from './plugin-actions.ts'
 import { resolvePanelPage } from './panel-pages.ts'
 import { createPanelSidebar } from './PanelSidebar.tsx'
+import { ScopeDialog } from '../tabs/system/ScopeDialog.tsx'
 import { PluginAlerts, PanelLayout, ViewTitle, renderPanelStartup } from './PanelLayout.tsx'
 import { OneBotPreparation } from './OneBotPreparation.tsx'
 import { PanelContent } from './PanelContent.tsx'
@@ -380,6 +381,7 @@ function AurabotPage() {
             if (completed) void go(instanceTab(slot), configure ? 'ab-adapter-chat' : '')
           }} />
       )}
+      {canvas.wizard && <ScopeDialog st={st} canvas={canvas} />}
       <PanelLayout
         saveBar={dirty && <SaveBar save={save} discard={discardDraft} busy={savingPage} />}
         preview={showTour && !tourConnect}

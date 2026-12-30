@@ -106,8 +106,8 @@ test('computeNextFire：区间随机 + 安静时段推离', () => {
   assert.ok(new Date(at3).getHours() >= 8, '不落安静时段')
 
   const at4 = computeNextFire({ now: noon, cfg, lastRunAt: noon, countToday: 3, random: () => 0 })
-  assert.equal(new Date(at4).getDate(), new Date(noon).getDate() + 1)
-  assert.equal(new Date(at4).getHours(), 8)
+  // Compare the following calendar day, including month and year rollovers.
+  assert.equal(at4, at(1, 8))
 })
 
 test('computeNextFire：主人回话直方图轻推（样本≥5 向高回话小时偏）', () => {

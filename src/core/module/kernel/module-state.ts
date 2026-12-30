@@ -49,6 +49,7 @@ export function createModuleState({
   readGroups = undefined as (() => CanvasTree) | undefined,
   writeGroups = undefined as ((change: TreeEdit, revision: number, dirty?: ReadonlySet<string>) => CanvasTree) | undefined,
   insertInstance = undefined as ((request: AddInstance, reusable: (id: string) => boolean) => string) | undefined,
+  saveScope = undefined as import('../../config/state/scoped-edit.ts').ScopeSaver | undefined,
   copyGroup = undefined as ((request: CloneRequest, catalog: ReadonlyMap<string, CloneDefinition>) => CloneSummary) | undefined,
   isRunning = () => true,
 }, hooks: {
@@ -346,7 +347,7 @@ export function createModuleState({
 
   return {
     ctx, core, getConfig, setConfig, logger, version, builtins, personaMemoryRuntime, deliverModule,
-    chatLog, readGroups, writeGroups, insertInstance, copyGroup, log, builtinDefs, devDir, roots,
+    chatLog, readGroups, writeGroups, insertInstance, saveScope, copyGroup, log, builtinDefs, devDir, roots,
     scanSources, importer, scanUser, fields, definitions, live, errors, routes, pages, services,
     hostContext, runtime, isAdapter, access, renderers, unbind, events, emit, emitAsync, claim, filter,
     filterSync, revisions, bumpNavigation, userSeen, instanceSeen, replacing, recentUpdates, report,

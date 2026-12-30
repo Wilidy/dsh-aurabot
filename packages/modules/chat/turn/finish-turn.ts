@@ -1,3 +1,4 @@
+import { recordStep, recordDelivery } from '../../../../src/core/message/receipt.ts'
 import { replySenders, replyAuthor, replySnapshot } from './reply-snapshot.ts'
 import { inputRejected } from '../session/rejection.ts'
 import { redact } from '../../../../src/core/support/log/redact.ts'
@@ -22,6 +23,7 @@ export function finishTurn({
       persona: st.archivePersona?.id || sessionPersona.get(key) || pnow(),
     }
     if (turnToken?.blocked || turnToken?.superseded) {
+      recordStep(turnToken, '本轮已停止或被替代')
       st.text = st.rawReplyText = ''
     }
     clearRunning(chatId, key)
@@ -127,6 +129,7 @@ export function finishTurn({
       return
     }
     if (completed && batch) store.accepted?.(chatId, key)
+    if (!completed) recordStep(turnToken, turnToken?.interrupted ? '新消息打断本轮' : '模型未正常完成')
     if (!completed && !turnToken?.interrupted) void notifyFailure?.(chatId, d.reason)
     if (!completed && batch && recoverInput && inputRejected(d.reason)) {
       try {
@@ -163,6 +166,7 @@ export function finishTurn({
     if (!text && preface) {
       return preface.delivery
         .then((result) => {
+          recordDelivery(turnToken, result)
           onTurnEnd?.({
             ok: Boolean(result?.sent && !result.failed),
             silent: !result?.sent,
@@ -174,6 +178,7 @@ export function finishTurn({
         .finally(finish)
     }
     if (!text) {
+      if (!turnToken?.blocked && !turnToken?.superseded) recordStep(turnToken, '本轮无回复内容')
       try {
         onTurnEnd?.({ ok: true, silent: true, text: '' })
       } catch (error) {
@@ -183,6 +188,7 @@ export function finishTurn({
     }
 
     if (suppressDelivery) {
+      recordStep(turnToken, '本轮不向会话发送')
       try {
         onTurnEnd?.({ ok: true, silent: false, text, result: null, suppressed: true })
       } catch (error) {
@@ -213,6 +219,7 @@ export function finishTurn({
       })
         .then(recordFinal)
         .then((result) => {
+          recordDelivery(turnToken, result)
           try {
             onTurnEnd?.({
               ok: Boolean(result?.silent || (result && !result.failed && result.sent)),
@@ -225,6 +232,7 @@ export function finishTurn({
           }
         })
         .catch((error) => {
+          recordStep(turnToken, '发送失败')
           log.warn('发送出错：', error.message)
           try {
             onTurnEnd?.({ ok: false, error: error.message })

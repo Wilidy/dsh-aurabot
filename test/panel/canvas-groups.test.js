@@ -1,4 +1,4 @@
-import { groupOrder, hitEdge, dragPlacement, edgeVelocity, GLOBAL_LINK, navigationMove } from '../../client/core/group-order.ts'
+import { groupOrder, moveScopeHint, hitEdge, dragPlacement, edgeVelocity, GLOBAL_LINK, navigationMove } from '../../client/core/group-order.ts'
 import { watchTouchDrag } from '../../client/core/touch-drag.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -211,4 +211,15 @@ test('搜索按插件来源和名称匹配，过滤器只补一次，固定及�
   const [filter] = groupPlugins(tree, mods, '过滤器')
   assert.equal(filter.id, 'filter')
   assert.equal(groupPlugins(tree, [...mods, filter], 'filter').length, 1)
+})
+
+test('跨组拖动提示范围与停用状态，组内排序不打扰，过滤器移出子组不重复计算', () => {
+  const index = groupOrder({ ...tree, instances: [...tree.instances,
+    { id: 'f', moduleId: 'filter', instance: 'selector', groupId: 'a', order: 2 }] }, [])
+  const hint = (source, target, edge = 'inside') => moveScopeHint(index, index.move(source, target, edge))
+  assert.equal(hint('z', 'y', 'before'), '')
+  assert.match(hint('z', 'inner'), /暂停/)
+  assert.match(hint('x', 'a'), /沿用「甲」/)
+  assert.match(hint('f', GLOBAL_LINK), /1 份/)
+  assert.match(hint('f', 'b'), /2 份/)
 })

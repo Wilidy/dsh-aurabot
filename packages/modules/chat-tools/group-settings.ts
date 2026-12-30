@@ -1,3 +1,4 @@
+import { scopeActions, scopeFields, scopeOperation } from './scope-operations.ts'
 import { defineTool, str, bool, int } from '../../../src/tools/index.ts'
 import {
   isOwner,
@@ -26,17 +27,20 @@ export function groupSettingsTool(env, { chat, sessionId, bot, target }) {
       scope.botId,
     )
   const permitted = (cfg) => visible(cfg, chat, scope) && env.turnFromOwner(sessionId)
+  const scopes = typeof env.scopeControl === 'function'
+  const login = bot?.selfId
   return defineTool({
     name: 'group_settings',
     description:
-      '仅管理员或主人私聊：查看或修改群接话设置，只在本人明确要求时改动，不猜群号。list 分页查机器人全部群（有 next_offset 续读）；get 单群查询；set 仅传要改的参数，别动的项必须省略；reset 仅恢复接话继承。放行或移出会话请用 chat_whitelist。以本次回执为准，有暂停/总开关/调试提示时一并说明。',
+      '仅管理员或主人私聊：查看或修改群接话设置，只在本人明确要求时改动，不猜群号。list 分页查机器人全部群（有 next_offset 续读）；get 单群查询；set 仅传要改的参数，别动的项必须省略；reset 仅恢复接话继承。放行或移出会话请用 chat_whitelist。以本次回执为准，有暂停/总开关/调试提示时一并说明。' + (scopes ? '分组和过滤条件在白名单之后生效。groups 查分组，inspect 查插件和范围，create 创建，assign/remove 增减会话，move 移入插件，enable 启停，test 测试当前会话设置，undo 撤销。需要确认时先向用户说明影响。' : ''),
     properties: {
       action: {
         ...str('list 全群总览 / get 单群详情 / set 修改 / reset 恢复该群接话默认'),
-        enum: ['list', 'get', 'set', 'reset'],
+        enum: ['list', 'get', 'set', 'reset', ...(scopes ? scopeActions : [])],
       },
       group_id: str('get/set/reset 填原始群 ID（保留前导零）；list 不填'),
-      offset: int('仅 list 分页用，填上次返回的 next_offset'),
+      offset: int('分页填上次返回的 next_offset'),
+      ...(scopes && scopeFields),
       proactive: bool('主动插话开关；省略不改'),
       engaged: bool('窗口接话开关；省略不改'),
     },
@@ -45,6 +49,15 @@ export function groupSettingsTool(env, { chat, sessionId, bot, target }) {
       const cfg = env.root.config
       if (!permitted(cfg))
         return { ok: false, message: '只有主人私聊且名单管理权限开启时才能管理群设置；未修改。' }
+      if (scopes && typeof args.action === 'string' && scopeActions.includes(args.action)) {
+        try {
+          if (!login || bot.selfId !== login || target.type !== 'private' || String(target.id) !== String(chat.userId))
+            return { ok: false, changed: false, message: '私聊或登录账号已变化，请重新发起请求。' }
+          return await scopeOperation(env, { args, scope, chat, bot, permitted })
+        } catch {
+          return { ok: false, message: '当前分组不可用，请刷新后重试。' }
+        }
+      }
       if (args.action === 'list') {
         const offset = Object.hasOwn(args, 'offset') ? args.offset : 0
         const badOffset = typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0

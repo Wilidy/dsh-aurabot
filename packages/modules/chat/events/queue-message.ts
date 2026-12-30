@@ -1,3 +1,4 @@
+import { linkReceipt, recordStep } from '../../../../src/core/message/receipt.ts'
 import { toolSourceFields } from '../../../../src/core/llm/tool-source.ts'
 import { creationNotice, featureDecision } from '../../../../src/core/config/permissions.ts'
 import { type ContentBlock } from '../context/context.ts'
@@ -54,6 +55,7 @@ export async function queueIncomingMessage({
     !cfg.imageGen?.ownerOnly &&
     directDrawingRequest.test(msg.wakeText.trim())
   ) {
+    recordStep(session, '绘图权限受限')
     if (groupEntry) groupEntry.fed = true
     await logIncoming(text)
     if (!isDisposed() && !wasCleared())
@@ -137,8 +139,8 @@ export async function queueIncomingMessage({
     owner: admin,
   })
 
-  const submit = () => enqueue(
-    {
+  const submit = () => {
+    const chat = {
       chatId: msg.chatId,
       kind: msg.kind,
       userId: msg.userId,
@@ -146,31 +148,35 @@ export async function queueIncomingMessage({
       ...(session.guildId && { guildId: session.guildId }),
       nickname: msg.nickname,
       ...(session.replyTo && { replyTo: session.replyTo }),
-    },
-    content,
-    msg.userId,
-    voicePreference(msg.forwardCaption ?? msg.text),
-    mode,
-    {
-      messageId: msg.messageId,
-      userText: text,
-      source: {
-        userId: msg.userId,
-        authority: senderAuthority,
-        ...toolSourceFields(session.elements || [], session.bot?.selfId),
-        ...(msg.replyId && !quoteDeleted && { replyId: msg.replyId }),
-        ...(groupEntry?.verifiedBotQuote && { verifiedBotQuote: groupEntry.verifiedBotQuote }),
+    }
+    linkReceipt(session, chat)
+    return enqueue(
+      chat,
+      content,
+      msg.userId,
+      voicePreference(msg.forwardCaption ?? msg.text),
+      mode,
+      {
+        messageId: msg.messageId,
+        userText: text,
+        source: {
+          userId: msg.userId,
+          authority: senderAuthority,
+          ...toolSourceFields(session.elements || [], session.bot?.selfId),
+          ...(msg.replyId && !quoteDeleted && { replyId: msg.replyId }),
+          ...(groupEntry?.verifiedBotQuote && { verifiedBotQuote: groupEntry.verifiedBotQuote }),
+        },
+        forwardCaption: msg.forwardCaption,
+        groupEntry,
+        privateMessage,
+        privateTopic:
+          privateMessage && !poke && !session.replyTo && !quoteDeleted && (admin || isOwner(cfg, msg.userId, msg))
+            ? privateTopic(msg, session.elements || [])
+            : undefined,
+        turnNotes,
       },
-      forwardCaption: msg.forwardCaption,
-      groupEntry,
-      privateMessage,
-      privateTopic:
-        privateMessage && !poke && !session.replyTo && !quoteDeleted && (admin || isOwner(cfg, msg.userId, msg))
-          ? privateTopic(msg, session.elements || [])
-          : undefined,
-      turnNotes,
-    },
-  )
+    )
+  }
   if (
     !poke &&
     !session.replyTo &&
@@ -190,6 +196,6 @@ export async function queueIncomingMessage({
       enqueue: submit,
     })
   )
-    return
+    return recordStep(session, '已交给前台任务处理')
   submit()
 }

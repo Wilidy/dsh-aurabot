@@ -5,6 +5,9 @@ import type { ChatPolicy } from '../module/context/chat-policy.ts'
 export type AdapterChat = AdapterReplies & {
   model?: NonNullable<ChatPolicy['model']>
   personaId?: string
+  // Absent on old installations: an explicit binding always wins there.
+  personaMode?: 'default'
+  independentPolicies?: true
   timeContext?: boolean
   waitMode?: 'adaptive' | 'fixed' | 'off'
 }
@@ -18,6 +21,8 @@ export function adapterChatPatch(input: unknown): AdapterChat {
   const model = normalizeSelection(input.model, true)
   if (model) result.model = model
   if (typeof input.personaId === 'string' && input.personaId.trim()) result.personaId = input.personaId.trim()
+  if (result.personaId && input.personaMode === 'default') result.personaMode = 'default'
+  if (input.independentPolicies === true) result.independentPolicies = true
   if (typeof input.timeContext === 'boolean') result.timeContext = input.timeContext
   if (['adaptive', 'fixed', 'off'].includes(input.waitMode)) result.waitMode = input.waitMode
   return { ...result, ...adapterReplies(input) }
@@ -34,11 +39,12 @@ export function normalizeAdapterChats(raw: unknown): Record<string, AdapterChat>
   return result
 }
 
-export function adapterChatPolicy(base: ChatPolicy, patch?: AdapterChat, roomModel = false): ChatPolicy {
+export function adapterChatPolicy(base: ChatPolicy, patch?: AdapterChat, roomModel = false, groupPersona = false): ChatPolicy {
   if (!patch) return base
   const policy = { ...base }
   if (base.modelInstance && patch.model && !roomModel) policy.model = patch.model
-  if (base.personaInstance && patch.personaId) policy.personaId = patch.personaId
+  if (base.personaInstance && patch.personaId && !(patch.personaMode === 'default' && groupPersona))
+    policy.personaId = patch.personaId
   policy.signature = JSON.stringify([base.signature, policy.model, policy.personaId, patch.waitMode, patch.timeContext, patch.group, patch.chat])
   return policy
 }

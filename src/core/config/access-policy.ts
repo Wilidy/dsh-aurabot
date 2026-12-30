@@ -71,11 +71,11 @@ export function effectiveFeature(cfg, rank: number, feature: AccessRule['feature
   return decision
 }
 
-export function diagnose(cfg, directory, subject: Subject, instance = subject.botId) {
+export function diagnose(cfg, directory, subject: Subject, instance = subject.botId, kind = 'group') {
   if (!subjectValid(subject) || !subject.userId) throw Error('请填写用户 ID')
   const { platform, botId, userId, channelId } = subject
   const bot = { platform, id: botId }
-  const type = channelId ? 'group' : 'private'
+  const type = channelId ? (kind === 'channel' ? 'channel' : 'group') : 'private'
   const msg = { type, channelId: channelId || userId, userId }
   const target = { platform, botId, type, id: msg.channelId }
   const rank = directory.level({ platform, botId, id: userId, kind: 'user' })

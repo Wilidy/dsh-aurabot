@@ -24,6 +24,9 @@ function parseChange(change): Exclude<TreeEdit, { type: 'disable' }> {
     case 'add':
       return { type: 'add', parentId: uuid(change.parentId), label: label(change.label) }
     case 'move': return parseMove(change)
+    case 'moveInstances':
+      if (!Array.isArray(change.ids) || !change.ids.length) throw Error('请选择要移入的配置')
+      return { type: 'moveInstances', ids: change.ids.map(uuid), groupId: uuid(change.groupId) }
     case 'moves':
       if (!Array.isArray(change.items) || !change.items.length || change.items.length > 32) throw Error('移动数量无效')
       return { type: 'moves', items: change.items.map(parseMove) }
@@ -43,20 +46,31 @@ function parseChange(change): Exclude<TreeEdit, { type: 'disable' }> {
 export function registerGroupRoutes({ route, readBody }, mods) {
   route('/modules/tree', (req) => {
     if (req.method !== 'GET') return { ok: false, message: '请使用 GET' }
-    return { ok: true, ...canvasCatalog() }
+    return { ok: true, ...canvasCatalog(), configRevision: configRevision() }
   })
 
   route('/modules/tree/edit', async (req) => {
     if (req.method !== 'POST' || !/^application\/json(?:\s*;|$)/i.test(req.headers?.['content-type'] || ''))
       return { ok: false, message: '请使用 POST JSON 请求' }
     try {
-      const { revision, change, dirty = [] } = await readBody(req) ?? {}
+      const { revision, change, configRevision: expected, dirty = [] } = await readBody(req) ?? {}
       if (!Number.isSafeInteger(revision) || revision < 0 || !Array.isArray(dirty))
         throw Error('无效的分组请求')
       const pending = new Set<string>(dirty.map(uuid))
       let copy
       let created
-      if (change?.type === 'reload') {
+      let undo
+      if (change?.type === 'scope' || change?.type === 'undo') {
+        if (expected !== configRevision()) throw Error('设置已更新，请刷新后重试')
+        const result = await mods.editScope(change.type === 'undo' ?
+          { type: 'undo', token: change.token } :
+          { type: 'scope', label: label(change.label), rule: change.rule,
+            id: change.id !== undefined ? uuid(change.id) : undefined,
+            parentId: change.parentId !== undefined ? uuid(change.parentId) : undefined,
+            personaId: change.personaId, allowOverrides: change.allowOverrides === true }, revision, pending)
+        created = result.groupId
+        undo = result.undo
+      } else if (change?.type === 'reload') {
         await mods.reloadBranch(uuid(change.id), revision, pending)
       } else if (change?.type === 'instance') {
         if (typeof change.moduleId !== 'string' || !change.moduleId) throw Error('插件名称无效')
@@ -73,9 +87,11 @@ export function registerGroupRoutes({ route, readBody }, mods) {
           throw Error('复制选项无效')
         copy = mods.cloneGroup({ id: uuid(change.id), revision, dirty: pending, preview: change.preview })
       } else {
-        await mods.changeGroup(parseChange(change), revision, pending)
+        if (change?.type === 'moveInstances' && expected !== configRevision()) throw Error('设置已更新，请刷新后重试')
+        const saved = await mods.changeGroup(parseChange(change), revision, pending)
+        undo = mods.undoToken?.(saved?.revision, revision)
       }
-      return { ok: true, ...canvasCatalog(), configRevision: configRevision(), copy, created }
+      return { ok: true, ...canvasCatalog(), configRevision: configRevision(), copy, created, undo }
     } catch (error) {
       return { ok: false, message: error.message }
     }

@@ -123,7 +123,7 @@ export function createPanelSidebar({
     }).map(row => row.id)
   }
   const canvas = {
-    ...connectGroups({ reloadAccounts, dirtyIds, toast, go, tab: activeTab.current }),
+    ...connectGroups({ reloadAccounts, dirtyIds, toast, go, tab: activeTab.current, unsaved: !!dirty }),
     connect: setReserved, instanceList, setInstanceList,
     labelOf: row => navTabs.find(t => t.id === instanceTab(row))?.navLabel,
     pluginActions: mod => {

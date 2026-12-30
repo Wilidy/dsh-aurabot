@@ -1,3 +1,4 @@
+import { EffectiveScope } from './EffectiveScope.tsx'
 import { FeedInspector } from './FeedInspector.tsx'
 import { MediaPlayer } from '../../core/ui/MediaPlayer.tsx'
 import { FlowNumber } from '../../core/ui/CountText.tsx'
@@ -195,7 +196,8 @@ function WorkStatus({ item, refreshNow, label = '' }) {
   )
 }
 
-function Conversation({ bot, room, matches, paused, pause, back, epoch, refreshNow, work }) {
+function Conversation({ st, canvas, go, bot, room, matches, paused, pause, back, epoch, refreshNow, work }) {
+  const [settings, showSettings] = useState(false)
   const [view, inspect] = useState(null)
   const [page, setPage] = useState(0)
   const log = useRef(null)
@@ -210,10 +212,10 @@ function Conversation({ bot, room, matches, paused, pause, back, epoch, refreshN
     <header>
       <Button variant="plain" className="feed-back" onClick={back} aria-label="返回消息列表">‹</Button>
       <Avatar bot={bot} room={room} />
-      <div className="feed-title">
+      <Button variant="plain" type="button" className="feed-title" title="查看当前生效设置" aria-label={room.name + ' · 查看当前生效设置'} onClick={() => showSettings(true)}>
         <strong title={room.name}>{room.name}</strong>
         <small>{roomType[room.type]} · {room.id} · {bot.name}</small>
-      </div>
+      </Button>
       <Button variant="plain" className="feed-toggle" onClick={() => { setPage(0); pause(!paused) }}>
         {paused ? '回到实时' : '暂停刷新'}
       </Button>
@@ -228,6 +230,7 @@ function Conversation({ bot, room, matches, paused, pause, back, epoch, refreshN
       {matches.slice(start, end).map((message: FeedMessage) =>
         <MessageBody inspect={inspect} key={message.seq} epoch={epoch} bot={bot} room={room} message={message} />)}
     </div>
+    {settings && <EffectiveScope st={st} canvas={canvas} go={go} room={room} close={() => showSettings(false)} />}
     {view && <FeedInspector key={view.kind + view.message.seq} view={view} setView={inspect} epoch={epoch} />}
     <footer>
       <span>{paused ? '已暂停' : '实时'}{room.type !== 'group' && ' · 只读'}</span>
@@ -243,7 +246,7 @@ function Conversation({ bot, room, matches, paused, pause, back, epoch, refreshN
   </section>
 }
 
-export function MessageFeed({ st, onAddBot, go }) {
+export function MessageFeed({ st, onAddBot, go, canvas = undefined }) {
   const [paused, setPaused] = useState(false)
   const { rows, work, error, loaded, epoch, baseline, refreshNow } = useFeed(paused)
   const root = useRef(null)
@@ -398,7 +401,7 @@ export function MessageFeed({ st, onAddBot, go }) {
         <footer>内存中保留最近 {messageFeedLimit} 条预览</footer>
       </aside>
       {showing && current && active ?
-        <Conversation key={JSON.stringify([epoch, active.key, query])} bot={current} room={active} epoch={epoch} refreshNow={refreshNow}
+        <Conversation st={st} canvas={canvas} go={go} key={JSON.stringify([epoch, active.key, query])} bot={current} room={active} epoch={epoch} refreshNow={refreshNow}
           work={work.filter(local)}
           matches={filtered.get(active.key)} paused={paused} pause={setPaused} back={() => setInChat(false)} /> :
         <div className="feed-empty">{query ? '没有匹配的消息' : current && !rooms.length ? (

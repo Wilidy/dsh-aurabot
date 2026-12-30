@@ -1,4 +1,4 @@
-import { appendOrder } from './placement.ts'
+import { appendOrder, isGroupPlugin } from './placement.ts'
 import { randomUUID } from 'node:crypto'
 import { indexTree, type CanvasTree } from './tree.ts'
 
@@ -10,6 +10,7 @@ export type TreeEdit =
   | { type: 'remove'; id: string }
   | Move
   | { type: 'moves'; items: Move[] }
+  | { type: 'moveInstances'; ids: string[]; groupId: string }
 
 export function editTree(current: CanvasTree, change: TreeEdit, dirty?: ReadonlySet<string>): CanvasTree {
   if (change.type === 'moves') {
@@ -18,7 +19,23 @@ export function editTree(current: CanvasTree, change: TreeEdit, dirty?: Readonly
   }
   const next = structuredClone(current)
   const { nodes, children } = indexTree(next)
-  if (change.type === 'add') {
+  if (change.type === 'moveInstances') {
+    // One destination, one cloned tree, one commit. Drag batches can also move
+    // groups relative to one another and therefore still run in sequence above.
+    const destination = children.get(change.groupId)
+    if (!destination) throw Error('找不到目标分组')
+    if (!change.ids.length || change.ids.length > current.instances.length ||
+        new Set(change.ids).size !== change.ids.length) throw Error('请选择不同的插件配置')
+    let order = appendOrder(destination)
+    for (const id of change.ids) {
+      const row = nodes.get(id)
+      if (!row || !('moduleId' in row) || row.groupId === change.groupId || !isGroupPlugin(row.moduleId))
+        throw Error('只能移入其他分组的普通插件配置')
+      if (dirty?.has(id)) throw Error('请先处理未保存的配置：' + id)
+      row.groupId = change.groupId
+      row.order = order++
+    }
+  } else if (change.type === 'add') {
     const items = children.get(change.parentId)
     if (!items) throw Error('找不到所属分组')
     next.groups.push({

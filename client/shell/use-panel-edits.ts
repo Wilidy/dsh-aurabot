@@ -93,6 +93,25 @@ export function usePanelEdits(data: ReturnType<typeof usePanelData>, toast) {
     if (draftBaseRef.current) setDraft(clone(draftBaseRef.current))
     loadConfigDraft()
   }
+  const undoScope = async (reverse, expiry: number) => {
+    if (dirtyRef.current || savingRef.current) return toast('请先处理当前未保存的更改', 'err')
+    if (Date.now() > expiry) return toast('撤销已过期', 'err')
+    savingRef.current = true
+    setSavingPage(true)
+    try {
+      const result = await post('/save', reverse)
+      if (!result.ok) return toast(result.message || '撤销失败', 'err')
+      bustPanelGet('/panel/config')
+      const fresh = await loadConfigDraft()
+      if (!fresh || fresh.ok === false) return toast('已撤销，请刷新后核对设置', 'err')
+      toast('已撤销', 'ok')
+    } catch {
+      toast('请刷新后核对当前设置', 'err')
+    } finally {
+      savingRef.current = false
+      setSavingPage(false)
+    }
+  }
   const saveImpl = async (override?) => {
     const { allow, commandAllow, ...rest } = clone(override || draft)
 
@@ -123,6 +142,19 @@ export function usePanelEdits(data: ReturnType<typeof usePanelData>, toast) {
     if (changed(rest.memory, baseline.memory)) body.memory = rest.memory
     if (Object.keys(expected).length) body._groupSettingsBase = expected
 
+    // Limit reversal to the fields this operation owns. Never replay a complete config snapshot.
+    const filterChanged = changed(rest.ext?.filter, baseline.ext?.filter)
+    const adapterChanged = changed(rest.adapterChat, baseline.adapterChat)
+    const scoped = (filterChanged || adapterChanged) && !override && !pageEdits.dirty && bootRef.current?.bootId &&
+      configRevRef.current != null && Object.keys(body).every(k => ['adapterChat', 'ext', '_groupSettingsBase'].includes(k)) &&
+      Object.keys(body.ext || {}).every(id => !changed(rest.ext[id], baseline.ext?.[id]) || id === 'filter')
+    if (scoped) {
+      if (body.ext) {
+        if (filterChanged) body.ext = { filter: rest.ext.filter }
+        else delete body.ext
+      }
+      body._scopeGuard = { bootId: bootRef.current.bootId, configRevision: configRevRef.current }
+    }
     const oldPath = st.workspaceDir || baseline.workspaceDir
     let migration
     if ('workspaceDir' in body) {
@@ -255,7 +287,15 @@ export function usePanelEdits(data: ReturnType<typeof usePanelData>, toast) {
           }
         : prev,
     )
-    if (!pageEdits.dirty || override) toast(r.message || '保存好了', 'ok')
+    if (scoped && r.treeRevision != null && r.committedPaths?.length && (!filterChanged || baseline.ext?.filter)) {
+      const reverse = {
+        ...(filterChanged && { ext: { filter: clone(baseline.ext.filter) } }),
+        ...(adapterChanged && { adapterChat: clone(baseline.adapterChat || {}) }),
+        _scopeGuard: { bootId: r.bootId, configRevision: r.configRevision, treeRevision: r.treeRevision },
+      }
+      const expiry = Date.now() + 90_000
+      toast(r.message || '保存好了', 'ok', { label: '撤销', run: () => undoScope(reverse, expiry) })
+    } else if (!pageEdits.dirty || override) toast(r.message || '保存好了', 'ok')
     await cleanup()
     return true
   }

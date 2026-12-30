@@ -1,3 +1,4 @@
+import { linkReceipt, recordStep } from '../../../../src/core/message/receipt.ts'
 import { chatPolicy } from '../../../../src/core/module/context/chat-policy.ts'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { type PromptMessageRow } from '../format/prompt-message.ts'
@@ -42,7 +43,7 @@ export function createEnqueue({
       recall?: { target: any; mid: string; text: string }
     } = {},
   ) {
-    if (!groupChatAllowed(chat.chatId)) return
+    if (!groupChatAllowed(chat.chatId)) return recordStep(chat, '当前群不允许聊天')
     const id = chat.chatId
     const received = Date.now()
     const uid = String(senderId)
@@ -52,7 +53,7 @@ export function createEnqueue({
     if (chat.kind === 'private' && extra.messageId && extra.messageId !== '0') {
       const key = JSON.stringify([id, uid, extra.messageId])
       const seen = privateIds.get(key)
-      if (seen != null && received - seen < 120_000) return
+      if (seen != null && received - seen < 120_000) return recordStep(chat, '重复私聊已忽略')
       privateIds.set(key, received)
       if (privateIds.size > 1024) privateIds.delete(privateIds.keys().next().value!)
     }
@@ -170,6 +171,8 @@ export function createEnqueue({
       mode,
       count: 0,
     }
+    recordStep(chat, '进入回复队列')
+    linkReceipt(chat, p, true)
     if (append) {
       p.chain = chain
       p.parent = active
@@ -189,6 +192,7 @@ export function createEnqueue({
       else p.texts.push(extra.recall.text)
     }
     if (unsubmittedPrivate) {
+      linkReceipt(unsubmittedPrivate, p, true)
       p.texts.unshift(...unsubmittedPrivate.texts)
       p.queryTexts.unshift(...unsubmittedPrivate.queryTexts)
       p.images = [...unsubmittedPrivate.images, ...p.images].slice(
@@ -208,6 +212,7 @@ export function createEnqueue({
       if (submitted) {
         p.previousImages = interruptedGroup.preparedImages
       } else {
+        linkReceipt(interruptedGroup, p, true)
         p.updates = [...new Set([...interruptedGroup.updates, ...p.updates])]
         const entries = [...interruptedGroup.groupEntries, ...p.groupEntries]
         p.groupEntries = [...new Set(entries)].slice(-20)
@@ -261,7 +266,7 @@ export function createEnqueue({
     }
     if (head && head !== p) {
       if (!existing) {
-        if (mode === 'interject' && head.following?.length >= 4) return
+        if (mode === 'interject' && head.following?.length >= 4) return recordStep(p, '插话队列已满')
         head.following ??= []
         head.following.push(p)
       }

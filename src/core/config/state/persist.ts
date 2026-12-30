@@ -2,6 +2,7 @@ import type { CloneDefinition, CloneRequest } from '../canvas/clone.ts'
 import type { ReusablePolicy } from '../canvas/tree.ts'
 import { ownerAuthorizationRevision, ownerScopeHash } from '../owner-authorization.ts'
 export { ownerAuthorizationRevision } from '../owner-authorization.ts'
+import { editScope } from './scoped-edit.ts'
 import { randomUUID } from 'node:crypto'
 import { dataDir, readJson, writeJson } from '../../store/index.ts'
 import { normalize } from './normalize.ts'
@@ -72,6 +73,13 @@ export function commitNewInstance(...args: Parameters<typeof addCanvasInstance>)
   const config = fromFiles(raw)
   configRevisionCounter++
   return { uuid, config }
+}
+
+export function commitScope(...args: Parameters<typeof editScope>) {
+  const { raw, ...result } = editScope(...args)
+  const config = result.touched.length ? fromFiles(raw) : undefined
+  if (config) configRevisionCounter++
+  return { ...result, config }
 }
 
 export function commitGroupClone(request: CloneRequest, catalog: ReadonlyMap<string, CloneDefinition>) {

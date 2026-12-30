@@ -71,7 +71,8 @@ export function indexChatPolicies(tree: State, isAdapter: (id: string) => boolea
   if (defaults.length) providers.set('', [...providers.get('') ?? [], ...defaults])
 
   return function select(chat: string, input: unknown, access: Access,
-    preference?: (key: string) => unknown): ChatPolicy {
+    preference?: (key: string) => unknown, independent = false,
+    trace?: { key: string; group: string; persona?: string; model?: string }[]): ChatPolicy {
     function extend(base: Policy, group: string) {
       let result = base
       for (const key of providers.get(group) ?? []) {
@@ -82,6 +83,8 @@ export function indexChatPolicies(tree: State, isAdapter: (id: string) => boolea
         const { personaId, model: configured } = entry.values
         const override = configured !== undefined && preference ? normalizeSelection(preference(key), true) : null
         const model = override ?? configured
+        if (trace && (personaId || model))
+          trace.push({ key, group, ...(personaId && { persona: personaId }), ...(model && { model: model.model }) })
         if (personaId ? (!result.personaId || result.personaInstance === base.personaInstance)
             : personaId === null && !rec.instance && !result.personaInstance)
           result = { ...result, personaInstance: key, personaGeneration: entry.generation, personaId: personaId ?? undefined }
@@ -97,13 +100,24 @@ export function indexChatPolicies(tree: State, isAdapter: (id: string) => boolea
     let chosen = extend({ personaInstance: null, modelInstance: null }, '')
     for (const group of path) chosen = extend(chosen, group)
     if (!path.length) {
+      let persona: Policy | undefined, model: Policy | undefined
+      let selected = false
       const stack = [{ group: '', parent: chosen, scoped: false }]
       while (stack.length) {
         const { group, parent, scoped } = stack.pop()!
         const policy = group ? extend(parent, group) : parent
         if (scoped && policy !== parent) {
-          chosen = policy
-          stack.length = 0
+          if (independent) {
+            // Choose the first eligible branch per field, then let only its descendants refine it.
+            if (policy.personaInstance !== parent.personaInstance &&
+                (!persona || persona.personaInstance === parent.personaInstance)) persona = policy
+            if (policy.modelInstance !== parent.modelInstance &&
+                (!model || model.modelInstance === parent.modelInstance)) model = policy
+          } else if (!selected || policy === chosen || parent === chosen) {
+            chosen = policy
+            selected = true
+            if (!trace) stack.length = 0
+          }
         }
         const children = tree.branches.get(group) ?? []
         for (let i = children.length - 1; i >= 0; i--) {
@@ -112,6 +126,10 @@ export function indexChatPolicies(tree: State, isAdapter: (id: string) => boolea
             stack.push({ group: child, parent: policy, scoped: scoped || access.filtered(child) })
         }
       }
+      if (persona) chosen = { ...chosen, personaInstance: persona.personaInstance,
+        personaGeneration: persona.personaGeneration, personaId: persona.personaId }
+      if (model) chosen = { ...chosen, modelInstance: model.modelInstance,
+        modelGeneration: model.modelGeneration, model: model.model }
     }
     return { ...chosen, signature: JSON.stringify(chosen) }
   }

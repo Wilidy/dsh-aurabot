@@ -1,0 +1,103 @@
+.ab-notice-action {
+  margin-inline-start: 12px;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: inherit;
+}
+.ab-scope-stack, .ab-scope-stack > label:not(.ab-scope-consent), .ab-scope-steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ab-scope-stack > label:not(.ab-scope-consent), .ab-scope-steps { gap: 6px }
+.ab-scope-stack small, .ab-group-range small, .ab-scope-details summary {
+  display: block;
+  font-size: .9em;
+  color: var(--ab-sub);
+  line-height: 1.55;
+}
+.ab-scope-line, .ab-scope-consent, .ab-scope-list > label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.ab-scope-line > :is(.ab-input, div:first-child, small:first-child, span:first-child) { flex: 1 1 130px; min-width: 0 }
+.ab-scope-line > * { max-width: 100% }
+.ab-scope-modal .ab-input { min-width: 0; max-width: 100% }
+.ab-scope-stack textarea { width: 100%; resize: vertical; padding-block: 8px; height: auto }
+.ab-group-range, .ab-scope-preview, .ab-scope-steps, .ab-assignment {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.ab-group-range { margin: 10px 0 }
+.ab-scope-preview { margin-top: 8px }
+.ab-scope-bulk { flex: 1 1 100%; min-width: 0 }
+.ab-scope-modal .ab-target-picker { align-items: center }
+.ab-scope-modal .ab-target-picker > .ab-select { flex: 1 1 140px }
+.ab-scope-modal .ab-rule { justify-items: stretch }
+.ab-scope-modal .ab-scope-preview { padding: 0; background: none }
+.ab-scope-list {
+  border: 1px solid var(--t-line);
+  border-radius: 12px;
+  padding: 5px;
+  overflow: auto;
+  max-height: min(34dvh, 300px);
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.ab-scope-consent, .ab-scope-list > label {
+  flex-wrap: nowrap;
+  cursor: pointer;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+.ab-scope-consent { background: var(--acc-wash) }
+.ab-scope-list > label:hover { background: color-mix(in srgb, var(--ink) 5%, transparent) }
+.ab-scope-list > label:has(:checked) { background: var(--acc-wash) }
+.ab-scope-list > label:has(:disabled) { color: var(--ab-sub); cursor: default }
+.ab-scope-stack input[type=checkbox] { margin: 0 4px 0 0; flex: 0 0 16px; width: 16px; height: 16px; accent-color: var(--acc-fill) }
+.ab-scope-list > small { padding: 12px; text-align: center }
+.ab-adapter-persona + .ab-adapter-persona { border-top: 1px solid var(--t-line) }
+.ab-scope-details { margin: 0 0 12px }
+.ab-scope-details summary { display: list-item; cursor: pointer; padding-block: 5px; width: fit-content }
+.ab-scope-details summary:hover, .ab-scope-details[open] summary { color: var(--ink) }
+.ab-scope-details[open] > .ab-scope-stack { padding: 8px 0 2px 14px; border-left: 2px solid var(--t-line) }
+.ab-scope-stack .ab-scope-link, .ab-feed button.feed-title {
+  color: var(--ink);
+  text-align: start;
+  font: inherit;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.ab-scope-stack .ab-scope-link, .ab-feed button.feed-title:hover > strong { color: var(--acc) }
+.ab-feed button.feed-title strong::after { content: ' ›'; opacity: .65 }
+@media (max-width: 560px) {
+  .ab-scope-line { gap: 6px }
+  .ab-scope-details[open] > .ab-scope-stack { padding-inline-start: 8px }
+  .ab-group-range, .ab-scope-preview, .ab-scope-steps { padding: 10px }
+}
+
+.v2-nav > .ab-scope-move {
+  position: absolute;
+  inset: auto 10px 10px;
+  z-index: 20;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--t-line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: .9em;
+  box-shadow: 0 3px 14px #0002;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}

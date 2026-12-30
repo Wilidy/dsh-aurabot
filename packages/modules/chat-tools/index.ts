@@ -46,7 +46,7 @@ export const description =
   '翻聊天记录、跨天搜流水、读收到的文件；主人开口时给白名单里的人和群发消息或文件，由管理员或主人管理白名单和黑名单，调整群接话设置'
 
 const chatSummaries: Record<string, string> = {
-  group_settings: '查看或修改群白名单、触发方式和暂停状态',
+  group_settings: '群接话、插件分组与过滤器、分群人格、测试会话生效设置',
   chat_whitelist: '管理聊天白名单',
   chat_blacklist: '管理聊天黑名单',
   read_forward: '读取合并转发的消息内容',

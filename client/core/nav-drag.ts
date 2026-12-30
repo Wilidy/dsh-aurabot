@@ -1,4 +1,4 @@
-import { rowParent, dragPlacement, edgeVelocity, hitEdge, GLOBAL_LINK, globalOrderKey, groupOrder, navigationMove } from './group-order.ts'
+import { moveScopeHint, rowParent, dragPlacement, edgeVelocity, hitEdge, GLOBAL_LINK, globalOrderKey, groupOrder, navigationMove } from './group-order.ts'
 import { rootSingleton } from '../../src/core/config/canvas/placement.ts'
 import { playMotion } from './ui/interaction.ts'
 import { signalUnsaved } from './use-groups.ts'
@@ -39,7 +39,9 @@ export function useNavOrdering(root, defaults, canvas?, expand?: (id: string) =>
     const key = globalOrderKey(index.rootId)
     const current = readOrder()
     const rollback = () => {
+      if (!move.preceding) return
       const state = readOrder()
+      if (JSON.stringify(state.items[key] || []) !== JSON.stringify(move.preceding)) return
       commit({ ...state, items: { ...state.items, [key]: current.items[key] || [] } })
     }
     if (move.change && !canvas.move(move.change, rollback)) return
@@ -153,8 +155,8 @@ export function useNavOrdering(root, defaults, canvas?, expand?: (id: string) =>
         if (g.edge === 'inside') announce('')
         g.over = target
         g.edge = edge
-        const valid = !!target && !!g.index.move(g.id, target, edge)
-        setDrag({ scope: g.scope, id: g.id, over: target, valid, edge })
+        const move = target && g.index.move(g.id, target, edge)
+        setDrag({ scope: g.scope, id: g.id, over: target, valid: !!move, edge, hint: moveScopeHint(g.index, move) })
         return
       }
       const row = hit?.closest(

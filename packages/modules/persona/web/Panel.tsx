@@ -13,7 +13,7 @@ import { personaDraftKey, usePersonaEditor } from './usePersonaEditor.ts'
 
 type PersonaCover = { id: string; label: string; tags?: string[]; chars?: number }
 
-function Persona({ st, toast, personaId, navTabs = [], personaBindings = false, go, reload, reloadAccounts: refreshConfig = reload, draft, setDraft }) {
+function Persona({ st, canvas, toast, personaId, navTabs = [], personaBindings = false, go, reload, reloadAccounts: refreshConfig = reload, draft, setDraft }) {
   const {
     list, sel, current, editing, shelfError, refresh, importError, createCard, importInputRef,
     handleImportMarkdown, openCard, switching, chooseDefault, loaded, saving, showDeck, edit,
@@ -40,7 +40,7 @@ function Persona({ st, toast, personaId, navTabs = [], personaBindings = false, 
       </div>
       <div className="ab-persona-view" role="tabpanel" id="ab-personas-view" aria-labelledby={'ab-personas-' + section}>
         {personaBindings ? (
-          <AdapterBindings st={st} navTabs={navTabs} cards={cards} draft={draft} setDraft={setDraft} />
+          <AdapterBindings st={st} canvas={canvas} navTabs={navTabs} cards={cards} draft={draft} setDraft={setDraft} />
         ) : <>
           {importError && <div className="ab-note warn ab-persona-import-msg" role="alert">{importError}</div>}
           <div className="ab-persona-actions ab-persona-files">

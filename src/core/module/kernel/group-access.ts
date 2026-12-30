@@ -49,7 +49,7 @@ function subjectOf(input: any, source: Source) {
 }
 
 export function createGroupAccess(source: Source) {
-  let cached: { state: State; config: unknown; rules: Map<string, Test[]>; errors: Map<string, string> }
+  let cached: { state: State; config: unknown; rules: Map<string, Test[]>; names: Map<Test, string>; errors: Map<string, string> }
   const adapters = (state: State) => source.isAdapter
     ? new Set([...state.placement.values()].filter(row => source.isAdapter!(row.id)).map(row => row.uuid))
     : state.identities
@@ -60,6 +60,7 @@ export function createGroupAccess(source: Source) {
     if (cached?.state === state && cached?.config === config) return cached
     const rules = new Map<string, Test[]>()
     const errors = new Map<string, string>()
+    const names = new Map<Test, string>()
     const master = config.modules?.filter
     if (master?.enabled && !master.removed) {
       const known = adapters(state)
@@ -95,9 +96,10 @@ export function createGroupAccess(source: Source) {
           errors.set(key, String((error as Error).message))
           list.push(() => false)
         }
+        names.set(list.at(-1)!, key)
       }
     }
-    return cached = { state, config, rules, errors }
+    return cached = { state, config, rules, names, errors }
   }
 
   function allows(owner: string | undefined, input: any) {
@@ -126,6 +128,24 @@ export function createGroupAccess(source: Source) {
   }
   return {
     allows,
+    // Read-only single-event preview. It uses the compiled production conditions,
+    // replacing just the filter being edited and retaining its siblings and ancestors.
+    explain(input: any, path?: string[], draft?: { key?: string; rule: unknown }) {
+      const { state, rules, names, errors } = policies()
+      const { subject, key } = subjectOf(input, source)
+      const steps: { key: string; group: string; pass: boolean | null; reason?: string }[] = []
+      if (key && state.blocked.has(key))
+        steps.push({ key, group: '', pass: false, reason: '机器人所在分组已停用' })
+      const groups = new Set(['', ...(key ? state.placement.get(key)?.folders ?? [] : []), ...(path ?? rules.keys())])
+      for (const group of groups) for (const rule of rules.get(group) ?? []) {
+        const name = names.get(rule) || ''
+        if (name && draft?.key === name) continue
+        steps.push({ key: name, group, pass: rule(subject) ?? null, reason: errors.get(name) })
+      }
+      if (draft) steps.push({ key: 'draft', group: path?.at(-1) || '',
+        pass: compileCondition(draft.rule, adapters(state))(subject) ?? null })
+      return steps
+    },
     validate: (rule: unknown) => { compileCondition(rule, adapters(source.state())) },
     filtered: (group: string) => policies().rules.has(group),
     error: (key: string) => policies().errors.get(key),

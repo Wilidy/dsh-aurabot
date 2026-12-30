@@ -454,6 +454,7 @@ export function NavBar({
         </div>
       </footer>
       {runtimeStatus}
+      {sorting.drag?.hint && <div role="status" className="ab-scope-move">{sorting.drag.hint}</div>}
     </nav>
   )
   return (

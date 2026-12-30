@@ -6,6 +6,7 @@ import { VoiceInstance } from '../../../packages/modules/voice/web/Instance.tsx'
 import { ScopedModel } from '../../../packages/modules/llm/web/Panel.tsx'
 import { PersonaChoice } from '../../core/ui/PersonaChoice.tsx'
 import { SubscriptionBoard, type SourceActions } from '../../../packages/modules/subscriptions/web/Panel.tsx'
+import { FilterPreview } from './FilterPreview.tsx'
 import { SchemaRows } from './SchemaRows.tsx'
 import { offlineSetup } from './OfflineSetup.tsx'
 import { MailSetup } from './MailSetup.tsx'
@@ -217,6 +218,9 @@ export function ExtPage({
 }) {
   const m = (st.modules || []).find((x) => x.id === mod)
   if (!m) return <Empty icon="🧩" text="这个模块没在跑了" />
+  const filter = m.id === 'filter' && canvas?.tree?.instances.find(row => row.moduleId === m.id && row.instance === (instance || ''))
+  const preview = (rule) => filter && <FilterPreview tree={canvas.tree} groupId={filter.groupId}
+    instanceId={filter.id} cfg={draft} rule={rule} />
   const settings = {
     ...(m.defaults || {}),
     ...((st.config.ext || {})[m.id] || {}),
@@ -296,6 +300,7 @@ export function ExtPage({
               />
             )}
           />
+          {preview(values.rule)}
           {m.panel && !m.builtin && <ExtPanel
             key={m.id + '@' + instance}
             m={{ ...m, running: runtime?.running, startedAt: runtime?.startedAt }}
@@ -372,6 +377,7 @@ export function ExtPage({
             savedFlags={settings}
             render={field}
           />
+          {preview(draftSettings.rule)}
           {m.id === 'gallery' && (
             <div className="ab-flex" style={{ justifyContent: 'flex-end' }}>
               <Btn
