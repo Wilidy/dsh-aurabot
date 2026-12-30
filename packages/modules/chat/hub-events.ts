@@ -8,6 +8,10 @@ import { targetForAccount } from '../../../src/core/bot/room.ts'
 import { createSubagent } from './subagent/index.ts'
 import { mediaLibrary } from './media/library.ts'
 import { createTasks } from './subagent/tasks.ts'
+import { workControl } from './subagent/work-control.ts'
+import { stopChildJobs } from './subagent/policy.ts'
+import { chatPolicy } from '../../../src/core/module/context/chat-policy.ts'
+import { foregroundChat } from './turn/foreground.ts'
 
 export function createHubEvents({
   botOf, services, scope, dsh, log, getConfig, store, sessionToChat, turnState, bindings,
@@ -89,6 +93,7 @@ export function createHubEvents({
   const rankOf = (target, userId) => participantRank(services?.('session-authority'), target, userId)
   const tasks = createTasks({
     scope, instance, getConfig, botOf, dsh, log, sendFile, buildTools,
+    personaOf: room => map().chats[room]?.personaId || pnow(), memory: hooks?.workMemory, outcome:hooks?.workOutcome,
     collaboration: { sendText, askModel, muted: isMuted, checkSendableFile },
     current: (room, sid, task) => {
       if (links.resettingSessions || !turnGuard.isCurrentSession(room, sid)) return false
@@ -106,6 +111,129 @@ export function createHubEvents({
     },
     rankOf,
   })
+  const controlLifetime = new AbortController()
+  // Controllers are registered once per live engine. A second connection for the
+  // same login can deliver the user's next message before the original one.
+  const pool = hooks?.attention?.controllers || new Set()
+  function candidates(q) {
+    const result: any[] = tasks.controllers(q)
+    for (const [room, token] of turnGuard.busyTurns) {
+      if (
+        !token?.working ||
+        token.review ||
+        token.superseded ||
+        token.blocked ||
+        token.replySenders?.size !== 1 ||
+        !token.replySenders.has(q.user) ||
+        token.login !== q.login ||
+        token.personaId !== q.persona
+      )
+        continue
+      const sid = turnGuard.busySessions.get(room)
+      const agent = sid && mounted.get(sid)?.agent
+      if (!agent) continue
+      const current = () =>
+        !isDisposed() &&
+        botOf()?.selfId === q.login &&
+        turnGuard.busyTurns.get(room) === token &&
+        !token.blocked &&
+        !token.superseded &&
+        turnGuard.isCurrentSession(room, sid) &&
+        token.replySenders?.size === 1 &&
+        token.replySenders.has(q.user) &&
+        !token.revoked?.size
+      result.push({
+        id: 'current-' + sid.slice(-8),
+        session: sid,
+        room,
+        user: q.user,
+        login: token.login,
+        persona: token.personaId,
+        direct: true,
+        phase: '会话工具正在工作',
+        current,
+        stop() {
+          if (!current()) return
+          token.superseded = token.interrupted = token.blocked = token.toolsBlocked = true
+          token.steering = false
+          token.delivery?.abort()
+          stopChildJobs(dsh, sid, log)
+          try {
+            void Promise.resolve(agent.cancel({ kind: 'user' })).catch((e) =>
+              log.warn('会话取消待确认', e?.message),
+            )
+          } catch (e) {
+            log.warn('会话取消待确认', e?.message)
+          }
+        },
+      })
+    }
+    return result
+  }
+  pool.add(candidates)
+  hooks?.attention?.workPanels?.add(tasks.liveWork)
+  function recent(room, mid, persona, login) {
+    const since = Date.now() - 1800000
+    const result = []
+    for (const day of chatLogDays().slice(-2).reverse()) {
+      const rows = chatLogOf(day)
+      for (let i = rows.length - 1; i >= 0; i--) {
+        const row = rows[i]
+        if (
+          row.t < since ||
+          row.chatId !== room ||
+          row.selfId !== login ||
+          row.personaId !== persona ||
+          row.forgottenAt ||
+          row.mid === mid ||
+          !row.text ||
+          !inChatHistory(row, instanceUuid, !instance)
+        )
+          continue
+        result.unshift({
+          at: row.t,
+          speaker: row.who === 'bot' ? '你' : row.uid,
+          text: String(row.text).slice(0, 160),
+        })
+        if (result.length === 8) return result
+      }
+    }
+    return result
+  }
+  const control = workControl({
+    candidates: (q) => [...pool].flatMap((source: any) => source(q)),
+    ask: askModel,
+    log,
+    signal: controlLifetime.signal,
+    model: (q) =>
+      chatPolicy.getStore()?.model || sessions.targetModel({ roomTarget: targetForAccount(q.room, botOf()) }),
+    agreements: (q) => hooks?.workMemory?.()?.workAgreements?.(q.room, q.user, q.persona),
+    recent: (q) =>
+      recent(q.room, q.mid, q.persona, q.login).filter(
+        (row) => row.speaker === q.user || row.speaker === '你',
+      ),
+  })
+  const foreground = foregroundChat({
+    turnGuard,
+    botOf,
+    getConfig,
+    isDisposed,
+    isMuted,
+    store,
+    sessions,
+    hooks,
+    deliver,
+    askModel,
+    mood,
+    log,
+    signal: controlLifetime.signal,
+    recent,
+  })
+  const disposeControl = () => {
+    pool.delete(candidates)
+    hooks?.attention?.workPanels?.delete(tasks.liveWork)
+    controlLifetime.abort()
+  }
   const { onSessionEvent } = createTurnEvents({
     notifyFailure,
     recoverInput,
@@ -157,7 +285,8 @@ export function createHubEvents({
     },
     media: { ...media, faces, stickers, currentMedia },
     conversation: {
-      cancelTask: tasks.cancelText,
+      control,
+      foreground,
       stats,
       logChat,
       recall,
@@ -185,7 +314,15 @@ export function createHubEvents({
   const { subagentFor, runSubagentTurn } = subagent
 
   return {
-    tasks, library, onMessage, subagent, background, directTurns, onSessionEvent, runSubagentTurn,
+    tasks,
+    library,
+    onMessage,
+    subagent,
+    background,
+    directTurns,
+    onSessionEvent,
+    runSubagentTurn,
+    disposeControl,
     subagentFor,
   }
 }

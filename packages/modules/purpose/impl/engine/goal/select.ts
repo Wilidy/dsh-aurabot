@@ -124,7 +124,9 @@ export function minePurposeSeeds({
   )
   for (const m of topics) {
     const text = String(m.text ?? '')
-    if (m.kind === 'memory-follow-up') {
+    if (m.motive && m.kind !== 'memory-follow-up') {
+      add('thought', m.motive, m, 1.7, { emotion: m.scoredEmotion || '' })
+    } else if (m.kind === 'memory-follow-up') {
       add('memory-follow-up', `想顺口问问：${m.meta.question}`, m, FOLLOW_UP_WEIGHT, {
         need: 'care',
         action: 'follow',
@@ -240,10 +242,13 @@ export function selectPurpose({
   now = Date.now(),
   lastMasterAt = 0,
   random = Math.random,
+  weigh = null,
 
   emotions = DEFAULT_EMOTIONS,
 }: SelectPurposeOptions = {}) {
-  const recent = (Array.isArray(history) ? history : []).slice(-10)
+  const recent = (Array.isArray(history) ? history : [])
+    .filter((h) => !weigh || (h?.decision !== 'later' && !['failed', 'delivery-failed'].includes(h?.outcome)))
+    .slice(-10)
   const query = normalizeDrives(drives)
   const hoursSinceMaster = hoursSinceContact(now, lastMasterAt)
   const candidates = []
@@ -297,6 +302,9 @@ export function selectPurpose({
       text,
       source: String(item.source || '').slice(0, 20),
       sourceId: String(item.sourceId || '').slice(0, 80),
+      evidenceId: item.evidenceId || item.sourceId || '',
+      createdAt: item.createdAt || 0,
+      expiresAt: item.expiresAt || 0,
       at: Number(item.at) || 0,
       weight: Math.max(0.1, Number(weight) || 1),
       evidence: clip(item.evidence || '', 120),
@@ -345,6 +353,10 @@ export function selectPurpose({
     if (asks >= 2 && ['share', 'care', 'follow-up'].includes(c.kind)) c.weight *= 1.2
   }
 
+  if (weigh) {
+    const eligible = candidates.filter(weigh)
+    candidates.splice(0, candidates.length, ...eligible)
+  }
   candidates.sort((a, b) => b.weight - a.weight)
 
   const maxCandidates = Math.max(3, Number(config.maxCandidates) || 6)

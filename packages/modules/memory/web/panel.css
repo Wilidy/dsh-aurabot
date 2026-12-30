@@ -3,6 +3,22 @@
 .ab-pm-glimpses small { opacity: .7; }
 .ab-memory-tabs {
   margin-block-end: 12px;
+  container-type: inline-size;
+}
+@container (max-width: 416px) {
+  .ab-memory-tabs .ui-seg {
+    width: 100%;
+    --ui-seg-h: 40px;
+    --ui-seg-px: clamp(2px, 10cqi - 30px * var(--ab-scale, 1), 12px);
+  }
+  .ab-memory-tabs .ui-seg__opt {
+    flex-grow: 1;
+  }
+}
+@container (max-width: 310px) {
+  .ab-memory-tabs .ui-seg .ui-seg__opt {
+    font-size: max(12px, 12.75px * var(--ab-scale, 1));
+  }
 }
 
 .ab-aff-pill {

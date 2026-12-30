@@ -5,17 +5,16 @@ import React from '../../../../client/core/ui/react.ts'
 import { FieldControl } from '../../../../client/openaffectui/ui/FieldControl.tsx'
 import { useState, useEffect, useRef } from '../../../../client/core/ui/react.ts'
 import { MemoryAccounts, usePersonApi } from './person-api.ts'
-import { setPath, timeAgo } from '../../../../client/core/ui/format.ts'
-import {
-  MEMORY_PAGE_SIZE, SOURCE, memoryCapacity, memoryEnded, resizeMemoryCapacity,
-} from '../../../../client/core/memory.ts'
+import { setPath } from '../../../../client/core/ui/format.ts'
+import { memoryCapacity, resizeMemoryCapacity } from '../../../../client/core/memory.ts'
 import { ModOff, modOn } from '../../../../client/core/nav.ts'
-import { Btn, Card, Empty, FieldSaved, Fold, Row, Seg, Select, useField } from '../../../../client/core/ui/ui.ts'
+import { Btn, Card, FieldSaved, Row, Seg, Select, useField } from '../../../../client/core/ui/ui.ts'
 import { BotPersonaMemory, RecallLog } from './People.tsx'
 import { MemoryImport, MemoryInherit } from './MemoryTransfer.tsx'
 import { MemoryRecallSettings } from './MemoryRecallSettings.tsx'
 import { StyleEditor } from './MemoryCards.tsx'
 import { MemoryTuning } from './MemoryTuning.tsx'
+import { LongTerm } from './LongTerm.tsx'
 
 function MemoryTab({ memoryView, setMemoryView, st, draft, setDraft, toast }) {
   const edits = React.useContext(PageEdits)
@@ -25,7 +24,8 @@ function MemoryTab({ memoryView, setMemoryView, st, draft, setDraft, toast }) {
     <Seg tabs={{ label: '记忆子视图', id: 'ab-memory', panel: 'ab-memory-view' }}
       value={view} onChange={async value => { if (!edits || await edits.confirmLeave()) setMemoryView(value) }} options={[
         { value: 'person', label: '人物墙' }, { value: 'chats', label: '群印象' },
-        { value: 'timeline', label: '时间轴' }, { value: 'entries', label: '记忆条目' },
+        { value: 'longTerm', label: '长期记忆' },
+        { value: 'timeline', label: '时间轴' }, { value: 'entries', label: '记忆设置' },
       ]} />
   )
   return (
@@ -34,8 +34,10 @@ function MemoryTab({ memoryView, setMemoryView, st, draft, setDraft, toast }) {
       <div className="ab-flex ab-memory-tabs">{seg}</div>
       <div role="tabpanel" id="ab-memory-view" aria-labelledby={'ab-memory-' + view}>
         <BotPersonaMemory toast={toast} page={view === 'person' ? 'wall' : view}>
-          {view === 'entries' && (
-            <MemoryPage st={st} draft={draft} setDraft={setDraft} toast={toast} />
+          {view === 'longTerm' ? (
+            <LongTerm toast={toast} personas={st.personas} />
+          ) : (
+            view === 'entries' && <MemoryPage st={st} draft={draft} setDraft={setDraft} toast={toast} />
           )}
         </BotPersonaMemory>
       </div>
@@ -74,60 +76,24 @@ function MemoryPage({ st, draft, setDraft, toast }) {
   const accounts = React.useContext(MemoryAccounts)
   const { get, post } = usePersonApi()
   const f = useField(draft, setDraft)
-  const [mem, setMem] = useState(null)
   const [stats, setStats] = useState(null)
-  const [q, setQ] = useState('')
   const [capacityInput, setCapacityInput] = useState(null)
   const capacityBeforeEdit = useRef(null)
   const capacity = memoryCapacity(draft.memory.capacity)
   const capacityTotal = Object.values(capacity).reduce((sum, n) => sum + n, 0)
-  const [adding, setAdding] = useState({ text: '', aboutName: '', importance: 0.6 })
-
-  const [memMore, setMemMore] = useState(false)
-  const [memTotal, setMemTotal] = useState(0)
-
-  const [memLoaded, setMemLoaded] = useState(0)
-  const load = (query?) =>
-    get(
-      '/memories?q=' + encodeURIComponent(query ?? q) + '&limit=' + MEMORY_PAGE_SIZE + '&offset=0',
-    ).then((r) => {
-      const items = r.items || []
-      setMem(items)
-      setStats(r.stats || null)
-      setMemMore(!!r.hasMore)
-      setMemTotal(r.total ?? items.length)
-      setMemLoaded(items.length)
-    })
-  const loadMore = async () => {
-    const r = await get(
-      '/memories?q=' +
-        encodeURIComponent(q) +
-        '&limit=' +
-        MEMORY_PAGE_SIZE +
-        '&offset=' +
-        memLoaded,
-    )
-    if (!r || r.ok === false) return
-    const items = r.items || []
-    setMem((cur) => [...(cur || []), ...items])
-    setMemLoaded((n) => n + items.length)
-    setMemMore(!!r.hasMore)
-    setMemTotal(r.total ?? memTotal)
+  const load = async () => {
+    const result = await get('/memories?statsOnly=1')
+    if (result.ok !== false) setStats(result.stats || null)
   }
   const [styles, setStyles] = useState({})
   const loadIns = () => get('/insights').then((r) => setStyles(r.styles || {}))
   const memOn = modOn(st, 'memory')
   useEffect(() => {
     if (memOn) {
-      load('')
+      load()
       loadIns()
     }
   }, [memOn])
-  useEffect(() => {
-    if (!memOn) return
-    const t = setTimeout(() => load(q), 250)
-    return () => clearTimeout(t)
-  }, [q])
   const last = st.memory && st.memory.lastConsolidate
   if (!memOn) return <ModOff name="记忆" />
   const chatlogRow = (
@@ -157,54 +123,12 @@ function MemoryPage({ st, draft, setDraft, toast }) {
         {items}
       </Card>
     ) : null
-  const records = (
-      <Fold
-        title="翻一翻"
-        icon="🔍"
-        summary={
-          mem === null
-            ? '加载中…'
-            : q
-              ? '搜「' + q + '」· ' + mem.length + ' 条'
-              : '共 ' + memTotal + ' 条' + (memMore ? '（已显示 ' + mem.length + '）' : '')
-        }
-      >
-        <FieldControl
-          className="ab-input wide"
-          placeholder="搜索记忆，例如：白米饭、游戏、约定…"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        {mem === null ? (
-          <Empty icon="⏳" text="加载中…" />
-        ) : mem.length === 0 ? (
-          <Empty icon="📖" text={q ? '没找到相关的记忆' : '还没有记住什么。'} />
-        ) : (
-          <div>
-            <div className="ab-list" style={{ marginTop: 8 }}>
-              {mem.map((m) => (
-                <MemoryRow key={m.id} m={m} onChanged={() => load()} toast={toast} />
-              ))}
-            </div>
-            {memMore ? (
-              <div className="ab-flex" style={{ marginTop: 10, justifyContent: 'center' }}>
-                <Btn small onClick={loadMore}>
-                  {'加载更多（已显示 ' + mem.length + ' / ' + memTotal + '）'}
-                </Btn>
-              </div>
-            ) : null}
-          </div>
-        )}
-      </Fold>
-  )
-  if (accounts.overview) return records
   return (
     <div className="ab-grid">
-      {records}
       <Card
         title="记忆开关与整理"
         right={f.sw('memory.enabled')}
-        desc="长期记忆来自聊天中的主动记录、印象整理、空间日记和手动添加的内容。回复前会按当前话题查找相关记忆。"
+        desc="在「长期记忆」里查看和编辑内容。这里设置如何提炼、整理和召回记忆。"
       >
         <p className="ab-muted ab-small" style={{ marginTop: 0 }}>
           记忆按机器人账号和人格隔离。切换或删除人格不会删除原记录。
@@ -316,48 +240,7 @@ function MemoryPage({ st, draft, setDraft, toast }) {
       </Card>
       <MemoryStyleCard {...{ draft, setDraft, styles, toast, loadIns }} />
       <MemoryRecallSettings f={f} draft={draft} more={more} stats={stats} toast={toast} />
-      <MemoryTuning {...{ more, stats, f, draft, toast, setDraft, post, load, q }} />
-      <Fold title="手动加一条" icon="✍️" summary="你想让她一定记住的事">
-        <div className="ab-flex" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <FieldControl
-            className="ab-input"
-            style={{ flex: '2 1 260px' }}
-            placeholder="要ta记住的事，例如：主人不吃香菜"
-            value={adding.text}
-            onChange={(e) => setAdding({ ...adding, text: e.target.value })}
-          />
-          <FieldControl
-            className="ab-input"
-            style={{ flex: '1 1 120px' }}
-            placeholder="关于谁（可选）"
-            value={adding.aboutName}
-            onChange={(e) => setAdding({ ...adding, aboutName: e.target.value })}
-          />
-          <Select
-            value={adding.importance}
-            width={120}
-            onChange={(v) => setAdding({ ...adding, importance: v })}
-            options={[
-              { value: 0.3, label: '随口一提' },
-              { value: 0.6, label: '比较重要' },
-              { value: 0.9, label: '非常重要' },
-            ]}
-          />
-          <Btn
-            small
-            kind="primary"
-            disabled={!adding.text.trim()}
-            onClick={async () => {
-              const r = await post('/memory/add', adding)
-              toast(r.ok ? '记住了' : r.message)
-              setAdding({ text: '', aboutName: '', importance: 0.6 })
-              load()
-            }}
-          >
-            记住
-          </Btn>
-        </div>
-      </Fold>
+      <MemoryTuning {...{ more, stats, f, draft, toast, setDraft, post, load }} />
       <RecallLog />
       <MemoryImport toast={toast} onDone={() => load()} />
       <MemoryInherit accounts={accounts} toast={toast} onDone={() => load()} />
@@ -365,113 +248,6 @@ function MemoryPage({ st, draft, setDraft, toast }) {
   )
 }
 
-function MemoryRow({
-  m,
-  onChanged,
-  onDeleted = undefined,
-  onEdited = undefined,
-  onRestored = undefined,
-  toast,
-}) {
-  const { post } = usePersonApi()
-  const [edit, setEdit] = useState(false)
-  const [text, setText] = useState(m.text)
-
-  const remove = async () => {
-    const r = await post('/memory/delete', { id: m.id })
-    if (!r.ok) return
-    if (onDeleted) onDeleted(m.id)
-    else onChanged()
-  }
-  const save = async () => {
-    const r = await post('/memory/update', { id: m.id, text })
-    if (!r.ok) {
-      toast(r.message || '没改成', 'err')
-      return
-    }
-    setEdit(false)
-    toast('改好了', 'ok')
-    if (onEdited) onEdited(m.id, text)
-    else onChanged()
-  }
-  const restore = async () => {
-    const r = await post('/memory/restore', { id: m.id })
-    toast(r.ok ? '恢复了' : r.message, r.ok ? 'ok' : 'err')
-    if (!r.ok) return
-    if (onRestored) onRestored(m.id)
-    else onChanged()
-  }
-  if (memoryEnded(m)) {
-    return (
-      <div className="ab-li" style={{ opacity: 0.6 }}>
-        <div className="meta">
-          {m.validityText || timeAgo(m.invalidAt || m.validUntil)}
-          <br />
-          <span className="ab-pill" style={{ padding: '0 6px', fontSize: 11 }}>
-            已过时
-          </span>
-        </div>
-        <div className="body">
-          <s>{(m.aboutName ? '[' + m.aboutName + '] ' : '') + m.text}</s>
-          {m.supersededText ? (
-            <div className="ab-muted ab-small">{'→ 现在是：' + m.supersededText}</div>
-          ) : null}
-        </div>
-        <Btn small kind="ghost" onClick={restore}>
-          恢复
-        </Btn>
-        <Btn small kind="ghost" onClick={remove}>
-          删掉
-        </Btn>
-      </div>
-    )
-  }
-  return (
-    <div className="ab-li">
-      <div className="meta">
-        {timeAgo(m.at)}
-        <br />
-        <span className="ab-pill" style={{ padding: '0 6px', fontSize: 11 }}>
-          {SOURCE[m.source] || '记忆'}
-        </span>
-      </div>
-      {edit ? (
-        <FieldControl
-          className="ab-input wide"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={async (e) => {
-            if (e.key === 'Enter') save()
-            if (e.key === 'Escape') setEdit(false)
-          }}
-        />
-      ) : (
-        <div className="body">
-          {m.aboutName ? <b>{'[' + m.aboutName + '] '}</b> : null}
-          {m.displayText || m.text}
-          {m.validityText ? <div className="ab-muted ab-small">{m.validityText}</div> : null}
-          {Number.isFinite(m.strength) && (
-            <span
-              className="ab-muted ab-small"
-              title="重要度表示基础权重，强度随时间衰减，提及相关内容时会恢复。"
-            >
-              基础重要度 {Math.round((m.importance ?? 0.5) * 100)}% · 当前强度{' '}
-              {Math.round(m.strength * 100)}%
-            </span>
-          )}
-          {m.importance >= 0.8 ? <span title="很重要">{' ★'}</span> : null}
-        </div>
-      )}
-      <Btn small kind="ghost" onClick={() => setEdit(!edit)}>
-        {edit ? '取消' : '改'}
-      </Btn>
-      <Btn small kind="ghost" onClick={remove}>
-        忘掉
-      </Btn>
-    </div>
-  )
-}
-
-export { MemoryTab, MemoryPage, MemoryRow }
+export { MemoryTab, MemoryPage }
 
 export { MemoryImport, INHERIT_OPS, MemoryInherit } from './MemoryTransfer.tsx'

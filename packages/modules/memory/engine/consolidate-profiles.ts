@@ -27,7 +27,10 @@ export function createProfileMaintenance(deps: Record<string, any>, shared: Cons
     for (const [who, items] of by) {
       const soft = items.filter(
         (m) =>
-          !isFactTier(m.tier) && !isPermanentTier(m.tier) && (Number(m.importance) || 0) < 0.85,
+          !m.manualLock &&
+          !isFactTier(m.tier) &&
+          !isPermanentTier(m.tier) &&
+          (Number(m.importance) || 0) < 0.85,
       )
       if (soft.length < 4) continue
       groups++
@@ -61,7 +64,7 @@ export function createProfileMaintenance(deps: Record<string, any>, shared: Cons
 
           const allowed = new Set(soft.map((x) => String(x.id)))
           const members = s.items.filter(
-            (m) => ids.includes(String(m.id)) && allowed.has(String(m.id)) && isCurrent(m),
+            (m) => !m.manualLock && ids.includes(String(m.id)) && allowed.has(String(m.id)) && isCurrent(m),
           )
           if (members.length < 2) continue
           const keep = members.reduce((a, b) =>

@@ -12,6 +12,7 @@ import {
 export const MOOD_BOT_STORAGE_KEY = 'aurabot.mood.selectedBot'
 
 export interface BotMoodSummary {
+  affect?: { energy: number; activation: number; pressure: number; satisfaction: number; nuance?: string }
   value: number
   label: string
   reason: string
@@ -85,7 +86,8 @@ export function writeStoredMoodBotKey(key: string): void {
   } catch {}
 }
 
-function normalizeMoodSummary(raw: any): BotMoodSummary {
+function normalizeMoodSummary(source: any): BotMoodSummary {
+  const raw = source?.affect || source
   const value = Math.max(
     0,
     Math.min(100, Number.isFinite(Number(raw?.value)) ? Math.round(Number(raw.value)) : 60),
@@ -93,11 +95,12 @@ function normalizeMoodSummary(raw: any): BotMoodSummary {
   return {
     value,
     label: String(raw?.label || '平平常常'),
-    reason: String(raw?.reason || ''),
+    reason: String(source?.reason || ''),
+    affect: source?.affect,
     emotions: raw?.emotions && typeof raw.emotions === 'object' ? raw.emotions : {},
     emotionsItems: Array.isArray(raw?.emotionsItems) ? raw.emotionsItems : [],
     emotionTop: raw?.emotionTop || null,
-    emotionsAt: Number(raw?.emotionsAt) || 0,
+    emotionsAt: Number(raw?.emotionsAt ?? raw?.at) || 0,
   }
 }
 

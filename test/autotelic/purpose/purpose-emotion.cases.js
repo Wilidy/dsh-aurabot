@@ -323,7 +323,7 @@ export function registerEmotionTests({ MIN, OWNER, makePurpose, stateFile, makeH
         return '好呀，我也想玩！\n【目的】想一起玩\n【需求】玩\n【状态】完成'
       },
     })
-    const { p } = makePurpose(hub, {
+    const { p, cfg } = makePurpose(hub, {
       memories: [
         { id: 'mm1', text: '主人在玩星穹列车', importance: 0.8 },
         { id: 'mm2', text: '主人喜欢研究各种原理', importance: 0.8 },
@@ -337,7 +337,7 @@ export function registerEmotionTests({ MIN, OWNER, makePurpose, stateFile, makeH
         },
       },
     })
-    const pv = await p.preview()
+    const [pv, parallel] = await Promise.all([p.preview(), p.preview()])
     const scored = hub.turns.find((t) => t.name === 'purpose-score')
     assert.ok(scored, 'preview 也应触发一次打分回合')
     assert.ok(scored.prompt.includes('只输出一个 JSON 数组'), '打分提示词要求 JSON 数组')
@@ -345,6 +345,16 @@ export function registerEmotionTests({ MIN, OWNER, makePurpose, stateFile, makeH
     assert.ok(items.length >= 2, '素材已就位')
     const hit = items.filter((m) => m.scoredEmotion).length
     assert.ok(hit >= 2, `模型判的情绪回写进素材（命中 ${hit}）`)
+    assert.equal(parallel.materials.filter((m) => m.scoredEmotion).length, hit)
+    await p.preview()
+    const calls = () => hub.turns.filter((t) => t.name === 'purpose-score').length
+    assert.equal(calls(), 1, '同一段经历并发预览时只推理一次')
+    cfg.memories[0].text = '今天改玩拼图了'
+    await p.preview()
+    assert.equal(calls(), 2, '修改记忆后重新判断话题')
+    cfg.ext.purpose.scoringModel.model = 'deepseek-reasoner'
+    await p.preview()
+    assert.equal(calls(), 3, '切换打分模型不复用旧结果')
 
     const hub2 = makeHub({
       reply: () => {

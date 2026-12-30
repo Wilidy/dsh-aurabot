@@ -1,4 +1,5 @@
 import { groupView } from '../core/canvas.ts'
+import { isLegacyChat } from '../tabs/system/LegacyChat.tsx'
 import React from '../core/ui/react.ts'
 import { isLocalSandboxPage } from '../core/ui/page-url.ts'
 import { canonicalizeConfig, settingsEqual } from '../core/ui/settings-equal.ts'
@@ -70,13 +71,13 @@ export function createPanelSidebar({
         normDraft.files?.folderEnabled !== normBase.files?.folderEnabled)) return true
     if (id === 'security' && (normDraft.group?.ownerTools !== normBase.group?.ownerTools ||
       !settingsEqual(normDraft.ext?.['outbound-filter'], normBase.ext?.['outbound-filter']))) return true
-    if (id === 'group') {
+    if (pageMod?.kind === 'adapter' && curTab.id === id) {
       const chatFields = ({ group, files, chatRooms, chat, forward, media }: Record<string, any>) => {
         const { ownerTools, ...policy } = group || {}
         const { dirs, folderEnabled, ...fileOptions } = files || {}
         return [policy, fileOptions, chatRooms, chat, forward, media]
       }
-      return !settingsEqual(chatFields(normDraft), chatFields(normBase))
+      if (!settingsEqual(chatFields(normDraft), chatFields(normBase))) return true
     }
     if (id === 'manage') {
       return !settingsEqual(normDraft.commands || {}, normBase.commands || {})
@@ -231,6 +232,7 @@ export function createPanelSidebar({
       />
     )
     const status = () => {
+      if (isLegacyChat(t.id)) return dot('error', '聊天插件已移除，请使用适配器的「对话与回复」。')
       if (changing) return dot('pending', transition.enabled ? '正在启动' : '正在停用')
       if (mod) {
         const item = instance || (!t.instance && mod)

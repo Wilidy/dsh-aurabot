@@ -15,7 +15,11 @@ async function exercise(t, timed) {
   const old = process.env.AURABOT_DATA_DIR
   const root = tempV2Dir(join(tmpdir(), 'aura-task-execution-'))
   process.env.AURABOT_DATA_DIR = root
-  const calls = [], children = [], turns = [], interrupted = []
+  const calls = [],
+    children = [],
+    turns = [],
+    interrupted = [],
+    controls = []
   const goal = '批量处理两项，验收两份回执'
   const name = 'aura-tool-task'
   const fake = createFakeDsh({ brain: async ({ inputText: text, toolNames, callTool }) => {
@@ -28,10 +32,26 @@ async function exercise(t, timed) {
       if (text.includes('今日已签到')) await call({ action: 'accept', id: children.at(-1).id })
     } else if (text.includes('创建签到计划')) {
       await call({ action: 'schedule', goal: '打开页面签到，核实是否显示今日已签到', at: new Date(Date.now() + 1600).toISOString() })
-    } else if (text.includes('长期任务')) await call({ action: 'start', goal })
+    } else if (text.includes('跟你打招呼就停止所有工作'))
+      await call({ action:'agree',goal:'以后只要我跟你打招呼就停止所有工作' })
+    else if (text.includes('长期任务')) await call({ action: 'start', goal })
     else if (text.includes('刚才那个工作我改变主意了，请立即终止')) await call({ action: 'cancel' })
     return '<message>已核对第' + turns.length + '次</message>'
   } })
+  // This harness's default auxiliary response is a sticker caption. Supply
+  // deterministic conversation-model control decisions, including a learned pact.
+  const generate = fake.ctx.llm.stream
+  fake.ctx.llm.stream = async function* (request) {
+    if (!request.system?.includes('本人进行中工作')) return yield* generate.call(this, request)
+    const input = JSON.parse(request.messages.at(-1).content.at(-1).text)
+    controls.push(input)
+    const intent =
+      input.当前发言 === '下午好呀' && !input.已验证约定.length
+        ? { action: 'chat' }
+        : { action: 'stop', ids: [input.任务[0].id] }
+    yield { type: 'text-delta', text: JSON.stringify(intent) }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  }
   fake.ctx.services.subagents = {
     getProvider: () => ({ continuable: true }),
     interrupt(id) { interrupted.push(id) },
@@ -104,7 +124,12 @@ async function exercise(t, timed) {
   assert.equal(children[0].spec.agentPreset, 'aurabot-subagent')
   assert.equal(children[0].guard.allow('write'), true)
   await wait(() => children[0].disposed)
-  for (const stop of ['停停停，不要执行了', '刚才那个工作我改变主意了，请立即终止']) {
+  for (const stop of ['停停停，不要执行了', '刚才那个工作我改变主意了，请立即终止', '下午好呀']) {
+    if (stop === '下午好呀') {
+      await delay(800)
+      await send('以后只要我跟你打招呼就停止所有工作')
+      await wait(() => calls.some((c) => c?.message?.includes('工作约定已保存')))
+    }
     await delay(800)
     const n = children.length
     await send('现在你就开始执行这个长期任务吧，第' + n + '次')
@@ -120,5 +145,9 @@ async function exercise(t, timed) {
     await wait(() => turns.slice(count).some(([text]) => text.includes('已取消')))
     assert.equal(existsSync(join(root, 'second')), false)
   }
-  assert.ok(calls.some(c => c?.message?.includes('已请求中止')))
+  assert.deepEqual(
+    controls.map((c) => c.当前发言),
+    ['停停停，不要执行了', '刚才那个工作我改变主意了，请立即终止', '下午好呀'],
+  )
+  assert.equal(controls.at(-1).已验证约定[0].rule, '以后只要我跟你打招呼就停止所有工作')
 }

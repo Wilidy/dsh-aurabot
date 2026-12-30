@@ -141,6 +141,7 @@ export function createAppPlugins(
       filter,
       dialogue,
       'room-timeline': engines.timeline,
+      'persona-speech': { speak: messaging.attention.speak, think: messaging.attention.think },
       'identity-directory': directory,
       'bot-profiles': botProfiles,
       'log-stream': logger,

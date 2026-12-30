@@ -55,7 +55,7 @@ function Persona({ st, toast, personaId, go, reload, reloadAccounts: refreshConf
         />
       </div>
       {cards.length ? (
-        <Deck large reflection activate={openCard} items={cards} label="人格卡" initial={initial}
+        <Deck large loop reflection activate={openCard} items={cards} label="人格卡" initial={initial}
           renderCard={(card, near) => (
             <span className="ab-persona-cover" data-default={current === card.id || undefined}>
               <b aria-hidden="true">人格</b>

@@ -224,7 +224,7 @@ test('前台 → 主动草稿 → 前台保留同一会话和工具列表', asyn
   const offered = []
   const { hub, fake } = setup(t, {
     brain: async ({ offeredTools }) => {
-      offered.push(offeredTools())
+      offered.push(await offeredTools())
       return '<message>在呢</message>'
     },
   })

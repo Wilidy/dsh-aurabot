@@ -4,12 +4,12 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { normalize } from '../../src/core/config/index.ts'
 import { createModules } from '../../src/core/module/kernel/create.ts'
-import { personaDataDir, seedPersonas } from '../../src/persona/personas.ts'
+import { personaDataDir, seedPersonas, personaScope } from '../../src/persona/personas.ts'
 import { dataDir } from '../../src/core/store/index.ts'
 import * as moodMod from '../../packages/modules/mood/index.ts'
 
 export function registerMoodTests({ withTempDataDir, loadPanelComponents }) {
-  test('旧人格 mood.json 首次迁移为各 bot 独立快照，同人格多 bot 的心情/原因/情绪/历史完全隔离且接口包含离线 bot', async (t) => {
+  test('旧 mood.json 首次迁移后人格共享情绪，各账号分别保留历史与原因，包括离线账号', async (t) => {
     withTempDataDir(t)
     seedPersonas(true)
 
@@ -110,6 +110,7 @@ export function registerMoodTests({ withTempDataDir, loadPanelComponents }) {
 
     mood.nudge(12, '只夸了机器人 A', 'private:u1#qq/bot-a', { platform: 'qq', botId: 'bot-a' })
     mood.feel('excited', { bot: { platform: 'qq', botId: 'bot-a' }, weight: 0.9 })
+    const beforePressure = mood.state({ platform: 'qq', botId: 'bot-a' }).affect.pressure
     mood.nudge(-25, '机器人 B 被冷落了', 'private:u2#qq/bot-b', { platform: 'qq', botId: 'bot-b' })
 
     const botsRes = await mods.handle('/aurabot/api/mood/bots', { method: 'GET', query: {} }, {})
@@ -123,6 +124,10 @@ export function registerMoodTests({ withTempDataDir, loadPanelComponents }) {
     assert.equal(rowA.personaName, '小鲸鱼')
     assert.equal(rowA.history, undefined, '/mood/bots 摘要不夹带完整 history')
     assert.equal(rowB.value, 57)
+    assert.equal(rowA.affect.value, rowB.affect.value)
+    assert.ok(rowA.affect.pressure > beforePressure)
+    assert.ok(!JSON.stringify(rowB.affect).includes('机器人 A'))
+    assert.equal(mood.current({ platform: 'qq', botId: 'bot-a' }), rowB.affect.value)
     assert.equal(rowB.reason, '机器人 B 被冷落了')
     assert.equal(rowB.status, 'offline')
 
@@ -147,6 +152,18 @@ export function registerMoodTests({ withTempDataDir, loadPanelComponents }) {
     assert.equal(mood.state({ platform: 'qq', botId: 'adapter-onebot@other' }).value, 82)
     assert.ok(!histA.history.some((h) => h.reason === '机器人 B 被冷落了'))
     assert.ok(!histB.history.some((h) => h.reason === '只夸了机器人 A'))
+    const account = { platform: 'qq', botId: 'bot-a' }
+    const first = mood.current(account)
+    personaScope.run('another-persona', () => {
+      const second = mood.state(account)
+      assert.equal(second.affect.value, 60)
+      assert.equal(second.reason, '')
+      assert.equal(second.history.length, 0)
+      mood.nudge(4, '另一个人格的经历', 'private:u1#qq/bot-a', account)
+      assert.equal(mood.current(account), 64)
+    })
+    assert.equal(mood.current(account), first)
+    assert.equal(mood.state(account).reason, '只夸了机器人 A')
   })
 
   test('概览页与心情页共用 bot 心情数据源：账号与心情合并、操作与禁用逻辑、心情隔离与同人格提示', async () => {
@@ -386,7 +403,7 @@ export function registerMoodTests({ withTempDataDir, loadPanelComponents }) {
     const moodTextA = text(moodTree)
     assert.match(moodTextA, /当前机器人：大肥鱼A/)
     assert.match(moodTextA, /当前人格：大肥鱼/)
-    assert.match(moodTextA, /人格相同，但心情数据独立/)
+    assert.match(moodTextA, /心情随人格共享，原因和历史仅在各自账号保留/)
     assert.match(moodTextA, /88 \/ 100/, '心情页与概览页对 bot-a 显示一致')
     assert.match(moodTextA, /A 被夸可爱/)
     assert.match(moodTextA, /兴奋/)
@@ -403,7 +420,7 @@ export function registerMoodTests({ withTempDataDir, loadPanelComponents }) {
     const moodTextB = text(moodTree)
     assert.match(moodTextB, /当前机器人：大肥鱼B/)
     assert.match(moodTextB, /当前人格：大肥鱼/)
-    assert.match(moodTextB, /人格相同，但心情数据独立/)
+    assert.match(moodTextB, /心情随人格共享，原因和历史仅在各自账号保留/)
     assert.match(moodTextB, /41 \/ 100/, '心情页与概览页对 bot-b 显示一致')
     assert.match(moodTextB, /有点低落/)
     assert.match(moodTextB, /B 没人理/)
@@ -415,6 +432,6 @@ export function registerMoodTests({ withTempDataDir, loadPanelComponents }) {
     moodTree = render('Mood', moodProps, { clear: false })
     assert.match(text(moodTree), /当前机器人：离线小鱼/)
     assert.match(text(moodTree), /当前人格：小绘精灵/)
-    assert.doesNotMatch(text(moodTree), /人格相同，但心情数据独立/)
+    assert.doesNotMatch(text(moodTree), /心情随人格共享/)
   })
 }

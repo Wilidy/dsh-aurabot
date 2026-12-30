@@ -92,6 +92,8 @@ export interface SavePersonaPersonOptions {
 }
 
 export interface SaveChatOptions {
+  affinity?: number
+  shareTopics?: boolean
   vibe?: string
   topics?: string
   impression?: string

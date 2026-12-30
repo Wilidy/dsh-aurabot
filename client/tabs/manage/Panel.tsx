@@ -25,7 +25,7 @@ function Manage(props) {
       </div>
       <div id="ab-manage-panel" role="tabpanel" aria-labelledby={'ab-manage-' + view}>
         <CommandList visible={view === 'commands'} st={props.st} go={props.go} onSelectCommand={props.onSelectCommand} />
-        <ManageTools visible={view === 'tools'} mods={props.st.modules || []} go={props.go} st={props.st} />
+        <ManageTools initialFull={props.initialFullTools} visible={view === 'tools'} mods={props.st.modules || []} go={props.go} st={props.st} />
         {view === 'renderers' && <ManageRenderers mods={props.st.modules || []} go={props.go} st={props.st} reload={props.reload} />}
       </div>
     </div>
@@ -94,19 +94,73 @@ export function ManageRenderers({ mods, st, go, reload }) {
 
 const overviewToolLimit = 5
 
-export function ManageTools({ mods, st, go, visible = true, origin = 'manage' }) {
-  const [data, setData] = useState(null)
+function ToolBrief({ item, children }) {
+  const summary = item.description || item.plugin
+  return (
+    <details className="ab-tool-brief">
+      <summary>
+        {children}
+        <span title={summary}>{summary}</span>
+      </summary>
+      <small className="ab-muted">
+        {item.names ? '插件 ID · ' + item.instance : '来源 · ' + item.plugin}
+      </small>
+    </details>
+  )
+}
+
+function ModelTools({ model, query }) {
+  const matches = (item) => [item.name, item.instance, item.plugin, item.description, ...(item.names || [])]
+    .some(value => value?.toLowerCase().includes(query))
+  const resident = model.resident.filter(matches)
+  const groups = model.groups.filter(matches)
+  if (!resident.length && !groups.length)
+    return <p className="ab-muted">{query ? '没有匹配的工具。' : model.offline ? '暂无在线账号，可切换完整列表查看已注册的工具。' : '当前没有插件向 AI 提供工具。'}</p>
+  return (
+    <div className="ab-tool-preview">
+      <p className="ab-muted ab-small">{model.offline
+        ? '离线预览。依赖登录账号的工具可在完整列表中查看。'
+        : '按主人权限汇总在线账号的新会话。实际可用项随权限、会话和任务变化。'}</p>
+      {resident.length > 0 && <section>
+        <h3>常驻工具 <span className="ab-muted">{resident.length}</span></h3>
+        {resident.map(item => (
+          <ToolBrief item={item} key={item.instance + '/' + item.name}>
+            <code title={item.plugin}>{item.name}</code>
+          </ToolBrief>
+        ))}
+      </section>}
+      {groups.length > 0 && <section>
+        <h3>按需工具 <span className="ab-muted">{groups.length} 组</span></h3>
+        {groups.map(item => (
+          <ToolBrief item={item} key={item.instance}>
+            <strong title={item.instance}>{item.plugin}{item.instance.includes('@') && ' · ' + item.instance.slice(item.instance.lastIndexOf('@') + 1)}</strong>
+          </ToolBrief>
+        ))}
+      </section>}
+    </div>
+  )
+}
+
+export function ManageTools({ mods, st, go, visible = true, origin = 'manage', initialFull = false }) {
+  const [full, setFull] = useState(initialFull)
+  const view = full || origin !== 'manage' ? 'complete' : 'model'
+  const [cache, setCache] = useState({} as Record<string, any>)
   const [search, setSearch] = useState('')
   const [refresh, setRefresh] = useState(0)
-  const version = JSON.stringify(
+  const revision = JSON.stringify([
+    refresh, st?.config?.separateTasks, st?.config?.ownerLevel,
+    st?.connections?.map(bot => [bot.platform, bot.id, bot.selfId, bot.status]),
     mods.map((m) => [
       m.id,
       m.enabled,
+      m.running,
       m.tools,
       m.version,
       m.instances?.map((i) => [i.id, i.enabled, i.tools]),
     ]),
-  )
+  ])
+  const cached = cache[view]
+  const data = cached?.data
   const query = search.trim().toLowerCase()
   const catalog = data?.tools || []
   const tools = catalog.filter((t) =>
@@ -116,31 +170,32 @@ export function ManageTools({ mods, st, go, visible = true, origin = 'manage' })
   )
   const preview = origin === 'overview' && catalog.length > overviewToolLimit
   useEffect(() => {
-    let active = true
-    get('/modules/tool-catalog')
-      .then((result) => {
-        if (active) setData(result)
+    if (!visible || cached?.revision === revision) return
+    const request = new AbortController()
+    get('/modules/tool-catalog' + (view === 'model' ? '?view=model' : ''), request.signal)
+      .then(result => {
+        if (request.signal.aborted) return
+        setCache(prev => ({ ...prev, [view]: { revision, data: result } }))
       })
-      .catch(() => {
-        if (active) setData({ ok: false, message: '工具列表读取失败，请重新打开此标签页。' })
-      })
-    return () => {
-      active = false
-    }
-  }, [version, refresh])
+    return () => request.abort()
+  }, [view, revision, visible, cached])
   if (!visible) return null
-  if (!data) return <LoadSkeleton layout="cards" label="正在读取工具" />
   return (
     <Card
       title="AI 工具"
       right={
-        <Btn small onClick={() => setRefresh((v) => v + 1)}>
-          刷新
-        </Btn>
+        <div className="ab-flex ab-tool-actions">
+          {origin === 'manage' && (
+            <Btn small onClick={() => setFull(value => !value)}>
+              {full ? '切换概览' : '切换完整列表'}
+            </Btn>
+          )}
+          <Btn small onClick={() => setRefresh((v) => v + 1)}>刷新</Btn>
+        </div>
       }
     >
       <style>{styles}</style>
-      {data?.tools?.length > 0 && (
+      {(data?.model || data?.tools?.length > 0 || search) && (
         <FieldControl
           className="ab-input ab-tool-search"
           type="search"
@@ -150,8 +205,12 @@ export function ManageTools({ mods, st, go, visible = true, origin = 'manage' })
           onChange={(e) => setSearch(e.target.value)}
         />
       )}
-      {data.ok === false ? (
+      {!data ? (
+        <LoadSkeleton layout="cards" label="正在读取工具" />
+      ) : data.ok === false ? (
         <p role="alert">{data.message}</p>
+      ) : data.model ? (
+        <ModelTools model={data.model} query={query} />
       ) : !data.tools?.length ? (
         <p className="ab-muted">当前没有插件向 AI 提供工具。</p>
       ) : !tools.length ? (
@@ -169,7 +228,7 @@ export function ManageTools({ mods, st, go, visible = true, origin = 'manage' })
               <small className="ab-muted">{'所属插件 · ' + tool.plugin}</small>
               <ToolParameters title="输入参数" schema={tool.input} />
               <ToolParameters title="输出参数" schema={tool.output} />
-              <Btn
+              {!tool.readOnly && <Btn
                 small
                 onClick={() =>
                   go(
@@ -184,15 +243,15 @@ export function ManageTools({ mods, st, go, visible = true, origin = 'manage' })
                 }
               >
                 打开插件设置
-              </Btn>
+              </Btn>}
             </details>
-            <Btn
+            {!tool.readOnly && <Btn
               small
               title={'调试 ' + tool.name}
               onClick={() => go('tool-debug:' + origin + ':' + tool.instance + ':' + tool.name)}
             >
               调试
-            </Btn>
+            </Btn>}
           </div>
         ))
       )}

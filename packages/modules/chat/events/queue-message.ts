@@ -3,9 +3,25 @@ import { creationNotice, featureDecision } from '../../../../src/core/config/per
 import { type ContentBlock } from '../context/context.ts'
 import { promptQuote, textElements } from '../format/prompt-message.ts'
 import { voicePreference } from '../../../../src/chat/reply/index.ts'
+import { isOwner } from '../../../../src/chat/policy/rules/access.ts'
+import type { Element } from '../../../../src/types/core/element.ts'
+import { isSticker, type ParsedMessage } from './parse.ts'
 
 export const directDrawingRequest =
   /^(?:请|麻烦)?(?:帮我|给我|替我)?(?:画一?[张只个幅]|生成一张.{0,40}(?:图|照片)|(?:画图|绘图|生图|改图|生成图片|生成图像)(?:$|[吧呀啊，,：:！!\s]))/
+
+// Sticker alt text is already present in msg.text. Only the original elements
+// distinguish a standalone reaction from a caption, forward or ordinary image.
+function privateTopic(msg: ParsedMessage, elements: Element[]) {
+  if (msg.forwardCaption !== undefined) return
+  if (msg.replyId) return msg.replyId !== '0' ? 'quote' : undefined
+  if (msg.text && elements.every(el => el.type === 'text' || el.type === 'br')) return 'text'
+  if (
+    msg.stickers.length &&
+    elements.every(el => isSticker(el) || el.type === 'br' ||
+      (el.type === 'text' && !String(el.attrs.content ?? '').trim()))
+  ) return 'sticker'
+}
 
 export async function queueIncomingMessage({
   msg, maybeReact, cfg, groupEntry, transcribe, isDisposed, wasCleared, senderAuthority,
@@ -121,7 +137,7 @@ export async function queueIncomingMessage({
     owner: admin,
   })
 
-  enqueue(
+  const submit = () => enqueue(
     {
       chatId: msg.chatId,
       kind: msg.kind,
@@ -148,7 +164,32 @@ export async function queueIncomingMessage({
       forwardCaption: msg.forwardCaption,
       groupEntry,
       privateMessage,
+      privateTopic:
+        privateMessage && !poke && !session.replyTo && !quoteDeleted && (admin || isOwner(cfg, msg.userId, msg))
+          ? privateTopic(msg, session.elements || [])
+          : undefined,
       turnNotes,
     },
   )
+  if (
+    !poke &&
+    !session.replyTo &&
+    !msg.replyId &&
+    !msg.media.length &&
+    !msg.files.length &&
+    !msg.records.length &&
+    msg.forwardCaption === undefined &&
+    conversation?.foreground?.({
+      msg,
+      groupEntry,
+      mode,
+      text,
+      authority: senderAuthority,
+      guildId: session.guildId,
+      valid: () => !wasCleared(),
+      enqueue: submit,
+    })
+  )
+    return
+  submit()
 }

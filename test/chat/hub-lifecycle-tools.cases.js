@@ -8,8 +8,51 @@ import { createFakeDsh } from '../helpers/fake-dsh.js'
 import { saveConfig } from '../../src/core/config/index.ts'
 import { OneBotError } from '../../packages/adapters/qq/onebot-v11/src/client.ts'
 import { cleanupDir } from '../helpers/cleanup.js'
+import { stickerTools } from '../../packages/modules/stickers/tools.ts'
+import { createStickerStore } from '../../packages/modules/stickers/store.ts'
 
 export function registerToolsTests({ root, BOT, OWNER, apply, image, OTHER, setup, ownerChat, deferred, createHub, config, CHAT, settle, png, event }) {
+  test('#829 OneBot 私聊混发普通图片和表情，工具按真实会话轮次限额', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    let build
+    const received = []
+    const cfg = config({
+      stickers: { autoPickImages: true, collect: false, caption: false },
+      chat: { inputWait: { mode: 'off' } },
+    })
+    const { hub, fake } = setup(t, {
+      cfg,
+      buildTools: where => build(where),
+      brain: async ({ callTool }) => {
+        const pick = image_no => callTool('aura-tool-save_sticker', { image_no, auto_pick: true, square: false })
+        if (!received.length) received.push(await pick(2))
+        received.push(await pick(1))
+        return '<message>收到</message>'
+      },
+    })
+    const directory = mkdtempSync(join(root, 'picture-'))
+    const store = createStickerStore({ directory, dsh: {}, getConfig: () => cfg, log: console })
+    t.after(() => { store.dispose(); cleanupDir(directory) })
+    stickerTools({
+      root: { config: cfg }, chat: hub, bots: { get: hub.bot }, turnFromOwner: hub.turnSendersAllOwner,
+      services: { get: () => ({ level: () => 5 }) }, tool: builder => { build = builder },
+    }, { live: () => true, pick: hub.bot, source: () => undefined, of: () => store })
+    const ordinary = n => ({ type: 'image', data: { ...image(n).data, sub_type: 0 } })
+    const send = async (id, parts) => {
+      await hub.onMessage({ ...event('看图', parts), message_id: id })
+      t.mock.timers.tick(15001)
+      for (let i = 0; i < 20 && fake.turns.length < id; i++) await settle()
+      assert.equal(fake.turns.length, id, fake.logs.slice(-3).join('\n'))
+      await settle()
+    }
+    await send(1, [ordinary(1), image(2), ordinary(3)])
+    assert.equal(received[0]?.ok, true, JSON.stringify(received))
+    assert.match(received[1].message, /每轮/)
+    await send(2, [])
+    assert.equal(received[2]?.ok, true, JSON.stringify(received))
+    assert.deepEqual(store.library().items.map(item => store.picture(item.md5).bytes), [png(1), png(3)])
+  })
+
   test(
     '同一会话连续重载两轮：5 级主人仍能在群里改名单和收藏表情，普通成员不能改名单',
     { timeout: 180000 },

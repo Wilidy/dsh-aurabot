@@ -226,15 +226,19 @@ export function registerPermissionsTests({ setup, tick, room, success, owner, sc
   test('同群其他人、不同会话、歧义取消及迟到成功不能误改终态', async t => {
     const s = setup(t)
     const id = await s.start()
-    assert.equal(s.tasks.cancelText(room, 'other', '算了吧，不做了'), undefined)
-    assert.equal(s.tasks.cancelText(room + '2', owner, '算了吧，不做了'), undefined)
+    s.ctx.user = 'other'
+    assert.equal((await s.run('cancel')).ok, false)
+    s.ctx.user = owner
+    s.ctx.room = room + '2'
+    assert.equal((await s.run('cancel')).ok, false)
+    s.ctx.room = room
     const second = await s.start()
-    assert.equal(s.tasks.cancelText(room, owner, '算了吧 不做了'), 'clarify')
+    assert.match((await s.run('cancel')).message, /多个任务/)
     s.ctx.user = 'other'
     assert.equal((await s.run('cancel', { id })).ok, false)
     s.ctx.user = owner
     assert.ok((await s.run('cancel', { id })).ok)
-    assert.equal(s.tasks.cancelText(room, owner, '算了吧 不做了'), 'cancelled')
+    assert.equal((await s.run('cancel')).ok, true)
     s.calls[0].result.resolve(success)
     await tick(t, 100)
     await tick(t, 2000)
@@ -244,13 +248,13 @@ export function registerPermissionsTests({ setup, tick, room, success, owner, sc
     assert.equal(s.calls[0].disposed, 1)
   })
 
-  test('指定编号只取消该项，陌生编号和引用短语不影响唯一剩余任务', async t => {
+  test('指定编号只取消该项，失效和陌生编号不影响唯一剩余任务', async (t) => {
     const s = setup(t)
     const a = await s.start()
     const b = await s.start()
-    assert.equal(s.tasks.cancelText(room, owner, '取消任务 ' + b), 'cancelled')
-    assert.equal(s.tasks.cancelText(room, owner, '取消任务 ' + b), undefined)
-    assert.equal(s.tasks.cancelText(room, owner, '他说不做了'), undefined)
+    assert.equal((await s.run('cancel', { id: b })).ok, true)
+    assert.equal((await s.run('cancel', { id: b })).ok, false)
+    assert.equal((await s.run('cancel', { id: 'other' })).ok, false)
     assert.equal(s.tasks.review(b).state, 'cancelled')
     assert.equal(s.tasks.review(a).state, 'running')
   })
@@ -407,7 +411,7 @@ export function registerPermissionsTests({ setup, tick, room, success, owner, sc
     const tool = registered.get('aura-tool-batch_probe')
     assert.deepEqual(tool.required ?? tool.parameters.required, ['count'])
     assert.equal((await tool.execute({ count: 100 })).count, 100)
-    assert.equal(s.tasks.cancelText(room, 'staff', '停停停，不要执行了'), 'cancelled')
+    assert.equal((await s.run('cancel')).ok, true)
     assert.equal((await tool.execute({ count: 200 })).ok, false)
     assert.equal(operations, 1)
   })

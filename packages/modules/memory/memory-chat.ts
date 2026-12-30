@@ -1,7 +1,7 @@
 import { receivesGroupMemory, privacyScope } from '../../../src/chat/memory-sharing.ts'
 import { acceptsInbound } from '../../../src/chat/inbound/filter/global-access.ts'
 import { isOwnerRoom, isSandboxBot, isSandboxRoom } from '../../../src/core/config/owners.ts'
-import { roomKey, roomOf, userOf } from '../../../src/core/bot/room.ts'
+import { isSharedRoom, roomKey, roomOf, userOf } from '../../../src/core/bot/room.ts'
 import { parseBotKey, resolveBotRef } from '../../../src/core/bot/ref.ts'
 import { parseAffinityTags } from '../../../src/chat/reply/format/affinity-tag.ts'
 import {
@@ -87,9 +87,23 @@ export function registerGroupMemory(ctx, { memoryConfig, news, activity, storeFo
   })
 }
 
-export function registerMemoryChat(ctx, {
-  handleCommand, memoryConfig, storeFor, partition, hub, supervisor, news, activity, memory, activeStores,
-}) {
+export function registerMemoryChat(
+  ctx,
+  {
+    handleCommand,
+    memoryConfig,
+    storeFor,
+    partition,
+    hub,
+    supervisor,
+    news,
+    activity,
+    memory,
+    activeStores,
+    experience,
+    learn = undefined,
+  },
+) {
   const privateChat = ctx.private()
   const handledRequests = new WeakSet<object>()
   const writeRequest = (session, text, explicit = false) =>
@@ -162,6 +176,15 @@ export function registerMemoryChat(ctx, {
   })
   ctx.on('activity', async a => {
     const source = a?.impressionSource
+    if (
+      source?.selfId &&
+      source.persona &&
+      source.speakers?.length &&
+      a.kind === 'out' &&
+      a.userText &&
+      a.reply
+    )
+      await learn?.(a.chatId, source, a.userText, a.reply)
     if (!source || a.kind !== 'out' || !a.rawReply?.includes('<glimpse') || ctx.root.config.debug) return
     const room = roomOf(a.chatId)
     if (!room || room.kind === 'private' || !source.selfId ||
@@ -224,13 +247,19 @@ export function registerMemoryChat(ctx, {
     const persona = (hub.available && hub.personaOf(info.sessionId)) || personaNow(ctx.root.config)
     const self = account.selfId
     const before = privacyScope(ctx.root.config)
-    const hint = await supervisor.recall(info.chat.chatId, account.selfId, persona, info.queryText)
+    const [hint, work] = await Promise.all([
+      supervisor.recall(info.chat.chatId, self, persona, info.queryText),
+      experience?.recall(info.chat.chatId, self, persona).catch((e) => {
+        ctx.logger.warn('工作经历暂不可用', e?.message)
+      }),
+    ])
     if (before !== privacyScope(ctx.root.config) || account.selfId !== self) return content
     const recent = news(info.chat.chatId, self, persona)
     if (recent) ctx.prompt.append(info.chat.chatId, recent)
     const brief = activity.brief(info.chat.chatId, self, persona)
     if (brief) ctx.prompt.append(info.chat.chatId, brief)
     if (hint) ctx.prompt.append(info.chat.chatId, hint)
+    if (work) ctx.prompt.append(info.chat.chatId, work)
     return content
   })
   ctx.setInterval(() => memory.tick(), 60_000, '维护记忆索引与流水')
@@ -259,6 +288,7 @@ export function registerMemoryChat(ctx, {
     const botMemory = storeFor(chat)
     const current = chat.chatId
     const dest = roomOf(current)
+    const shared = isSharedRoom(current)
     const login = dest && ctx.bots?.get?.(dest.botId, dest.platform)?.selfId
     const identity = (hub.available && hub.personaOf(sessionId)) || personaNow(ctx.root.config)
     const senders = () => (hub.available ? hub.turnSenders(sessionId) : [])
@@ -282,17 +312,23 @@ export function registerMemoryChat(ctx, {
         required: ['who'],
         execute: async ({ who }) => botMemory.lookupPerson(chat, who, senders()),
       }),
-      ...(chat.kind === 'group' || isOwnerRoom(ctx.root.config, chat.chatId)
+      ...(shared || isOwnerRoom(ctx.root.config, chat.chatId)
         ? [
             defineTool({
               name: 'chat_impression',
-              summary: '查看群印象、短期话题和新朋友',
-              description:
-                chat.kind === 'group'
-                  ? '想一想你对这个群的印象：气氛、常聊什么、怎么相处。'
-                  : '查你对某个群的印象。group 写群号或群名，不写就列出有印象的群。',
-              properties: chat.kind === 'group' ? {} : { group: str('群号或群名，可选') },
-              execute: async ({ group }) => botMemory.lookupChat(chat, group ? String(group) : ''),
+              summary: '查看群印象、短期话题、新朋友和自己的工作经历',
+              description: shared
+                ? '想一想你对这个群的印象。work 为 true 时改查自己的工作经历和进度。'
+                : '查群印象。group 写群号或群名。work 为 true 时改查自己的工作经历和进度。',
+              properties: {
+                work: { type: 'boolean', description: '查自己的工作时间线' },
+                ...(shared ? {} : { group: str('群号或群名，可选') }),
+              },
+              execute: async ({ group, work }) => {
+                if (!work) return botMemory.lookupChat(chat, group ? String(group) : '')
+                const result = await experience?.recall(current, login, identity, true)
+                return { ok: !!result, message: result || '没有可用的工作经历' }
+              },
             }),
           ]
         : []),
@@ -358,7 +394,7 @@ export function registerMemoryChat(ctx, {
           const owner = isOwnerRoom(ctx.root.config, chat.chatId)
           const speakers = owner
             ? []
-            : chat.kind === 'group'
+            : shared
               ? hub.available
                 ? hub.turnSenders(sessionId)
                 : []
@@ -366,7 +402,7 @@ export function registerMemoryChat(ctx, {
                 ? [String(chat.userId)]
                 : []
           const onlyAbout = owner ? undefined : speakers
-          const about = owner ? chat.userId : chat.kind === 'group' ? speakers : chat.userId
+          const about = owner ? chat.userId : shared ? speakers : chat.userId
           const window = period ? parsePeriod(period) : null
           if (period && !window)
             return {
@@ -379,7 +415,7 @@ export function registerMemoryChat(ctx, {
             onlyAbout,
             requireAbout: !owner,
             includeGroup: owner,
-            groupChatId: chat.kind === 'group' ? current : '',
+            groupChatId: shared ? current : '',
             limit: 8,
             where: current + '（翻记忆）',
             vectorHits,

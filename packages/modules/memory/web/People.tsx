@@ -13,23 +13,63 @@ import { PersonaDetail } from './PersonaDetail.tsx'
 function BotPersonaMemory({ toast, children = null, page = 'wall' }) {
   const edits = React.useContext(PageEdits)
   const [bots, setBots] = useState([])
-  const [key, setKey] = useState('')
+  const [selected, setKey] = useState(null as string | null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [version, retry] = useState(0)
   useEffect(() => {
+    let current = true
+    setLoading(true)
     get('/memory/bots').then((r) => {
-      if (r.ok) setBots(r.bots)
+      if (!current) return
+      if (r.ok && Array.isArray(r.bots)) {
+        setBots(r.bots)
+        setError('')
+      } else setError(r.message || '没有读到机器人档案')
+      setLoading(false)
     })
-  }, [])
-  const visible = key ? bots.filter(b => b.key === key) : bots
+    return () => {
+      current = false
+    }
+  }, [version])
+  // A temporary unscoped sheet can lose edits or target the wrong login
+  // when account discovery finishes. Resolve it before mounting any editors.
+  const settings = page === 'entries'
+  const scoped = settings || page === 'longTerm'
+  const title = settings ? '记忆设置' : '长期记忆'
+  if (scoped) {
+    if (loading)
+      return (
+        <Card title={title}>
+          <Empty text="正在读取机器人档案…" />
+        </Card>
+      )
+    if (error)
+      return (
+        <Card title={title}>
+          <div className="ab-flex" role="alert">
+            {error}
+            <Btn small onClick={() => retry((n) => n + 1)}>
+              重试
+            </Btn>
+          </div>
+        </Card>
+      )
+  }
+  const defaultKey = scoped ? (bots.find((bot) => bot.isDefault) || bots[0])?.key || '' : ''
+  const key = selected == null || (settings && !selected) || (selected && !bots.some(b => b.key === selected))
+    ? defaultKey : selected
+  const visible = key ? bots.filter((b) => b.key === key) : bots
   return (
     <>
-      {bots.length > 0 && (
+      {bots.length > 0 && (!scoped || bots.length > 1) && (
         <Card>
-          <Row label="查看机器人档案" hint={!key && bots.length > 1 && page === 'entries' ? '选择具体机器人可新增、导入和整理记忆。' : undefined}>
+          <Row label={scoped ? "机器人账号" : "查看机器人档案"}>
             <Select
               value={key}
               onChange={async value => { if (!edits || await edits.confirmLeave()) setKey(value) }}
               options={[
-                { value: '', label: '全部机器人' },
+                ...(settings ? [] : [{ value: '', label: '全部机器人' }]),
                 ...bots.map((b) => ({ value: b.key, label: b.platform + ' · ' + b.botId })),
               ]}
             />

@@ -170,7 +170,8 @@ export function parsePurposeMemo(text) {
   const kind = kindMap[kindText] || (kindText ? 'share' : '')
   const need =
     needMap[String(needText).trim().slice(0, 2)] || needMap[String(needText).trim()] || ''
-  const statusFinal = /跳过/.test(statusText)
+  const decision = /^(稍后|放弃|等待|记录|工作|跳过)/.exec(statusText)?.[1]
+  const statusFinal = decision
     ? '跳过'
     : /待续/.test(statusText)
       ? '待续'
@@ -186,6 +187,7 @@ export function parsePurposeMemo(text) {
     action: actionMap[kind] || '',
     emotionText: clip(emotionTextRaw, 30),
     status: statusFinal || '完成',
+    ...(decision && { decision }),
     followUp: followUpText === '无' ? '' : clip(followUpText, 120),
 
     feelings,

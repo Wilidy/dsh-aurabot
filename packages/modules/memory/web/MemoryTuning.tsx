@@ -2,7 +2,7 @@ import React from '../../../../client/core/ui/react.ts'
 import { setPath } from '../../../../client/core/ui/format.ts'
 import { Btn, Fold, Row } from '../../../../client/core/ui/ui.ts'
 
-export function MemoryTuning({ more, stats, f, draft, toast, setDraft, post, load, q }) {
+export function MemoryTuning({ more, stats, f, draft, toast, setDraft, post, load }) {
   return more('高级调优', [
     <Fold
       key="vec"
@@ -118,7 +118,7 @@ export function MemoryTuning({ more, stats, f, draft, toast, setDraft, post, loa
                 onClick={async () => {
                   const r = await post('/memory/vector/test', { text: '今天想吃白米饭' })
                   toast(r.ok ? `向量正常：${r.dims} 维，用时 ${r.ms}ms` : r.message)
-                  await load(q)
+                  await load()
                 }}
               >
                 测试
@@ -130,7 +130,7 @@ export function MemoryTuning({ more, stats, f, draft, toast, setDraft, post, loa
                   toast('正在按已保存的设置重建，条数多会分批…')
                   const r = await post('/memory/vector/rebuild', {})
                   toast(r.message)
-                  setTimeout(() => load(q), 1500)
+                  setTimeout(() => load(), 1500)
                 }}
               >
                 重建索引

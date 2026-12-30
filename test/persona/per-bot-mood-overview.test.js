@@ -51,6 +51,7 @@ function makeMockReact() {
       if (!(i in refs)) refs[i] = { current: init }
       return refs[i]
     },
+    useId: () => 'per-bot-id-' + stateIdx++,
     useLayoutEffect() {},
     useEffect(fn, deps) {
       effects.push({ fn, deps })

@@ -4,11 +4,7 @@ import { hoverRowEvents, placeRowLight } from './ui/panel-motion.ts'
 import { GroupPicker, InstanceList } from './GroupPicker.tsx'
 import { GLOBAL_LINK } from './group-order.ts'
 import { type ReactNode } from 'react'
-import { icon as overviewIcon } from '../../packages/app/client.ts'
-import { icon as databaseIcon } from '../../packages/modules/database/client.ts'
-import { icon as chatIcon } from '../../packages/modules/chat/client.ts'
-import { settingsIcon } from '../../packages/app/client.ts'
-import { icon as logIcon } from '../../packages/modules/logger/client.ts'
+import { configIcons, pageIcons } from './ui/config-icons.ts'
 import { navigationBrand } from '../tabs/system/theme-state.ts'
 import { BrandMark } from './ui/brand-mark.ts'
 import { navSections, readFolded, saveFolded, sectionForTab } from './nav-sections.ts'
@@ -214,35 +210,13 @@ export function NavBar({
     el.querySelectorAll('.v2-group,.ab-nav-branch').forEach((group) => observer.observe(group))
     return () => observer.disconnect()
   }, [cur.id, activeSection, tree?.revision, narrow, folded, openDrawer, sorting.order, tabs, tour])
-  const icons = {
-    overview: '◉',
-    'page:/webqq': '◍',
-    logs: '≡',
-    appearance: '◐',
-    about: 'ⓘ',
-    内置插件: '☷',
-    插件: '◇',
-    服务: '☁',
-    平台: '▣',
-    控制台: '⌘',
-  }
-  const workbenchIcons = {
-    manage: 'M9 3h6l.5 3 2 1L20 6l2 5-2 2v2l1 2-4 4-3-2h-4l-3 2-4-4 1-3v-2L2 10l2-4 3 1 2-1zM15 12a3 3 0 1 0-6 0 3 3 0 1 0 6 0',
-    connect: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
-    access: 'M4 4h16v16H4zM7 8h10M7 12h10M7 16h6',
-    security: 'M12 2l9 4v6q0 7-9 10-9-3-9-10V6zM9 12l2 2 4-4',
-    backup: 'M3 4v6h6M3.4 10a9 9 0 1 1 .8 6M12 7v5l3 2',
-    market: 'M4 7h5V5a2.5 2.5 0 0 1 5 0v2h4v5h1.5a2.5 2.5 0 0 1 0 5H18v4H4v-5h1.5a2.5 2.5 0 0 0 0-5H4z',
-    modules: 'M12 2v13m-5-5 5 5 5-5M3 15v5h18v-5',
-    appearance: 'M12 2a10 10 0 0 0 0 20c4 0 1-4 2-6s8 1 8-5c0-5-5-9-10-9ZM7 10a1 1 0 1 0 0 .1M12 7a1 1 0 1 0 0 .1M17 10a1 1 0 1 0 0 .1',
-    about: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5.5M12 7.6v.1',
-    overview: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
-    global: settingsIcon,
-    group: chatIcon,
-    logs: logIcon,
-    messages: 'M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2zM7 9h10M7 13h6',
-    database: databaseIcon,
-  }
+  const pageSymbols = pageIcons([
+    ...(tree?.groups || []).filter(group => group.id !== tree.rootId).map(group => ({ id: 'folder:' + group.id })),
+    ...pages.map(id => {
+      const t = byId.get(id)
+      return { id, path: t.page.icon || plugin(t)?.sidebarIcon }
+    }),
+  ], navSections.map(section => section.icon))
   const isEntry = (id) =>
     Boolean(byId.get(id)?.page) || ['messages', 'market', 'database', 'logs'].includes(id)
   const grip = (
@@ -277,9 +251,7 @@ export function NavBar({
     const m = plugin(t),
       label = t.pluginTabs?.title || t.navLabel || t.label,
       community = m?.community || (!m?.builtin && m?.id?.includes('/'))
-    const path = t.page?.icon?.startsWith('M')
-      ? t.page.icon
-      : m?.sidebarIcon || workbenchIcons[id] || (!icons[id] && overviewIcon)
+    const path = configIcons[id] || pageSymbols.get(id)
     const row = sectionForTab(id) ? undefined : mapped.get(id)
     const binding = id === 'global' && tree ? sorting.bindings('canvas', GLOBAL_LINK) : row ? sorting.bindings('canvas', row.id)
       : scope && t.id === id ? sorting.bindings(scope, id) : {}
@@ -299,24 +271,7 @@ export function NavBar({
             t, m, Boolean(t.page))}
           onClick={() => select(t)}
         >
-          {(isEntry(id) || (!row && id !== 'global' && !rootTabs.has(id))) && (
-            <span className="v2-symbol" aria-hidden>
-              {path ? (
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.6}
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                >
-                  <path d={path} />
-                </svg>
-              ) : (
-                icons[id]
-              )}
-            </span>
-          )}
+          {path && <span className="v2-symbol" aria-hidden>{navIcon(path)}</span>}
           <span className="v2-label v2-nav-name"><span>{t.compactAccount || label}</span></span>
           {t.accountOrder && <small className="v2-instance-index" aria-hidden="true">#{t.accountOrder}</small>}
           {m?.localDevelopment ? (
@@ -351,7 +306,7 @@ export function NavBar({
             aria-current={cur.id === 'folder:' + key ? 'page' : undefined}
             onContextMenu={menu.contextMenu({ id: 'folder:' + key, folder: group }, null)}
             onClick={() => select({ id: 'folder:' + key })}>
-            <span className="v2-symbol" aria-hidden>{navIcon('M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z')}</span>
+            <span className="v2-symbol" aria-hidden>{navIcon(pageSymbols.get('folder:' + key))}</span>
             <b className="v2-label v2-nav-name" data-overflow-label=""><span>{group.label}</span></b>
             {suspended && <i className="ab-dot v2-status" data-status="off"
               aria-label={group.enabled ? '上级分组已停用' : '分组已停用'} role="img"
@@ -372,8 +327,6 @@ export function NavBar({
   }
   const sections = arrange('sections').map(id => navSections.find(section => section.id === id)!)
   const moreItems = arrange('workbench').filter(id => pages.includes(id))
-  const moreIconPath =
-    'M4 5.5A1.5 1.5 0 0 1 5.5 4h4A1.5 1.5 0 0 1 11 5.5v4A1.5 1.5 0 0 1 9.5 11h-4A1.5 1.5 0 0 1 4 9.5zM13 5.5A1.5 1.5 0 0 1 14.5 4h4A1.5 1.5 0 0 1 20 5.5v4a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 13 9.5zM4 14.5A1.5 1.5 0 0 1 5.5 13h4a1.5 1.5 0 0 1 1.5 1.5v4A1.5 1.5 0 0 1 9.5 20h-4A1.5 1.5 0 0 1 4 18.5zM13 14.5a1.5 1.5 0 0 1 1.5-1.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a1.5 1.5 0 0 1-1.5-1.5z'
   const resetMenu = (scope) =>
     context === scope && (
       <Button variant="plain"
@@ -450,7 +403,7 @@ export function NavBar({
           {moreItems.length === 1 ? item(moreItems[0]) : moreItems.length > 1 && (
             <MoreApps
               label="更多"
-              icon={navIcon(moreIconPath)}
+              icon={navIcon(configIcons.more)}
               active={moreItems.includes(cur.id)}
               route={cur.id}
             >

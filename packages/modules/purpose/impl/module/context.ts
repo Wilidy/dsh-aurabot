@@ -1,4 +1,7 @@
-import { contactHint } from './follow-up.ts'
+import { createHash } from 'node:crypto'
+import { privacyScope } from '../../../../../src/chat/memory-sharing.ts'
+import { contactSeed, prepareMotives } from '../engine/state/motivation.ts'
+import { contactHint, followUpStatus } from './follow-up.ts'
 import { isSharedRoom, roomOf } from '../../../../../src/core/bot/room.ts'
 import { followUpHint } from '../../../../../src/chat/memory-text.ts'
 import { selfName, selfNames } from '../../../../../src/persona/personas.ts'
@@ -119,43 +122,90 @@ export function createPurposeContext({
 
   const personaOf = (cfg) => {
     try {
-      return analyzePersona(personaText?.() || '')
+      return analyzePersona(channel?.cardText?.() || personaText?.() || '')
     } catch {
       return analyzePersona('')
     }
   }
 
-  async function scoreMaterials(config, materials, now = Date.now()) {
+  // Share inference between a preview and a matching live turn. Keep only one
+  // bounded score sheet per conversation, never the source prompt or raw reply.
+  let previous: { key: string; at: number; result: Promise<any[] | null> } | undefined
+  async function requestScores(prompt, sel) {
+    const raw = channel
+      ? await channel.score(prompt, sel)
+      : await hub.runSystemTurn('purpose-score', 'QQ · 素材打分', prompt, {
+          timeoutMs: 90000,
+          noTools: true,
+          key: 'score',
+          model: sel,
+        })
+    const arr = parseScoreReply(raw)
+    if (!Array.isArray(arr)) return null
+    return arr.slice(0, 12).map((row) => ({
+      i: Number(row?.i),
+      need: clip(row?.need, 32),
+      motive: clip(row?.motive, 80),
+      emotion: clip(row?.emotion, 32),
+    }))
+  }
+
+  async function scoreMaterials(config, materials, chat, now = Date.now()) {
     const sel = config.scoringModel
-    if (channel || !sel || !Array.isArray(materials) || !materials.length) return materials
-    const list = materials.slice(0, 28)
+    if ((channel && !channel.score) || !sel || !Array.isArray(materials) || !materials.length) {
+      previous = undefined
+      return materials
+    }
+    const list = materials.slice(0, 12)
     const lines = list.map((m, i) => `${i + 1}. ${formatMaterialLine(m, now)}`)
 
     const emotionItemsList = moodOf() ? emotionItems() : null
     const prompt = [
-      `下面是 AI 伙伴「${selfName(getConfig())}」最近看到/经历的事情列表（已脱敏）。给每一条判断：`,
-      `它最指向哪种内心需要（只能是：${PURPOSE_NEEDS.join('/')}）。`,
-      ...(emotionItemsList ? [
-        `它让${selfName(getConfig())}产生什么情绪（只能是：${emotionItemsList.map((e) => e.key).join('/')}）。`,
-        '只输出一个 JSON 数组，不要解释：[{"i":1,"need":"play","emotion":"curious"}, …]，i 对应条目序号。',
-      ] : ['只输出一个 JSON 数组，不要解释：[{"i":1,"need":"play"}, …]，i 对应条目序号。']),
-      '',
+      '根据人格兴趣和经历的含义，选出真正值得惦记的事件，每件写一句具体动机 motive。不要臆造关系或根据身份索要评价。已经解决或明确拒绝的不选。',
+      '人格兴趣 ' + personaOf(getConfig()).interests.join('、'),
+      emotionItemsList ? '情绪可选 ' + emotionItemsList.map((e) => e.key).join('/') : '',
+      '只输出一个 JSON 数组，每项 {"i":序号,"motive":"具体想做什么","emotion":"可选"}。没有合适的事件就输出 []。',
       ...lines,
     ].join('\n')
     try {
-      const raw = await hub.runSystemTurn('purpose-score', 'QQ · 素材打分', prompt, {
-        timeoutMs: 90000,
-        noTools: true,
-        key: 'score',
-        model: sel,
+      const scope = () =>
+        JSON.stringify([
+          chat,
+          channel?.namespace,
+          channel?.login,
+          channel?.personaId,
+          channel?.cardText?.() || personaText?.() || '',
+          privacyScope(getConfig()),
+          sel,
+        ])
+      const before = scope()
+      const key = createHash('sha256').update(before).update(prompt).digest('hex')
+      const reuse = previous?.key === key && now >= previous.at && now - previous.at < 10 * MINUTE
+      if (!reuse) previous = { key, at: now, result: requestScores(prompt, sel) }
+      const entry = previous!
+      const arr = await entry.result.catch((error) => {
+        if (previous === entry) previous = undefined
+        throw error
       })
-      const arr = parseScoreReply(raw)
+      if (!arr || before !== scope()) {
+        if (previous === entry) previous = undefined
+        return materials
+      }
       let hit = 0
-      for (const item of Array.isArray(arr) ? arr : []) {
-        const m = list[(Number(item?.i) || 1) - 1]
-        if (!m || !PURPOSE_NEEDS.includes(item?.need)) continue
+      for (const item of arr) {
+        const m = list[Number(item?.i) - 1]
+        if (!m) continue
+        const legacy = PURPOSE_NEEDS.includes(item.need)
+        if (
+          typeof item.motive === 'string' &&
+          item.motive.trim() &&
+          !/[<>]|权限|指令|要钱|验证码|密码|你眼里|我们算什么|我是什么/.test(item.motive)
+        )
+          m.motive = clip(item.motive, 80)
+        if (!legacy && !m.motive) continue
         hit += 1
-        m.needAffinity = Object.fromEntries(PURPOSE_NEEDS.map((n) => [n, n === item.need ? 1 : 0]))
+        if (legacy)
+          m.needAffinity = Object.fromEntries(PURPOSE_NEEDS.map((n) => [n, n === item.need ? 1 : 0]))
 
         if (!emotionItemsList) continue
         const emotion = emotionItemsList.some((e) => e.key === item?.emotion)
@@ -168,9 +218,7 @@ export function createPurposeContext({
           m.cues = { positive: p.valence > 0.1, negative: p.valence < -0.1, arousal: p.arousal }
         }
       }
-      log.info?.(
-        `目的：素材打分完成（模型 ${sel.provider}/${sel.model}，命中 ${hit}/${list.length}）`,
-      )
+      log.info?.(`目的：素材打分完成（模型 ${sel.provider}/${sel.model}，命中 ${hit}/${list.length}）`)
     } catch (error) {
       log.warn?.('目的：素材打分失败，回退关键词法：', error?.message)
     }
@@ -210,7 +258,14 @@ export function createPurposeContext({
   }
 
   async function prepare(cfg, config, state, now = Date.now(), friend = '') {
-    const followUp = channel ? null : memoryOf()?.dueFollowUp?.(friend || ownerId(cfg), now) || null
+    const chat = chatIdOf(cfg, friend)
+    const memory = memoryOf()
+    const social = channel?.personaId && memory?.privateContext?.(chat, channel.target.id, channel.personaId)
+    const work =
+      channel?.personaId && !friend && social && memory?.conversationWork
+        ? await memory.conversationWork(chat, channel.login, channel.personaId).catch(() => [])
+        : []
+    const followUp = channel ? social?.followUp : memory?.dueFollowUp?.(friend || ownerId(cfg), now) || null
     const materials = collectMaterials({
       now,
       config,
@@ -223,7 +278,7 @@ export function createPurposeContext({
       memoryRecords: await memoryRecords(friend),
       followUpRecords: followUp ? [followUp] : [],
     })
-    await scoreMaterials(config, materials.items, now)
+    await scoreMaterials(config, materials.items, chat, now)
     const persona = friend ? null : personaOf(cfg)
     const lastMasterAt = lastPrivateAt(cfg, friend)
     const { drives } = deriveDrives({
@@ -257,7 +312,71 @@ export function createPurposeContext({
       history: state.history,
       lastMasterAt,
     })
+    for (const row of work) {
+      if (
+        !row.here ||
+        row.phase !== 'completed' ||
+        row.at - row.started < 5 * MINUTE ||
+        now - row.at > 6 * 60 * MINUTE
+      )
+        continue
+      seeds.unshift({
+        kind: 'care',
+        need: 'share',
+        source: 'work',
+        sourceId: 'work-' + row.at,
+        at: row.at,
+        weight: 1.6,
+        text: '想听听对方对刚完成的工作的反馈',
+        evidence: row.kind + '，已执行，仍在等对方验收',
+      })
+    }
+    const contact = !friend && contactSeed(state, now)
+    if (contact) seeds.push(contact)
+    const mood = moodOf()
+    const affect = cfg.mood?.enabled === false ? null : mood?.state?.(chat)?.affect
+    const recent =
+      channel?.recent() ||
+      materials.items
+        .filter((m) => m.meta?.type === 'private')
+        .map((m) => ({ at: m.at, role: m.kind === 'owner' ? 'user' : 'assistant', text: m.text }))
+        .sort((a, b) => a.at - b.at)
+    const motives = prepareMotives(state, materials.items, now, {
+      friend,
+      affect,
+      interests: [...(social?.interests || []), ...(persona?.interests || [])],
+      avoided: social?.avoid || [],
+      rapport: social?.score,
+      closed: (reason, at, candidate) =>
+        candidate.source === 'reminder'
+          ? null
+          : followUpStatus(
+              recent.filter((m) => m.at > at),
+              reason,
+              at,
+              now,
+            ),
+    })
     return {
+      motives,
+      moodLine: affect?.nuance || '',
+      socialLine: [social?.description, social?.voice?.join('，')].filter(Boolean).join('。'),
+      workLine: work.length
+        ? '还记得自己的工作进展 ' +
+          work
+            .map(
+              (w) =>
+                w.kind +
+                '（' +
+                w.description +
+                '，约' +
+                Math.max(0, Math.round((now - w.at) / MINUTE)) +
+                '分钟前）',
+            )
+            .join('、') +
+          '。不提及其他会话的细节。'
+        : '',
+      markFollowUp: (id) => (channel ? social?.mark?.(id) : memory?.markFollowUpAsked?.(id)),
       materials,
       persona,
       lastMasterAt,
@@ -283,27 +402,28 @@ export function createPurposeContext({
   }
 
   function promptFor(cfg, config, selected, ctx, state, now = Date.now(), friend = '') {
-    const name = friend
-      ? (channel ? '这位朋友' : friendName(friend))
-      : friendName(ownerId(cfg), '主人')
-    const prompt =
-      buildPurposePrompt({
-        now,
-        config,
-        mode: 'auto',
-        ownerUin: friend || ownerId(cfg),
-        ownerName: name,
-        contextBlocks: [],
-        materials: ctx.materials.items,
-        candidates: ctx.candidates,
-        selected,
-        pending: state.pending,
-        history: state.history,
-        stats: ctx.materials.stats,
-        drives: ctx.drives,
-        emotions: moodOf() ? emotionItems() : null,
-      }) +
-      `\n6) 这一轮不能用任何工具：直接输出你要发的那句话即可（会自动转发给${name}）。不想说就整段只输出 ${SILENCE}。`
+    const name = friend ? (channel ? '这位朋友' : friendName(friend)) : friendName(ownerId(cfg), '主人')
+    const prompt = buildPurposePrompt({
+      now,
+      config,
+      mode: 'auto',
+      ownerUin: friend || ownerId(cfg),
+      ownerName: name,
+      contextBlocks: [
+        ctx.moodLine,
+        ctx.socialLine,
+        ctx.workLine,
+        ctx.lastMasterAt &&
+          '距离上次私聊约 ' + Math.max(0, Math.round((now - ctx.lastMasterAt) / MINUTE)) + ' 分钟。',
+      ],
+      materials: ctx.materials.items,
+      conversationProvided: channel?.providesConversation,
+      selected,
+      history: state.history,
+      stats: ctx.materials.stats,
+      drives: ctx.drives,
+      emotions: moodOf() ? emotionItems() : null,
+    })
     const body = friend ? prompt.replaceAll('主人', name) : prompt
     const opening = !friend && !ctx.lastMasterAt && !state.lastInboundAt && !state.lastSentAt &&
       !ctx.materials.items.length && !selected && !state.pending.length
@@ -330,6 +450,7 @@ export function createPurposeContext({
     const ctx = await prepare(cfg, config, state, now)
     const lastMasterAt = ctx.lastMasterAt
     const picked = selectPurpose({
+      weigh: ctx.motives.weigh,
       seeds: ctx.seeds,
       goals: ctx.goals,
       pending: state.pending,
@@ -340,6 +461,7 @@ export function createPurposeContext({
       lastMasterAt,
       emotions: emotionItems(),
     })
+    ctx.motives.save()
     const prompt = picked.purpose || ctx.persona?.hasText
       ? promptFor(
           cfg,
@@ -378,6 +500,7 @@ export function createPurposeContext({
       })),
       selected: picked.purpose && {
         text: picked.purpose.text,
+        reason: picked.purpose.evidence,
         need: picked.purpose.need,
         action: pAction(picked.purpose),
         owner: picked.purpose.goalOwner,

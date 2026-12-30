@@ -101,6 +101,7 @@ export function sessionStreamProxy(
   stream?: (request: any) => AsyncIterable<any>,
   remember?: (id: string, parts?: ChatParts) => void,
   visibleTool?: (id: string, name: string) => boolean,
+  prepare?: (chat: string, input: any, run: () => AsyncIterable<any>) => AsyncIterable<any>,
 ) {
   function owningChat(id?: string) {
     const seen = new Set<string>()
@@ -128,8 +129,9 @@ export function sessionStreamProxy(
         if (!chat) chat = owningChat(parentOf?.(options.sessionId))
       } catch {}
     }
-    const upstream =
+    const run = () =>
       stream && request !== options ? directDispatch.run(true, () => stream(request)) : next()
+    const upstream = chat && prepare ? prepare(chat, request, run) : run()
     return chat
       ? meter(
           upstream,

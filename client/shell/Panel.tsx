@@ -11,7 +11,9 @@ import { CanvasArtwork } from '../core/ui/CanvasArtwork.tsx'
 import { ThemeScene } from '../core/ui/ThemeScene.tsx'
 import { ThemeArtwork } from '../core/ui/ThemeArtwork.tsx'
 import { IconButton } from '../affectui/IconButton.tsx'
+import { isPanelTabChange } from '../core/plugin-tabs.ts'
 import { rememberPageCoverage } from '../core/ui/page-surfaces.ts'
+import { listenForScrollEdges } from '../core/ui/scroll-edges.ts'
 import { rememberTrigger, revealPage } from '../core/ui/panel-motion.ts'
 import { playMotion } from '../core/ui/interaction.ts'
 import { SaveBar } from '../core/ui/SaveBar.tsx'
@@ -96,6 +98,7 @@ function AurabotPage() {
   const { appearance, changeAppearance, schemeKey, schemeDark, extension, extensionCss, extraThemes, aliases, rename } = preferences
   const navigating = useRef(false)
   const focusAfterNavigation = useRef('')
+  const localTab = useRef('')
   const [adapterChatTab, setAdapterChatTab] = useState('')
   React.useLayoutEffect(() => {
     const target = focusAfterNavigation.current
@@ -105,8 +108,11 @@ function AurabotPage() {
     const switchingMode = lastMode.current !== overviewMode
     lastMode.current = overviewMode
     const content = document.getElementById?.('aurabot-content')
-    if (content) content.scrollTop = 0
-    if (target) document.getElementById(target)?.focus()
+    const local = localTab.current === tab && !switchingMode
+    localTab.current = ''
+    if (content && !local) content.scrollTop = 0
+    if (target) document.getElementById(target)?.focus({ preventScroll: local })
+    if (local) return
     if (guide === 'tour' || !content?.querySelector) return
     const end = revealPage(content, switchingMode)
     return () => {
@@ -171,9 +177,9 @@ function AurabotPage() {
       manageEntry.current =
         id === 'commands' || tab.startsWith('cmd:')
           ? 'commands'
-          : focusId === 'ab-manage-tools' || tab.startsWith('tool-debug:')
-            ? 'tools'
-            : undefined
+          : focusId === 'ab-manage-tools' || tab.startsWith('tool-debug:manage:')
+            ? 'complete'
+            : tab.startsWith('tool-debug:') ? 'tools' : undefined
     }
     if (id === 'overview') visitOverview()
     focusAfterNavigation.current = dashboard ? '' : focusId
@@ -192,7 +198,8 @@ function AurabotPage() {
         url,
       )
     }
-    if (guide !== 'tour') rememberPageCoverage(document.getElementById?.('aurabot-content'))
+    localTab.current = isPanelTabChange(tab, id, st?.modules || [], folderTree) ? id : ''
+    if (!localTab.current && guide !== 'tour') rememberPageCoverage(document.getElementById?.('aurabot-content'))
     activeTab.current = id
     setTab(id)
     try {
@@ -256,6 +263,9 @@ function AurabotPage() {
   useEffect(() => {
     if (loaded && panel.current) return exclusivePlayback(panel.current)
   }, [loaded])
+  React.useLayoutEffect(() => {
+    if (loaded && guide !== 'tour') return listenForScrollEdges(document.getElementById?.('aurabot-content'))
+  }, [loaded, tab, overviewMode, guide])
   if (!ready || !st || !draft) {
     return renderPanelStartup({ data, preferences, navTabId, go, feedback })
   }

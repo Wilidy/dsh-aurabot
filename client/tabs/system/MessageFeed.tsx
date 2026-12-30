@@ -4,11 +4,11 @@ import { FlowNumber } from '../../core/ui/CountText.tsx'
 import React, { useEffect, useMemo, useRef, useState } from '../../core/ui/react.ts'
 import { FieldControl } from '../../openaffectui/ui/FieldControl.tsx'
 import { Button } from '../../openaffectui/ui/Button.tsx'
-import { API, panelGet } from '../../core/api/api.ts'
+import { API, panelGet, post } from '../../core/api/api.ts'
 import { platformLabel } from '../../core/ui/bot-account.ts'
 import { Btn, Pending } from '../../core/ui/ui.ts'
 import { platformSearch } from '../../core/canvas.ts'
-import { messageFeedLimit, type FeedMessage, type FeedAttachment } from '../../../src/types/core/feed-message.ts'
+import { messageFeedLimit, type FeedMessage, type FeedAttachment, type FeedWork } from '../../../src/types/core/feed-message.ts'
 import { groupMessages, isPlatformConnection, matchingMessages, type FeedBot, type FeedRoom } from './feed-model.ts'
 import { showOriginal } from '../../../packages/adapters/sandbox/web/preview.ts'
 import { FeedComposer } from './FeedComposer.tsx'
@@ -19,6 +19,7 @@ const pageSize = 50
 
 function useFeed(paused: boolean) {
   const [loaded, setLoaded] = useState(false)
+  const [work, setWork] = useState([] as FeedWork[])
   const [rows, setRows] = useState([] as FeedMessage[])
   const [error, setError] = useState('')
   const refreshNow = useRef(null)
@@ -42,12 +43,15 @@ function useFeed(paused: boolean) {
         }
         if (result.reset || result.rows.length)
           setRows((prev) => result.reset ? result.rows : prev.concat(result.rows).slice(-messageFeedLimit))
+        const incoming = result.work || []
+        setWork((prev) => (JSON.stringify(prev) === JSON.stringify(incoming) ? prev : incoming))
         setLoaded(true)
         setError('')
       } else {
-        if (result.code === 'AUTH' || result.code === 'DISABLED') {
+        if (result.code === 'AUTH' || result.code === 'DISABLED' || result.code === 'PANEL_OWNER') {
           cursor.current = { epoch: '', seq: 0, baseline: 0 }
           setRows([])
+          setWork([])
         }
         setError(result.reason || result.message || '无法读取消息')
       }
@@ -64,7 +68,7 @@ function useFeed(paused: boolean) {
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [paused])
-  return { rows, error, loaded, refreshNow, ...cursor.current }
+  return { rows, work, error, loaded, refreshNow, ...cursor.current }
 }
 
 const roomType = { group: '群聊', private: '私聊', channel: '频道' }
@@ -150,7 +154,48 @@ function MessageBody({ bot, room, message: m, epoch, inspect }: { inspect: (valu
   </article>
 }
 
-function Conversation({ bot, room, matches, paused, pause, back, epoch, refreshNow }) {
+function WorkStatus({ item, refreshNow, label = '' }) {
+  const [pending, setPending] = useState(false)
+  const [message, setMessage] = useState('')
+  const [accepted, setAccepted] = useState(false)
+  async function change(action: string) {
+    if (pending || accepted) return
+    setMessage('')
+    setPending(true)
+    try {
+      const result = await post('/panel/messages/work', { ...item, action })
+      setMessage(result.message || '请稍后刷新')
+      if (result.ok) {
+        setAccepted(true)
+        refreshNow.current?.()
+      }
+    } catch {
+      setMessage('请求未确认，请刷新核对')
+    } finally {
+      setPending(false)
+    }
+  }
+  return (
+    <div className="feed-work">
+      <span role="status">
+        {label && <small>{label}</small>}
+        {message || '工作 ' + item.id + ' · ' + item.state}
+      </span>
+      {!accepted && (
+        <>
+          <Btn small disabled={pending} onClick={() => change('pause')}>
+            暂停
+          </Btn>
+          <Btn small disabled={pending} kind="danger" onClick={() => change('stop')}>
+            停止
+          </Btn>
+        </>
+      )}
+    </div>
+  )
+}
+
+function Conversation({ bot, room, matches, paused, pause, back, epoch, refreshNow, work }) {
   const [view, inspect] = useState(null)
   const [page, setPage] = useState(0)
   const log = useRef(null)
@@ -173,6 +218,9 @@ function Conversation({ bot, room, matches, paused, pause, back, epoch, refreshN
         {paused ? '回到实时' : '暂停刷新'}
       </Button>
     </header>
+    {work.length > 0 && <div className="feed-work-list">
+      {work.map(item => <WorkStatus key={item.id + ':' + item.started} item={item} refreshNow={refreshNow} />)}
+    </div>}
     <div className="feed-history" ref={log} onScroll={e => {
       const el = e.currentTarget
       if (!paused && el.scrollHeight - el.clientHeight - el.scrollTop > 60) pause(true)
@@ -197,7 +245,7 @@ function Conversation({ bot, room, matches, paused, pause, back, epoch, refreshN
 
 export function MessageFeed({ st, onAddBot, go }) {
   const [paused, setPaused] = useState(false)
-  const { rows, error, loaded, epoch, baseline, refreshNow } = useFeed(paused)
+  const { rows, work, error, loaded, epoch, baseline, refreshNow } = useFeed(paused)
   const root = useRef(null)
   const [compact, setCompact] = useState(false)
   React.useLayoutEffect(() => {
@@ -238,6 +286,10 @@ export function MessageFeed({ st, onAddBot, go }) {
   const choice = current && selected.get(current.key)
   const active = rooms.find(r => r.key === choice) || (query || !choice ? rooms[0] : undefined)
   const showing = Boolean(active && (!compact || inChat))
+  const local = (t: FeedWork) => showing && current.key === JSON.stringify([t.platform, t.botId, t.selfId]) &&
+    t.type === active.type && t.room === active.id
+  // A long task may outlive the last message preview, or its room may be filtered out.
+  const otherWork = work.filter(t => !local(t))
 
   useEffect(() => {
     setRead(new Map())
@@ -264,6 +316,13 @@ export function MessageFeed({ st, onAddBot, go }) {
   return <section ref={root} className="ab-feed" data-compact={compact}>
     <style>{styles}</style>
     {error && <div className="ab-note warn" role="alert">{error}</div>}
+    {otherWork.length > 0 && <details className="feed-other-work">
+      <summary>{showing ? '其他会话的工作' : '进行中的工作'} · {otherWork.length}</summary>
+      <div className="feed-work-list">
+        {otherWork.map(t => <WorkStatus key={JSON.stringify([t.platform, t.botId, t.selfId, t.id, t.started])}
+          item={t} refreshNow={refreshNow} label={platformLabel(t.platform) + ' · ' + t.selfId + ' · ' + roomType[t.type] + ' ' + t.room} />)}
+      </div>
+    </details>}
     {!error && !loaded && !bots.size ? <div className="feed-add"><Pending label="正在读取消息" /></div> : !error && !bots.size ? (
       <section className="feed-add" aria-label="接入平台机器人">
         <svg viewBox="0 0 112 84" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
@@ -340,6 +399,7 @@ export function MessageFeed({ st, onAddBot, go }) {
       </aside>
       {showing && current && active ?
         <Conversation key={JSON.stringify([epoch, active.key, query])} bot={current} room={active} epoch={epoch} refreshNow={refreshNow}
+          work={work.filter(local)}
           matches={filtered.get(active.key)} paused={paused} pause={setPaused} back={() => setInChat(false)} /> :
         <div className="feed-empty">{query ? '没有匹配的消息' : current && !rooms.length ? (
           <div className="feed-wait">

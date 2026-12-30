@@ -114,7 +114,13 @@ export function createMessageFeed(ffmpegPath?: () => string) {
   }
 }
 
-export function registerMessageFeed(http: ReturnType<typeof createHttp>, ctx, feed: ReturnType<typeof createMessageFeed>, resolve: ResolveBot = () => undefined) {
+export function registerMessageFeed(
+  http: ReturnType<typeof createHttp>,
+  ctx,
+  feed: ReturnType<typeof createMessageFeed>,
+  resolve: ResolveBot = () => undefined,
+  liveWork: () => any[] = () => [],
+) {
   registerFeedActions(http, ctx, feed.locate, resolve)
   http.route('/panel/messages/elements', (req, res) => {
     if (!isHostOwner(ctx, req)) {
@@ -153,12 +159,37 @@ export function registerMessageFeed(http: ReturnType<typeof createHttp>, ctx, fe
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
     http.send(res, range ? 206 : 200, req.method === 'HEAD' ? '' : asset.bytes.subarray(start, end + 1), asset.mime)
   })
+  http.route('/panel/messages/work', async (req, res) => {
+    if (!isHostOwner(ctx, req)) {
+      res.statusCode = 403
+      return { ok: false, message: '仅 DSH 所有者可控制工作' }
+    }
+    if (req.method !== 'POST') return { ok: false, message: '请使用 POST' }
+    let input
+    try {
+      input = JSON.parse((await http.readRaw(req, 4096)).toString('utf8'))
+    } catch {
+      return { ok: false, message: '请求无效' }
+    }
+    if (!isHostOwner(ctx, req) || !['stop', 'pause'].includes(input?.action))
+      return { ok: false, message: '工作操作无效' }
+    const fields = ['id', 'platform', 'botId', 'selfId', 'type', 'room', 'started']
+    const item = liveWork().find((t) => fields.every((k) => t[k] === input[k]))
+    return item?.control(input.action === 'pause')
+      ? {
+          ok: true,
+          message: input.action === 'pause' ? '已请求暂停，进度保留' : '已请求停止，已执行的操作不会自动撤销',
+        }
+      : { ok: false, message: '工作已结束或账号已变化' }
+  })
   http.route('/panel/messages', (req, res) => {
     if (!isHostOwner(ctx, req)) {
       res.statusCode = 403
       return { ok: false, code: 'PANEL_OWNER', message: '仅 DSH 所有者可查看消息' }
     }
     const { epoch, after } = http.query(req)
-    return feed.read(epoch, Number(after))
+    const result = feed.read(epoch, Number(after))
+    const work = liveWork().map(({ control, ...item }) => item)
+    return work.length ? { ...result, work } : result
   })
 }

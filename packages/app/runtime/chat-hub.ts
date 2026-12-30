@@ -26,6 +26,7 @@ export type ChatBinding = {
 
 export function createChatHub({
   binding = undefined as ChatBinding | undefined,
+  attention = undefined,
   recentSent,
   scope,
   bot,
@@ -128,6 +129,10 @@ export function createChatHub({
     availableModels: models,
     toolsGeneration: () => (modules() ? modules().generation?.() || 0 : 0),
     hooks: {
+      attention,
+      groupInterest: (room, user, text) => use('memory')?.groupInterest?.(room, user, text),
+      workMemory: () => use('memory'),
+      workOutcome: (task) => use('mood')?.workOutcome?.(task),
       message: (msg) => modules().claim('chat/message', msg),
       recentSent,
       quoteSource: (request) => modules()?.bail('chat/quote-source', request),
@@ -207,6 +212,7 @@ export const BY_ROOM = new Set([
   'recentImages',
   'stickerElement',
   'taskHandoffs',
+  'previewChatTools',
   'listAssets',
   'readAsset',
   'recentFiles',

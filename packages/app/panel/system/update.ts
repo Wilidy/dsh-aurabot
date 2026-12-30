@@ -4,10 +4,11 @@ import { createUpdateChecker, changelogSection } from '../../../../src/core/runt
 import { checkoutCommit, installedCommit, latestCheckoutCommit } from '../../../../src/core/runtime/revision.ts'
 import { join } from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
+import { openNativeFileDialog } from './schema-files.ts'
 import { workspaceTransfer } from '../../../../src/core/runtime/workspace-transfer.ts'
 import { workspaceDirOf } from '../../../../src/core/config/workspace.ts'
 
-export function registerUpdateRoutes({ PKG, log, getConfig, http, ROOT, VERSION }) {
+export function registerUpdateRoutes({ PKG, log, getConfig, http, ROOT, VERSION, pick = openNativeFileDialog }) {
   const { route, query, readBody } = http
 
   const source = process.env.AURABOT_DEV === '1'
@@ -38,6 +39,20 @@ export function registerUpdateRoutes({ PKG, log, getConfig, http, ROOT, VERSION 
     } catch (error) {
       log.debug('读取文档仓库更新记录失败', String(error))
       return { ok: false, version: VERSION, notes: '' }
+    }
+  })
+  let picking = false
+  route('/workspace/pick', async req => {
+    if (req.method !== 'POST') return { ok: false, message: '请使用 POST 请求选择工作区。' }
+    if (picking) return { ok: false, message: '宿主机已打开选择窗口，也可以手动填写路径。' }
+    picking = true
+    try {
+      return await pick({
+        title: '选择聊天工作区文件夹', directoryOnly: true,
+        filters: [], initialDir: workspaceDirOf(getConfig()),
+      })
+    } finally {
+      picking = false
     }
   })
   const transfer = workspaceTransfer(() => workspaceDirOf(getConfig()))

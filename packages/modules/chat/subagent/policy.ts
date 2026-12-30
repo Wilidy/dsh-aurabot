@@ -1,4 +1,4 @@
-import { originalToolName } from '../../../../src/tools/instance.ts'
+export { mainTool, hostProgram, workerTool } from '../../../../src/tools/chat-visibility.ts'
 import { lstatSync, realpathSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { hasFullAccess, fullHost, permits } from '../../../../src/core/config/permissions.ts'
@@ -15,43 +15,10 @@ export function directHost(cfg, room: string, session) {
     access(cfg, room, session.userId, ranks[0], false) === 'host'
 }
 
-export const hostProgram = (name: string) =>
-  ['run_code', 'cua_run_code', 'cua'].includes(name)
-
-export function mainTool(name: string, session?: {
-  platformTurn: boolean
-  separateTasks?: boolean
-  desktopShell?: boolean
-  privateOwner?: boolean
-  userId?: string
-  participantRanks: number[]
-}, direct = false, review = false) {
-  name = originalToolName(name)
-  if (review) return name === 'aura-tool-task'
-  if ((name === 'pwsh' || name === 'bash') && session?.desktopShell) return true
-  if (session?.separateTasks && (hostProgram(name) || workerTool(name) ||
-      ['aura-tool-device_control', 'aura-tool-autotelic_run_python', 'aura-tool-autotelic_write_module',
-        'aura-tool-edit_local_text', 'aura-tool-import_workspace_file', 'aura-tool-workspace_output'].includes(name))) return false
-  if (hostProgram(name)) return direct
-  if (name === 'day_read' || name === 'recall')
-    return direct && session?.privateOwner === true && hasFullAccess(session.participantRanks[0])
-  if (direct && ['todo_write', 'skill', 'present', 'ask_user_question', 'recall_memory'].includes(name)) return true
-  if (direct && (workerTool(name) || ['aura-tool-device_control', 'aura-tool-autotelic_run_python',
-    'aura-tool-autotelic_write_module', 'aura-tool-edit_local_text', 'aura-tool-import_workspace_file'].includes(name)))
-    return true
-  if (name === 'aura-tool-edit_local_text' || name === 'aura-tool-import_workspace_file') {
-    if (!session?.platformTurn || !session.userId) return false
-    const ranks = session.participantRanks
-    return ranks.length === 1 && hasFullAccess(ranks[0])
-  }
-  return typeof name === 'string' && name.startsWith('aura-tool-') &&
-    !/^aura-tool-(?:device_control|autotelic_run_python|autotelic_write_module|browser_.+)$/.test(name)
-}
-
 export function access(cfg, chatId: string, user: string, rank: number, delegate = true) {
-  if (delegate && !permits(cfg, rank, 'delegation')) return
   const room = roomOf(chatId)
   const target = targetOfRoom(chatId)
+  if (delegate && !permits(cfg, rank, 'delegation', target, user)) return
   if (!room || !cfg.enabled || !permits(cfg, rank, 'chat', target, user) ||
       !permits(cfg, rank, 'tools', target, user) || (room.kind === 'private' && cfg.ownerLevel === 'chat' &&
         isOwner(cfg, user, { chatId }))) return
@@ -59,7 +26,7 @@ export function access(cfg, chatId: string, user: string, rank: number, delegate
   const owner = hasFullAccess(rank) && (rank === 4 || isOwner(cfg, user, { chatId }))
   const allowed = room.kind === 'private' ? cfg.ownerLevel === 'full' : owner ? mode !== 'off' : mode === 'members'
   if (allowed && owner && fullHost(cfg, rank) && fullHost(cfg)) return 'host'
-  if (cfg.files?.enabled && permits(cfg, rank, 'outputs')) return 'workspace'
+  if (cfg.files?.enabled && permits(cfg, rank, 'outputs', target, user)) return 'workspace'
 }
 
 export function stopChildJobs(dsh, child: string, log) {
@@ -72,16 +39,30 @@ export function stopChildJobs(dsh, child: string, log) {
   try {
     const jobs = dsh.get?.('jobs') ?? dsh.jobs
     for (const job of jobs?.list?.(child) ?? []) {
-      if (job.owner !== child) continue
+      if (job.owner !== child || ['completed', 'failed', 'killed'].includes(job.status)) continue
+      if (job.status === 'stopping') {
+        stopped = false
+        continue
+      }
       try {
-        if (jobs.kill(job.id, child, '任务结束或权限收紧') === false) failed(Error('停止失败'))
+        const result = jobs.kill(job.id, child, '任务结束或权限收紧')
+        if (result === false) failed(Error('停止失败'))
+        // DSH can acknowledge a signal before the operating system exits.
+        if (result === 'requested') stopped = false
       } catch (error) { failed(error) }
     }
   } catch (error) { failed(error) }
   return stopped
 }
 
-type Guard = { chatId: string; trusted?: () => boolean; visible?: (name: string) => boolean; allow: (name: string, args?: Record<string, unknown>, host?: unknown) => boolean; prepare: (agent: any) => boolean }
+type Guard = {
+  chatId: string
+  trusted?: () => boolean
+  visible?: (name: string) => boolean
+  allow: (name: string, args?: Record<string, unknown>, host?: unknown) => boolean
+  prepare: (agent: any) => boolean
+  record?: (event: any) => void
+}
 const children = new Map<string, Guard>()
 const retired = new Set<string>()
 export function retireChild(id: string) {
@@ -127,6 +108,3 @@ export function scopedFileAllowed(root: string, name: string, args: Record<strin
     return info ? info.isFile() && info.nlink === 1 && realpathSync(file) === file : name === 'write'
   } catch { return false }
 }
-
-export const workerTool = (name: string) =>
-  /^(?:pwsh|bash|read|read_image|write|edit|apply_patch|glob|grep|list_directory|list_files|search_files|web_search|web_fetch|aura-tool-browser_\w+)$/.test(name)

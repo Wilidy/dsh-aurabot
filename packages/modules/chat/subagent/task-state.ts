@@ -1,17 +1,50 @@
 import type { Collaboration } from './coordination.ts'
 
-export type State = 'starting' | 'running' | 'completed' | 'refused' | 'failed' | 'cancelled' | 'timeout' | 'interrupted'
+export type State =
+  | 'starting'
+  | 'running'
+  | 'completed'
+  | 'refused'
+  | 'unsupported'
+  | 'failed'
+  | 'cancelled'
+  | 'timeout'
+  | 'interrupted'
+  | 'paused'
 export const labels: Record<State, string> = {
-  starting: '正在派发', running: '执行中', completed: '执行结束，待验收',
-  refused: '子会话拒绝执行', failed: '失败', cancelled: '已取消', timeout: '超时', interrupted: '中断',
+  starting: '正在派发',
+  running: '执行中',
+  completed: '执行结束，待验收',
+  paused: '已暂停，保留进度',
+  refused: '子会话拒绝执行',
+  unsupported: '当前模型不支持',
+  failed: '失败',
+  cancelled: '已取消',
+  timeout: '超时',
+  interrupted: '中断',
 }
-export function taskFailure(result, text: string): 'refused' | 'failed' | undefined {
+export function taskFailure(result, text: string): 'refused' | 'unsupported' | 'failed' | undefined {
   if (['refused', 'refusal', 'content_filter', 'safety'].includes(result?.stopReason) ||
       result?.output?.some?.(part => part?.type === 'refusal')) return 'refused'
   const reply = text.trim()
   if (/^\[TASK_REFUSED\](?:\s|$)/.test(reply)) return 'refused'
+  const code = result?.error?.code ?? result?.stopReason
+  if (
+    /^\[TASK_UNSUPPORTED\](?:\s|$)/.test(reply) ||
+    [
+      'unsupported_modality',
+      'unsupported_media_type',
+      'unsupported_image_input',
+      'unsupported_tools',
+      'tool_calling_not_supported',
+      'model_not_supported',
+      'unsupported_capability',
+    ].includes(code)
+  )
+    return 'unsupported'
   if (result?.error || result?.stopReason !== 'completed' || /^\[TASK_FAILED\](?:\s|$)/.test(reply)) return 'failed'
   if (reply.length > 360) return
+  if (/^(?:当前|这个|该)?(?:工作|所选)?模型(?:暂时|目前|暂)?不支持(?:图片输入|图像输入|生成图片|绘图|音频|视频|工具调用|多模态)/u.test(reply)) return 'unsupported'
   const declined = /^(?:(?:很?抱歉|对不起|不好意思)[，,。！\s]*)?(?:我)?(?:不能|无法|不便|不会|拒绝)(?:为你|帮你|协助你)?(?:协助|帮助|提供|满足|完成|执行|生成|配合|处理|创作|接受|回应)/u.test(reply) ||
     /^(?:i(?:'m| am) sorry[,.! ]*|sorry[,.! ]*)?(?:but )?i (?:cannot|can['’]t|won['’]t|am unable to) (?:help|assist|comply|provide|fulfil|perform|create|complete|generate)\b/i.test(reply)
   if (!declined) return
@@ -21,6 +54,18 @@ export function taskFailure(result, text: string): 'refused' | 'failed' | undefi
 
 export interface Task extends Collaboration {
   route?: string
+  persona?: string
+  sourceText?: string
+  editRoot?: string
+  editIdentity?: string
+  contextFrom?: string
+  truncated?: boolean
+  changesDone?: number
+  restored?: number
+  restoring?: boolean
+  externalPending?: boolean
+  features?: string[]
+  model?: { provider: string; model: string; reasoningEffort?: string }
   id: string
   child: string
   sid: string
@@ -45,6 +90,36 @@ export interface Task extends Collaboration {
   progress?: string
   cleanup?: string
 }
+// Only an explicit resume carries the same work context. A fresh retry has its own receipts.
+export function workLineage(leaf: Task, jobs: Map<string, Task>) {
+  const chain = [leaf]
+  const ids = new Set([leaf.id])
+  let current = leaf
+  while (current.contextFrom) {
+    const previous = jobs.get(current.contextFrom)
+    if (
+      !previous ||
+      previous.next !== current.id ||
+      previous.id !== current.previous ||
+      ids.has(previous.id) ||
+      previous.room !== leaf.room ||
+      previous.sid !== leaf.sid ||
+      previous.user !== leaf.user ||
+      previous.login !== leaf.login ||
+      previous.persona !== leaf.persona ||
+      previous.scope !== leaf.scope ||
+      previous.rank !== leaf.rank ||
+      previous.editRoot !== leaf.editRoot ||
+      previous.editIdentity !== leaf.editIdentity
+    )
+      throw Error('工作历史不完整或授权范围不一致，请核实原任务')
+    ids.add(previous.id)
+    chain.push(previous)
+    current = previous
+  }
+  return chain
+}
+
 export interface Live {
   controller: AbortController
   timer: NodeJS.Timeout

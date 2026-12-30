@@ -8,6 +8,7 @@ import { FieldControl } from '../../openaffectui/ui/FieldControl.tsx'
 import { CSS } from './base-styles.ts'
 import { get } from '../api/api.ts'
 import { Card } from './ControlLayout.tsx'
+import { playMotion } from './interaction.ts'
 import { type Choice, Select } from './Select.tsx'
 
 export function FaceMapCard({ sources = [] }) {
@@ -227,6 +228,20 @@ export function Seg<T>({
   tabs?: { label: string; id?: string; panel?: string }
   cards?: (option: Choice<T>, index: number) => ReactNode
 }) {
+  const panelId = tabs?.panel ?? (tabs?.id ? tabs.id + '-panel-' + value : '')
+  const previousTab = useRef(value)
+  React.useLayoutEffect(() => {
+    const changed = previousTab.current !== value
+    previousTab.current = value
+    if (!panelId || !changed || typeof document === 'undefined' || document.hidden) return
+    const area = document.getElementById?.(panelId)
+    if (!area || area.hidden || area.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    // Only soften the new content. Keep the selected pill, heading, and scroller in place.
+    const enter = playMotion(area, [{ opacity: 0.84 }, { opacity: 1 }], {
+      duration: 190, easing: 'cubic-bezier(.2,.8,.25,1)',
+    })
+    return () => enter?.cancel()
+  }, [panelId, value])
   const usePill = sliding && !cards && options.length > 1 && options.length <= 6
   const track = useSegmentTrack(value, !usePill && sliding, options.map(o => o.value).join('\n'))
   if (usePill) {

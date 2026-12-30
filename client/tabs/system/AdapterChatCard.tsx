@@ -5,6 +5,7 @@ import { Btn, Card, FieldDefaults, FieldSaved, Row, Select, useField } from '../
 import { PersonaChoice } from '../../core/ui/PersonaChoice.tsx'
 import { ScopedModelFields } from '../../../packages/modules/llm/web/Panel.tsx'
 import { GroupFields, TriggerFields, MessageFields, rhythmFields, detailFields } from '../../../packages/modules/chat/web/ReplyFields.tsx'
+import { RoomReplySettings, SharedMediaSettings } from '../../../packages/modules/chat/web/Panel.tsx'
 import styles from '../../../packages/modules/chat/web/panel.css'
 import { adapterChatPatch, type AdapterChat } from '../../../src/core/config/adapter-chat.ts'
 import { replyChanges, replyDraft, splitReplies } from './adapter-reply-draft.ts'
@@ -17,23 +18,14 @@ function reset(custom, onClick) {
     : <small className="ab-muted">{inherit}</small>
 }
 
-export function AdapterChatCard({ instance, personas, draft, setDraft, initialOpen, saved, chatModule, openChat }) {
+export function AdapterChatCard({ instance, personas, draft, setDraft, initialOpen, saved, account, platforms }) {
   const [open, setOpen] = useState(initialOpen)
-  const stopped = chatModule?.configured && !chatModule.running && !chatModule.baseDisabled &&
-    !chatModule.instances?.some(row => row.running)
   return (
     <Surface id="ab-adapter-chat" tabIndex={-1} className="ab-card">
       <Disclosure inline className="ab-adapter-dialogue" open={open} onOpenChange={setOpen}
-        title={<>
-          <strong>对话与回复（4 项）</strong>
-          {stopped && !open && <small style={{ color: 'var(--warn)' }}>聊天插件未运行</small>}
-        </>}>
+        title={<strong>对话与回复（4 项）</strong>}>
         <div className="ab-adapter-dialogue-sections">
-          {stopped && <div role="status" className="ab-note warn">
-            聊天插件当前未运行，回复规则需启用聊天插件后生效。
-            <Btn small onClick={openChat}>查看聊天配置</Btn>
-          </div>}
-          <DialogueSections instance={instance} personas={personas} draft={draft}
+          <DialogueSections account={account} platforms={platforms} instance={instance} personas={personas} draft={draft}
             setDraft={setDraft} initialOpen={initialOpen} saved={saved} />
         </div>
       </Disclosure>
@@ -41,7 +33,7 @@ export function AdapterChatCard({ instance, personas, draft, setDraft, initialOp
   )
 }
 
-function DialogueSections({ instance, personas, draft, setDraft, initialOpen, saved }) {
+function DialogueSections({ account, platforms, instance, personas, draft, setDraft, initialOpen, saved }) {
   const values: AdapterChat = draft.adapterChat?.[instance] ?? {}
   const change = (patch: Partial<AdapterChat>) => setDraft(prev => {
     const adapterChat = { ...prev.adapterChat }
@@ -83,6 +75,12 @@ function DialogueSections({ instance, personas, draft, setDraft, initialOpen, sa
           options={[{ value: '', label: inherit }, { value: 'true', label: '开启' }, { value: 'false', label: '关闭' }]}
           onChange={value => change({ timeContext: value === '' ? undefined : value === 'true' })} />
       </Row>
+      <Card title="单个会话" collapsible defaultOpen={false} className="ab-fold-sub"
+        desc="按平台和会话保存，同平台的机器人共享。只覆盖单独修改的项目。">
+        <RoomReplySettings draft={draft} setDraft={setDraft} current={current}
+          platform={account?.platform || (platforms?.length === 1 && platforms[0] !== '*' ? platforms[0] : '')}
+          botId={account?.id || ''} />
+      </Card>
     </Card>
     <style>{styles}</style>
     <FieldDefaults.Provider value={base}>
@@ -110,6 +108,12 @@ function DialogueSections({ instance, personas, draft, setDraft, initialOpen, sa
             () => change({ waitMode: undefined, chat: calls ? { triggers: calls } : undefined }))}>
           <MessageFields {...fields} waitChoice={waitChoice} />
           {detailFields(f)}
+          <Card title="文件与媒体（全局）" collapsible defaultOpen={false} className="ab-fold-sub"
+            desc="以下限制和缓存设置对所有适配器生效。">
+            <FieldSaved.Provider value={saved}>
+              <SharedMediaSettings draft={draft} setDraft={setDraft} />
+            </FieldSaved.Provider>
+          </Card>
         </Card>
       </FieldSaved.Provider>
     </FieldDefaults.Provider>

@@ -172,6 +172,40 @@ test('记忆按机器人（platform + botId）隔离：不同机器人互不可�
   assert.ok((await listOf('adapter-onebot')).some((m) => m.text.includes('草莓蛋糕')))
 })
 
+test('表格与旧记忆接口互通，拒绝跨机器人和过期版本写入', async () => {
+  const query = '?platform=qq&botId=adapter-onebot'
+  const page = async () => (await fake.call('/memory/long-term' + query)).json()
+  const data = await page()
+  assert.equal(data.ok, true, data.message)
+  const item = data.items.find((m) => m.text.includes('草莓蛋糕'))
+  assert.ok(item?.version)
+  const text = '主人最近在学做草莓蛋糕，喜欢多放些水果'
+  const batch = {
+    persona: data.persona,
+    account: data.account,
+    changes: [{ id: item.id, version: item.version, action: 'edit', patch: { text } }],
+  }
+  const save = async (q) => (await fake.call('/memory/long-term/save' + q, batch)).json()
+  assert.equal((await save('?platform=qq&botId=bot-other')).ok, false)
+  const result = await save(query)
+  assert.equal(result.ok, true, result.message)
+  const stale = await save(query)
+  assert.equal(stale.ok, false)
+  const updated = (await page()).items.find((m) => m.id === item.id)
+  assert.equal(updated.text, text)
+  assert.equal(updated.locked, true)
+  const similar = await fake.call('/memory/long-term' + query + '&similar=1&q=' + encodeURIComponent('草莓蛋糕'))
+  const matches = similar.json()
+  assert.equal(matches.ok, true, matches.message)
+  assert.ok(matches.items.some(m => m.id === item.id && m.text === text))
+  const other = (await fake.call('/memory/long-term?platform=qq&botId=bot-other&similar=1&q=' +
+    encodeURIComponent('草莓蛋糕'))).json()
+  assert.ok(!other.items?.some(m => m.id === item.id))
+  assert.notEqual(updated.version, item.version)
+  const legacy = (await fake.call('/memories' + query)).json().items
+  assert.equal(legacy.find((m) => m.id === item.id)?.text, text)
+})
+
 test('切回大肥鱼不继续小星的会话', async () => {
   await use('dafeiyu')
   await say(OWNER, '回来啦')

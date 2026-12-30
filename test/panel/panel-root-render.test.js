@@ -443,7 +443,7 @@ test('适配器连接成功后仅为未绑定的当前账号提供绑定入口',
   }
 })
 
-test('适配器页将四组设置收进一个入口，聊天停用时可前往检查', async () => {
+test('对话跟随适配器，独立聊天旧链接只显示无效配置和适配器入口', async () => {
   const chat = minimalSt.modules.find(m => m.id === 'chat')
   const previous = { ...chat }
   minimalSt.modules.push({ id: 'adapter-onebot', name: 'OneBot', kind: 'adapter', enabled: true, running: 'builtin' })
@@ -457,7 +457,13 @@ test('适配器页将四组设置收进一个入口，聊天停用时可前往�
     assert.match(content, /适配器范围过滤/)
     assert.doesNotMatch(content, /查看聊天配置|语音设置|语音合成服务|语音识别服务/)
     Object.assign(chat, { configured: true, enabled: false, running: null })
-    assert.match(text(await readyPanel('ext:adapter-onebot')), /聊天插件未运行.*聊天插件当前未运行.*查看聊天配置/s)
+    assert.doesNotMatch(text(await readyPanel('ext:adapter-onebot')), /聊天插件未运行|查看聊天配置/)
+    for (const route of ['group', 'ext:chat@old-copy']) {
+      const old = await readyPanel(route)
+      const main = find(old, n => n.props?.['data-page'] === route)
+      assert.match(text(main), /未能在本地加载此插件.*无效配置.*对话与回复.*onebot/is)
+      assert.doesNotMatch(text(main), /群聊通用设置|启用插件|启用当前实例/)
+    }
   } finally {
     minimalSt.modules.pop()
     delete chat.configured

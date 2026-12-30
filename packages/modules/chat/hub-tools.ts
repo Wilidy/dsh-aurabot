@@ -10,6 +10,15 @@ import { hasFullAccess, fullHost, permits, permitsTool, featureDecision, toolFea
 import { access, directHost, mainTool } from './subagent/policy.ts'
 import { sessionKey } from './context/context.ts'
 
+// Share the real definitions with the read-only panel preview. The preview never gets
+// an executable function, source message or a live parent session.
+export function conversationTools(tasks, library, resolveActor) {
+  const { collaborate, inquire } = tasks.coordination.tools(resolveActor)
+  const utilities = [collaborate, inquire, library.tool(resolveActor)]
+  const task = tasks.tool(() => resolveActor(true))
+  return { utilities, task: task.taskMode() ? task : undefined }
+}
+
 export function createSessionTools({
   turnState, botOf, turnGuard, services, instance, getConfig, hooks, log, random, outbound,
   cleaningFor, assertActive, isDisposed, buildTools, taskContext, toolsGeneration, promptBlocks,
@@ -84,6 +93,11 @@ export function createSessionTools({
         get platformTurn() {
           const state = turnState.get(sessionKey(where.sessionId))
           return Boolean(state?.turnToken && !state.directOwner && !state.system)
+        },
+        // Stable across tool reloads and supplements, without exposing the mutable turn token.
+        get toolRound() {
+          const state = turnState.get(sessionKey(where.sessionId))
+          return this.platformTurn && currentInput(state) ? state.toolRound : undefined
         },
         get permissionTarget() { return target },
         get participantIds() { return participants(turnState.get(sessionKey(where.sessionId))) },
@@ -208,17 +222,25 @@ export function createSessionTools({
           if (!source || source.userId !== user) return unavailable('本轮无法核验消息来源，请发起人单独发送任务要求。')
           const rank = Math.min(context.session.authority, source.authority)
           if (!Number.isInteger(rank) || rank < 0) return unavailable('无法核实发起人的权限等级。')
-          return { room, sid, parent, user, rank, token, route: forTask ? taskContext?.(room, user)?.route : undefined }
+          return {
+            room,
+            sid,
+            parent,
+            user,
+            rank,
+            token,
+            source,
+            route: forTask ? taskContext?.(room, user)?.route : undefined,
+          }
         }
         const review = turnState.get(sid)?.turnToken?.review
         if (review) {
           if (links.tasks.review(review)?.state === 'refused') return []
           return [links.tasks.tool(() => resolveActor(true))]
         }
-        const { collaborate, inquire } = links.tasks.coordination.tools(resolveActor)
-        Object.assign(context, { chatUtilities: [collaborate, inquire, links.library.tool(resolveActor)] })
-        const task = links.tasks.tool(() => resolveActor(true))
-        return task.taskMode() ? [...build(), task] : build()
+        const { utilities, task } = conversationTools(links.tasks, links.library, resolveActor)
+        Object.assign(context, { chatUtilities: utilities })
+        return task ? [...build(), task] : build()
       }
       return build()
     },

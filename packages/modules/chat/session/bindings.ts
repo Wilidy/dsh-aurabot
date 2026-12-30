@@ -207,6 +207,7 @@ export function createSessionBindings({
             : '先研究方案。只有目标、步骤和验收标准明确且能独立执行的长任务或批量任务才考虑委派。'
           parts.push(guidance + (taskMode === 'workspace' ? '子任务没有本机操作权限。' : '') + '决定委派时，' +
             '先用一句 <message> 回应，再用 aura-tool-task start 派活，只传必要目标、材料和验收标准。接单成功或失败都结束本轮，失败如实说明，不重派、不轮询、不换工具试探。发起人追问时用 status 查进度或任务编号，需要具体依据时用 detail 和编号调取记录。拒绝执行时如实说明，不重试、不换工具绕过。补充要求用 steer，取消用 cancel。仅按发起人明确要求 resume 或 retry。闲聊不派活。')
+          parts.push('明确约定工作暗号用 task agree 保存原话，撤销用 agreements、revoke，成功后才确认。暂停用 pause。')
         } else if (chat.kind !== 'system' && !turnState.get(key)?.turnToken?.review) {
           parts.push('本轮不可委派，直接使用已有工具，权限不足时说明限制。')
         }

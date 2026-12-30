@@ -64,15 +64,17 @@ test('沙盒收发消息，批量加载后同一轮即可调用，后续会话�
     brain: async ({ callTool, toolNames, offeredTools }) => {
       const agent = [...fake.agents.values()].find(a => a.tools.has(loader) &&
         toolNames.length === a.tools.size && toolNames.every(name => a.tools.has(name)))
-      const trace = { names: offeredTools(), menu: agent.tools.get(loader)?.description }
+      const trace = { names: await offeredTools(), menu: agent.tools.get(loader)?.description }
       traces.push(trace)
       if (traces.length === 1) {
         const plugins = ['alpha', 'bravo', ...(external ? ['auto-reply'] : [])]
         trace.invalid = await callTool(loader, { plugins: ['alpha', 'unavailable'] })
         trace.direct = await callTool('aura-tool-alpha_query', { item: '直调' })
-        trace.partial = offeredTools().includes('aura-tool-alpha_query')
+        trace.partial = (await offeredTools()).includes('aura-tool-alpha_query')
         trace.receipt = await callTool(loader, { plugins })
-        trace.schema = offeredTools().includes('aura-tool-alpha_query') && agent.tools.get('aura-tool-alpha_query')?.parameters
+        trace.schema =
+          (await offeredTools()).includes('aura-tool-alpha_query') &&
+          agent.tools.get('aura-tool-alpha_query')?.parameters
         trace.answer = await callTool('aura-tool-alpha_query', { item: '货品' })
         if (external) trace.example = await callTool('aura-tool-auto_reply_check', { text: '测试' })
         fake.emit('llm/stream', { sessionId: agent.session.id, messages: [], tools: [...agent.tools.values()] }, async function* () {})
@@ -87,7 +89,7 @@ test('沙盒收发消息，批量加载后同一轮即可调用，后续会话�
       } else if (external && groupTurn && trace.menu?.includes('shangxueink/bilibili-dynamic：')) {
         const plugins = ['roco-merchant', 'steam-friend-status', 'bilibili-dynamic'].map(id => 'shangxueink/' + id)
         trace.direct = await callTool('aura-tool-steam_friends', { actions: 'subscription', action: 'list', messageId })
-        trace.afterDirect = offeredTools()
+        trace.afterDirect = await offeredTools()
         trace.receipt = await callTool(loader, { plugins })
         trace.result = await callTool('aura-tool-roco_merchant', { actions: 'subscribe', messageId })
         trace.lists = []

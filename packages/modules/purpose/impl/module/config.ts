@@ -92,7 +92,7 @@ export function purposeConfig(cfg: PurposeConfigOptions = {}) {
 export function cleanReply(raw, options, cfg?) {
   let s = String(raw ?? '')
   const cut =
-    /(^|\n)\s*(?:[【\[]\s*(?:目的|需求|情绪|类型|状态|待续)\s*[】\]]|[【\[]?\s*内部备忘)/.exec(s)
+    /(^|\n)\s*(?:[【\[]\s*(?:目的|需求|情绪|感受|类型|状态|待续)\s*[】\]]|[【\[]?\s*内部备忘)/.exec(s)
   if (cut) s = s.slice(0, cut.index)
   s = s.replace(/^[「“"'']+/, '').replace(/[」”"'']+$/, '')
   for (const name of selfNames(cfg)) {

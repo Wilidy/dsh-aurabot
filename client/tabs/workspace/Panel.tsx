@@ -4,7 +4,8 @@ import { FieldControl } from '../../openaffectui/ui/FieldControl.tsx'
 import { NoticeWorkspaces } from '../../../packages/modules/persona/web/Panel.tsx'
 import { GalleryPanel } from '../../../packages/modules/gallery/Panel.tsx'
 import { confirmAction } from '../../core/ui/dialog.ts'
-import { useState } from '../../core/ui/react.ts'
+import { sameWorkspaceFolder } from './folder.ts'
+import { useState, useEffect, useRef } from '../../core/ui/react.ts'
 import { API, post } from '../../core/api/api.ts'
 import { Btn, Card, Row, useField } from '../../core/ui/ui.ts'
 
@@ -14,7 +15,31 @@ function Connect({ st, draft, setDraft, toast, save }) {
   const layout = st.workspaceLayout
   const current = st.workspaceDir || st.config?.workspaceDir || ''
   const path = draft.workspaceDir === st.config?.workspaceDir ? current : draft.workspaceDir || ''
-  const changed = path.trim() && path.trim() !== current
+  const picker = useRef(null as AbortController | null)
+  const latest = useRef({ draft, save, folder: current })
+  latest.current = { draft, save, folder: current }
+  const cancelPicker = () => {
+    picker.current?.abort()
+    picker.current = null
+  }
+  useEffect(() => cancelPicker, [current])
+  const migrate = async () => {
+    if (path.trim() && !sameWorkspaceFolder(path, current)) return save()
+    if (picker.current) return
+    const request = new AbortController()
+    picker.current = request
+    const result = await post('/workspace/pick', {}, request.signal)
+    if (request.signal.aborted || picker.current !== request || latest.current.folder !== current) return
+    picker.current = null
+    if (!result.ok) {
+      toast(result.fallback ? '宿主机无法打开文件夹选择器，请直接输入绝对路径。' : result.message || '选择文件夹失败', 'err')
+      return
+    }
+    const selected = result.path?.trim()
+    if (!selected || result.cancelled) return
+    if (sameWorkspaceFolder(selected, current)) return toast('已在使用这个工作区。')
+    await latest.current.save({ ...latest.current.draft, workspaceDir: selected })
+  }
   return (
     <div className="ab-workspace" aria-busy={!noticesReady}>
       <style>{styles}</style>
@@ -29,11 +54,15 @@ function Connect({ st, draft, setDraft, toast, save }) {
               </div>
             </Row>
           )}
-          <Row label="工作区文件夹" hint="自定义聊天文件夹后，新会话使用该目录。迁移时可选择复制已有聊天文件，后台工具文件保留在原处。">
+          <Row label="工作区文件夹" hint="点击「迁移工作区」选择文件夹，也可直接填写宿主机的绝对路径。可选复制聊天文件，后台工具文件留在原处。">
             <div className="ab-path-edit">
               <FieldControl className="ab-input" aria-label="工作区文件夹" value={path}
-                onChange={e => setDraft({ ...draft, workspaceDir: e.target.value === current ? st.config.workspaceDir : e.target.value || null })} />
-              <Btn small disabled={!changed} onClick={() => save()}>迁移工作区</Btn>
+                onChange={e => {
+                  cancelPicker()
+                  const value = e.target.value
+                  setDraft({ ...draft, workspaceDir: value === current ? st.config.workspaceDir : value || null })
+                }} />
+              <Btn small kind="primary" onClick={migrate}>迁移工作区</Btn>
             </div>
           </Row>
           <Row label="可发送文件的其他目录" hint="每行填写一个允许 AI 读取和发送文件的完整目录，例如本地图库、表情包库。请勿添加含隐私文件的目录。">

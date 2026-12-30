@@ -92,7 +92,9 @@ export function usePanelPreferences(boot) {
     'services',
   ])
   const [memoryView, pickMemoryView] = usePanelSubview('aurabot.memory-view', 'person', [
-    'chats', 'timeline',
+    'chats',
+    'longTerm',
+    'timeline',
     'entries',
   ])
   return {

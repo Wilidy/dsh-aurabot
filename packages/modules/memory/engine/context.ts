@@ -1,3 +1,4 @@
+import { rhythmHint } from './social-rhythm.ts'
 import { showBirthday } from './birthday.ts'
 import { isOwnerRoom, ownersForRoom } from '../../../../src/core/config/owners.ts'
 import { canReadGroup, receivesGroupMemory } from '../../../../src/chat/memory-sharing.ts'
@@ -53,6 +54,8 @@ export function createContextBuilder(deps: ContextDeps) {
     const state = load()
     const parts = []
     const ins = cfg.adaptStyle === false ? [] : insightsOf(personKey(chat), state)
+    const rhythm = cfg.adaptStyle !== false && rhythmHint(state.rhythms?.[personKey(chat)])
+    if (rhythm) parts.push('（这里的交流习惯，' + rhythm + '。沿用自己的人格。）')
     const sty = cfg.adaptStyle === false ? [] : styleOf(personKey(chat), state)
 
     const samePerson = !isSharedRoom(chat.chatId)

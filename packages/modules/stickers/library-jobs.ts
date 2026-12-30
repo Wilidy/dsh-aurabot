@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { fileLimitBytes } from '../../../src/core/message/media/limits.ts'
 import { canSeeImages } from '../../../src/core/llm/index.ts'
 import { gifHint } from './recognition.ts'
+import { applyCaption, stickerRule } from './naming.ts'
 
 interface CaptionOptions {
   md5s?: string[]
@@ -18,7 +19,7 @@ type ImportOptions = { limit?: number; deferLabel?: boolean }
 
 export function createLibraryJobs({
   getConfig, source, addFromBuffer, log, captionModelOf, loadLibrary, lifetime, running,
-  stickerPath, dsh, recognize, saveLibrary, accountFor,
+  stickerPath, dsh, recognize, saveLibrary, accountFor, library,
 }) {
   let importing = null
   let progress = { id: '', running: false, total: 0, done: 0, existed: 0, failed: 0, added: 0, message: '' }
@@ -117,7 +118,7 @@ export function createLibraryJobs({
     )
     return {
       pendingMd5s: running ? md5s.slice(done) : [],
-      changed: completed.size ? loadLibrary().items.filter(item => completed.has(item.md5)) : [],
+      changed: completed.size ? library().items.filter(item => completed.has(item.md5)) : [],
       running: captionJob.running,
       total: captionJob.total,
       done: captionJob.done,
@@ -208,6 +209,7 @@ export function createLibraryJobs({
       all,
       message: '',
     }
+    const rule = stickerRule(getConfig())
     captionJob = job
     log.info(
       `开始给 ${queue.length} 张表情补名字（${all ? '重新整理' : '只补空缺'}${target ? '，模型 ' + target.provider + '/' + target.model : ''}）`,
@@ -240,11 +242,8 @@ export function createLibraryJobs({
           job.done++
         }
         if (!buf) continue
-        const { name, title, category, subject, tags, noVision, gifFailed } = await recognize(
-          buf,
-          it.summary || '',
-          true,
-        )
+        const label = await recognize(buf, it.summary || '', true, rule ?? null)
+        const { name, noVision, gifFailed } = label
         if (job.cancel || lifetime.signal.aborted) break
         if (!name) {
           job.failed++
@@ -266,11 +265,10 @@ export function createLibraryJobs({
           job.done++
           continue
         }
-        if (all || !cur.name) cur.name = (title || name).slice(0, 12)
-        cur.description = name
-        cur.subject = subject
-        cur.category = category
-        if (tags.length && (all || !cur.tags?.length)) cur.tags = tags
+        // 只为本次新导入的素材自动启用人格命名。已有素材通过预览确认。
+        const currentRule = stickerRule(getConfig())
+        applyCaption(cur, label, all,
+          batch && JSON.stringify(currentRule) === JSON.stringify(rule) ? rule : undefined)
         cur.edited = randomUUID()
         saveLibrary(l)
         if (cur.emojiId) {

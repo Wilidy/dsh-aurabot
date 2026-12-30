@@ -14,9 +14,6 @@
 }
 .ab-root .ab-ov[data-mode=ambient] .companion {
   min-height: 0;
-  max-width: 1100px;
-  width: 100%;
-  margin-inline: auto;
 }
 .ab-root .companion-scene {
   position: relative;
@@ -68,7 +65,7 @@
   opacity: 0;transform: rotate(-85deg) scale(.62);
 }
 .ab-root .companion-scene::before {
-  content: '';position: absolute;inset: -1em;pointer-events: none;opacity: 0;
+  content: '';position: absolute;inset: -1em 0;pointer-events: none;opacity: 0;
   background: radial-gradient(ellipse at 50% 75%,var(--acc-wash),transparent 72%);
 }
 .ab-root .companion-scene[data-open]::before {animation: companion-fade 560ms ease-out both}
@@ -222,11 +219,11 @@
 .ab-root .companion-welcome .ab-stage-lead:has(.ab-activity) {min-height: 0;overflow: visible;gap: 0}
 .ab-activity {
   display: grid;flex: 1;min-height: 0;grid-template-columns: minmax(0,1fr);grid-template-rows: 1fr minmax(0,auto) 1fr;
-  margin: 0;gap: 10px;font-variant-numeric: tabular-nums;color: var(--ink);
+  margin: 0;padding-inline: clamp(16px,1.6cqi,22px);gap: 10px;font-variant-numeric: tabular-nums;color: var(--ink);
   position: relative;isolation: isolate;
 }
 .ab-activity::before {
-  content: "";position: absolute;inset: -10px -12px;z-index: -1;pointer-events: none;
+  content: "";position: absolute;inset: -10px 0;z-index: -1;pointer-events: none;
   background: var(--surface);background: color-mix(in srgb,var(--surface) 98%,transparent);
   border-radius: var(--ab-radius,18px);box-shadow: var(--t-shadow-card);
 }
@@ -245,7 +242,7 @@
 .ab-activity-axis span {top: calc(91.667% + 9px);transform: translateX(-50%)}
 .ab-activity-tick {right: calc(100% + 10px);transform: translateY(-50%)}
 @container ab-content (max-width: 840px) {
-  .ab-activity::before {inset: -6px}
+  .ab-activity::before {inset: -6px 0}
   .ab-activity-graph {height: clamp(112px,39vh,340px);margin-inline: 34px 16px}
   .ab-activity-legend {gap: 12px;flex-wrap: wrap}
   .ab-activity small {gap: 5px}

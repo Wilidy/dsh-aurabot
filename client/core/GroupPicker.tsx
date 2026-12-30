@@ -102,7 +102,6 @@ export function InstanceList({ canvas, select, tabOf }) {
   return <Dialog open data-oa-dialog="" title="管理多份配置" width={560} className="ab-picker-modal" closeLabel="关闭"
     onOpenChange={open => { if (!open) close() }}>
     <div className="ab-group-picker" ref={dialog}>
-    {instanceList === 'chat' && <p className="ab-muted">这里只列出手动添加的聊天配置。每个机器人的回复规则可直接在对应适配器中设置。</p>}
     <div className="ab-picker-list" {...hoverRowEvents}>
       <i className="ab-hover-track" aria-hidden="true" />
       {rows.map(({ row, path, status }) => (

@@ -13,15 +13,11 @@ import {
   writeStoredMoodBotKey,
 } from '../../../../client/core/ui/bot-mood.ts'
 
-const EMOTION_DEFAULTS = [
-  { key: 'happy', label: '开心', icon: '😄', valence: 0.8, arousal: 0.8 },
-  { key: 'warm', label: '亲近', icon: '🥰', valence: 0.7, arousal: 0.4 },
-  { key: 'calm', label: '平静', icon: '😊', valence: 0.1, arousal: 0.3 },
-  { key: 'down', label: '低落', icon: '😔', valence: -0.6, arousal: 0.25 },
-  { key: 'annoyed', label: '烦躁', icon: '😠', valence: -0.7, arousal: 0.75 },
-]
-
-const EMOTION_KEY_RE = /^[a-z][a-z0-9_-]{0,23}$/
+import {
+  DEFAULT_EMOTIONS as EMOTION_DEFAULTS,
+  EMOTION_KEY_RE,
+  MAX_EMOTIONS,
+} from '../../../../src/persona/emotions.ts'
 
 function EmotionEditor({ value, onChange, disabled = false }) {
   const list = Array.isArray(value) && value.length ? value : EMOTION_DEFAULTS
@@ -44,7 +40,7 @@ function EmotionEditor({ value, onChange, disabled = false }) {
       ...list,
       {
         key: 'emotion' + n,
-        label: '新心情',
+        label: '新情绪',
         icon: '💭',
         valence: 0.2,
         arousal: 0.5,
@@ -54,8 +50,7 @@ function EmotionEditor({ value, onChange, disabled = false }) {
   return (
     <div>
       <div className="ab-small ab-muted summary">
-        这些就是她「能有的情绪」。删掉某项后她不会再出现这种心情；改名字只影响显示与措辞，不影响已经记下的数据。正负（-1
-        难过 ~ +1 开心）和强弱（0 平淡 ~ 1 强烈）决定怎么说这句话。
+        可自定义 1 至 {MAX_EMOTIONS} 种情绪。正负决定感受倾向，强弱决定表达力度。改名会沿用原有记录。
       </div>
       {list.map((item, i) => (
         <div key={item.key || 'e' + i} className="ab-note summary">
@@ -144,7 +139,7 @@ function EmotionEditor({ value, onChange, disabled = false }) {
         </div>
       ))}
       <div className="ab-flex editor-actions">
-        <Btn small disabled={disabled || list.length >= 24} onClick={add}>
+        <Btn small disabled={disabled || list.length >= MAX_EMOTIONS} onClick={add}>
           ＋ 添加一项
         </Btn>
         <Btn
@@ -153,7 +148,7 @@ function EmotionEditor({ value, onChange, disabled = false }) {
           disabled={disabled}
           onClick={() => onChange(EMOTION_DEFAULTS.map((item) => ({ ...item })))}
         >
-          恢复出厂五项
+          恢复默认情绪
         </Btn>
       </div>
     </div>
@@ -229,20 +224,25 @@ function Mood({ st, draft, setDraft }) {
               selectedBot.sharedPersonaPeers.map((peer) => peer.displayName).join('、') +
               ' 共用人格「' +
               selectedBot.personaName +
-              '」：人格相同，但心情数据独立。'}
+              '」。心情随人格共享，原因和历史仅在各自账号保留。'}
           </div>
         ) : null}
       </Card>
     )
 
-  const emotionSource = selectedBot ? selectedBot.mood : st.mood || {}
+  const emotionSource = selectedBot ? selectedBot.mood : st.mood?.affect || st.mood || {}
+  const affect = selectedBot ? selectedBot.mood.affect : st.mood?.affect
   const emotionItems = Array.isArray(emotionSource.emotionsItems) ? emotionSource.emotionsItems : []
   const topEmotion = emotionSource.emotionTop || null
+  const active = emotionItems.filter((item) => item.value >= 0.02).sort((a, b) => b.value - a.value)
+  const indicators = [
+    ['精力', affect?.energy],
+    ['压力', affect?.pressure],
+    ['活跃度', affect?.activation],
+    ['满足感', affect?.satisfaction],
+  ].filter(([, value]) => Number.isFinite(value))
   const emotionCard = (
-    <Card
-      title="此刻的情绪"
-      desc="每种心情现在的强弱；会随时间淡去（下面「多久回到平常」就是它的半衰期），最近发生的事最明显。这一栏和上面的心情数值是同一份状态：数值是她整体高不高兴，这些是她具体在为什么情绪起伏。"
-    >
+    <Card title="此刻的情绪" desc="只显示当前有明显感受的情绪。每种强度独立计算，可以同时出现。">
       {topEmotion ? (
         <div className="ab-small summary">
           <b>{(topEmotion.icon || '💭') + ' ' + topEmotion.label}</b>
@@ -251,11 +251,10 @@ function Mood({ st, draft, setDraft }) {
       ) : (
         <div className="ab-small ab-muted summary">现在没什么明显的情绪（平平常常）。</div>
       )}
-      {emotionItems.map((item) => (
+      {active.map((item) => (
         <div
           key={item.key}
           className="ab-flex emotion-score"
-          data-faint={(item.value || 0) <= 0.02 || undefined}
         >
           <span className="ab-small meter-label">
             {(item.icon || '💭') + (item.label || item.key)}
@@ -269,10 +268,11 @@ function Mood({ st, draft, setDraft }) {
         </div>
       ))}
       <Card
-        title="心情项"
+        title="自定义情绪"
         collapsible
+        defaultOpen={false}
         className="ab-fold-sub"
-        desc="她有哪些情绪、各叫什么、偏正还是偏负、强还是弱。目的引擎判素材情绪、提示词里的措辞强弱，都按这张表走。"
+        desc="情绪名称也用于主动私聊的话题选择。"
       >
         <EmotionEditor
           value={
@@ -287,24 +287,37 @@ function Mood({ st, draft, setDraft }) {
   )
   const moodCard = (
     <Card
-      title="心情"
-      desc="由对话主模型在回复末尾自动附带内部 <mood ... /> 标签实时更新一维心情分与五个主情绪态（零额外回合、不发给对方），随时间按半衰期慢慢回到平常。心情好时话多、更爱发表情和语音；低落或烦躁时话少、回得慢。"
+      title="心情状态"
+      desc="聊天会影响心情，工作会消耗精力。休息后各项状态会逐渐恢复。"
     >
       <div className="ab-flex summary">
         <b>{emotionSource.label || '平平常常'}</b>
         <span className="ab-muted">{(emotionSource.value ?? 60) + ' / 100'}</span>
         {emotionSource.reason ? (
-          <span className="ab-muted ab-small">{'· 因为' + emotionSource.reason}</span>
+          <span className="ab-muted ab-small">
+            {selectedBot?.sharedPersonaPeers.length ? '· 本账号最近的感受 ' : '· 因为'}
+            {emotionSource.reason}
+          </span>
         ) : null}
       </div>
       <div className="ab-mood">
         <i style={{ width: Math.max(4, emotionSource.value ?? 60) + '%' }} />
       </div>
+      {indicators.length > 0 && (
+        <dl className="affect-stats">
+          {indicators.map(([label, value]) => (
+            <div key={label}>
+              <dt className="ab-muted ab-small">{label}</dt>
+              <dd>{Math.round(Number(value))}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <div className="ab-mood-options">
-        <Row label="多久回到平常" hint="半衰期，心情数值和下面每种情绪都用它">
+        <Row label="多久回到平常" hint="每过这段时间，心情与平常值的差距缩小一半。情绪强度也会减半。">
           {f.range('mood.halfLifeHours', 0.5, 24, 0.5, (v) => v + ' 小时')}
         </Row>
-        <Row label="平常是多少" hint="基线：没人说话时心情会慢慢往这个值靠（默认 60）">
+        <Row label="平常是多少" hint="没有新互动时，心情值会逐渐回到这里。默认 60。">
           {f.range('mood.base', 10, 90, 1, (v) => v + ' / 100')}
         </Row>
       </div>

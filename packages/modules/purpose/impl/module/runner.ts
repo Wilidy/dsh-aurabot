@@ -41,7 +41,28 @@ export function createPurposeRunner({
     if (roomCooldown) return { outcome: 'skipped-cooldown', retryAt: roomCooldown.retryAt }
     const now = Date.now()
     ensurePurposeDay(state, now)
+    if (!force && state.waitForInboundAt && state.lastInboundAt <= state.waitForInboundAt) {
+      markPurposeSkip(state, {
+        now,
+        reason: 'waiting-inbound',
+        nextFireAt: now + Math.max(config.gapMinMs, 60000),
+      })
+      saveState(state, friend)
+      return { outcome: 'waiting-inbound' }
+    }
+    if (state.lastInboundAt > state.waitForInboundAt) state.waitForInboundAt = 0
+    const startedAt = channel?.recent().at(-1)
     const ctx = await prepare(cfg, config, state, now, friend)
+    const latest = channel?.recent().at(-1)
+    if (
+      channel &&
+      (!channel.available() ||
+        channel.busy() ||
+        startedAt?.at !== latest?.at ||
+        startedAt?.text !== latest?.text ||
+        startedAt?.role !== latest?.role)
+    )
+      return { outcome: 'skipped-busy' }
     state.drives = ctx.drives
     state.drivesAt = now
     state.goals = ctx.goals
@@ -72,7 +93,7 @@ export function createPurposeRunner({
       evidence: upcoming.careTopic,
     }
     const hasEnough =
-      Boolean(careSeed || ctx.followUp) ||
+      Boolean(careSeed || ctx.followUp || ctx.seeds.some((s) => ['work', 'interval'].includes(s.source))) ||
       (friend
         ? ctx.materials.items.length >= Math.max(1, config.minMaterials)
         : ctx.materials.items.length >= config.minMaterials ||
@@ -98,6 +119,7 @@ export function createPurposeRunner({
 
     const select = (seeds, goals, pending) =>
       selectPurpose({
+        weigh: ctx.motives.weigh,
         seeds,
         goals,
         pending,
@@ -110,8 +132,33 @@ export function createPurposeRunner({
       })
     const suggestion = careSeed && select([careSeed], [], [])
     const picked = suggestion?.purpose ? suggestion : select(ctx.seeds, ctx.goals, state.pending)
+    ctx.motives.save()
     state.lastMaterialCount = ctx.materials.items.length
     state.lastCandidateCount = picked.candidates.length
+    const firstContact =
+      !friend &&
+      !ctx.lastMasterAt &&
+      !state.lastInboundAt &&
+      !state.lastRunAt &&
+      !state.lastSentAt &&
+      !ctx.materials.items.length &&
+      ctx.persona?.hasText
+    if (!force && !picked.purpose && !firstContact) {
+      markPurposeSkip(state, {
+        now,
+        reason: 'no-motive',
+        nextFireAt: planNextFire({
+          now,
+          config,
+          lastRunAt: now,
+          countToday: state.countToday,
+          replyHours: state.replyHours,
+          replyWeekday: state.replyWeekday,
+        }),
+      })
+      saveState(state, friend)
+      return { outcome: 'skipped-no-candidate' }
+    }
     if (
       picked.purpose && channel &&
       followUpStatus(
@@ -199,13 +246,14 @@ export function createPurposeRunner({
       log.warn?.('目的：生成出错：', error?.message)
     }
     const memo = parsePurposeMemo(raw)
-    const text = cleanPurposeMessages(
+    const text = memo?.decision ? '' : cleanPurposeMessages(
       raw,
       { warn: (message) => log.warn?.(`目的：${message}`) },
       getConfig(),
     )
     let outcome
     const recent = channel?.recent() || []
+    const inboundBefore = state.lastInboundAt
     observeInbound(state, friend)
     const finishedAt = Date.now()
     ensurePurposeDay(state, finishedAt)
@@ -217,7 +265,7 @@ export function createPurposeRunner({
       finishedAt,
     ) === 'declined'
     if (skip) markPurposeSkip(state, { now: finishedAt, reason: skip })
-    if (skip || !text || topicClosed) {
+    if (skip || !text || topicClosed || state.lastInboundAt > Math.max(now, inboundBefore || 0)) {
       outcome = genError ? 'failed' : 'silent'
     } else {
       const live = getConfig()
@@ -260,7 +308,13 @@ export function createPurposeRunner({
       }
     }
     const following = picked.purpose?.kind === 'memory-follow-up'
-    if (following && outcome === 'sent') memoryOf()?.markFollowUpAsked?.(ctx.followUp.id)
+    if (following && outcome === 'sent' && ctx.followUp) {
+      try {
+        await ctx.markFollowUp(ctx.followUp.id)
+      } catch (e) {
+        log.warn?.('更新跟进记录失败', e.message)
+      }
+    }
 
     applyPurposeOutcome(state, {
       now: Date.now(),
@@ -299,27 +353,12 @@ export function createPurposeRunner({
 
     if (emotion && typeof m.feel === 'function') {
       try {
-        m.feel(emotion, { weight: 0.45 })
+        m.feel(emotion, { weight: 0.45, chatId })
       } catch {}
     }
     if (typeof m.nudge !== 'function') return
-    const table = {
-      happy: 5,
-      warm: 5,
-      calm: 0,
-      down: -3,
-      annoyed: -3,
-      affectionate: 5,
-      excited: 5,
-      proud: 4,
-      amused: 4,
-      lonely: -3,
-      bored: -2,
-      worried: -2,
-      envious: -2,
-      content: 0,
-    }
-    const delta = table[emotion] || 0
+    const item = emotionItems().find((e) => e.key === emotion)
+    const delta = item ? Math.round(item.valence * (4 + item.arousal * 2)) : 0
     const feel = Math.max(-10, Math.min(10, Number(memo?.feelings?.moodDelta) || 0))
     const total = delta + feel
     if (!total) return

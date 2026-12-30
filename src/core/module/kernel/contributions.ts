@@ -1,14 +1,22 @@
-import { modelAction, actionName, actionEntries, actionCatalog, type ToolInfo } from './action-tools.ts'
+import { modelAction, actionName, actionEntries, actionCatalog, actionPreview, type ToolInfo } from './action-tools.ts'
 import { policyContributor } from './chat-policy.ts'
 import { originalToolName } from '../../../tools/instance.ts'
 import { inspectName, instanceToolName, toolConfigPath } from './tool-instance.ts'
 import { roomKey } from '../../bot/room.ts'
-import { createChatTools, loaderName } from './chat-tools.ts'
+import {
+  createChatTools, loaderName, directoryHelp, deferredTool, toolDirectoryLine, canInspectTools,
+  inspectionHelp, inspectionParameters, directoryParameters,
+} from './chat-tools.ts'
+import { mainTool } from '../../../tools/chat-visibility.ts'
+import { isSchema } from '../../config/shape/schema.ts'
 import { RegistrationConflict } from '../conflict.ts'
 import { defineTool, toolResultSchema, withAuraToolPrefix, stripAuraToolPrefix } from '../../../tools/index.ts'
-import { permits, toolFeature } from '../../config/permissions.ts'
+import { permits, permitsTool, toolFeature } from '../../config/permissions.ts'
 import type { ModuleRecord } from '../loader.ts'
 import type { AurabotConfig } from '../../config/shape/defaults.ts'
+
+type CatalogBot = { platform: string; id: string; status: string; selfId?: string }
+type ChatPreview = (room: string, user: string) => { utilities: ToolInfo[]; task?: ToolInfo } | undefined
 
 export function createContributions(
   live: ReadonlyMap<string, ModuleRecord>,
@@ -85,6 +93,8 @@ export function createContributions(
     entries.set(name, {
       name,
       description: tool.description || '',
+      summary: tool.summary,
+      always: tool.always,
       input: tool.parameters || {
         type: 'object',
         properties: tool.properties || {},
@@ -97,69 +107,133 @@ export function createContributions(
     })
   }
 
-  function toolCatalog(bots: ReadonlyArray<{ platform: string; id: string; status: string }> = []) {
+  function catalogSources(bots: readonly CatalogBot[], model = false, preview?: ChatPreview) {
     const config = getConfig()
-    const sessions = bots
-      .filter((bot) => bot.status === 'online')
-      .flatMap((bot) => {
-        const userId =
-          config.owners?.find(
-            (owner) => owner.platform === bot.platform && (!owner.botId || owner.botId === bot.id),
-          )?.userId || '0'
-        return (['private', 'group'] as const).map((kind) => {
-          const target = {
-            platform: bot.platform,
-            botId: bot.id,
-            type: kind,
-            id: kind === 'private' ? userId : '0',
-          }
-          return {
-            target,
-            level: 'full',
-            chat: {
-              chatId: roomKey(target),
-              kind,
-              userId,
-              groupId: kind === 'group' ? target.id : '',
-            },
-            sessionId: '',
-            session: { authority: 5 },
-            actors: () => [userId],
-            images: [],
-          }
-        })
+    const accounts = bots.filter(bot => bot.status === 'online')
+    const offline = accounts.length === 0
+    // A fresh preview only counts definitions actually returned by a builder. A declared name
+    // may require a live account or belong to a different mode. Keep those in the full catalog.
+    const targets: readonly CatalogBot[] = offline && model
+      ? [{ platform: 'sandbox', id: 'sandbox-bot', status: 'offline' }] : accounts
+    const sessions = targets.flatMap((bot) => {
+      const userId =
+        config.owners?.find(
+          (owner) => owner.platform === bot.platform && (!owner.botId || owner.botId === bot.id),
+        )?.userId || '0'
+      return (['private', 'group'] as const).map((kind) => {
+        const target = {
+          platform: bot.platform,
+          botId: bot.id,
+          type: kind,
+          id: kind === 'private' ? userId : '0',
+        }
+        const chatId = roomKey(target)
+        const extra = !offline ? preview?.(chatId, userId) : undefined
+        return {
+          target, selfId: bot.selfId, extra,
+          level: 'full',
+          chat: {
+            chatId,
+            kind,
+            userId,
+            groupId: kind === 'group' ? target.id : '',
+          },
+          sessionId: '',
+          session: { authority: 5, userId, participantRanks: [5], participantIds: [userId],
+            bot: { id: bot.id, platform: bot.platform, selfId: bot.selfId },
+            platformTurn: true, privateOwner: kind === 'private' && userId !== '0', separateTasks: config.separateTasks },
+          actors: () => [userId],
+          images: [],
+        }
       })
-    return [...live.values()].flatMap((rec) => {
-      const items = rec.tools.flatMap((builder) => {
-        const names = new Set(activeToolNames(rec, builder))
-        if (typeof builder === 'function')
-          for (const session of sessions) {
-            const platforms = rec.def.platforms
-            if (
-              Array.isArray(platforms) &&
-              !platforms.includes('*') &&
-              !platforms.includes(session.target.platform)
-            )
-              continue
-            let specs
-            try {
-              specs = builder(session)
-            } catch {
-              continue
-            }
-            for (const tool of [].concat(specs || [])) {
-              if (!tool?.name) continue
-              const prefixed = withAuraToolPrefix(tool.name)
-              names.add(prefixed)
-              rememberDefinition(builder, tool)
-            }
-          }
-        return [...names].map(name => ({ ...information.get(builder)?.get(name), name }))
-      })
-      return actionCatalog(rec, items, publishedName).map(item => ({
-        moduleId: rec.moduleId, instance: rec.key, plugin: rec.def.name || rec.moduleId, ...item,
-      }))
     })
+    const sources = [...live.values()].filter(rec => !rec.stopped).map((rec) => {
+      const items = rec.tools.flatMap((builder) => {
+        const available = new Map<string, ToolInfo>()
+        const names = new Set(model ? [] : activeToolNames(rec, builder))
+        for (const { extra, ...where } of sessions) {
+          const platforms = rec.def.platforms
+          if (Array.isArray(platforms) && !platforms.includes('*') && !platforms.includes(where.target.platform)) continue
+          let specs
+          try {
+            const context = rec.moduleId === 'chat' && extra ? { ...where, chatUtilities: extra.utilities } : where
+            specs = typeof builder === 'function' ? builder(context) : builder
+          } catch {
+            continue
+          }
+          for (const tool of [].concat(specs || [])) {
+            if (!tool?.name) continue
+            const name = withAuraToolPrefix(tool.name)
+            if (model && (!mainTool(name, where.session, true) ||
+              !permitsTool(config, where.session.authority, stripAuraToolPrefix(name),
+                where.target, where.session.userId))) continue
+            names.add(name)
+            if (model) available.set(name, { name, summary: tool.summary, description: tool.description, always: tool.always })
+            else if (rec.moduleId === 'chat' && extra) available.set(name, tool)
+            else rememberDefinition(builder, tool)
+          }
+        }
+        return [...names].map(name => ({ ...(available.get(name) ?? information.get(builder)?.get(name)), name }))
+      })
+      return { rec, items }
+    })
+    return { sources, sessions, offline }
+  }
+
+  function frameworkTools({ sources, sessions }: ReturnType<typeof catalogSources>, hasDirectory: boolean) {
+    const tools: ToolInfo[] = []
+    if (sessions.some(where => canInspectTools(where, getConfig())) && sources.some(({ rec, items }) =>
+      items.length && rec.moduleId !== 'filter' && uuidOf(rec.key) && isSchema(rec.def.config)))
+      tools.push({ name: inspectName, description: inspectionHelp, input: inspectionParameters(), output: toolResultSchema() })
+    if (hasDirectory)
+      tools.push({ name: loaderName, description: directoryHelp, input: directoryParameters(), output: toolResultSchema() })
+    const task = sessions.find(where => where.extra?.task)?.extra.task
+    if (task) tools.push(task)
+    return tools
+  }
+
+  function toolCatalog(bots: readonly CatalogBot[] = [], preview?: ChatPreview) {
+    const sample = catalogSources(bots, false, preview)
+    const tools = sample.sources.flatMap(({ rec, items }) =>
+      actionCatalog(rec, items, publishedName).map(({ summary, always, ...item }) => ({
+        moduleId: rec.moduleId, instance: rec.key, plugin: rec.def.name || rec.moduleId, ...item,
+        ...(rec.moduleId === 'chat' && { readOnly: true }),
+      })))
+    if (!preview) return tools
+    const hasDirectory = sample.sources.some(({ rec, items }) =>
+      actionPreview(rec, items, publishedName).some(tool => deferredTool(rec, tool)))
+    const runtime = frameworkTools(sample, hasDirectory).map(item =>
+      ({ ...item, moduleId: '', instance: '', plugin: '框架', readOnly: true }))
+    return [...tools, ...runtime]
+  }
+
+  function modelToolCatalog(bots: readonly CatalogBot[] = [], preview?: ChatPreview) {
+    const sample = catalogSources(bots, true, preview)
+    const { sources, sessions, offline } = sample
+    const resident: Array<{ name: string; description: string; instance: string; plugin: string }> = []
+    const groups: Array<{ instance: string; plugin: string; description: string; names: string[] }> = []
+    for (const { rec, items } of sources) {
+      const owner = { instance: rec.key, plugin: rec.def.name || rec.moduleId }
+      const tools = actionPreview(rec, items, publishedName)
+      const folded = tools.filter(tool => deferredTool(rec, tool))
+      for (const item of tools) {
+        if (deferredTool(rec, item)) continue
+        resident.push({ ...owner, name: item.name, description: item.description || item.summary || '' })
+      }
+      if (!folded.length) continue
+      const platforms = rec.def.platforms
+      const where = sessions.find(({ target }) => !Array.isArray(platforms) ||
+        platforms.includes('*') || platforms.includes(target.platform))
+      groups.push({
+        ...owner,
+        description: toolDirectoryLine(rec, folded, where, note),
+        names: [...new Set(folded.flatMap(t => [t.name, ...t.shortNames]))],
+      })
+    }
+    for (const { name, description } of frameworkTools(sample, groups.length > 0)) {
+      resident.push({ plugin: '框架', instance: '', name, description: description || '' })
+    }
+    return { resident, groups, offline }
   }
 
   function claim(rec: ModuleRecord, builder: unknown, name: string) {
@@ -411,6 +485,7 @@ export function createContributions(
   return {
     ...createChatTools(getConfig, collect, note, publishedName),
     toolCatalog,
+    modelToolCatalog,
     toolOwner,
     registeredNames,
     registeredToolNames,

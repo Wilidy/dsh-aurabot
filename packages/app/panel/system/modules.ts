@@ -71,13 +71,16 @@ export function registerModuleRoutes({
   })
 
   registerGroupRoutes(http, mods)
-  route('/modules/tool-catalog', () => ({
-    ok: true,
-    tools: mods.toolCatalog(),
-    accounts: (bots?.list() || [])
-      .filter((b) => b.status === 'online')
-      .map(({ platform, id, selfId }) => ({ platform, botId: id, selfId })),
-  }))
+  const preview = (room: string, user: string) => hub?.previewChatTools?.(room, user)
+  route('/modules/tool-catalog', req => query(req).view === 'model'
+    ? { ok: true, model: mods.modelToolCatalog(preview) }
+    : ({
+      ok: true,
+      tools: mods.toolCatalog(preview),
+      accounts: (bots?.list() || [])
+        .filter((b) => b.status === 'online')
+        .map(({ platform, id, selfId }) => ({ platform, botId: id, selfId })),
+    }))
   route('/modules', async () => ({
     ok: true,
     dir: mods.dir(),

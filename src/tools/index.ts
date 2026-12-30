@@ -40,6 +40,8 @@ function defaultToolText(value: ToolResult): string {
 }
 
 export interface DefineToolOptions {
+  /** Deny a protected argument before a hidden field becomes a generic schema error. */
+  argumentDenial?: (args: ToolArgs) => string | undefined
   summary?: string
   always?: boolean
   outputSchema?: Record<string, unknown>
@@ -79,6 +81,7 @@ export function toolResultSchema(fields: Record<string, JsonSchemaProp> = {}) {
 }
 
 export interface ToolDefinition {
+  argumentDenial?: DefineToolOptions['argumentDenial']
   summary?: string
   always?: boolean
   name: string
@@ -107,6 +110,7 @@ export function defineTool({
   slow,
   summary,
   always,
+  argumentDenial,
   outputSchema,
 }: DefineToolOptions): ToolDefinition {
   const parameters = {
@@ -120,6 +124,7 @@ export function defineTool({
     name: prefixedName,
     ...(summary ? { summary } : {}),
     ...(always ? { always: true } : {}),
+    ...(argumentDenial ? { argumentDenial } : {}),
     description,
 
     ...(slow ? { slow } : {}),

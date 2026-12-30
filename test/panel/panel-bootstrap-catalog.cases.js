@@ -29,9 +29,8 @@ export function registerCatalogTests({ callRaw, jsonOf, UUID_RE, get }, fixture)
     }
     assert.doesNotMatch(result.raw(), /apiKey|wsToken|settings|userDir|packageDir/)
     assert.equal((await callRaw('/modules/tree', { body: {} })).json.ok, false)
-    const chat = fixture.api.modules.status().find(item => item.id === 'chat')
-    assert.equal(chat.scoped, true)
-    assert.equal(chat.reusable, true)
+    assert.equal(fixture.api.modules.status().some(item => item.id === 'chat'), false)
+    assert.equal(fixture.api.modules.isCoreModule('chat'), true)
   })
 
   test('面板开关、测试按钮和业务调用各自按实际请求更新可用性', async () => {

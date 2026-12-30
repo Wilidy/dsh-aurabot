@@ -1,3 +1,4 @@
+import { sameWorkspaceFolder } from '../tabs/workspace/folder.ts'
 import { canonicalizeConfig, settingsEqual } from '../core/ui/settings-equal.ts'
 import { usePageEdits } from '../core/ui/page-edits.ts'
 import { askDialog, confirmAction } from '../core/ui/dialog.ts'
@@ -103,6 +104,10 @@ export function usePanelEdits(data: ReturnType<typeof usePanelData>, toast) {
       if (k === 'group' || k === 'memory') continue
       if (changed(rest[k], baseline ? baseline[k] : undefined)) body[k] = rest[k]
     }
+    // 编辑其他插件时不要回传旧聊天实例的只读快照。
+    for (const key of ['modules', 'ext']) {
+      if (body[key]) delete body[key].chat
+    }
     if (changed(rest.inboundAccess, baseline.inboundAccess))
       expected.inboundAccess = baseline.inboundAccess
     if (changed(rest.chatRooms, baseline.chatRooms)) expected.chatRooms = baseline.chatRooms
@@ -126,7 +131,7 @@ export function usePanelEdits(data: ReturnType<typeof usePanelData>, toast) {
         toast('请填写工作区的完整路径。', 'err')
         return false
       }
-      if (oldPath && oldPath !== body.workspaceDir) {
+      if (oldPath && !sameWorkspaceFolder(oldPath, body.workspaceDir)) {
         const decision = await askDialog({
           title: '检测到工作区变更',
           message: '从 ' + oldPath + ' 切换到 ' + body.workspaceDir + '。迁移会将文件复制到空目录并校验，保留原件。请先结束正在写入文件的任务。',

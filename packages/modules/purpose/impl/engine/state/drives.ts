@@ -1,3 +1,4 @@
+import { personaInterests } from '../../../../../../src/persona/interests.ts'
 import {
   HOUR,
   isPlainObject,
@@ -115,6 +116,7 @@ export function analyzePersona(text) {
   }
   return {
     bias,
+    interests: personaInterests(t).slice(0, 8),
     traits,
     overrides,
     text: clip(raw.replace(/\s+/g, ' ').trim(), 300),

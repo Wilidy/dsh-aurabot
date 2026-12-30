@@ -6,7 +6,7 @@ export function matchSticker(items, query) {
   let best = null
   let bestScore = 0
   for (const it of items) {
-    const hay = [it.name || '', ...(it.tags || [])]
+    const hay = [it.name || '', ...(it.tags || []), ...(it.roleAliases || [])]
     let s = 0
     for (const h of hay) {
       if (!h) continue
@@ -41,8 +41,10 @@ export function pickForReply(items, replyText) {
   return pool[Math.floor(Math.random() * pool.length)]
 }
 
+export const manuallySaved = item => ['manual', 'panel', 'chat', 'tool'].includes(item.from)
+
 export function pickEvict(items) {
-  const pool = items.filter((i) => !['manual', 'panel', 'chat', 'tool'].includes(i.from))
+  const pool = items.filter(item => !manuallySaved(item))
   if (!pool.length) return null
   return pool
     .slice()

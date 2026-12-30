@@ -27,6 +27,21 @@ test('另一对群友插话只影响他们自己的对话，原人仍可续接',
   assert.ok(next.waitMs < first.waitMs)
 })
 
+test('主动插话仅在原话题已关闭或被连续新话题取代后撤销', () => {
+  const { say, send, scenes } = setup()
+  const id = send(0, '晚上去吃鱼吗', ['a'])
+  say(100, 'a', '行呀')
+  assert.ok(scenes.isRelevant(key, id))
+  say(800, 'b', '下午开会么', { atIds: ['c'] })
+  assert.ok(scenes.isRelevant(key, id))
+  say(1200, 'c', '两点到办公室', { atIds: ['b'] })
+  assert.equal(scenes.isRelevant(key, id), false)
+  say(1450, 'a', '换成烤鱼吧', { quoteId: 'b1' })
+  assert.ok(scenes.isRelevant(key, id))
+  scenes.close(key, id)
+  assert.equal(scenes.isRelevant(key, id), false)
+})
+
 test('有两个真实收件可能时保留两个现场和原话，不延长其中任何一段', () => {
   const { say, send, context } = setup()
   const id = send(0, '不偷偷拿呀', ['kanami'])

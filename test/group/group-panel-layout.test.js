@@ -6,7 +6,7 @@ import { readClientFile, readClientSource } from '../helpers/client-source.js'
 
 const bundle = clientBundleText()
 const source = readClientSource()
-const chat = source.match(/function Group\(\{ draft, setDraft, st \}\) \{[\s\S]*?\n\}/)?.[0] || ''
+const chat = source.match(/function RoomReplySettings\([\s\S]*?\n\}/)?.[0] || ''
 
 test('权限管理集中展示准入、等级、分级矩阵和授权诊断', () => {
   const access = readClientFile('tabs/access/Panel.tsx')
@@ -18,10 +18,10 @@ test('权限管理集中展示准入、等级、分级矩阵和授权诊断', ()
   assert.doesNotMatch(access, /value: 'groups'/)
 })
 
-test('单会话行为留在聊天配置，独立会话从会话目录选择', () => {
-  assert.match(source, /群聊通用设置/)
-  assert.match(chat, /单个会话/)
-  assert.match(chat, /useConversations\(section === 'single' \? platform : ''\)/)
+test('单会话行为收进适配器，独立会话从会话目录选择', () => {
+  assert.doesNotMatch(source, /群聊通用设置|查看聊天配置/)
+  assert.match(source, /单个会话/)
+  assert.match(chat, /useConversations\(platform, botId\)/)
   assert.match(chat, /删除独立配置/)
   assert.match(chat, /选择群聊、频道或私聊/)
 })
@@ -29,7 +29,8 @@ test('单会话行为留在聊天配置，独立会话从会话目录选择', ()
 test('运行时客户端不包含已移除的旧群聊设置面板', () => {
   assert.equal(bundle.includes('直接编辑群白名单'), false)
   assert.equal(bundle.includes('旧版群聊设置'), false)
-  assert.match(source, /function Group\(/)
+  assert.doesNotMatch(source, /function Group\(/)
+  assert.match(source, /function RoomReplySettings\(/)
 })
 
 test('完整备份操作文案说明快照及 ZIP 导出的执行顺序', () => {

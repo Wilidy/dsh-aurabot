@@ -104,6 +104,13 @@ export function registerConfigRoutes({
     }
     if (Object.hasOwn(body, 'runtimeProfiles') || Object.hasOwn(body, 'botOverrides'))
       return saveEnvelope({ ok: false, code: 'retired_settings', message: '运行方案和按账号覆盖已移除，请刷新页面后使用分组配置。' })
+    // 旧面板保存其他插件时可能回传整个配置字典。保留未改动的旧数据，不接受新建或修改。
+    for (const key of ['modules', 'ext']) {
+      if (!Object.hasOwn(body[key] ?? {}, 'chat')) continue
+      if (!isDeepStrictEqual(body[key].chat, getConfig()[key]?.chat))
+        return saveEnvelope({ ok: false, code: 'retired_settings', message: '聊天已并入适配器，请在「对话与回复」中设置。' })
+      delete body[key].chat
+    }
     if (Object.hasOwn(body, '_assistantRevision')) {
       if (body._assistantRevision !== configRevision())
         return saveEnvelope({ ok: false, message: '配置已变更，请重新询问以取得当前设置。' })

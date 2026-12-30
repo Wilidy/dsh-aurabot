@@ -15,7 +15,7 @@ test('主人沙盒私聊核对两份同名设备工具，只调用客厅实例�
   const turns = []
   const inspect = 'aura-tool-inspect_tool_config'
   const fake = createFakeDsh({ brain: async ({ offeredTools, callTool }) => {
-    const names = offeredTools()
+    const names = await offeredTools()
     const devices = names.filter(name => name.startsWith('aura-tool-device_status'))
     const result = { devices, inspect: names.includes(inspect), configs: [], calls: [] }
     if (result.inspect) for (const tool of devices) {

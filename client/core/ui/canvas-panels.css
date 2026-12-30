@@ -80,7 +80,6 @@
   padding-bottom: 12px;
 }
 .ab-root[data-scheme] .ab-content > .ab-view:has(.ab-sandbox-frame) {
-  max-width: none;
   min-height: 0;
   flex: 1;
   display: flex;

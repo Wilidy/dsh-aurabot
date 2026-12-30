@@ -140,7 +140,7 @@ export function createMemoryEntries({
         sameFact(m.text, t),
     )
     if (dup) {
-      if (guard && !guard(dup)) return { ok: false, message: '没有权限修改已有记忆' }
+      if (dup.manualLock || (guard && !guard(dup))) return { ok: false, message: '已有记忆受到保护' }
       const replace =
         t.length >= dup.text.length &&
         (!(speaker && dup.speaker && speaker !== dup.speaker) || t === dup.text)
@@ -211,7 +211,7 @@ export function createMemoryEntries({
 
       const discard = new Set(
         same
-          .filter((m) => !isFactTier(m.tier) && !isPermanentTier(m.tier))
+          .filter((m) => !m.manualLock && !isFactTier(m.tier) && !isPermanentTier(m.tier))
           .slice(0, Math.max(0, same.length - limit)),
       )
       if (discard.size) s.items = s.items.filter((m) => !discard.has(m))
@@ -299,10 +299,11 @@ export function createMemoryEntries({
       .slice(0, limit)
   }
 
-  function update(id, patch) {
+  function update(id, patch, editingSheet = false) {
     const s = load()
     const m = s.items.find((x) => x.id === id)
     if (!m) return { ok: false, message: '没有这条' }
+    if (m.workAgreement && !editingSheet) return { ok: false, message: '请在长期记忆中修改工作约定' }
     if (!allowedPerson({ ...m, ...patch })) return { ok: false, message: '已设置不再记住这个人' }
     if (m.scope === 'group' && (patch.about || patch.aboutName))
       return { ok: false, message: '群公共记忆不能指定个人' }
@@ -314,6 +315,16 @@ export function createMemoryEntries({
       return { ok: false, message: '长期印象不使用事实档位' }
     if (Object.hasOwn(patch, 'tier') && (m.kind === 'seen' || m.kind === 'gist'))
       return { ok: false, message: '这类记忆不使用事实档位' }
+    if (patch.text !== undefined) {
+      if (typeof patch.text !== 'string' || !patch.text.trim())
+        return { ok: false, message: '记忆内容不能为空' }
+      if (patch.text !== m.text) {
+        m.history = [...(m.history || []), { text: m.text, at: m.editedAt || saidTime(m) }].slice(-3)
+        m.manualLock = true
+      }
+    }
+    const priorAbout = m.about
+    m.editedAt = Date.now()
     if (Object.hasOwn(patch, 'tier')) m.tier = patch.tier
 
     if (patch.followUp === null) delete m.followUp
@@ -331,11 +342,13 @@ export function createMemoryEntries({
         if (other.related) other.related = other.related.filter((id) => id !== m.id)
       delete m.related
       linkRelated(s, m)
+      if (s.assoc) delete s.assoc[m.id]
+      if (priorAbout && priorAbout !== m.about) invalidateProfile(s, priorAbout)
     }
     if (
       m.about &&
       m.scope !== 'group' &&
-      ['text', 'validFrom', 'validUntil'].some((key) => Object.hasOwn(patch, key))
+      ['text', 'about', 'validFrom', 'validUntil'].some((key) => Object.hasOwn(patch, key))
     ) {
       s.dirtyProfiles = { ...(s.dirtyProfiles || {}), [String(m.about)]: true }
       invalidateProfile(s, m.about)
@@ -383,7 +396,7 @@ export function createMemoryEntries({
     const t = String(text || '')
       .trim()
       .slice(0, 200)
-    if (!m || !t) return false
+    if (!m || m.manualLock || !t) return false
     m.history = [...(m.history || []), { text: m.text, at: saidTime(m) }].slice(-3)
     m.validFrom ??= validFromOf(m)
     m.text = t
@@ -413,7 +426,7 @@ export function createMemoryEntries({
   function invalidate(id, byId = '', until = Date.now()) {
     const s = load()
     const m = s.items.find((x) => x.id === id)
-    if (!m) return false
+    if (!m || m.manualLock) return false
     m.invalidAt = Date.now()
     m.validUntil = until
     if (m.about && m.scope !== 'group') {
@@ -431,6 +444,7 @@ export function createMemoryEntries({
     const m = s.items.find((x) => x.id === id)
     if (!m) return { ok: false, message: '没有这条' }
     delete m.invalidAt
+    if (m.validFrom > Date.now()) m.validFrom = Date.now()
     delete m.validUntil
     delete m.supersededBy
     s.rev = (s.rev || 0) + 1
@@ -440,7 +454,9 @@ export function createMemoryEntries({
 
   function remove(id) {
     const s = load()
+    const prior = s.items.find((m) => m.id === id)
     s.items = s.items.filter((m) => m.id !== id)
+    if (prior?.about) invalidateProfile(s, prior.about)
     s.rev = (s.rev || 0) + 1
     save(s)
     return { ok: true }

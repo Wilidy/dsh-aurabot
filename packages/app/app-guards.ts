@@ -1,4 +1,5 @@
 import { childGuard, toolDenial } from '../modules/chat/subagent/policy.ts'
+import { waitForControl, workHeld } from '../modules/chat/subagent/work-control.ts'
 import { dataDir } from '../../src/core/store/index.ts'
 import { createCommunity } from '../../src/core/module/market/community.ts'
 import { proxyOptions } from '../../src/core/config/github-mirrors.ts'
@@ -58,7 +59,9 @@ export function installGuards(
     try {
       off = ctx.on('approval/request', async (request, next) => {
         const exec = { ...request, name: request.toolName, arguments: request.arguments ?? request.toolArguments }
-        const child = childGuard(request.agent?.session?.id)
+        const id = request.agent?.session?.id
+        const child = childGuard(id)
+        if (workHeld(id) && !(await waitForControl(id, request.signal))) return 'rejected'
         if (trustedRequest(request.agent?.session?.id))
           return request.signal?.aborted || toolDenial(hub, exec) ? 'rejected' : 'allowed-once'
         const outcome = await app.approvalRelay.onRequest(request, next)
@@ -89,7 +92,10 @@ export function installGuards(
   onRunning(() => {
     let off = null
     try {
-      off = ctx.on('tools/pre-execute', (exec, next) => {
+      off = ctx.on('tools/pre-execute', async (exec, next) => {
+        const id = exec.agent?.session?.id ?? exec.agent?.id
+        if (workHeld(id) && !(await waitForControl(id, exec.signal)))
+          return { kind: 'deny', reason: '当前工作已中断' }
         const denied = toolDenial(hub, exec)
         if (denied) return { kind: 'deny', reason: denied }
         if (trustedRequest(exec.agent?.session?.id)) return next()
@@ -109,7 +115,15 @@ export function installGuards(
   }, 'aurabot: 危险命令确认')
 
   if (typeof ctx.tools?.guard === 'function')
-    onRunning(() => ctx.tools.guard(exec => toolDenial(hub, exec)), 'aurabot: 工具执行前复核')
+    onRunning(
+      () =>
+        ctx.tools.guard((exec) =>
+          workHeld(exec.agent?.session?.id ?? exec.agent?.id)
+            ? '正在核实发起人的新要求，暂缓执行。'
+            : toolDenial(hub, exec),
+        ),
+      'aurabot: 工具执行前复核',
+    )
 
   const autotelicAudit = createAuditor({
     dir: dataDir('modules-data', 'autotelic', 'audit'),

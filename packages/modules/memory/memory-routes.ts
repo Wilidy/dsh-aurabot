@@ -9,7 +9,7 @@ import { registerMemoryTransfer } from './memory-transfer.ts'
 function parsePanelTier(tier: unknown): number | undefined {
   if (tier === undefined || tier === null || tier === '') return undefined
   const n = Number(tier)
-  if (Number.isInteger(n) && n >= 0 && n <= 3) return n
+  if (Number.isInteger(n) && n >= 0 && n <= 5) return n
   const key = String(tier).trim().toLowerCase()
   if (key === 'core' || key === 'permanent') return 0
   if (key === 'short' || key === 'temp') return 1
@@ -19,12 +19,23 @@ function parsePanelTier(tier: unknown): number | undefined {
 }
 
 export function registerMemoryRoutes(ctx, {
-  listBots, http, storeFor, botFromReq, memoryConfig, loginStores, setNoMemory, defaultBotRef,
+  listBots, http, storeFor, botFromReq, memoryConfig, loginStores, setNoMemory, defaultBotRef, sheet,
 }) {
+  ctx.server.get('/memory/long-term', async req => {
+    try { return await sheet(req) } catch (e) { return { ok: false, message: e.message } }
+  })
+  ctx.server.post('/memory/long-term/save', async (req) => {
+    try {
+      return await sheet(req, await http.body(req))
+    } catch (e) {
+      return { ok: false, message: e.message }
+    }
+  })
   ctx.server.get('/memory/bots', async () => ({ ok: true, bots: listBots() }))
   ctx.server.get('/memories', async (req) => {
     const q = http.query(req)
     const targetMemory = storeFor(botFromReq(req))
+    if (q.statsOnly === '1') return { ok: true, stats: targetMemory.stats() }
 
     let vec = []
     if (q.q) {

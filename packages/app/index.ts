@@ -1,4 +1,5 @@
 import { stopNotRainMeowDaemon } from '../adapters/qq/onebot-v11/src/notrainmeow.ts'
+import { childGuard } from '../modules/chat/subagent/policy.ts'
 import { registerNoticeHandling } from './panel/platform/notifications.ts'
 import { acquireInstance } from '../../src/core/runtime/instance.ts'
 import { needsStorageSetup } from '../../src/core/store/storage-setup.ts'
@@ -188,6 +189,7 @@ function startAuraBot(ctx) {
         log.warn('会话用量归类失败：', error.message)
       }
       try {
+        childGuard(session?.id)?.record?.(event)
         hub.onSessionEvent(session, enriched)
       } catch (error) {
         log.warn('会话事件处理出错：', error.message)

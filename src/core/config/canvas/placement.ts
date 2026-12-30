@@ -1,6 +1,6 @@
 const rootOnly = new Set([
   'hook', 'adapter-sandbox', 'database-sqlite', 'database', 'browser', 'ffmpeg',
-  'asr', 'subscriptions', 'mood', 'memory', 'owner-commands', 'purpose', 'meme-wiki',
+  'asr', 'subscriptions', 'mood', 'memory', 'stickers', 'owner-commands', 'purpose', 'meme-wiki',
   'autotelic', 'gif-to-grid',
 ])
 

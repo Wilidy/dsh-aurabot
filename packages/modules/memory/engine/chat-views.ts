@@ -72,6 +72,7 @@ export function createChatViews(deps: Record<string, any>) {
         return {
           ...c,
           chatId,
+          channelId: roomId(chatId),
           glimpses: recentGlimpses(c).map(({ at, kind, text }) => ({ at, kind, text })),
           globalAutoUpdate: memory.enabled !== false && memory.chatImpression !== false,
           name:
@@ -97,11 +98,20 @@ export function createChatViews(deps: Record<string, any>) {
       (Object.hasOwn(patch, 'clearAll') && typeof patch.clearAll !== 'boolean') ||
       (toggle && patch.autoUpdate !== null && typeof patch.autoUpdate !== 'boolean')
     ) return { ok: false, message: '群印象设置无效' }
-    if (!clearAll && !toggle && !fields.some(key => Object.hasOwn(patch, key)))
+    const affinity = Object.hasOwn(patch, 'affinity')
+    const sharing = Object.hasOwn(patch, 'shareTopics')
+    if (
+      (affinity && (!Number.isInteger(patch.affinity) || Math.abs(patch.affinity) > 100)) ||
+      (sharing && typeof patch.shareTopics !== 'boolean')
+    )
+      return { ok: false, message: '群偏好设置无效' }
+    if (!clearAll && !toggle && !affinity && !sharing && !fields.some((key) => Object.hasOwn(patch, key)))
       return { ok: false, message: '没有要保存的内容' }
     const s = load()
     s.chats ||= {}
     const chat = { ...s.chats[id] }
+    if (affinity) chat.affinity = patch.affinity
+    if (sharing) chat.shareTopics = patch.shareTopics
     if (toggle) {
       if (patch.autoUpdate === null) delete chat.autoUpdate
       else chat.autoUpdate = patch.autoUpdate
@@ -109,8 +119,12 @@ export function createChatViews(deps: Record<string, any>) {
     if (clearAll) {
       for (const key of fields) chat[key] = ''
       delete chat.glimpses
+      delete chat.affinity
+      delete chat.visits
+      delete chat.shareTopics
       delete s.insights?.[id]
       delete s.styles?.[id]
+      delete s.rhythms?.[id]
     } else {
       for (const key of fields)
         if (Object.hasOwn(patch, key)) chat[key] = String(patch[key] ?? '').trim()

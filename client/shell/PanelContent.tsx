@@ -120,7 +120,7 @@ export function PanelContent({
   return (
     <>
       <section
-        key={pageId}
+        key={pair?.primary || pageId}
         data-page={pageId}
         className={cx(
           'ab-view',
@@ -132,7 +132,6 @@ export function PanelContent({
             'imagegen',
             'local',
             'video',
-            'group',
             'speakup',
             'meme-wiki',
             'autotelic',
@@ -140,11 +139,6 @@ export function PanelContent({
         )}
         aria-label={pageTitle}
       >
-        {curTab.id === 'group' && window.history?.state?.aurabotRoute?.from === 'access' && (
-          <Btn small kind="ghost" onClick={() => history.back()}>
-            ‹ 返回权限管理
-          </Btn>
-        )}
         {!featuredPage && !curTab.page && curTab.id !== 'market' && (
           <div className="ab-view-heading">
             <h2 className="ab-view-title">
@@ -236,7 +230,7 @@ export function PanelContent({
             instance={curTab.instance ? pageMod.id + '@' + curTab.instance : pageMod.id}
             initialOpen={adapterChatTab === curTab.id}
             personas={st.personas} draft={draft} setDraft={setDraft} saved={cfg}
-            chatModule={mods.find(m => m.id === 'chat')} openChat={() => go('group')}
+            account={pageConnection || undefined} platforms={pageMod.platforms}
           />
         )}
         {!curTab.page && pageMod?.kind === 'adapter' && (
@@ -256,6 +250,7 @@ export function PanelContent({
             <TabBoundary onHome={() => go('overview')}>
               <PageEdits.Provider value={{ register: pageEdits.register, confirmLeave }}>
                 {tabContent(<PageView
+                  key={pair ? curTab.id : undefined}
                   {...props}
                   initialMarketSection={initialMarketSection}
                   usage={usage}
@@ -269,7 +264,8 @@ export function PanelContent({
                   debugRoute={debugRoute}
                   name={commandEditName || undefined}
                   returnTab={commandReturnTab || undefined}
-                  initialManageTab={manageEntry.current}
+                  initialManageTab={manageEntry.current === 'complete' ? 'tools' : manageEntry.current}
+                  initialFullTools={manageEntry.current === 'complete'}
                   onSelectCommand={(cmdName) => {
                     setCommandReturnTab(curTab.id)
                     go('cmd:' + cmdName)

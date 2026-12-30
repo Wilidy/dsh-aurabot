@@ -167,3 +167,55 @@ dialog.sticker-details {
   background: var(--ab-card-2);
   border-radius: 12px;
 }
+
+dialog.sticker-naming-preview[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(590px, 92vw);
+  padding: clamp(14px, 2vw, 24px);
+}
+.sticker-naming-preview .ab-name-list {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.sticker-naming-preview .ab-name-list label {
+  padding: 9px 4px;
+  gap: 12px;
+  border-block-end: 1px solid var(--ab-hair);
+  cursor: pointer;
+}
+.sticker-naming-preview .ab-name-list img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  background: var(--ab-card-2);
+  border-radius: 9px;
+}
+.sticker-naming-preview .ab-name-list label > span {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.sticker-naming-preview .ab-name-change {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  min-width: 0;
+}
+.sticker-naming-preview .ab-name-change > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  .sticker-naming-preview .ab-name-change { flex-direction: column; align-items: flex-start; }
+  .sticker-naming-preview .ab-name-list { scrollbar-gutter: auto; }
+  .sticker-naming-preview .ab-name-list label { gap: 8px; }
+  .sticker-naming-preview .ab-dialog-actions { gap: 6px; }
+  .ab-root .sticker-naming-preview .ab-dialog-actions .ab-btn { padding-inline: 7px; min-height: 34px; }
+}
+.sticker-naming-preview .ab-name-list input {
+  accent-color: var(--acc, var(--ab-sea));
+}

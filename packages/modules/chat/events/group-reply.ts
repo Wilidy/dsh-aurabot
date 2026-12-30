@@ -3,6 +3,7 @@ import { personaScope, personaGroupPolicy, personaWakeWords } from '../../../../
 import { policyFor, decideGroupReply } from '../../../../src/chat/policy/rules/group.ts'
 import { createGroupScenes } from '../../../../src/chat/policy/rules/group-scene.ts'
 import { sleep } from '../context/context.ts'
+import { interestWeight } from '../../../../src/chat/interest.ts'
 
 export function createGroupReply({ groups, policy, turnGuard, log, pnow, isDisposed }) {
   const scenes = groups.scenes ?? createGroupScenes()
@@ -114,6 +115,15 @@ export function createGroupReply({ groups, policy, turnGuard, log, pnow, isDispo
       (row) => row.sceneScope === scope && now - row.t < pol.activeWindowSec * 1000,
     )
     const continuing = collecting.some((batch) => batch.sceneId === scene.sceneId)
+    const weight = interestWeight(
+      hooks?.groupInterest?.(msg.chatId, msg.userId, wakeText),
+      wakeText,
+      pol.interests,
+      recent,
+      now,
+    )
+    if (pol.interjectChance > 0 && pol.interjectChance < 1)
+      pol.interjectChance = Math.min(1, pol.interjectChance * weight)
     const decision = decideGroupReply({
       policy: pol,
       botSender,
@@ -150,6 +160,9 @@ export function createGroupReply({ groups, policy, turnGuard, log, pnow, isDispo
       }
     }
     if (isDisposed() || wasCleared()) return
+    const priority =
+      (decision.mode === 'must' ? 5 : decision.mode === 'engaged' ? 3 : 1) + (admin ? 2 : 0) + weight
+    hooks?.attention?.focus(pnow(), msg.chatId, account.selfId, scene.sceneId, priority, decision.reply)
     void maybeReact(msg)
     if (!decision.reply) {
       log.debug(

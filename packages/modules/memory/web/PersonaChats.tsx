@@ -1,6 +1,6 @@
 import { usePageEdit } from '../../../../client/core/ui/page-edits.ts'
 import React from '../../../../client/core/ui/react.ts'
-import { AreaControl } from '../../../../client/openaffectui/ui/FieldControl.tsx'
+import { AreaControl, FieldControl } from '../../../../client/openaffectui/ui/FieldControl.tsx'
 import { Button } from '../../../../client/openaffectui/ui/Button.tsx'
 import { askDialog } from '../../../../client/core/ui/dialog.ts'
 import { useState, useEffect } from '../../../../client/core/ui/react.ts'
@@ -51,12 +51,16 @@ export function PersonaChatCard({ chat, toast, onChanged }) {
     ['topics', '常聊什么'],
     ['impression', '印象'],
   ]
-  const blank = () => Object.fromEntries(fields.map(([key]) => [key, chat[key] || '']))
+  const blank = () => ({
+    ...Object.fromEntries(fields.map(([key]) => [key, chat[key] || ''])),
+    affinity: chat.affinity ?? 0,
+    shareTopics: !!chat.shareTopics,
+  })
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState(blank)
   useEffect(() => {
     setForm(blank())
-  }, [chat.vibe, chat.topics, chat.impression])
+  }, [chat.vibe, chat.topics, chat.impression, chat.affinity, chat.shareTopics])
   const save = async (values) => {
     const r = await post('/memory/chats/save', { chatId: chat.chatId, ...values })
     toast(r.message, r.ok ? 'ok' : 'err')
@@ -69,7 +73,11 @@ export function PersonaChatCard({ chat, toast, onChanged }) {
   const [policy, setPolicy] = useState(chat.autoUpdate ?? null)
   useEffect(() => setPolicy(chat.autoUpdate ?? null), [chat.autoUpdate])
   const policyChanged = policy !== (chat.autoUpdate ?? null)
-  const fieldsChanged = editing && fields.some(([key]) => form[key] !== (chat[key] || ''))
+  const fieldsChanged =
+    editing &&
+    (fields.some(([key]) => form[key] !== (chat[key] || '')) ||
+      form.affinity !== (chat.affinity ?? 0) ||
+      form.shareTopics !== !!chat.shareTopics)
   usePageEdit(policyChanged || fieldsChanged, {
     label: '群印象',
     save: () => save({ ...(fieldsChanged ? form : {}), ...(policyChanged ? { autoUpdate: policy } : {}) }),
@@ -78,7 +86,7 @@ export function PersonaChatCard({ chat, toast, onChanged }) {
   const topics = String(chat.topics || '')
     .split(/[、，,；;\s]+/)
     .filter(Boolean)
-  const name = chat.name || '群 ' + chat.chatId.slice(6)
+  const name = chat.name || chat.channelId || chat.chatId
   if (editing)
     return (
       <div className="ab-pm-group">
@@ -95,6 +103,24 @@ export function PersonaChatCard({ chat, toast, onChanged }) {
               />
             </label>
           ))}
+          <label className="full">
+            群好感度 · {form.affinity}
+            <FieldControl
+              type="range"
+              min="-100"
+              max="100"
+              value={form.affinity}
+              onChange={(e) => setForm({ ...form, affinity: Number(e.target.value) })}
+            />
+          </label>
+          <label className="full">
+            <FieldControl
+              type="checkbox"
+              checked={form.shareTopics}
+              onChange={(e) => setForm({ ...form, shareTopics: e.target.checked })}
+            />
+            与同人格下也开启此项的授权群共享近一小时话题摘要，含其他平台。原话和人物档案不共享。
+          </label>
         </div>
         <div className="ab-flex">
           <Btn
@@ -112,7 +138,9 @@ export function PersonaChatCard({ chat, toast, onChanged }) {
     )
   return (
     <div className="ab-pm-group">
-      <div className="name">{name}</div>
+      <div className="name">
+        {name} <small className="ab-muted">好感度 {chat.affinity ?? 0}</small>
+      </div>
       <Row
         label="自动整理群印象"
         hint={chat.globalAutoUpdate === false ? '全局记忆或群印象已关闭' : '关闭后保留现有内容，仍可手动编辑'}

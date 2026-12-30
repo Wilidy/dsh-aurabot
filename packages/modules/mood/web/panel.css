@@ -77,8 +77,22 @@
   width: 84px;
   flex-shrink: 0;
 }
-.ab-mood-panel .emotion-score[data-faint] {
-  opacity: 0.45;
+.ab-mood-panel .affect-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(88px, 100%), 1fr));
+  gap: 12px 8px;
+  margin: 14px 0;
+  text-align: center;
+}
+@container ab-content (max-width: 480px) {
+  .ab-mood-panel .affect-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.ab-mood-panel .affect-stats dd {
+  margin: 4px 0 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .ab-mood-panel .ab-mood-bot-card {
   grid-column: 1 / -1;

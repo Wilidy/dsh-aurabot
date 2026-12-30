@@ -6,7 +6,13 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 export type Crop = { left: number; top: number; width: number; height: number }
-type ShrinkImageOptions = { timeoutMs?: number; crop?: Crop; png?: boolean }
+type ShrinkImageOptions = {
+  timeoutMs?: number
+  crop?: Crop
+  png?: boolean
+  square?: boolean
+  signal?: AbortSignal
+}
 
 const resourcesPathOf = (): string =>
   (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath || ''
@@ -62,9 +68,9 @@ export function shrinkImage(
   buf,
   maxSide,
   ffmpeg,
-  { timeoutMs = 30000, crop, png = false }: ShrinkImageOptions = {},
+  { timeoutMs = 30000, crop, png = false, square = false, signal }: ShrinkImageOptions = {},
 ) {
-  if (!ffmpeg) return Promise.resolve(null)
+  if (!ffmpeg || signal?.aborted) return Promise.resolve(null)
   return new Promise<Buffer | null>((resolve) => {
     let settled = false
     const finish = (v) => {
@@ -90,6 +96,8 @@ export function shrinkImage(
           [
             crop && `crop=${crop.width}:${crop.height}:${crop.left}:${crop.top}:exact=1`,
             `scale='min(${maxSide},iw)':'min(${maxSide},ih)':force_original_aspect_ratio=decrease`,
+            // Composite onto white, including transparent pixels inside the original frame.
+            square && `format=rgba[fg];color=white:s=${maxSide}x${maxSide},format=rgba[bg];[bg][fg]overlay=(W-w)/2:(H-h)/2:format=rgb:shortest=1,format=rgb24`,
           ]
             .filter(Boolean)
             .join(','),
@@ -100,10 +108,10 @@ export function shrinkImage(
           '-f',
           'image2',
           '-c:v',
-          png ? 'png' : 'mjpeg',
+          png || square ? 'png' : 'mjpeg',
           'pipe:1',
         ],
-        { windowsHide: true },
+        { windowsHide: true, signal },
       )
     } catch (error) {
       return finish(null)

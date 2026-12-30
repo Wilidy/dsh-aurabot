@@ -16,5 +16,5 @@ test('权限管理集中展示准入、等级、分级矩阵和授权诊断', ()
 test('按群响应模式旧面板不再重复出现在会话限制中', () => {
   assert.doesNotMatch(access, /群消息设置/)
   assert.doesNotMatch(access, /旧版群聊设置/)
-  assert.match(readClientSource(), /群聊通用设置/)
+  assert.match(readClientSource(), /单个会话/)
 })

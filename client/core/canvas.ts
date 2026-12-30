@@ -128,7 +128,7 @@ export function pluginQuery(query: string) {
 
 export function groupPlugins(tree: GroupCatalog, mods: any[], query: string, groupId = tree.rootId) {
   const existing = new Set(tree.instances.map(row => row.moduleId))
-  const items = mods.filter(row => !['chat-tools', 'image-recovery', 'gallery', sandboxAdapterId].includes(row.id))
+  const items = mods.filter(row => !['chat', 'chat-tools', 'image-recovery', 'gallery', sandboxAdapterId].includes(row.id))
   if (!items.some(row => row.id === 'filter'))
     items.unshift({ id: 'filter', name: '过滤器', reusable: true, builtin: true })
   const { platforms, match, terms } = pluginQuery(query)

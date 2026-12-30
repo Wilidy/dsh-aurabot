@@ -82,15 +82,20 @@ test('内置记忆页绑定 MemoryTab，内容插件通过独立扩展入口进�
   }
 })
 
-test('记忆条目只加载条目数据，四个标签反映当前选择', () => {
+test('已保存的 entries 标签指向记忆设置，只读统计且不再重复列出或添加记忆', async () => {
   const p = load()
+  p.setReply({ ok: true, bots: [{ key: 'default', botId: 'a', platform: 'satori' }], styles: {}, stats: {} })
+  p.render('MemoryTab', { ...memoryProps, memoryView: 'entries' })
+  await new Promise(resolve => setImmediate(resolve))
   const { tree } = p.render('MemoryTab', { ...memoryProps, memoryView: 'entries' })
   const tabs = findAll(tree, (n) => n.props?.role === 'tab')
-  assert.deepEqual(tabs.map(text), ['人物墙', '群印象', '时间轴', '记忆条目'])
-  assert.equal(tabs[3].props['aria-selected'], true)
+  assert.deepEqual(tabs.map(text), ['人物墙', '群印象', '长期记忆', '时间轴', '记忆设置'])
+  assert.equal(tabs[4].props['aria-selected'], true)
   assert.match(text(tree), /记忆提炼模型/)
   assert.ok(p.calls.some((c) => c.url.endsWith('/models')))
-  assert.ok(p.calls.some((c) => c.url.includes('/memories?')))
+  assert.ok(p.calls.some((c) => c.url.includes('/memories?statsOnly=1')))
+  assert.doesNotMatch(text(tree), /翻一翻|手动加一条|记忆条目/)
+  assert.ok(p.calls.every(c => !c.url.includes('/memory/long-term')))
   assert.ok(p.calls.every((c) => !c.url.includes('/persona/')))
 })
 
@@ -110,15 +115,19 @@ test('记忆标签支持点击并记住选择，旧星图值回到人物页', ()
   const tabs = findAll(tree, (n) => n.props?.role === 'tab')
   assert.equal(tabs[0].props['aria-selected'], true)
   for (const tab of tabs) tab.props.onClick()
-  assert.deepEqual(seen, ['chats', 'timeline', 'entries'], '点击当前页签不重复切换')
+  assert.deepEqual(seen, ['chats', 'longTerm', 'timeline', 'entries'], '点击当前页签不重复切换')
   for (const [old, expected] of [
     ['starmap', 'person'],
     ['sharing', 'person'],
     ['entries', 'entries'],
+    ['longTerm', 'longTerm'],
   ]) {
     const fresh = load()
     fresh.store.set('aurabot.memory-view', old)
     const [value, select] = fresh.panelTest.usePanelSubview('aurabot.memory-view', 'person', [
+      'chats',
+      'longTerm',
+      'timeline',
       'entries',
     ])
     assert.equal(value, expected)

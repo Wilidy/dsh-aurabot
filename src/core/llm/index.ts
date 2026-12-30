@@ -107,6 +107,9 @@ export async function modelReasoning(
   return value
 }
 
+// 供应商的能力列表没有固定顺序。自定义档位只做精确匹配。
+const effortLevels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+
 export async function pickReasoningEffort(dsh, provider, model, want) {
   const llm = dsh.llm || dsh.get('llm')
   const canProbe = Boolean(llm && typeof llm.resolveModelInfo === 'function')
@@ -117,6 +120,10 @@ export async function pickReasoningEffort(dsh, provider, model, want) {
   }
   const w = String(want || '')
   if (w && r.efforts.includes(w)) return w
+  for (let rank = effortLevels.indexOf(w) - 1; rank >= 0; rank--) {
+    const lower = effortLevels[rank]
+    if (r.efforts.includes(lower)) return lower
+  }
   return r.default && r.efforts.includes(r.default) ? r.default : undefined
 }
 

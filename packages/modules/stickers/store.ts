@@ -10,9 +10,11 @@ import { fileLimitBytes } from '../../../src/core/message/media/limits.ts'
 import { imageSize, mimeOf, stickerSizeOk } from '../../../src/core/message/media/inspect.ts'
 import type { GifGridResult } from '../gif-to-grid/engine.ts'
 import { askModel, canSeeImages } from '../../../src/core/llm/index.ts'
-import { matchSticker, pickForReply, pickEvict } from './selection.ts'
+import { manuallySaved, matchSticker, pickForReply, pickEvict } from './selection.ts'
 import { gifHint, createRecognition } from './recognition.ts'
 import { createLibraryJobs } from './library-jobs.ts'
+import { applyCaption, displaySticker, protectedFields, stickerRule } from './naming.ts'
+import { createNamePreview } from './naming-preview.ts'
 
 export { DEFAULT_TAGS, matchSticker, NEVER_RANDOM, pickForReply, pickEvict } from './selection.ts'
 
@@ -24,6 +26,8 @@ interface AddOptions {
   from?: string
   upload?: boolean
   element?: Element
+  sendSquare?: Buffer
+  autoPick?: boolean
 }
 const metadataOf = (element?: Element) =>
   Object.fromEntries(
@@ -61,6 +65,25 @@ export function createStickerStore({
   directory = dataDir('stickers'),
 }: StoreOptions) {
   const recent: number[] = []
+  let collecting = 0
+  // Reserve before downloading. A duplicate, stale account or failed write releases its slot.
+  function reserveCollection() {
+    const now = Date.now()
+    while (recent.length && now - recent[0] >= 3600_000) recent.shift()
+    const available = () => (getConfig().stickers.maxPerHour ?? 5) - recent.length - collecting
+    if (lifetime.signal.aborted || available() < 1) return
+    collecting++
+    let pending = true
+    return {
+      valid: () => pending && !lifetime.signal.aborted && available() >= 0,
+      finish(saved = false) {
+        if (!pending) return
+        pending = false
+        collecting--
+        if (saved) recent.push(Date.now())
+      },
+    }
+  }
   const indexFile = join(directory, 'index.json')
   const loadLibrary = () => {
     const data = readJson(indexFile, () => ({ items: [] }))
@@ -68,8 +91,45 @@ export function createStickerStore({
   }
   const saveLibrary = (lib) => writeJson(indexFile, lib)
   const stickerPath = (item) => join(directory, basename(String(item.file)))
+  const squarePath = (item) => join(directory, 'send-' + basename(String(item.md5)) + '.png')
+  function saveAddition(lib, item, sendSquare: Buffer | undefined, changed: boolean, original?: Buffer) {
+    const path = stickerPath(item)
+    const freshFile = original && !existsSync(path)
+    const derivative = squarePath(item)
+    const makeSquare = sendSquare && sendSquare.length <= fileLimitBytes(getConfig()) &&
+      !(item.square && existsSync(derivative))
+    if (!changed && !makeSquare) return false
+    // Index the optional derivative before writing it. A failed index commit must never
+    // leave behind a detached sending copy. Missing derivatives fall back to the original.
+    if (makeSquare) item.square = true
+    try {
+      if (original) writeFileSync(path, original)
+      saveLibrary(lib)
+    } catch (error) {
+      if (freshFile) {
+        try { unlinkSync(path) } catch {}
+      }
+      throw error
+    }
+    if (makeSquare) {
+      try {
+        writeFileSync(derivative, sendSquare)
+      } catch (error) {
+        try { unlinkSync(derivative) } catch {}
+        delete item.square
+        saveLibrary(lib)
+        log.debug('无法保存表情发送版，继续使用原图', error.message)
+      }
+    }
+    return true
+  }
+  function library() {
+    const lib = loadLibrary()
+    const rule = stickerRule(getConfig())
+    return { ...lib, items: lib.items.map(item => displaySticker(item, rule)) }
+  }
   function available(limit = Infinity, score?: (item: any) => number) {
-    const items = loadLibrary().items
+    const items = library().items
     if (score) items.sort((a, b) => score(b) - score(a) || b.at - a.at)
     const result = []
     for (const item of items) {
@@ -111,16 +171,24 @@ export function createStickerStore({
     captionTargets, captionLibrary, dispose,
   } = createLibraryJobs({
     getConfig, source, addFromBuffer, log, captionModelOf, loadLibrary, lifetime, running,
-    stickerPath, dsh, recognize, saveLibrary, accountFor,
+    stickerPath, dsh, recognize, saveLibrary, accountFor, library,
   })
+  const naming = createNamePreview({ getConfig, loadLibrary, saveLibrary, stickerPath, recognize, labels, lifetime })
 
   async function collect(el: Element, from: string, current = () => true) {
     const cfg = getConfig().stickers
     if (getConfig().debug) return { ok: false, reason: '调试模式，不收表情' }
     if (!cfg.enabled || !cfg.collect) return { ok: false, reason: '偷表情关着' }
-    const now = Date.now()
-    while (recent.length && now - recent[0] > 3600_000) recent.shift()
-    if (recent.length >= cfg.maxPerHour) return { ok: false, reason: '这小时收够了' }
+    const slot = reserveCollection()
+    if (!slot) return { ok: false, reason: '这小时收够了' }
+    try {
+      return await collectReserved(el, from, current, slot)
+    } finally {
+      slot.finish()
+    }
+  }
+
+  async function collectReserved(el: Element, from: string, current: () => boolean, slot: ReturnType<typeof reserveCollection>) {
     const account = source()
     let buf
     try {
@@ -128,11 +196,11 @@ export function createStickerStore({
     } catch (error) {
       return { ok: false, reason: '下载失败：' + error.message }
     }
+    const cfg = getConfig().stickers
     if (
-      lifetime.signal.aborted ||
+      !slot.valid() ||
       !current() ||
-      recent.length >= cfg.maxPerHour ||
-      !getConfig().stickers.collect ||
+      !cfg.enabled || !cfg.collect || getConfig().debug ||
       (account && !account.active())
     )
       return { ok: false, reason: '收集已停止' }
@@ -156,7 +224,7 @@ export function createStickerStore({
       name: '',
       tags: [],
       from,
-      at: now,
+      at: Date.now(),
       width,
       height,
       bytes: buf.length,
@@ -166,9 +234,9 @@ export function createStickerStore({
       summary: String(el.attrs.alt || '').replace(/[[\]]/g, ''),
       metadata: metadataOf(el),
     }
-    recent.push(now)
     lib.items.push(item)
     saveLibrary(lib)
+    slot.finish(true)
     await syncFavorite(item, account)
     if (lifetime.signal.aborted || !current() || (account && !account.active())) return { ok: true, item }
     log.info(`收了一张表情 ${md5.slice(0, 8)}（${width}x${height}）`)
@@ -181,6 +249,7 @@ export function createStickerStore({
   let pendingLabels = Promise.resolve()
   function labelInBackground(item, current = () => true) {
     if (!getConfig().stickers.caption) return
+    const rule = stickerRule(getConfig())
     pendingLabels = pendingLabels
       .then(async () => {
         if (lifetime.signal.aborted || !current() || !getConfig().stickers.caption) return
@@ -188,16 +257,14 @@ export function createStickerStore({
           (row) => row.md5 === item.md5 && row.revision === item.revision,
         )
         if (!saved || saved.edited || (stickerLabel(saved.description) && saved.category)) return
-        const label = await recognize(readFileSync(stickerPath(saved)), saved.summary || '')
+        const label = await recognize(readFileSync(stickerPath(saved)), saved.summary || '', false, rule ?? null)
         if (!label.name || lifetime.signal.aborted || !current()) return
         const lib = loadLibrary()
         const it = lib.items.find((row) => row.md5 === item.md5 && row.revision === item.revision)
         if (!it || it.edited !== saved.edited) return
-        it.description = label.name
-        it.subject = label.subject
-        it.category = label.category
-        it.name ||= label.name
-        if (!it.tags?.length) it.tags = label.tags
+        // 在途切换人格或规则时，只写通用标注。
+        const currentRule = stickerRule(getConfig())
+        applyCaption(it, label, false, JSON.stringify(currentRule) === JSON.stringify(rule) ? rule : undefined)
         delete it.importBatch
         saveLibrary(lib)
         if (it.emojiId) await accountFor(it)?.rename?.(it.emojiId, it.name)
@@ -207,7 +274,10 @@ export function createStickerStore({
 
   async function addFromBuffer(
     buf,
-    { name = '', tags = [], from = 'manual', upload = true, deferLabel = false, element, favorite }: AddOptions = {},
+    {
+      name = '', tags = [], from = 'manual', upload = true, deferLabel = false,
+      element, favorite, sendSquare, autoPick = false,
+    }: AddOptions = {},
   ) {
     if (lifetime.signal.aborted) return { ok: false, reason: '插件已卸载' }
     const account = upload ? source() : undefined
@@ -215,33 +285,41 @@ export function createStickerStore({
     const lib = loadLibrary()
     const exist = lib.items.find((i) => i.md5 === md5)
     if (exist) {
+      if (autoPick) return { ok: true, item: exist, existed: true, touched: false }
       let touched = false
       if (favorite?.emojiId && (!exist.accountId || exist.accountId === favorite.selfId)) {
         touched = exist.emojiId !== favorite.emojiId || exist.accountId !== favorite.selfId
         exist.emojiId = favorite.emojiId
         exist.accountId = favorite.selfId
       }
-      if (name && !exist.name) {
+      const manual = new Set(protectedFields(exist))
+      if (name && !exist.name && !manual.has('name')) {
+        manual.add('name')
         exist.name = String(name).slice(0, 12)
         touched = true
       }
-      if (Array.isArray(tags) && tags.length && !(exist.tags || []).length) {
+      if (Array.isArray(tags) && tags.length && !(exist.tags || []).length && !manual.has('tags')) {
+        manual.add('tags')
         exist.tags = tags
         touched = true
       }
-      if (touched) saveLibrary(lib)
+      if (touched) exist.manualFields = [...manual]
+      touched = saveAddition(lib, exist, sendSquare, touched)
       return { ok: true, item: exist, existed: true, touched }
     }
+    const max = getConfig().stickers.maxLibrary
+    if (autoPick && lib.items.length >= max && lib.items.filter(manuallySaved).length >= max)
+      return { ok: false, reason: '图库已被手动收藏的图片占满，未主动收图' }
     const mime = mimeOf(buf)
     if (!mime.startsWith('image/')) return { ok: false, reason: '不是图片' }
     mkdirSync(directory, { recursive: true })
     const file = `manual-${md5}.${ext(mime)}`
-    writeFileSync(join(directory, file), buf)
     const { width, height } = imageSize(buf)
     const item = {
       md5,
       file,
       name: String(name).slice(0, 12),
+      manualFields: autoPick ? [] : [...(name ? ['name'] : []), ...(tags.length ? ['tags'] : [])],
       tags,
       from,
       metadata: metadataOf(element),
@@ -256,18 +334,18 @@ export function createStickerStore({
     }
     if (favorite) lib.importBatch = { id: favorite.id, selfId: favorite.selfId }
     lib.items.push(item)
-    saveLibrary(lib)
+    saveAddition(lib, item, sendSquare, true, buf)
     if (!deferLabel) labelInBackground(item)
     await syncFavorite(item, account)
     return { ok: true, item }
   }
 
-  async function trim() {
+  async function trim(keep?: string) {
     const max = getConfig().stickers.maxLibrary
     for (let guard = 0; !lifetime.signal.aborted && guard < 20; guard++) {
       const items = loadLibrary().items
       if (items.length <= max) return
-      const out = pickEvict(items)
+      const out = pickEvict(keep ? items.filter(row => row.md5 !== keep) : items)
       if (!out) return
       log.info(`表情库满了（上限 ${max}），清掉一张不常用的：${out.name || out.md5.slice(0, 8)}`)
       await remove(out.md5, { remote: false })
@@ -312,6 +390,11 @@ export function createStickerStore({
       try {
         unlinkSync(stickerPath(item))
       } catch {}
+      if (item.square) {
+        try {
+          unlinkSync(squarePath(item))
+        } catch {}
+      }
     }
     let remoteRemoved = 0, remoteFailed = 0, missingId = 0, unavailable = 0
     if (remote) {
@@ -361,32 +444,39 @@ export function createStickerStore({
       return { ok: false, message: '这张表情已发生变化，请刷新后再改' }
     const clip = (value: string, n: number) =>
       Array.from(value.replace(/[<>\x00-\x1f]/g, ' ').trim()).slice(0, n).join('')
+    const manual = new Set(protectedFields(it))
     let changed = false
     for (const [field, max] of Object.entries({ name: 12, description: 80, subject: 24, category: 12 })) {
       if (patch[field] === undefined) continue
       if (typeof patch[field] !== 'string') return { ok: false, message: '请输入文字' }
       it[field] = clip(patch[field], max)
+      manual.add(field)
       changed = true
     }
     if (patch.tags !== undefined) {
+      manual.add('tags')
       if (!Array.isArray(patch.tags) || patch.tags.some((v) => typeof v !== 'string'))
         return { ok: false, message: '标签应是文字数组' }
       it.tags = [...new Set(patch.tags.map(t => clip(t.replace(/^#/, ''), 8)).filter(Boolean))].slice(0, 5)
       changed = true
     }
     if (!changed) return { ok: false, message: '请指定要修改的内容' }
+    it.manualFields = [...manual]
     it.edited = randomUUID()
     saveLibrary(lib)
     try {
       const key = createHash('sha256').update(readFileSync(stickerPath(it))).digest('hex')
       running.delete(key)
-      labels.set(key, { name: it.description || it.name, subject: it.subject, category: it.category, tags: it.tags || [] })
+      labels.set(key, {
+        name: it.description || it.name, subject: it.subject, category: it.category,
+        tags: it.tags || [], manual: true, ...(it.subjects && { subjects: it.subjects }),
+      })
     } catch (error) {
       log.warn('同步表情识别缓存失败', error.message)
     }
     if (patch.name !== undefined && it.emojiId)
       accountFor(it)?.rename?.(it.emojiId, it.name).catch(() => {})
-    return { ok: true, item: it }
+    return { ok: true, item: displaySticker(it, stickerRule(getConfig())) }
   }
 
   async function correct(md5: string, hint: string, expected?: string, active = () => true) {
@@ -406,15 +496,26 @@ export function createStickerStore({
       category: label.category, tags: label.tags }, revision)
   }
 
-  function picture(md5: string) {
+  function picture(md5: string, sending = false) {
     const item = loadLibrary().items.find((row) => row.md5 === md5)
     if (!item || !existsSync(stickerPath(item))) return null
+    if (sending && item.square) {
+      try {
+        const bytes = readFileSync(squarePath(item))
+        const size = imageSize(bytes)
+        if (mimeOf(bytes) === 'image/png' && size.width > 0 && size.width === size.height &&
+            size.width <= 2048 && bytes.toString('ascii', bytes.length - 8, bytes.length - 4) === 'IEND')
+          return { bytes, type: 'image/png' }
+      } catch {
+        // The derived copy is optional. The original remains authoritative.
+      }
+    }
     const bytes = readFileSync(stickerPath(item))
     const type = mimeOf(bytes)
     return type.startsWith('image/') ? { bytes, type } : null
   }
   function elementFor(item): Element | null {
-    const img = picture(item.md5)
+    const img = picture(item.md5, true)
     if (!img) return null
     return h.image('data:' + img.type + ';base64,' + img.bytes.toString('base64'), {
       ...(img.type === 'image/gif' ? {} : { ...source()?.attributes?.(item), ...item.metadata }),
@@ -430,6 +531,7 @@ export function createStickerStore({
     recognize,
     available,
     collect,
+    reserveCollection,
     addFromBuffer,
     remove,
     removeMany,
@@ -448,9 +550,10 @@ export function createStickerStore({
     captionCancel,
     captionTargets,
     dispose,
-    library: loadLibrary,
+    library,
+    ...naming,
     match: (q) => {
-      const items = loadLibrary().items
+      const items = library().items
       if (String(q).startsWith('id:')) return items.find((it) => it.md5 === q.slice(3)) ?? null
 
       const names = items.filter((item) => item.name && item.name === q)
@@ -458,7 +561,7 @@ export function createStickerStore({
       return matches.length === 1 ? matches[0] : null
     },
     pickForReply: (t) => {
-      const pick = pickForReply(loadLibrary().items, t)
+      const pick = pickForReply(library().items, t)
       if (!pick || (pick.md5 && pick.file && existsSync(stickerPath(pick)))) return pick
       return pickForReply(available(), t)
     },

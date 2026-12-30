@@ -13,7 +13,7 @@ import * as moodMod from '../../packages/modules/mood/index.ts'
 import { apply as applyMemory } from '../../packages/modules/memory/index.ts'
 
 export function registerOverridesTests({ makeKernelFixture, silent }) {
-  test('共享同一人格的两个 bot：Voice 队列、Mood 状态文件、Memory 分库全面隔离', async (t) => {
+  test('同人格共享当前心情，两个 bot 的语音队列、心情来源和记忆分库隔离', async (t) => {
     const botA = { platform: 'qq', botId: '60001', adapterInstance: 'adapter-onebot' }
     const botB = { platform: 'qq', botId: '60002', adapterInstance: 'adapter-onebot@b' }
     const keyA = botKey(botA.platform, botA.botId)
@@ -82,7 +82,8 @@ export function registerOverridesTests({ makeKernelFixture, silent }) {
     const moodSvc = f.modules.use('mood')
     moodSvc.nudge(25, 'botA 收到礼物', '', botA)
     moodSvc.nudge(-30, 'botB 淋雨了', '', botB)
-    assert.ok(moodSvc.current(botA) > moodSvc.current(botB))
+    assert.equal(moodSvc.current(botA), moodSvc.current(botB))
+    assert.ok(moodSvc.state(botA).value > moodSvc.state(botB).value)
     assert.equal(moodSvc.state(botA).reason, 'botA 收到礼物')
     assert.equal(moodSvc.state(botB).reason, 'botB 淋雨了')
 

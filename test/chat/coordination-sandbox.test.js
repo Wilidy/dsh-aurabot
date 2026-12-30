@@ -26,6 +26,11 @@ test('沙盒 #553 #555 #331 私聊派活、群内临时授权、跨群隔离和�
   const stream = fake.ctx.llm.stream.bind(fake.ctx.llm)
   const checks = []
   fake.ctx.llm.stream = async function* (params) {
+    if (params.system?.includes('本人进行中工作')) {
+      yield { type: 'text-delta', text: JSON.stringify({ action: 'chat' }) }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+      return
+    }
     if (!params.system?.includes('只核对协作范围')) return yield* stream(params)
     const { request, brief } = JSON.parse(params.messages.at(-1).content[0].text)
     checks.push({ request, brief })

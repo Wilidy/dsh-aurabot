@@ -134,12 +134,9 @@ test('Spec 63：配置页文案改为“群里叫人格卡唤醒词”，默认�
   assert.equal(cfg.chat.triggers.name, true)
   assert.equal(cfg.chat.triggers.forwardName, true)
 
-  const groupTree = renderBundleComponent('Group', {
+  const groupTree = renderBundleComponent('RoomFields', {
     draft: cfg,
     setDraft() {},
-    setSection() {},
-    st: { modules: [] },
-    go() {},
   })
   const groupText = text(groupTree)
   assert.match(groupText, /群里叫人格卡唤醒词/)
@@ -174,7 +171,7 @@ test('Spec 63：关闭 chat.triggers.name 后人格卡唤醒词不触发，@ 和
 
   const enqueued = []
   const account = { selfId: '10001' }
-  const cancelled = []
+  const controlInputs = []
   let repliedToBotFlag = false
   let cfg = normalize({
     enabled: true,
@@ -224,7 +221,9 @@ test('Spec 63：关闭 chat.triggers.name 后人格卡唤醒词不触发，@ 和
       quotes: { info: () => null, images: async () => [] },
     },
     conversation: {
-      cancelTask: (_room, _user, command) => { if (command) cancelled.push(command) },
+      control: ({ text }) => {
+        if (text) controlInputs.push(text)
+      },
       stats: { bump() {} },
       logChat: async () => {},
       refreshFriends() {},
@@ -286,7 +285,7 @@ test('Spec 63：关闭 chat.triggers.name 后人格卡唤醒词不触发，@ 和
   const forward = (...children) => ({ type: 'forward', attrs: {}, children: [{ type: 'message', children }] })
   const words = content => ({ type: 'text', attrs: { content } })
   const history = forward(words('星野，用语音回复'))
-  cancelled.length = 0
+  controlInputs.length = 0
   await onMessage(baseSession({ elements: [history] }))
   assert.equal(enqueued.length, 3)
   assert.equal(enqueued.at(-1).mode, 'must')
@@ -298,9 +297,9 @@ test('Spec 63：关闭 chat.triggers.name 后人格卡唤醒词不触发，@ 和
     { type: 'at', attrs: { id: bot.selfId } }, { type: 'quote', attrs: { id: 'q1' } },
   )] }))
   assert.equal(enqueued.length, 3)
-  assert.deepEqual(cancelled, [])
+  assert.deepEqual(controlInputs, [])
   await onMessage(baseSession({ elements: [words('星野，不要用语音'), history] }))
   assert.equal(enqueued.length, 4)
   assert.equal(enqueued.at(-1).voice, false)
-  assert.deepEqual(cancelled, ['星野，不要用语音'])
+  assert.deepEqual(controlInputs, ['星野，不要用语音'])
 })

@@ -1,0 +1,227 @@
+.ab-memory-panel [role='tabpanel']:has(.lt-grid) > .ab-card + .ab-card,
+.ab-memory-panel [role='tabpanel']:has(.lt-grid) > h3 + .ab-card {
+  margin-top: 14px;
+}
+.lt-identity {
+  overflow-wrap: anywhere;
+}
+.lt-grid {
+  min-width: 0;
+  container-type: inline-size;
+  --lt-tint: color-mix(in srgb, var(--ab-sea) 8%, transparent);
+}
+.lt-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-block: 12px;
+}
+.lt-tools > .ab-input {
+  flex: 1 1 200px;
+  min-width: 120px;
+}
+.lt-tools label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.lt-tools .ab-sel {
+  max-width: 100%;
+}
+.lt-batch,
+.lt-details {
+  background: var(--lt-tint);
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+.lt-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.lt-details {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  scroll-margin-block: 80px;
+}
+.lt-details:focus {
+  outline: none;
+}
+.lt-details > .lt-tools:first-child {
+  margin-top: 0;
+  justify-content: space-between;
+}
+.lt-details .lt-meta {
+  color: var(--ab-sub);
+}
+.lt-details label {
+  min-width: 0;
+  white-space: nowrap;
+}
+.lt-details .ab-input {
+  min-width: 0;
+  max-width: 100%;
+}
+@container (min-width: 940px) {
+  .lt-details {
+    scroll-margin-block: 14px;
+  }
+  .lt-body:has(.lt-details) {
+    grid-template-columns: minmax(0, 1fr) clamp(264px, 28%, 350px);
+  }
+  .lt-body:has(.lt-details) td .ab-sel {
+    width: 116px;
+  }
+}
+.lt-details .ab-textarea {
+  width: 100%;
+}
+.lt-grid [role='alert'] {
+  color: var(--ab-danger, currentColor);
+}
+.lt-footer {
+  font-size: 12px;
+}
+.lt-footer > span:first-child {
+  margin-right: auto;
+}
+.lt-scroll {
+  overflow: auto;
+  border: 1px solid var(--ab-line);
+  border-radius: 12px;
+  max-height: min(60vh, 720px);
+  scrollbar-gutter: stable;
+}
+.lt-grid table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+  text-align: left;
+}
+.lt-grid th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--ab-bg);
+  white-space: nowrap;
+  font-weight: 500;
+  padding: 6px;
+}
+.lt-grid td {
+  border-block-start: 1px solid var(--ab-line);
+  padding: 5px 4px;
+  max-width: 26ch;
+  overflow-wrap: anywhere;
+}
+.lt-grid td:first-child,
+.lt-grid th:first-child {
+  padding-inline-start: 12px;
+  width: 32px;
+}
+.lt-grid td[data-col='text'] {
+  min-width: 20ch;
+  width: 40%;
+}
+.lt-grid td[data-col='importance'] {
+  width: 75px;
+}
+.lt-grid td:last-child {
+  width: 75px;
+  white-space: nowrap;
+}
+.lt-grid td .ab-sel {
+  width: 145px;
+  max-width: 100%;
+}
+.lt-grid tr:is(:focus-within, [data-selected], :hover) td {
+  background: var(--lt-tint);
+}
+.lt-grid tr[data-action] td[data-col] {
+  opacity: 0.48;
+}
+.lt-grid .lt-input {
+  display: block;
+  color: inherit;
+  font: inherit;
+  line-height: 1.5;
+  width: 100%;
+  min-width: 0;
+  padding: 6px;
+  margin: 0;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  resize: vertical;
+}
+.lt-grid .lt-input:hover {
+  border-color: var(--ab-line);
+}
+.lt-grid .lt-input:focus {
+  outline: 2px solid var(--ab-sea);
+  outline-offset: -2px;
+  background: var(--ab-bg);
+}
+.lt-grid input[type='checkbox'] {
+  accent-color: var(--ab-sea);
+  width: 15px;
+  height: 15px;
+  vertical-align: middle;
+}
+.lt-empty {
+  text-align: center;
+  padding: 44px 0;
+  opacity: 0.72;
+}
+@container (max-width:720px) {
+  .lt-scroll {
+    border: 0;
+    scrollbar-gutter: auto;
+  }
+  .lt-grid table,
+  .lt-grid tbody {
+    display: block;
+  }
+  .lt-grid thead {
+    display: none;
+  }
+  .lt-grid tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    border: 1px solid var(--ab-line);
+    border-radius: 12px;
+    margin-bottom: 10px;
+    padding: 8px;
+  }
+  .lt-grid td,
+  .lt-grid td[data-col],
+  .lt-grid td[data-col='text'],
+  .lt-grid td:last-child {
+    min-width: 0;
+    width: auto;
+    max-width: none;
+    border: 0;
+  }
+  .lt-grid td:last-child {
+    grid-area: 1/2;
+  }
+  .lt-grid td[data-label] {
+    grid-column: 1/-1;
+    display: grid;
+    grid-template-columns: 6em minmax(0, 1fr);
+    align-items: center;
+    padding: 2px;
+  }
+  .lt-grid td[data-label]::before {
+    content: attr(data-label);
+    opacity: 0.78;
+  }
+  .lt-grid .lt-input {
+    background: var(--lt-tint);
+  }
+}

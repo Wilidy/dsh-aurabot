@@ -9,21 +9,31 @@ const skipLabels = {
   quiet: '处于静默时段',
   'daily-max': '达到当天的次数上限',
   'owner-active': '刚刚聊过',
+  'waiting-inbound': '等对方先来消息',
+  'no-motive': '没有新的话题',
   'topic-closed': '话题已经结束',
   materials: '可用素材不足',
   'no-candidate': '暂无合适的话题',
 }
 
-const DRIVE_LABELS = {
-  play: '玩闹',
-  learn: '学习',
-  install: '安装',
-  connect: '陪伴',
-  care: '关心',
-  share: '分享',
-  identity: '自我',
-  create: '创作',
-  consume: '体验',
+const outcomes = {
+  pending: '正在考虑',
+  sent: '已发送',
+  silent: '决定暂不打扰',
+  failed: '生成失败',
+  'delivery-failed': '发送失败',
+  interrupted: '已中断',
+}
+
+const phaseNames = {
+  ready: '惦记中',
+  later: '稍后再想',
+  fulfilled: '已回应',
+  waiting: '等对方开口',
+  dropped: '已放下',
+  noted: '只做记录',
+  working: '继续工作',
+  expired: '已过期',
 }
 
 const EMOTION_ICONS = {
@@ -39,7 +49,6 @@ const EMOTION_ICONS = {
   content: '😊',
 }
 
-const GOAL_OWNER_LABELS = { self: '自己', owner: '主人', member: '群友', media: '媒体' }
 
 const PACING_PRESETS = [
   {
@@ -69,35 +78,35 @@ function PurposeStatus({ target, toast, showMood }) {
   const [d, setD] = useState(null)
   const [busy, setBusy] = useState('')
   const [preview, setPreview] = useState(null)
-  const load = () =>
-    get(
-      '/panel/purpose/status' +
-        (target ? '?target=' + encodeURIComponent(JSON.stringify(target)) : ''),
-    ).then((r) => {
-      if (!r.ok) return
-      setD(r)
-    })
   useEffect(() => {
+    const controller = new AbortController()
+    let pending = false
+    const load = async () => {
+      if (pending || controller.signal.aborted || (typeof document !== 'undefined' && document.hidden)) return
+      pending = true
+      try {
+        const url =
+          '/panel/purpose/status' + (target ? '?target=' + encodeURIComponent(JSON.stringify(target)) : '')
+        const result = await get(url, controller.signal)
+        if (!controller.signal.aborted && result.ok) setD(result)
+      } finally {
+        pending = false
+      }
+    }
     load()
-    const t = setInterval(load, 10000)
+    const timer = setInterval(load, 10000)
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', load)
     return () => {
-      clearInterval(t)
+      controller.abort()
+      clearInterval(timer)
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', load)
     }
   }, [])
   const p = d && d.purpose
   if (!p) return null
   const s = p.status || {}
-  const drives = Object.entries((s.drives || {}) as Record<string, number>)
-    .sort((a, b) => (b[1] || 0) - (a[1] || 0))
-    .slice(0, 5)
-  const goals = ((s.goals || []) as any[]).slice(0, 3)
-  const chain = [
-    ['素材', s.materialCount],
-    ['观察', s.observationCount],
-    ['目标假设', s.goalCount],
-    ['候选', s.candidateCount],
-    ['今日', (s.countToday ?? p.count) + '/' + (s.dailyMax ?? p.dailyMax ?? '?')],
-  ]
+  const motives = (s.motives || []).slice(0, 3)
+  const dailyMax = s.dailyMax ?? p.dailyMax
   return (
     <Card
       title="本次会话的活动"
@@ -105,16 +114,14 @@ function PurposeStatus({ target, toast, showMood }) {
       defaultOpen
       desc="查看当前账号在这个私聊中准备的话题和最近的活动。"
     >
-      {p.enabled ? (
-        <div className="ab-flex" style={{ gap: 8, flexWrap: 'wrap', margin: '4px 0 10px' }}>
-          {chain.map(([l, n]) => (
-            <div key={l} className="ab-card" style={{ flex: '1 1 90px', padding: '8px 10px' }}>
-              <div className="ab-muted ab-small">{l}</div>
-              <b>{n == null ? '—' : n}</b>
-            </div>
-          ))}
-        </div>
-      ) : null}
+      {p.enabled && (
+        <Row label="今日尝试">
+          <span>
+            {s.countToday ?? p.count ?? 0}
+            {dailyMax > 0 ? ' / ' + dailyMax : ''} 次
+          </span>
+        </Row>
+      )}
       {p.enabled && s.lastSkip?.at && skipLabels[s.lastSkip.reason] && (
         <Row label="上次跳过">
           <span className="ab-muted ab-small">
@@ -122,30 +129,29 @@ function PurposeStatus({ target, toast, showMood }) {
           </span>
         </Row>
       )}
-      {p.enabled && drives.length ? (
-        <Row label="驱力" hint="越高越想说这类话题">
-          <div style={{ flex: 1, minWidth: 180 }}>
-            {drives.map(([k, v]) => (
-              <div key={k} className="ab-flex" style={{ marginBottom: 3 }}>
-                <span className="ab-small" style={{ width: 42, flexShrink: 0 }}>
-                  {DRIVE_LABELS[k] || k}
-                </span>
-                <div className="ab-mood" style={{ flex: 1 }}>
-                  <i style={{ width: Math.round((Number(v) || 0) * 100) + '%' }} />
+      {p.enabled && motives.length > 0 ? (
+        <Row label="最近惦记的事">
+          <div style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+            {motives.map((m) => (
+              <details key={m.id} style={{ paddingBlock: 4 }}>
+                <summary style={{ cursor: 'pointer' }}>
+                  {m.text}{' '}
+                  <span className="ab-muted ab-small">
+                    {' '}
+                    · {m.phase === 'ready' && !m.strength ? '尚未到时间' : phaseNames[m.phase]}
+                  </span>
+                </summary>
+                <div className="ab-muted ab-small">
+                  {m.when} · {m.reason}
+                  {m.due > m.at && <> · {new Date(m.due).toLocaleString()} 后适合提起</>}
                 </div>
-                <span className="ab-muted ab-small" style={{ width: 34, textAlign: 'right' }}>
-                  {Math.round((Number(v) || 0) * 100) + '%'}
-                </span>
-              </div>
+              </details>
             ))}
           </div>
         </Row>
       ) : null}
       {p.enabled && showMood ? (
-        <Row
-          label="上一轮的情绪"
-          hint="这轮主动搭话时她的情绪（影响措辞的强弱）；跨轮的心情在「心情」页"
-        >
+        <Row label="上一轮的情绪">
           <span className="ab-muted ab-small">
             {s.lastEmotionLabel
               ? (EMOTION_ICONS[s.lastEmotion] || '💭') +
@@ -157,35 +163,17 @@ function PurposeStatus({ target, toast, showMood }) {
         </Row>
       ) : null}
       {p.enabled && s.lastText ? (
-        <div className="ab-note" style={{ marginTop: -6 }}>
+        <div className="ab-note" style={{ marginBlock: 6, overflowWrap: 'anywhere' }}>
           {'上次说：「' + s.lastText + '」'}
-        </div>
-      ) : null}
-      {p.enabled && goals.length ? (
-        <div className="ab-list" style={{ margin: '8px 0' }}>
-          {goals.map((g, i) => (
-            <div key={g.id || i} className="ab-li">
-              <div className="meta">
-                {(g.ownerLabel || GOAL_OWNER_LABELS[g.owner] || g.owner || '?') +
-                  ' · 置信 ' +
-                  Math.round((g.confidence || 0) * 100) +
-                  '% · 风险 ' +
-                  Math.round((g.risk || 0) * 100) +
-                  '%' +
-                  (g.status ? ' · ' + g.status : '')}
-              </div>
-              <div className="body">{g.intent || g.object || '（没写意图）'}</div>
-            </div>
-          ))}
         </div>
       ) : null}
       {p.enabled && (s.nextFireText || s.lastOutcome) ? (
         <Row
-          label="下次 / 上轮"
+          label="下次考虑"
           hint={
-            '上轮结果：' +
-            (s.lastOutcome || '—') +
-            (s.lastPurpose ? '（' + s.lastPurpose + '）' : '')
+            outcomes[s.lastOutcome]
+              ? '上轮' + outcomes[s.lastOutcome] + (s.lastPurpose ? '（' + s.lastPurpose + '）' : '')
+              : ''
           }
         >
           <span className="ab-muted ab-small">{s.nextFireText || '待排'}</span>
@@ -209,7 +197,7 @@ function PurposeStatus({ target, toast, showMood }) {
             }
           }}
         >
-          {busy === 'preview' ? '预览中…' : '预览这一轮（零副作用）'}
+          {busy === 'preview' ? '预览中…' : '预览这一轮（不发送）'}
         </Btn>
       </div>
       {preview && preview.ok && preview.result ? (
@@ -220,31 +208,10 @@ function PurposeStatus({ target, toast, showMood }) {
               r.selected && r.selected.text
                 ? '这轮会想说：「' + r.selected.text + '」'
                 : '这轮没选出目的（素材还不够，或都试过了）'
-            const cand = (r.candidates || [])
-              .slice(0, 3)
-              .map(
-                (c) =>
-                  '· ' +
-                  (c.text || c.action || c.need) +
-                  '（置信 ' +
-                  Math.round((c.confidence || 0) * 100) +
-                  '%）',
-              )
-              .join('\n')
             return (
-              <div style={{ whiteSpace: 'pre-wrap' }}>
+              <div style={{ overflowWrap: 'anywhere' }}>
                 {head}
-                {cand ? '\n候选：\n' + cand : ''}
-                {r.stats
-                  ? '\n素材 ' +
-                    (r.stats.selected ?? r.stats.total ?? '?') +
-                    ' 条，驱力 top：' +
-                    Object.entries((r.drives || {}) as Record<string, number>)
-                      .sort((a, b) => b[1] - a[1])
-                      .slice(0, 3)
-                      .map(([k]) => DRIVE_LABELS[k] || k)
-                      .join('、')
-                  : ''}
+                {r.selected?.reason && <div className="ab-muted ab-small">{r.selected.reason}</div>}
               </div>
             )
           })()}

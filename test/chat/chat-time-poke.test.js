@@ -1,6 +1,7 @@
 import { registerClockTests } from './chat-time-poke-clock.cases.js'
 import { registerPokesTests } from './chat-time-poke-pokes.cases.js'
 import { registerQueueTests } from './chat-time-poke-queue.cases.js'
+import { registerPrivateTopicTests } from './chat-private-topic.cases.js'
 import { registerExpiryTests } from './chat-turn-expiry.cases.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -416,6 +417,7 @@ for (const kind of ['private', 'group']) {
 }
 
 registerQueueTests({ deferred, setup, event, at, until, watchTurn, settle })
+registerPrivateTopicTests({ deferred, setup, event, sessionOf, until, watchTurn, settle, recallEvent })
 registerExpiryTests({ deferred, setup, event, at, until, watchTurn, settle, recallEvent })
 
 for (const kind of ['private', 'group']) {

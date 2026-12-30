@@ -25,6 +25,8 @@ import { sessionStreamProxy } from '../../src/core/llm/usage/proxy.ts'
 import { createContextUsage } from '../../src/core/llm/usage/context.ts'
 import { usageOwner } from '../../src/core/llm/usage/usage.ts'
 import { currentPersonaText } from '../../src/persona/personas.ts'
+import { createPersonaAttention } from '../../src/chat/persona-attention.ts'
+import { roomOf } from '../../src/core/bot/room.ts'
 import { createHttp } from './http.ts'
 import { PREFIX } from './app-info.ts'
 import type { AppEnvironment } from './environment.ts'
@@ -37,6 +39,10 @@ export function createMessaging(environment: AppEnvironment) {
   const messageCounts = createMessageCounts(dataDir(), logger.child('stats'))
   const messageFeed = createMessageFeed(() => getConfig().local.ffmpegPath)
   onRunning(() => messageFeed.clear, '实时消息')
+  const attention = createPersonaAttention()
+  // The sandbox and live engines share this scheduler. The bot switch can
+  // stop and restart external services without unloading the plugin.
+  ctx.effect(() => attention.dispose, 'aurabot: 人格注意力')
   const sendEvents = createSendEvents(
     (name, data) => app.mods && !app.mods.canSend(data)
       ? Promise.resolve(true)
@@ -90,7 +96,8 @@ export function createMessaging(environment: AppEnvironment) {
         if (!text?.trim() || lifetime?.aborted || session.bot.selfId !== account ||
             adapterRegistry.get(session.bot.id, session.bot.platform) !== session.bot ||
             app.mods?.basicPolicy(session)?.policy.signature !== policy.signature) return
-        await session.send(text)
+        if (persona) await attention.speak(persona, '', account, () => session.send(text))
+        else await session.send(text)
       }).catch(error => { if (!lifetime?.aborted) log.warn('基础问答失败', error.message) })
     },
     claimReply: (chat, userId, text) =>
@@ -228,6 +235,7 @@ export function createMessaging(environment: AppEnvironment) {
     create: (bot, scope, binding) =>
       createChatHub({
         binding,
+        attention,
         recentSent,
         bot,
         scope,
@@ -273,11 +281,24 @@ export function createMessaging(environment: AppEnvironment) {
         request => ctx.llm.stream(request),
         contextUsage.remember,
         (id, name) => childGuard(id)?.visible?.(name) ?? (!hostProgram(name) || !app.hub.checkChatTool?.(id, name)),
+        (chat, input, run) => {
+          const room = roomOf(chat)
+          if (!room || !input.sessionId || childGuard(input.sessionId)) return run()
+          const persona = app.hub.personaOf(input.sessionId)
+          const login = botRegistry.get(room.botId, room.platform)?.selfId
+          return persona && login ? attention.prepare(persona, chat, login, input.signal, run) : run()
+        },
       ),
     ),
   )
   const http = createHttp({ ctx, getConfig, log, prefix: PREFIX, getMods: () => app.mods })
-  registerMessageFeed(http, ctx, messageFeed, (id, platform) => botRegistry.get(id, platform))
+  registerMessageFeed(
+    http,
+    ctx,
+    messageFeed,
+    (id, platform) => botRegistry.get(id, platform),
+    () => [...attention.workPanels].flatMap((list) => list()),
+  )
   const { outbound, wirePolicySources, deliverModule } = createOutboundRuntime({
     getConfig,
     logger,
@@ -288,7 +309,7 @@ export function createMessaging(environment: AppEnvironment) {
   return {
     messageCounts, directory, botProfiles, pairing, flushOutbox, botRegistry, adapterRegistry,
     pipeline, dispatchInbound, closeQuoteHistory, local, mutes, listModels, use, generate, engines,
-    contextUsage, http, outbound, wirePolicySources, deliverModule,
+    contextUsage, http, outbound, wirePolicySources, deliverModule, attention,
   }
 }
 

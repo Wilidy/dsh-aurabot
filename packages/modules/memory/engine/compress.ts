@@ -196,7 +196,7 @@ export function createCompression(deps: Record<string, any>) {
     return true
   }
   function tierExpired(item, now) {
-    if (!isCurrent(item, now) || item.kind === 'seen' || item.followUp) return false
+    if (item.manualLock || !isCurrent(item, now) || item.kind === 'seen' || item.followUp) return false
     const days = tierDays(item.tier, getConfig().memory.tierDays)
     return days !== null && now - (item.at || 0) > days * 86400_000
   }
@@ -444,6 +444,7 @@ export function createCompression(deps: Record<string, any>) {
     const ids = cluster.ids.map(String)
     const live = s.items.filter(
       (m) =>
+        !m.manualLock &&
         ids.includes(String(m.id)) &&
         isCurrent(m, now) &&
         m.kind !== 'seen' &&

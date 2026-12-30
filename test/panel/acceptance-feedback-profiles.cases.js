@@ -342,7 +342,7 @@ export function registerProfilesTests() {
     assert.doesNotMatch(badges[1].props.className, /v2-local-dev/)
     const icon = n => find(n, el => el.props?.className === 'v2-symbol')
     assert.deepEqual(links.map(n => n.props['data-tab']), [
-      'global', 'browser', 'folder:folder', 'voice', 'ext:ffmpeg', 'mood', 'ext:adapter-qq-official',
+      'global', 'browser', 'folder:folder', 'voice', 'ext:ffmpeg', 'ext:adapter-qq-official',
     ])
     assert.deepEqual(links.filter(icon).map(n => n.props['data-tab']), ['folder:folder'])
     assert.ok(icon(find(nav, n => n.props?.['data-tab'] === 'database')))

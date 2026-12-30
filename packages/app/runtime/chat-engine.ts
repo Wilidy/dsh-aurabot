@@ -398,7 +398,7 @@ export function createChatEngines({ registry, create, log, ownerChat = () => '',
               return { ok: false, message: '该机器人正在处理会话，请稍后重试' }
             const results = await Promise.all(targets.map(hub => hub.resetSessions(account)))
             return results.find(result => !result.ok) ?? {
-              ok: true, message: '已处理 ' + results.length + ' 份聊天配置，下一条消息会开启新会话',
+              ok: true, message: '已处理 ' + results.length + ' 个对话上下文，下一条消息会开启新会话',
             }
           }
         if (name === 'onMessage')

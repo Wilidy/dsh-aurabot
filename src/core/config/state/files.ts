@@ -83,9 +83,8 @@ export function addCanvasInstance(request: AddInstance, reusable: ReusablePolicy
     const row = tree.instances.find(item => item.id === uuid)!
     row.groupId = request.groupId
     row.order = appendOrder(children)
-    const enabled = !existing && id === 'chat' && request.groupId === current.rootId && request.preserveRunningChat === true
-    row.enabled = enabled
-    const part = existing ?? { id, state: { enabled }, settings: {}, sections: {} }
+    row.enabled = false
+    const part = existing ?? { id, state: { enabled: false }, settings: {}, sections: {} }
     if (existing) {
       const settings = part.settings ??= {}
       const rows = settings.instances ??= []

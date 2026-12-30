@@ -81,6 +81,7 @@ function Logs() {
       <style>{styles}</style>
       <div className="ab-log-toolbar">
         <Seg
+          tabs={{ label: '日志', id: 'ab-logger' }}
           value={view}
           onChange={setView}
           options={[
@@ -90,137 +91,139 @@ function Logs() {
           ]}
         />
       </div>
-      {view === 'live' && (
-        <div className="ab-log-toolbar ab-log-filters">
-          <Seg
-            value={level}
-            onChange={setLevel}
-            options={['all', 'debug', 'info', 'warn', 'error'].map((value) => ({
-              value,
-              label: value === 'all' ? '全部' : value.toUpperCase(),
-            }))}
-          />
-          <Select
-            value={area}
-            onChange={setArea}
-            ariaLabel="筛选日志模块" width={166}
-            options={[
-              ['', '所有模块'],
-              ['core', '核心'],
-              ['modules', '插件管理'],
-              ['chat', '聊天'],
-              ['adapter', '平台适配器'],
-              ['sticker', '表情'],
-              ['voice', '语音'],
-              ['imagegen', '生图'],
-              ['speakup', '搭话'],
-            ].map(([value, label]) => ({ value, label }))}
-          />
-          <FieldControl
-            type="search"
-            className="ab-input"
-            placeholder="过滤关键字"
-            aria-label="过滤关键字"
-            value={needle}
-            onChange={(e) => setNeedle(e.target.value)}
-            data-empty={(needle ?? '') === '' || undefined}
-          />
-          <span className="ab-switch-row">
-            <Switch label="是否实时更新" on={auto} onChange={setAuto} />
-            <span className="ab-muted ab-small">实时更新</span>
-          </span>
-        </div>
-      )}
-      {failure.error && (
-        <p role="alert">
-          {'日志读取失败：' + failure.error}
-          {failure.at && `（上次成功读取 ${failure.at}）`}
-          <Btn onClick={failure.retry}>重试</Btn>
-        </p>
-      )}
-      {view === 'tasks' ? (
-        <div style={{ overflowX: 'auto' }}>
-          {tasks.error && !tasks.rows ? null :
-            (!tasks.rows ? (
-              <LoadSkeleton label="正在读取后台任务" />
-            ) : !tasks.rows.length ? (
-              '当前没有后台任务'
-            ) : (
-              <table className="ab-background-tasks ab-load-result">
-                <thead>
-                  <tr>
-                    {taskHeadings.map((x) => (
-                      <th scope="col" key={x}>{x}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {tasks.rows.map((t) => (
-                    <tr key={t.id}>
-                      {[
-                        t.owner, t.name, t.schedule,
-                        t.state === '等待' ? new Date(t.next).toLocaleString() : '—',
-                        t.state, t.result || '—', t.runs + ' / ' + t.failures,
-                      ].map((value, i) => (
-                        <td key={taskHeadings[i]} data-label={taskHeadings[i]}>{value}</td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ))}
-        </div>
-      ) : view === 'files' ? (
-        <div>
-          <div className="ab-flex" style={{ marginBottom: 8 }}>
-            <Select
-              value={file}
-              onChange={setSelection}
-              width={260}
-              options={files.map((f) => ({
-                value: f.name,
-                label: f.name + ' · ' + fmtBytes(f.size),
+      <div role="tabpanel" id={'ab-logger-panel-' + view} aria-labelledby={'ab-logger-tab-' + view}>
+        {view === 'live' && (
+          <div className="ab-log-toolbar ab-log-filters">
+            <Seg
+              value={level}
+              onChange={setLevel}
+              options={['all', 'debug', 'info', 'warn', 'error'].map((value) => ({
+                value,
+                label: value === 'all' ? '全部' : value.toUpperCase(),
               }))}
             />
-            <Btn
-              small
-              kind="ghost"
-              onClick={() => {
-                directory.retry()
-                if (file) tail.retry()
-              }}
-            >
-              刷新
-            </Btn>
+            <Select
+              value={area}
+              onChange={setArea}
+              ariaLabel="筛选日志模块" width={166}
+              options={[
+                ['', '所有模块'],
+                ['core', '核心'],
+                ['modules', '插件管理'],
+                ['chat', '聊天'],
+                ['adapter', '平台适配器'],
+                ['sticker', '表情'],
+                ['voice', '语音'],
+                ['imagegen', '生图'],
+                ['speakup', '搭话'],
+              ].map(([value, label]) => ({ value, label }))}
+            />
+            <FieldControl
+              type="search"
+              className="ab-input"
+              placeholder="过滤关键字"
+              aria-label="过滤关键字"
+              value={needle}
+              onChange={(e) => setNeedle(e.target.value)}
+              data-empty={(needle ?? '') === '' || undefined}
+            />
+            <span className="ab-switch-row">
+              <Switch label="是否实时更新" on={auto} onChange={setAuto} />
+              <span className="ab-muted ab-small">实时更新</span>
+            </span>
           </div>
-          {lines == null && failure.error ? null : !directory.rows || (file && !lines) ? (
-            <LoadSkeleton label="正在读取日志文件" />
-          ) : !file || !lines?.length ? (
-            <Empty text={file ? '日志文件为空' : '没有日志文件'} />
-          ) : (
-            <div className="ab-logs ab-log-file-lines ab-load-result">
-              {lines.map((line, i) => (
-                <div key={i} className="ab-log-raw">
-                  {line}
-                </div>
+        )}
+        {failure.error && (
+          <p role="alert">
+            {'日志读取失败：' + failure.error}
+            {failure.at && `（上次成功读取 ${failure.at}）`}
+            <Btn onClick={failure.retry}>重试</Btn>
+          </p>
+        )}
+        {view === 'tasks' ? (
+          <div style={{ overflowX: 'auto' }}>
+            {tasks.error && !tasks.rows ? null :
+              (!tasks.rows ? (
+                <LoadSkeleton label="正在读取后台任务" />
+              ) : !tasks.rows.length ? (
+                '当前没有后台任务'
+              ) : (
+                <table className="ab-background-tasks ab-load-result">
+                  <thead>
+                    <tr>
+                      {taskHeadings.map((x) => (
+                        <th scope="col" key={x}>{x}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tasks.rows.map((t) => (
+                      <tr key={t.id}>
+                        {[
+                          t.owner, t.name, t.schedule,
+                          t.state === '等待' ? new Date(t.next).toLocaleString() : '—',
+                          t.state, t.result || '—', t.runs + ' / ' + t.failures,
+                        ].map((value, i) => (
+                          <td key={taskHeadings[i]} data-label={taskHeadings[i]}>{value}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               ))}
+          </div>
+        ) : view === 'files' ? (
+          <div>
+            <div className="ab-flex" style={{ marginBottom: 8 }}>
+              <Select
+                value={file}
+                onChange={setSelection}
+                width={260}
+                options={files.map((f) => ({
+                  value: f.name,
+                  label: f.name + ' · ' + fmtBytes(f.size),
+                }))}
+              />
+              <Btn
+                small
+                kind="ghost"
+                onClick={() => {
+                  directory.retry()
+                  if (file) tail.retry()
+                }}
+              >
+                刷新
+              </Btn>
             </div>
-          )}
-        </div>
-      ) : failure.error && !visible?.length ? null : items == null ? (
-        <LoadSkeleton label="正在读取实时日志" />
-      ) : !visible.length ? (
-        <Empty text="没有符合条件的日志" />
-      ) : (
-        <div className="ab-logs ab-load-result" ref={listRef}>
-          {visible
-            .slice()
-            .reverse()
-            .map((e, i) => (
-              <LogLine key={i} e={e} />
-            ))}
-        </div>
-      )}
+            {lines == null && failure.error ? null : !directory.rows || (file && !lines) ? (
+              <LoadSkeleton label="正在读取日志文件" />
+            ) : !file || !lines?.length ? (
+              <Empty text={file ? '日志文件为空' : '没有日志文件'} />
+            ) : (
+              <div className="ab-logs ab-log-file-lines ab-load-result">
+                {lines.map((line, i) => (
+                  <div key={i} className="ab-log-raw">
+                    {line}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : failure.error && !visible?.length ? null : items == null ? (
+          <LoadSkeleton label="正在读取实时日志" />
+        ) : !visible.length ? (
+          <Empty text="没有符合条件的日志" />
+        ) : (
+          <div className="ab-logs ab-load-result" ref={listRef}>
+            {visible
+              .slice()
+              .reverse()
+              .map((e, i) => (
+                <LogLine key={i} e={e} />
+              ))}
+          </div>
+        )}
+      </div>
     </section>
   )
 }

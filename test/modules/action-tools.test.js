@@ -34,6 +34,13 @@ test('浏览器只提供一个折叠工具，关闭搜索后旧工具也不能�
   assert.equal(tools.length, 1)
   const [tool] = tools
   assert.equal(tool.name, 'aura-tool-browser_actions')
+  const preview = registry.modelToolCatalog([{ platform: 'sandbox', id: 'sandbox', status: 'online' }])
+  assert.deepEqual(preview.resident.map(item => item.name), [loaderName])
+  assert.equal(preview.groups.length, 1)
+  assert.ok(preview.groups[0].names.includes('browser_open'))
+  assert.ok(view()[0].description.includes('browser：' + preview.groups[0].description))
+  assert.doesNotMatch(JSON.stringify(preview), /"properties"|"parameters"|"input"|"output"/)
+  assert.deepEqual(view().map(t => t.name), [loaderName], '查看目录不得为该会话展开工具')
   assert.equal(registry.toolOwner(tool.name), 'browser')
   assert.deepEqual([...registry.registeredNames()], [tool.name])
   assert.ok(registry.toolCatalog()[0].aliases.includes('aura-tool-browser_open'))

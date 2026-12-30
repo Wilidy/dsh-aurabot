@@ -106,7 +106,7 @@ test('查不到能力（适配器报错）也当作不支持', async () => {
   assert.equal('reasoningEffort' in calls[0], false)
 })
 
-test('支持的模型：按能力取值，越界就退回模型默认', async () => {
+test('按能力选档，没有更低的支持档位才退回有效默认值', async () => {
   clearReasoningCache()
   const { dsh } = fakeDsh({
     reasoning: { efforts: [{ id: 'low' }, { id: 'high' }], defaultEffort: 'high' },
@@ -116,8 +116,35 @@ test('支持的模型：按能力取值，越界就退回模型默认', async ()
     default: 'high',
   })
   assert.equal(await pickReasoningEffort(dsh, 'p', 'm', 'low'), 'low', '想要的档位支持就用')
-  assert.equal(await pickReasoningEffort(dsh, 'p', 'm', 'max'), 'high', '不支持的档位退回模型默认')
+  assert.equal(await pickReasoningEffort(dsh, 'p', 'm', 'minimal'), 'high', '找不到更低档位')
+  assert.equal(await pickReasoningEffort(dsh, 'p', 'm', 'custom'), 'high', '未知档位不猜测顺序')
   assert.equal(await pickReasoningEffort(dsh, 'p', 'm', ''), 'high', '没指定就用模型默认')
+})
+
+test('不支持最高时选择就近的较低档位，忽略模型上报顺序，不被默认关闭覆盖', async () => {
+  clearReasoningCache()
+  const { dsh, calls } = fakeDsh({
+    reasoning: {
+      efforts: [{ id: 'high' }, { id: 'off' }, { id: 'xhigh' }, { id: 'low' }, { id: 'custom' }],
+      defaultEffort: 'off',
+    },
+  })
+  await askModel(dsh, { cfg: CFG, text: '读一下', reasoningEffort: 'max' })
+  assert.equal(calls[0].reasoningEffort, 'xhigh')
+  const pick = (level) => pickReasoningEffort(dsh, 'p', 'm', level)
+  assert.equal(await pick('medium'), 'low')
+  assert.equal(await pick('high'), 'high')
+  assert.equal(await pick('custom'), 'custom')
+  assert.equal(await pick(''), 'off')
+  assert.equal(await pick('minimal'), 'off')
+})
+
+test('未声明可用默认值时也能跨多档回退，不向上猜测', async () => {
+  clearReasoningCache()
+  const { dsh } = fakeDsh({ reasoning: { efforts: ['low', 'medium'], defaultEffort: 'none' } })
+  assert.equal(await pickReasoningEffort(dsh, 'p', 'm', 'max'), 'medium')
+  assert.equal(await pickReasoningEffort(dsh, 'p', 'm', 'minimal'), undefined)
+  assert.equal(await pickReasoningEffort(dsh, 'p', 'm', ''), undefined)
 })
 
 test('支持的模型：askModel 会把档位传下去', async () => {

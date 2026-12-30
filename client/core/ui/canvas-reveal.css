@@ -1,5 +1,7 @@
 .ab-root .ab-reveal-window {
   grid-area: 1 / 2;
+  /* Measure the space after the sidebar, independent of the animated reveal mask. */
+  container-type: inline-size;
   position: relative;
   overflow: clip;
   min-width: 0;
@@ -18,6 +20,7 @@
   inset: 0;
 }
 .ab-root .ab-reveal-mask > .ab-content {
+  overscroll-behavior-y: none;
   box-sizing: border-box;
   width: 100%;
   height: 100%;
@@ -66,13 +69,23 @@ html[data-ab-palette]::view-transition-old(ab-palette) {
   to { transform: none; }
 }
 .ab-root[data-scheme] .ab-content {
+  --ab-page-width: 1440px;
+  --ab-page-gutter: clamp(14px, 3.2cqi, 44px);
   scrollbar-gutter: stable;
   background: transparent;
   border: 0;
   box-shadow: none;
   border-radius: 0;
-  padding: 0 clamp(20px, 2.84vw, 48px) 40px;
+  padding: 0 var(--ab-page-gutter) 40px;
   gap: 0;
+}
+/* The breadcrumb, heading, notices and page body share one pair of edges. */
+.ab-root[data-scheme] .ab-content > * {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  max-width: var(--ab-page-width);
+  margin-inline: auto;
 }
 .ab-root[data-scheme] .ab-content > .ab-topbar {
   display: flex;
@@ -90,7 +103,6 @@ html[data-ab-palette]::view-transition-old(ab-palette) {
 .ab-root[data-scheme]
   .ab-content
   > .ab-view:is([data-page='overview'], [data-page='appearance'], [data-page='about']) {
-  max-width: 1500px;
   padding-top: 0;
 }
 .ab-root[data-scheme] .ab-content > .ab-topbar[data-featured] {

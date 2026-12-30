@@ -1,3 +1,4 @@
+import { finishMotive } from '../state/motivation.ts'
 import {
   clockText,
   parseClock,
@@ -324,7 +325,9 @@ export function applyPurposeOutcome(
     }
   }
 
+  finishMotive(state, planned, state.lastOutcome, memo, now, config)
   state.history.push({
+    decision: state.lastDecision,
     at: now,
     outcome: state.lastOutcome,
     kind: clip(memo?.kind || planned?.kind || '', 20),
@@ -332,7 +335,7 @@ export function applyPurposeOutcome(
     action,
     emotion: emotion || planned?.emotion || '',
     purpose: state.lastPurpose,
-    text: state.lastText,
+    text: state.lastOutcome === 'sent' ? state.lastText : '',
     planned: clip(planned?.text || '', 120),
     sourceId: clip(planned?.sourceId || '', 80),
     goalId,

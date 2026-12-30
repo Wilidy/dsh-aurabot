@@ -28,6 +28,66 @@ test('只展示发送成功的消息，忽略模拟、排队、失败、取消�
   assert.equal(rows[0].text, '你好')
 })
 
+test('实时工作控制限定宿主和当前实例，不暴露目标，旧按钮不能误停后来的工作', async () => {
+  const routes = new Map()
+  const requests = []
+  const job = {
+    id: 'b',
+    platform: 'telegram',
+    botId: 'adapter',
+    selfId: 'abcdef',
+    room: '@x',
+    type: 'channel',
+    started: 4000,
+    state: '执行中',
+  }
+  const feed = createMessageFeed()
+  let live = true
+  registerMessageFeed(
+    {
+      route: (name, fn) => routes.set(name, fn),
+      query: () => ({}),
+      readRaw: (req) => Buffer.from(JSON.stringify(req.body)),
+    },
+    { get: () => ({ admit: (req) => ({ peer: { principal: { kind: req.role } } }) }) },
+    feed,
+    undefined,
+    () =>
+      live
+        ? [
+            {
+              ...job,
+              control: (pause) => {
+                requests.push(pause)
+                return true
+              },
+            },
+          ]
+        : [],
+  )
+  const view = routes.get('/panel/messages')
+  assert.equal(view({ role: 'guest' }, {}).ok, false)
+  assert.deepEqual(view({ role: 'owner' }, {}).work, [job])
+  const act = (patch, role = 'owner', method = 'POST') =>
+    routes.get('/panel/messages/work')(
+      {
+        role,
+        method,
+        body: { ...job, action: 'stop', ...patch },
+      },
+      {},
+    )
+  assert.equal((await act({}, 'guest')).ok, false)
+  assert.equal((await act({}, 'owner', 'GET')).ok, false)
+  for (const key of ['platform', 'botId', 'selfId', 'started', 'room', 'type', 'id', 'action'])
+    assert.equal((await act({ [key]: 'changed' })).ok, false)
+  assert.equal((await act({ action: 'pause' })).ok, true)
+  assert.equal((await act({})).ok, true)
+  live = false
+  assert.equal((await act({})).ok, false)
+  assert.deepEqual(requests, [true, false])
+})
+
 test('实时消息按账号与会话去重，忽略自身回声，附件不带原始数据', () => {
   const feed = createMessageFeed()
   feed.receive(bot, msg)

@@ -70,7 +70,7 @@ function fixture({ authority = 5, recent = [], uploadBytes = 0, bots, source, pr
       hub: {
         turnSendersAllOwner: () => authority === 5,
         recentImages: () =>
-          recent.map((entry) => ({ ...entry, element: entry.seg, sticker: true })),
+          recent.map((entry) => ({ ...entry, element: entry.seg, sticker: entry.sticker ?? true })),
         stickerOf: () => recent[0]?.seg || null,
         sendSticker: async () => true,
       },
@@ -109,13 +109,28 @@ function fixture({ authority = 5, recent = [], uploadBytes = 0, bots, source, pr
       return b({ chat, target: stickerTarget(chat, bot), level: 'full', sessionId: 'test', session: { authority, userId: OWNER }, actors: () => [OWNER] })
     })
   const tool = (name, bot) => resolveTurnTool(available(bot), name)
-  const guidance = () => {
+  const guidance = (content = [], extra = {}) => {
     reminders.length = 0
-    prompt([], { chat: { kind: 'private', chatId: `private:${OWNER}#qq/adapter-onebot` } })
+    prompt(content, { chat: { kind: 'private', userId: OWNER, chatId: `private:${OWNER}#qq/adapter-onebot` }, ...extra })
     return reminders.join('\n')
   }
   return { cfg, store: store.of(api.bots.list()[0]), routes, tool, libraryOf: store.of, guidance }
 }
+
+test('#829 主动挑图的提示只在主人本轮发送普通图且功能开启时出现', () => {
+  const image = { userId: OWNER, messageId: 'fresh', sticker: false, seg: segOf(pngOf(200)) }
+  const f = fixture({ recent: [image] })
+  const info = { senderId: OWNER, inputIds: ['fresh'] }
+  const parts = [{ type: 'image' }]
+  assert.doesNotMatch(f.guidance(parts, info), /auto_pick/)
+  f.cfg.stickers.autoPickImages = true
+  assert.match(f.guidance(parts, info), /auto_pick/)
+  assert.doesNotMatch(f.guidance([], info), /auto_pick/)
+  assert.doesNotMatch(f.guidance(parts, { ...info, inputIds: ['other'] }), /auto_pick/)
+  assert.doesNotMatch(f.guidance(parts, { ...info, senderId: 'guest' }), /auto_pick/)
+  image.sticker = true
+  assert.doesNotMatch(f.guidance(parts, info), /auto_pick/)
+})
 
 test('空库仅保留收藏，首张入库后恢复提示和工具，删空后立即收起', async () => {
   const f = fixture()

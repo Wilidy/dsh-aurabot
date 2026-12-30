@@ -1,17 +1,17 @@
 export const navSections = [
   {
     id: 'nav:system', label: '系统管理',
-    icon: 'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+    icon: 'M4 7h16M4 17h16M9 4v6m6 4v6',
     tabs: ['manage', 'connect', 'security', 'database', 'backup'],
   },
   {
-    id: 'nav:extensions', label: '会话与人格',
-    icon: 'M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-6 4V5a1 1 0 0 1 1-1zM9 10.5h6M12 7.5v6',
-    tabs: ['character', 'access'],
+    id: 'nav:extensions', label: '绘画与人格',
+    icon: 'M4 17 17 4l3 3L7 20H4zM14 7l3 3',
+    tabs: ['character', 'access', 'memory', 'mood', 'stickers', 'speakup'],
   },
   {
     id: 'canvas-root', label: '插件配置',
-    icon: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M3 9h18 M8 9v11',
+    icon: 'M4 4h16v16H4zM4 10h16M10 10v10',
     tabs: [],
   },
 ]

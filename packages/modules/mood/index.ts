@@ -1,8 +1,18 @@
+import { readJson, writeJson } from '../../../src/core/store/index.ts'
 import { accountState } from '../../../src/core/module/context/bot-scope.ts'
 import { join } from 'node:path'
 import { resolveBotRef, type BotRef } from '../../../src/core/bot/ref.ts'
 import { boundPersona } from '../../../src/persona/bindings.ts'
-import { listPersonas, personaDataDir, personaNow } from '../../../src/persona/personas.ts'
+import {
+  listPersonas,
+  personaDataDir,
+  personaNow,
+  personaScope,
+  safeId,
+} from '../../../src/persona/personas.ts'
+import { chatPolicy } from '../../../src/core/module/context/chat-policy.ts'
+import { isSandboxBot } from '../../../src/core/config/owners.ts'
+import { createAffect } from './affect.ts'
 import { createMood } from './state.ts'
 
 export const scoped = true
@@ -18,6 +28,55 @@ export const tab = 'mood'
 export function apply(ctx, config) {
   const accountResources = accountState(ctx)
   const fallbackStore = new Map<string, ReturnType<typeof createMood>>()
+  const minds = new Map<string, ReturnType<typeof createAffect>>()
+  function forIdentity(target) {
+    const bound = () =>
+      safeId(
+        (target &&
+          boundPersona(ctx.root.config, {
+            platform: target.platform,
+            botId: target.botId,
+            type: 'group',
+            id: '',
+          })) ||
+          ctx.root.config.persona?.current ||
+          'dafeiyu',
+      )
+    const identity = () => safeId(personaScope.getStore() || chatPolicy.getStore()?.personaId || bound())
+    let origin = ''
+    const accountFile = (dir: string) => {
+      const claim = join(dir, 'mood-origin.json')
+      if (!origin) {
+        origin = readJson(claim, null)?.persona || ''
+        if (!origin) {
+          origin = bound()
+          if (ctx.scope.isActive && !ctx.root.config.debug) writeJson(claim, { persona: origin })
+        }
+      }
+      const id = identity()
+      return join(dir, id === origin ? 'mood.json' : 'mood-' + id + '.json')
+    }
+    const shared = () => {
+      const persona = identity()
+      const sandbox = isSandboxBot(target)
+      const file = personaDataDir(
+        ctx.root.config,
+        persona,
+        (sandbox ? 'sandbox-' : '') + 'affect-' + persona + '.json',
+      )
+      if (!minds.has(file))
+        minds.set(
+          file,
+          createAffect(file, () => ctx.root.config.mood),
+        )
+      return minds.get(file)
+    }
+    return { identity, shared, accountFile }
+  }
+  ctx.on('dispose', () => {
+    minds.clear()
+    fallbackStore.clear()
+  })
   const defaultBotRef = (): BotRef => {
     const list = ctx.bots?.list?.() || []
     const primary = list.find((b) => b.platform !== 'sandbox') || list[0]
@@ -28,26 +87,17 @@ export function apply(ctx, config) {
   }
   const moodFor = (bot?: BotRef) => {
     const target = resolveBotRef(bot) ?? resolveBotRef(defaultBotRef())
-    const legacyFilePath = () => {
-      const cfg = ctx.root.config
-      const personaId = target
-        ? boundPersona(cfg, {
-            platform: target.platform,
-            botId: target.botId,
-            type: 'group',
-            id: '',
-          })
-        : personaNow(cfg)
-      return personaDataDir(cfg, personaId, 'mood.json')
-    }
+    const identity = forIdentity(target)
+    const legacyFilePath = () => personaDataDir(ctx.root.config, identity.identity(), 'mood.json')
     if (accountResources) {
       return accountResources.forBot(
         target,
         (scope) =>
           createMood({
+            ...identity,
             getConfig: () => ctx.root.config,
             getMoodConfig: () => ctx.root.config.mood,
-            filePath: () => join(scope.dataDir(), 'mood.json'),
+            filePath: () => identity.accountFile(scope.dataDir()),
             legacyFilePath,
             dsh: ctx.harness,
             log: ctx.logger,
@@ -64,9 +114,10 @@ export function apply(ctx, config) {
           ? ctx.dataDir('bots', target?.platform || '_default', target?.botId || '_default')
           : undefined
       inst = createMood({
+        ...identity,
         getConfig: () => ctx.root.config,
         getMoodConfig: () => ctx.root.config.mood,
-        ...(dir ? { filePath: () => join(dir, 'mood.json'), legacyFilePath } : {}),
+        ...(dir ? { filePath: () => identity.accountFile(dir), legacyFilePath } : {}),
         dsh: ctx.harness,
         log: ctx.logger,
         active: () => ctx.scope?.isActive !== false,
@@ -187,12 +238,13 @@ export function apply(ctx, config) {
   }))
 
   ctx.server.get('/mood/emotions', async (req) => {
-    const s = moodFor(botFromReq(req)).state()
+    const state = moodFor(botFromReq(req)).state()
+    const s = state.affect || state
     return {
       ok: true,
       items: s.emotionsItems,
       vector: s.emotions,
-      at: s.emotionsAt,
+      at: s.emotionsAt || s.at,
       top: s.emotionTop,
     }
   })
@@ -201,8 +253,14 @@ export function apply(ctx, config) {
   return {
     forBot: moodFor,
     listBots,
-    current: (bot?: BotRef) => moodFor(bot).current(),
-    label: (bot?: BotRef) => moodFor(bot).label(),
+    current: (bot?: BotRef) => moodFor(bot).common()?.value ?? moodFor(bot).current(),
+    label: (bot?: BotRef) => moodFor(bot).common()?.label ?? moodFor(bot).label(),
+    workOutcome: (task) => {
+      if (!task.persona || !active()) return
+      personaScope.run(task.persona, () =>
+        moodFor(task.room).workOutcome(task.state, Date.now() - task.created),
+      )
+    },
     state: (bot?: BotRef) => moodFor(bot).state(),
     effects: (bot?: BotRef) => moodFor(bot).effects(),
     nudge: (d, reason, chatId = '', bot?: BotRef) =>

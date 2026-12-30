@@ -46,7 +46,7 @@ export function createModules(options: Parameters<typeof createModuleState>[0]) 
     installedDefinition, adapterCatalog, instancesOf, hasModule, probes,
   } = kernel
   const {
-    testEnabledServices, healthUpdates, toolCatalog, toolOwner, registeredNames, buildTools, chatTools,
+    testEnabledServices, healthUpdates, toolCatalog, modelToolCatalog, toolOwner, registeredNames, buildTools, chatTools,
     toolCounts, promptBlocks, contextFor, clearTurnReminders, takeTurnReminders, rules, dshTools,
     status, summarizeModules, commands, disposeBotScopes, scheduler, exportsOf, draining, panelSource,
   } = bindings
@@ -171,7 +171,10 @@ export function createModules(options: Parameters<typeof createModuleState>[0]) 
       }
     },
     switchDatabase,
-    toolCatalog: () => toolCatalog(core.bots?.list() || []),
+    toolCatalog: (preview?: Parameters<typeof toolCatalog>[1]) =>
+      toolCatalog(core.bots?.list() || [], preview),
+    modelToolCatalog: (preview?: Parameters<typeof modelToolCatalog>[1]) =>
+      modelToolCatalog(core.bots?.list() || [], preview),
     chatTools,
     toolCounts,
     toolOwner,

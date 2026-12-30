@@ -26,7 +26,7 @@ test('仅明确的输入拒绝进入恢复，输出、空回复、鉴权、限�
   assert.equal(inRange(b, 'channel', '1'), false)
 })
 
-test('同一 OneBot 账号、地址和令牌同时在线，分群隔离并在拒绝后恢复', { timeout: 125000 }, async t => {
+test('同一 OneBot 账号多开，分群隔离、重合群只回复一次并在拒绝后恢复', { timeout: 125000 }, async (t) => {
   const root = tempV2Dir(join(tmpdir(), 'ab-isolation-'))
   process.env.AURABOT_DATA_DIR = root
   process.env.AURABOT_WORKSPACE = join(root, 'ws')
@@ -109,18 +109,26 @@ test('同一 OneBot 账号、地址和令牌同时在线，分群隔离并在拒
   assert.equal(fake.turns.at(-1).sessionId, b.sessionId)
   assert.equal(fake.turns.length, 7)
   say(779, 18, '两个实例的公共频道')
-  await until(() => sends().length === 6)
+  await until(() => sends().length === 5)
+  await delay(350)
   const shared = fake.turns.slice(7)
-  assert.equal(new Set(shared.map(x => x.sessionId)).size, 2)
-  assert.deepEqual((await seen()).slice(-2).map(x => x[0]).sort(), [...bots].sort())
+  assert.equal(shared.length, 1, '同群同账号同一条事件只运行一次模型')
+  assert.equal(sends().length, 5)
+  assert.deepEqual(
+    (await seen())
+      .slice(-2)
+      .map((x) => x[0])
+      .sort(),
+    [...bots].sort(),
+  )
   say(777, 19, '拒绝样本单次')
   await until(() => fake.ctx.workspaceRegistry.archivedSessionIds.length === 4)
   say(777, 19, '拒绝样本单次')
   say(777, 20, '下一轮可以正常回复')
-  await until(() => sends().length === 7)
+  await until(() => sends().length === 6)
   const next = fake.turns.at(-1)
   assert.match(next.userText + next.ctxText, /回到正常话题|晴天出发/)
   assert.doesNotMatch(next.userText + next.ctxText, /拒绝样本/)
   assert.equal(mock.sent('send_private_msg').length, 1)
-  assert.equal(fake.turns.length, 11)
+  assert.equal(fake.turns.length, 10)
 })

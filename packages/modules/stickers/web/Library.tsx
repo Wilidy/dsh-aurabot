@@ -5,8 +5,9 @@ import { bustCache, get, post } from '../../../../client/core/api/api.ts'
 import { Btn, Card, Empty, cx } from '../../../../client/core/ui/ui.ts'
 import { StickerCell } from './StickerCell.tsx'
 import { useLibrary } from './use-library.ts'
+import { NamingPreview } from './NamingPreview.tsx'
 
-export function Library({ scope, active, toast }) {
+export function Library({ scope, active, toast, namingEnabled = false }) {
   const fileRef = useRef(null)
   const [job, setJob] = useState(null)
   const jobRunning = Boolean(job?.running)
@@ -16,6 +17,7 @@ export function Library({ scope, active, toast }) {
   } = useLibrary(scope, active, toast, jobRunning)
   const [newName, setNewName] = useState('')
 
+  const [previewIds, setPreviewIds] = useState(null)
   const [picking, setPicking] = useState(false)
   const [picked, setPicked] = useState([])
   const [dropRemote, setDropRemote] = useState(true)
@@ -168,6 +170,9 @@ export function Library({ scope, active, toast }) {
         >
           重做所选
         </Btn>,
+        namingEnabled && <Btn key="naming" small kind="ghost"
+          disabled={!picked.length || jobRunning || starting || importing}
+          onClick={() => setPreviewIds([...picked])}>预览人格命名</Btn>,
         <label
           key="qq"
           className="ab-small ab-muted"
@@ -286,6 +291,17 @@ export function Library({ scope, active, toast }) {
       }
       right={<div className="ab-flex">{bar}</div>}
     >
+      {active && previewIds && <NamingPreview scoped={scoped} ids={previewIds}
+        close={() => setPreviewIds(null)}
+        applied={result => {
+          const replacements = new Map(result.changed.map(item => [item.md5, item]))
+          setItems(prev => prev?.map(item => replacements.get(item.md5) || item) || prev)
+          setPreviewIds(null)
+          setPicked([])
+          setPicking(false)
+          toast(result.message, result.skipped ? 'err' : 'ok')
+          if (result.skipped) void load()
+        }} />}
       {(batch?.running || batch?.message) && (
         <div className="sticker-import" role="status">
           {importing ? (

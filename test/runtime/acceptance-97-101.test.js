@@ -49,7 +49,10 @@ test('#97 跨会话三层按需记忆：保留高显著度密码原话，压缩�
 
   const explicit = buildCrossSessionBackdrop(rows, '群里在聊什么', 12)
   assert.equal(explicit.mode, 'explicit')
-  assert.match(explicit.text, /\[关键信息\] 小明：今日三角洲大门钥匙密码是 123456/)
+  assert.match(
+    explicit.text,
+    /\[关键信息\] \[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d [^\]]+\] 小明：今日三角洲大门钥匙密码是 123456/,
+  )
   assert.match(explicit.text, /\[闲聊概览\]/)
 
   const unrelated = buildCrossSessionBackdrop(rows, '晚上吃红烧肉怎么样', 12)

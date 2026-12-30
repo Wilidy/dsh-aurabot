@@ -2,6 +2,7 @@ import { hasFullAccess } from '../../../src/core/config/permissions.ts'
 import { isSharedRoom } from '../../../src/core/bot/room.ts'
 import { cleanOutboundText } from '../../../src/chat/reply/index.ts'
 import { sessionKey } from './context/context.ts'
+import { conversationTools } from './hub-tools.ts'
 
 export function createHubApi({
   botOf, scope, dispose, cleaningFor, remountAll, background, targetModel, currentMedia,
@@ -47,6 +48,13 @@ export function createHubApi({
     },
     recentMedia: recentMediaOf,
     checkChatTool,
+    previewChatTools(room: string, user: string) {
+      const { utilities, task } = conversationTools(tasks, library, () => ({ room, user, rank: 5 }))
+      const brief = ({ name, summary, description, always, parameters, output }) => ({
+        name, summary, description, always, input: parameters, output: output?.schema,
+      })
+      return { utilities: utilities.map(brief), task: task && brief(task) }
+    },
     recheckTasks() { tasks.recheck(); subagent.recheck() },
     taskHandoffs: tasks.coordination.handoffs,
     listAssets: library.list,

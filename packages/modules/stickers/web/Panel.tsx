@@ -16,6 +16,7 @@ import {
 import { Library } from './Library.tsx'
 import { StickerCell } from './StickerCell.tsx'
 import { PersonaGallery } from './PersonaGallery.tsx'
+import { NamingSettings } from './NamingSettings.tsx'
 
 const REACT_MOOD_BANDS = [
   ['85 以上', 1.6],
@@ -98,7 +99,7 @@ function StickerPreferences({ st, draft, setDraft }) {
         className="ab-sticker-preferences"
         title="表情包"
         right={f.sw('stickers.enabled')}
-        desc="模型按角色和画面选择图库中的原图，也可以单独发一张表情。"
+        desc="模型按角色和画面选择表情。存入本账号图库的图片也可能发到该账号的其他私聊和群聊。"
       >
         <Row
           label="自动配表情的概率"
@@ -136,24 +137,34 @@ function StickerPreferences({ st, draft, setDraft }) {
             ]}
           />
         </Row>
-        <Row label="偷表情" hint="按下方设置自动收藏表情包，普通照片不收。">
+        <Row label="偷表情" hint="自动收藏收到的表情包，普通图片另行设置。">
           {f.sw('stickers.collect')}
         </Row>
-        {draft.stickers.collect && (
-          <div className="ab-sticker-sources">
-            <Row label="从群里收藏">{f.sw('stickers.fromGroups')}</Row>
-            <Row label="从私聊收藏">{f.sw('stickers.fromPrivate')}</Row>
-          </div>
-        )}
-        {draft.stickers.collect ? (
-          <Row
-            label="收藏谁的表情包"
-            hint="收藏范围同时受群聊和私聊开关限制。私聊白名单来自「会话限制」中相应平台和机器人的用户 ID。"
-          >
-            <div className="ab-sticker-mode">{f.choices('stickers.collectWho', collectors)}</div>
-          </Row>
-        ) : null}
-        <Row label="每小时最多收（张）">{f.num('stickers.maxPerHour', { min: 0 })}</Row>
+        <Row
+          label="主动挑选普通图片"
+          hint="只允许模型从主人（权限 4 及以上）的私聊中挑选梗图，每轮最多一张，与偷表情共用小时额度。默认补白成方形发送，原图保留。"
+        >
+          {f.sw('stickers.autoPickImages')}
+        </Row>
+        <Row
+          label="允许收藏的来源"
+          hint="手动和自动收藏都遵循下方的来源范围。主动挑图只限主人私聊。"
+        >
+          <div className="ab-sticker-mode">{f.choices('stickers.collectWho', collectors)}</div>
+        </Row>
+        <div className="ab-sticker-sources">
+          <Row label="从群里收藏">{f.sw('stickers.fromGroups')}</Row>
+          <Row label="从私聊收藏">{f.sw('stickers.fromPrivate')}</Row>
+        </div>
+        <Row
+          label="普通图片同步至 QQ 收藏"
+          hint="默认仅保存到本地图库。开启后，新收藏的普通图片也会上传原图到 QQ 收藏夹。"
+        >
+          {f.sw('stickers.syncImages')}
+        </Row>
+        <Row label="每小时最多收（张）" hint="偷表情与主动挑图共用，手动收藏不占额度。">
+          {f.num('stickers.maxPerHour', { min: 0 })}
+        </Row>
         <Row
           label="表情库最多存（张）"
           hint="平台收藏表情有数量上限，满了就收不进去了。超过这个数会自动清掉最少用的偷来的表情（你自己加的不会动）"
@@ -196,6 +207,7 @@ function StickerPreferences({ st, draft, setDraft }) {
           ) : null}
         </Row>
       </Card>
+      <NamingSettings st={st} draft={draft} setDraft={setDraft} />
       <Card
         title="贴表情"
         right={f.sw('stickers.react')}
@@ -252,6 +264,8 @@ function StickerPreferences({ st, draft, setDraft }) {
 
 function AccountLibrary({ active, st, toast }) {
   const [selected, setSelected] = useState('')
+  const persona = st.config?.persona?.current || 'dafeiyu'
+  const naming = !!st.config?.stickers?.naming?.[persona]?.enabled
   const accounts = (st.connections || []).filter((row) => row.platform && row.platform !== 'sandbox' && row.id && row.selfId)
   const options = accounts.map((row) => ({
     value: new URLSearchParams({
@@ -280,7 +294,8 @@ function AccountLibrary({ active, st, toast }) {
       ) : (
         <p className="ab-muted">接入机器人后即可管理它的表情。</p>
       )}
-      {scope && <Library key={scope} scope={scope} active={active} toast={toast} />}
+      {scope && <Library key={[scope, persona, naming].join(':')} scope={scope}
+        active={active} toast={toast} namingEnabled={naming} />}
     </Card>
   )
 }

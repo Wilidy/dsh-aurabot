@@ -1,3 +1,58 @@
+.ab-root .ab-tool-actions {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ab-tool-preview h3 {
+  margin: 1.25em 0 .5em;
+  font-size: 1em;
+}
+.ab-tool-preview h3 span {
+  font-size: .85em;
+  font-weight: 400;
+}
+.ab-tool-brief {
+  min-width: 0;
+  border-top: 1px solid var(--ab-line);
+  overflow-wrap: anywhere;
+}
+.ab-root .ab-tool-brief > summary {
+  display: grid;
+  grid-template-columns: minmax(13em, 34%) minmax(0, 1fr) auto;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  gap: 4px 14px;
+  padding: 9px 6px;
+  cursor: pointer;
+  font-weight: 400;
+}
+.ab-root .ab-tool-preview .ab-tool-brief > summary {
+  background: transparent;
+  margin: 0;
+}
+.ab-root .ab-tool-preview .ab-tool-brief > summary:is(:hover, :focus-visible) {
+  background: var(--t-tint, var(--ab-accent-wash));
+}
+.ab-root .ab-tool-brief > summary::after {
+  width: 6px;
+  height: 6px;
+  margin: 0 3px 3px;
+  border-color: var(--ab-sub);
+}
+.ab-root .ab-tool-brief[open] > summary::after {margin: 3px 3px 0}
+.ab-tool-brief code {font-size: .92em}
+.ab-tool-brief:not([open]) > summary > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ab-tool-brief > small {display: block; padding: 0 6px 10px}
+@container ab-content (max-width: 600px) {
+  .ab-root .ab-tool-brief > summary {grid-template-columns: minmax(0, 1fr) auto}
+  .ab-root .ab-tool-brief > summary::after {grid-area: 1 / 2}
+  .ab-tool-brief > summary > span {grid-column: 1/-1; font-size: .92em}
+}
+
 .ab-tool-entry {
   padding: 12px 0;
   min-width: 0;

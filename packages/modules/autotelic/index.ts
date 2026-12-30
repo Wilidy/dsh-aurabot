@@ -88,33 +88,27 @@ export function apply(ctx, config) {
   })
 
   let lastEmoAt = 0
-  let lastEmoKey = ''
+  let lastEmoKey: string | null = null
   const emotionBridge = createEmotionBridge({
     observe,
     fetchEmotions: () => {
-      let s: any = null
-      try {
-        s = ctx.get('mood')?.state?.()
-      } catch {
-        s = null
-      }
-      if (!s || !Number(s.emotionsAt) || Number(s.emotionsAt) <= lastEmoAt) return []
-      lastEmoAt = Number(s.emotionsAt)
-      const top =
-        s.emotionTop?.[0]?.key ||
-        (s.emotions &&
-          Object.entries(s.emotions as Record<string, number>).sort(
-            (a, b) => (b[1] || 0) - (a[1] || 0),
-          )[0]?.[0]) ||
-        ''
-      if (!top || top === lastEmoKey) return []
-      lastEmoKey = top
+      const snapshot = ctx.get('mood')?.state?.()
+      const ts = Number(snapshot?.emotionsAt)
+      if (!Number.isFinite(ts) || ts <= lastEmoAt) return []
+      // 只有心情模块明确返回 null 才表示已消退，原始向量可能仍有残值。
+      const top = snapshot.emotionTop
+      if (top !== null && (typeof top?.key !== 'string' || !top.key)) return []
+      lastEmoAt = ts
+      const key = top?.key ?? null
+      if (key === lastEmoKey) return []
+      lastEmoKey = key
+      if (!key) return []
       return [
         {
-          text: `这阵子心里主要的感觉是「${top}」`,
+          text: `这阵子心里主要的感觉是「${key}」`,
           tag: '牵挂',
           salience: 0.6,
-          ts: Number(s.emotionsAt),
+          ts,
         },
       ]
     },

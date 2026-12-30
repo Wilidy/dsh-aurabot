@@ -36,6 +36,7 @@ export function createEnqueue({
       userText?: string
       forwardCaption?: string
       privateMessage?: PrivateMessage
+      privateTopic?: 'sticker' | 'quote' | 'text'
       groupEntry?: any
       turnNotes?: string[]
       recall?: { target: any; mid: string; text: string }
@@ -75,16 +76,16 @@ export function createEnqueue({
     const sceneId =
       replacement?.sceneId ?? extra.recall?.target.sceneId ?? extra.groupEntry?.scene?.sceneId
     const sameScene = (batch) => batch?.policy === signature && batch?.sceneId === sceneId && batch?.sceneScope === sceneScope
-    const existing =
+    let existing =
       !chat.replyTo &&
-      (replacement || batches.find((batch) => !batch.chat.replyTo && sameScene(batch)))
+      (replacement || batches.find((batch) => !batch.chat.replyTo && !batch.deferredPrivate && sameScene(batch)))
     const own = active?.policy === signature && active?.replySenders?.has(uid) && active.sceneScope === sceneScope
     const correction =
       !extra.recall &&
       own &&
       (replacement ||
         (active.recallBy === uid && received <= active.recallUntil) ||
-        isCorrection(extra.userText || ''))
+        (extra.privateTopic !== 'sticker' && isCorrection(extra.userText || '')))
     const related =
       active &&
       !preempt &&
@@ -95,6 +96,22 @@ export function createEnqueue({
         : own && (sameScene(active) || correction || extra.groupEntry?.wake))
     const chain = active?.chain
     const preparing = related && !busySessions.has(id)
+    // A steer invalidates the current draft even before its inbox echo. Keep
+    // unrelated reactions and historical threads in the ordinary pending queue
+    // without touching the active version or consuming its one supplement.
+    const held = extra.privateTopic && batches.find(
+      batch => batch.deferredPrivate && sameScene(batch) && batch.senders.has(uid),
+    )
+    const replyId = extra.source?.replyId
+    const separateTopic =
+      extra.privateTopic === 'sticker' ||
+      (extra.privateTopic === 'quote' && replyId && active?.sourceIds?.length && !active.sourceIds.includes(replyId)) ||
+      (extra.privateTopic === 'text' && held?.texts.some(row => row.quote))
+    const defer =
+      separateTopic && extra.privateMessage && related && origin && !existing && !preparing && !correction &&
+      (!dispatching || held) && !active.blocked && !active.review && !active.usedTool &&
+      !active.steering && !active.steerId && !chain.appended
+    if (defer) existing = held
     let unsubmittedPrivate
     let interruptedGroup
     let submitted = false
@@ -110,7 +127,7 @@ export function createEnqueue({
       running.has(id)
     const withinWindow =
       related && !chain.appended && !dispatching && received - chain.started <= MAX_SUPPLEMENT_MS
-    const append = related && (extra.recall || stop || withinWindow)
+    const append = !defer && related && (extra.recall || stop || withinWindow)
     if (append) {
       active.blocked = true
       active.version++
@@ -226,7 +243,8 @@ export function createEnqueue({
     }
     p.count++
     if ((RANK[mode] || 3) > (RANK[p.mode] || 3)) p.mode = mode
-    if (extra.privateMessage) p.texts.push(extra.privateMessage)
+    const imageStart = p.images.length
+    if (extra.privateMessage && !defer) p.texts.push(extra.privateMessage)
     for (const c of content) {
       if (c.type === 'text') p.texts.push(c.text)
       else if (c.type === 'image' && p.images.length < mediaLimits(getConfig().media).maxImages)
@@ -234,6 +252,13 @@ export function createEnqueue({
     }
     if (senderId) p.senders.add(String(senderId))
     if (!extra.recall && wantVoice !== undefined) p.wantVoice = wantVoice
+    if (defer) {
+      p.deferredPrivate = true
+      p.texts.push({
+        ...extra.privateMessage, userText: extra.userText, wantVoice,
+        images: p.images.slice(imageStart), turnNotes: extra.turnNotes || [],
+      })
+    }
     if (head && head !== p) {
       if (!existing) {
         if (mode === 'interject' && head.following?.length >= 4) return
@@ -241,6 +266,11 @@ export function createEnqueue({
         head.following.push(p)
       }
     } else pending.set(chat.chatId, p)
+    if (defer) {
+      p.waiting = true
+      p.readyAt = received
+      return
+    }
     p.waiting = false
     if (chat.replyTo) {
       p.readyAt = Date.now()

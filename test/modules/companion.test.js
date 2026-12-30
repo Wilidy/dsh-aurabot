@@ -27,6 +27,17 @@ test('首页私聊走沙盒，空档案可收发，同群共享记录，私聊�
   assert.ok(state.connected)
   const cfg = (await call('/panel/config')).config
   assert.ok(!cfg.owners?.length && !cfg.debug)
+  const { model } = await call('/modules/tool-catalog?view=model')
+  assert.equal(model.offline, false)
+  assert.ok(model.resident.some(t => t.name === 'aura-tool-load_tools'))
+  assert.ok(model.groups.some(group => group.instance === 'chat' &&
+    ['media', 'task_collaborate', 'task_inquire'].every(name => group.names.includes(name))))
+  assert.ok(![...model.resident, ...model.groups].some(item => item.input || item.output || item.execute))
+  const { tools } = await call('/modules/tool-catalog')
+  for (const name of ['aura-tool-load_tools', 'aura-tool-media', 'aura-tool-task_inquire']) {
+    const item = tools.find(tool => tool.name === name)
+    assert.ok(item?.readOnly && item.input?.properties && item.output, name)
+  }
   const tree = await call('/modules/tree')
   assert.deepEqual(tree.groups.map(row => row.id), [tree.rootId])
   assert.ok(tree.instances.every(row => row.groupId === tree.rootId))
@@ -47,7 +58,8 @@ test('首页私聊走沙盒，空档案可收发，同群共享记录，私聊�
     assert.equal(result.instances.find(row => row.moduleId === 'voice').enabled, true)
     const list = (await call('/modules')).list
     assert.equal(!!list.find(row => row.id === 'voice').running, enabled)
-    assert.ok(list.find(row => row.id === 'chat').running)
+    assert.ok(!list.some(row => row.id === 'chat'))
+    assert.equal(app.modules.chatInstances().length, 1)
   }
   await setServices(false)
   await setServices(true)

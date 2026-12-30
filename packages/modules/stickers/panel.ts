@@ -1,4 +1,3 @@
-import { existsSync, readFileSync } from 'node:fs'
 import { formatBytes } from '../../../src/core/net/index.ts'
 import { PANEL_UPLOAD_MAX_BYTES } from './store.ts'
 import type { stickerLibraries } from './library.ts'
@@ -31,23 +30,10 @@ export function stickerPanel(ctx, libraries: ReturnType<typeof stickerLibraries>
     }
   })
   ctx.server.get('/sticker/image', async (req, res) => {
-    const it = select(req)
-      .library()
-      .items.find((i) => i.md5 === http.query(req).md5)
-    if (!it || !existsSync(select(req).stickerPath(it))) return http.send(res, 404, '')
-    const ext = it.file.split('.').pop()
-    http.send(
-      res,
-      200,
-      readFileSync(select(req).stickerPath(it)),
-      ext === 'png'
-        ? 'image/png'
-        : ext === 'gif'
-          ? 'image/gif'
-          : ext === 'webp'
-            ? 'image/webp'
-            : 'image/jpeg',
-    )
+    // 预览始终读取原件，无需为每张缩略图重新计算整库的人格标注。
+    const image = select(req).picture(http.query(req).md5)
+    if (!image) return http.send(res, 404, '')
+    http.send(res, 200, image.bytes, image.type)
   })
   ctx.server.post('/sticker/rename', async (req) => {
     const b = await http.body(req)
@@ -67,6 +53,16 @@ export function stickerPanel(ctx, libraries: ReturnType<typeof stickerLibraries>
     return select(req).removeMany(list, { remote: b.remote !== false })
   })
 
+  ctx.server.post('/sticker/naming-preview', async (req) => {
+    const body = await http.body(req)
+    const store = select(req)
+    const result = await store.previewNames(body.md5s, body.inspect === true, body.ruleVersion)
+    return select(req) === store ? result : { ok: false, message: '账号已变化，请重新选择' }
+  })
+  ctx.server.post('/sticker/naming-apply', async (req) => {
+    const body = await http.body(req)
+    return select(req).applyNames(body.tokens)
+  })
   ctx.server.post('/sticker/caption-all', async (req) => {
     const b = await http.body(req)
     return select(req).captionLibrary({ all: b.all === true, limit: Number(b.limit) || 0, md5s: b.md5s, batch: b.batch })

@@ -190,6 +190,7 @@ export type AddOptions = Partial<Record<'need' | 'emotion' | 'action' | 'topic',
 export type SelectPurposeOptions = Partial<
   Record<
     | 'seeds'
+    | 'weigh'
     | 'goals'
     | 'pending'
     | 'history'
@@ -211,6 +212,7 @@ export type BuildPurposePromptOptions = Partial<
     | 'ownerName'
     | 'token'
     | 'contextBlocks'
+    | 'conversationProvided'
     | 'materials'
     | 'candidates'
     | 'selected'

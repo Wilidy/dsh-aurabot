@@ -1,4 +1,5 @@
 import { isGroupRoom, roomId } from '../../../../src/core/bot/room.ts'
+import { formatLocalTimestamp } from '../../../../src/core/support/time/local-clock.ts'
 import { tokenize } from './query/query.ts'
 
 export type CrossSessionRow = {
@@ -91,7 +92,8 @@ function extractKeywords(text: string): Set<string> {
 function formatEntry(row: CrossSessionRow, maxLen = 110): string {
   const who = row.who === 'bot' ? '我' : row.who || '有人'
   const text = cleanText(row.text).slice(0, maxLen)
-  return `${who}：${text}`
+  const when = row.t ? '[' + formatLocalTimestamp(row.t) + '] ' : ''
+  return when + `${who}：${text}`
 }
 
 export interface GroupDigest {

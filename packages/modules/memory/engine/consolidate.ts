@@ -409,7 +409,8 @@ export function createConsolidation(deps: Record<string, any>, shared: Consolida
         if (!shortTermFresh(state)) delete s.shortTerm[qq]
 
       s.items = s.items.filter((m) =>
-        isCurrent(m) && Number.isInteger(m.tier) && Number(m.tier) >= 0 && Number(m.tier) <= 3
+        m.manualLock ||
+        (isCurrent(m) && Number.isInteger(m.tier) && Number(m.tier) >= 0 && Number(m.tier) <= 3)
           ? true
           : !shouldForget(
               m,

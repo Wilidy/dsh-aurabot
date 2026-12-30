@@ -15,7 +15,7 @@ import { getPath } from '../core/ui/format.ts'
 import {
   pluginEnabled, pluginTab, pagePlugin, NAV_GROUPS, TABS, TAB_MODS, navGroupById, navGroupOf,
 } from '../core/nav.ts'
-import { chatPages } from '../../packages/modules/chat/web/client.ts'
+import { isLegacyChat, legacyChatTabs, LegacyChat } from '../tabs/system/LegacyChat.tsx'
 import { Access, GlobalAccess } from '../tabs/chat/access.ts'
 import { autotelicPages } from '../../packages/modules/autotelic/web/client.ts'
 import { workspacePages } from '../tabs/workspace/client.ts'
@@ -54,7 +54,6 @@ const nativePages = {
   ...workspacePages,
   ...personaPages,
   access: Access,
-  ...chatPages,
   ...modelPages,
   ...voicePages,
   ...stickerPages,
@@ -92,7 +91,7 @@ export function resolvePanelPage({
     : !conn
       ? { cls: 'err', text: '没有机器人在线' }
       : { cls: 'ok', text: '在线' }
-  const mods = st.modules || []
+  const mods = (st.modules || []).filter(mod => mod.id !== 'chat')
 
   const hasBuiltinPage = (id) =>
     TABS.some((t) => t.id === id) || Object.values(TAB_MODS).some((ids) => ids.includes(id))
@@ -196,6 +195,7 @@ export function resolvePanelPage({
     0,
     ...extTabs,
     ...instanceTabs,
+    ...legacyChatTabs(cfg, folderTree, navTabId),
   )
   const sandboxPage = boot.pages?.find(isLocalSandboxPage)
   const sandboxUrl = sandboxPage?.url
@@ -297,7 +297,8 @@ export function resolvePanelPage({
       : navGroupOf(selected))
   const voiceExtensions =
     curTab.id === 'voice' ? mods.filter((m) => hasUi(m) && tabOf(m) === 'voice') : []
-  const PageView: React.ComponentType<any> = folderId ? Groups
+  const PageView: React.ComponentType<any> = isLegacyChat(curTab.id) ? LegacyChat
+    : folderId ? Groups
     : debugRoute
       ? ToolDebug
       : commandEditName

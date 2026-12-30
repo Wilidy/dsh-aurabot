@@ -111,6 +111,13 @@
 .ab-feed .feed-wait .ab-btn { height: auto; white-space: normal; padding: 9px 14px; color: var(--acc) }
 .ab-feed .feed-empty { display: grid; place-items: center; padding: 24px; color: var(--sub) }
 .ab-feed .chat-pan header { border-bottom: 1px solid var(--t-line) }
+.ab-feed .feed-other-work { margin-bottom: 10px; border-radius: 12px; background: var(--feed-soft) }
+.ab-feed .feed-other-work summary { padding: 9px 14px; font-size: .9em; cursor: pointer }
+.ab-feed .feed-work-list { max-height: min(24vh, 160px); overflow: auto; overscroll-behavior: contain }
+.ab-feed .feed-work { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--t-line); font-size: .9em }
+.ab-feed .feed-work > span { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.ab-feed .feed-work small { display: block; margin-bottom: 4px }
+.ab-feed .feed-work button { flex: none }
 .ab-feed .feed-toggle { padding: 6px 10px; font-size: 13px; border: 1px solid var(--t-line); border-radius: 8px }
 .ab-feed .feed-toggle:hover { background: var(--feed-soft) }
 .ab-feed .feed-history { background: var(--feed-soft); padding: 20px }

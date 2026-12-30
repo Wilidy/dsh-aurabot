@@ -295,6 +295,7 @@ export function DatabasePage({ toast, usage }: { usage?: React.ReactNode; toast(
       </p>
       {usage}
       <Seg
+        tabs={{ label: '数据库', id: 'ab-database' }}
         value={view}
         options={[
           { value: 'tables', label: '数据表' },
@@ -308,190 +309,192 @@ export function DatabasePage({ toast, usage }: { usage?: React.ReactNode; toast(
           }
         }}
       />
-      {identities && (
-        <Card
-          title="跨平台身份关联"
-          desc="选择身份分组，再在下方选择要关联的账号。每个账号保留自己的权限。"
-        >
-          <div className="ab-db-toolbar">
-            <Select
-              ariaLabel="身份分组"
-              value={group}
-              onChange={(id) => {
-                setGroup(id)
-                setLabel('')
-              }}
-              options={[
-                { value: '', label: '选择身份分组' },
-                ...groups.map((g) => ({ value: String(g.id), label: g.name })),
-              ]}
-            />
-            <FieldControl
-              className="ab-input"
-              aria-label="分组名称"
-              placeholder="分组名称"
-              value={label}
-              data-empty={!label || undefined}
-              onChange={(e) => setLabel(e.target.value)}
-            />
-            <Btn
-              small
-              disabled={busy || !label.trim()}
-              onClick={async () => {
-                if (await write('groups', { action: 'create', name: label })) setLabel('')
-              }}
-            >
-              新建
-            </Btn>
-            {selected && (
+      <div role="tabpanel" id={'ab-database-panel-' + view} aria-labelledby={'ab-database-tab-' + view} className="ab-grid">
+        {identities && (
+          <Card
+            title="跨平台身份关联"
+            desc="选择身份分组，再在下方选择要关联的账号。每个账号保留自己的权限。"
+          >
+            <div className="ab-db-toolbar">
+              <Select
+                ariaLabel="身份分组"
+                value={group}
+                onChange={(id) => {
+                  setGroup(id)
+                  setLabel('')
+                }}
+                options={[
+                  { value: '', label: '选择身份分组' },
+                  ...groups.map((g) => ({ value: String(g.id), label: g.name })),
+                ]}
+              />
+              <FieldControl
+                className="ab-input"
+                aria-label="分组名称"
+                placeholder="分组名称"
+                value={label}
+                data-empty={!label || undefined}
+                onChange={(e) => setLabel(e.target.value)}
+              />
               <Btn
                 small
                 disabled={busy || !label.trim()}
-                onClick={() =>
-                  write('groups', {
-                    action: 'rename',
-                    groupId: selected.id,
-                    name: label,
-                  })
-                }
-              >
-                重命名
-              </Btn>
-            )}
-          </div>
-          {selected?.accounts.map((a) => (
-            <div key={JSON.stringify(a)} className="ab-flex">
-              <span>{a.platform + ' · ' + a.id}</span>
-              <Btn
-                small
-                disabled={busy}
-                onClick={() =>
-                  write('groups', {
-                    action: 'unlink',
-                    groupId: selected.id,
-                    ...a,
-                  })
-                }
-              >
-                解除关联
-              </Btn>
-            </div>
-          ))}
-        </Card>
-      )}
-      {waiting ? <LoadSkeleton layout="database" label="正在读取数据表" /> : (
-      <div className={identities ? 'ab-db-accounts' : 'ab-db-workspace'}>
-        {!identities && (
-          <nav className="ab-db-nav ab-load-result" aria-label="数据表">
-            <b>数据表</b>
-            {tables?.map((t) => (
-              <Button variant="plain"
-                type="button"
-                key={t}
-                data-overflow-label=""
-                aria-current={table === t ? 'page' : undefined}
-                onClick={() => choose(t)}
-              >
-                {t}
-              </Button>
-            ))}
-          </nav>
-        )}
-        <Card className="ab-load-result" title={identities ? '可关联账号' : <span className="ab-db-name" title={table}>{table}</span>}>
-          <div className="ab-db-toolbar">
-            <FieldControl
-              className="ab-input"
-              type="search"
-              aria-label="筛选记录"
-              placeholder="筛选当前表"
-              value={filter}
-              data-empty={!filter || undefined}
-              onChange={(e) => {
-                setFilter(e.target.value)
-                setPage(0)
-              }}
-            />
-          </div>
-          {!error && data?.table !== table && <LoadSkeleton label="正在读取记录" />}
-          {data?.table === table && (
-            <div className="ab-db-table" role="region" aria-label="记录" tabIndex={0}>
-              <table
-                className="ab-table"
-                style={{
-                  minWidth:
-                    (Object.keys(data.fields).length + (identities && selected ? 1 : 0)) * 8 +
-                    'rem',
+                onClick={async () => {
+                  if (await write('groups', { action: 'create', name: label })) setLabel('')
                 }}
               >
-                <thead>
-                  <tr>
-                    {Object.keys(data.fields).map((k) => (
-                      <th key={k}>
-                        {k}
-                        <FieldControl
-                          className="ab-input"
-                          type="search"
-                          aria-label={'筛选 ' + k}
-                          value={columns[k] || ''}
-                          data-empty={!columns[k] || undefined}
-                          onChange={(e) => {
-                            setColumns({ ...columns, [k]: e.target.value })
-                            setPage(0)
-                          }}
-                        />
-                      </th>
-                    ))}
-                    {identities && selected && <th>身份关联</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.rows.map((row) => {
-                    const key = JSON.stringify(
-                      Object.fromEntries(data.primary.map((k) => [k, row[k]])),
-                    )
-                    return (
-                      <tr key={key}>
-                        {Object.keys(data.fields).map((k) => (
-                          <td key={k}>{cell(row, key, k)}</td>
-                        ))}
-                        {identities && selected && (
-                          <td>
-                            <Btn
-                              small
-                              disabled={busy}
-                              onClick={() =>
-                                write('groups', {
-                                  action: 'link',
-                                  groupId: selected.id,
-                                  platform: row.platform,
-                                  id: row.id,
-                                })
-                              }
-                            >
-                              {'关联到 ' + selected.name}
-                            </Btn>
-                          </td>
-                        )}
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
+                新建
+              </Btn>
+              {selected && (
+                <Btn
+                  small
+                  disabled={busy || !label.trim()}
+                  onClick={() =>
+                    write('groups', {
+                      action: 'rename',
+                      groupId: selected.id,
+                      name: label,
+                    })
+                  }
+                >
+                  重命名
+                </Btn>
+              )}
             </div>
+            {selected?.accounts.map((a) => (
+              <div key={JSON.stringify(a)} className="ab-flex">
+                <span>{a.platform + ' · ' + a.id}</span>
+                <Btn
+                  small
+                  disabled={busy}
+                  onClick={() =>
+                    write('groups', {
+                      action: 'unlink',
+                      groupId: selected.id,
+                      ...a,
+                    })
+                  }
+                >
+                  解除关联
+                </Btn>
+              </div>
+            ))}
+          </Card>
+        )}
+        {waiting ? <LoadSkeleton layout="database" label="正在读取数据表" /> : (
+        <div className={identities ? 'ab-db-accounts' : 'ab-db-workspace'}>
+          {!identities && (
+            <nav className="ab-db-nav ab-load-result" aria-label="数据表">
+              <b>数据表</b>
+              {tables?.map((t) => (
+                <Button variant="plain"
+                  type="button"
+                  key={t}
+                  data-overflow-label=""
+                  aria-current={table === t ? 'page' : undefined}
+                  onClick={() => choose(t)}
+                >
+                  {t}
+                </Button>
+              ))}
+            </nav>
           )}
-          {data?.table === table && !data.rows.length && <p className="ab-muted">没有匹配的记录</p>}
-          <div className="ab-db-pager">
-            <Btn small disabled={!page} onClick={() => setPage(page - 1)}>
-              上一页
-            </Btn>
-            <span>{'第 ' + (page + 1) + ' 页'}</span>
-            <Btn small disabled={!data?.more} onClick={() => setPage(page + 1)}>
-              下一页
-            </Btn>
-          </div>
-        </Card>
+          <Card className="ab-load-result" title={identities ? '可关联账号' : <span className="ab-db-name" title={table}>{table}</span>}>
+            <div className="ab-db-toolbar">
+              <FieldControl
+                className="ab-input"
+                type="search"
+                aria-label="筛选记录"
+                placeholder="筛选当前表"
+                value={filter}
+                data-empty={!filter || undefined}
+                onChange={(e) => {
+                  setFilter(e.target.value)
+                  setPage(0)
+                }}
+              />
+            </div>
+            {!error && data?.table !== table && <LoadSkeleton label="正在读取记录" />}
+            {data?.table === table && (
+              <div className="ab-db-table" role="region" aria-label="记录" tabIndex={0}>
+                <table
+                  className="ab-table"
+                  style={{
+                    minWidth:
+                      (Object.keys(data.fields).length + (identities && selected ? 1 : 0)) * 8 +
+                      'rem',
+                  }}
+                >
+                  <thead>
+                    <tr>
+                      {Object.keys(data.fields).map((k) => (
+                        <th key={k}>
+                          {k}
+                          <FieldControl
+                            className="ab-input"
+                            type="search"
+                            aria-label={'筛选 ' + k}
+                            value={columns[k] || ''}
+                            data-empty={!columns[k] || undefined}
+                            onChange={(e) => {
+                              setColumns({ ...columns, [k]: e.target.value })
+                              setPage(0)
+                            }}
+                          />
+                        </th>
+                      ))}
+                      {identities && selected && <th>身份关联</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.rows.map((row) => {
+                      const key = JSON.stringify(
+                        Object.fromEntries(data.primary.map((k) => [k, row[k]])),
+                      )
+                      return (
+                        <tr key={key}>
+                          {Object.keys(data.fields).map((k) => (
+                            <td key={k}>{cell(row, key, k)}</td>
+                          ))}
+                          {identities && selected && (
+                            <td>
+                              <Btn
+                                small
+                                disabled={busy}
+                                onClick={() =>
+                                  write('groups', {
+                                    action: 'link',
+                                    groupId: selected.id,
+                                    platform: row.platform,
+                                    id: row.id,
+                                  })
+                                }
+                              >
+                                {'关联到 ' + selected.name}
+                              </Btn>
+                            </td>
+                          )}
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {data?.table === table && !data.rows.length && <p className="ab-muted">没有匹配的记录</p>}
+            <div className="ab-db-pager">
+              <Btn small disabled={!page} onClick={() => setPage(page - 1)}>
+                上一页
+              </Btn>
+              <span>{'第 ' + (page + 1) + ' 页'}</span>
+              <Btn small disabled={!data?.more} onClick={() => setPage(page + 1)}>
+                下一页
+              </Btn>
+            </div>
+          </Card>
+        </div>
+        )}
       </div>
-      )}
     </div>
   )
 }

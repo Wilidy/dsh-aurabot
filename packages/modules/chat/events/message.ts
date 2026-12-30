@@ -93,7 +93,7 @@ export function createIncomingMessages({
         operatorId: session.notice?.operatorId, messageId: mid, timestamp: session.timestamp || now,
       })
       const related = conversation.recall(msg, mid, text)
-      if (related) conversation.outbox?.discardReplies?.(msg.chatId, msg.userId, self)
+      if (related === true) conversation.outbox?.discardReplies?.(msg.chatId, msg.userId, self)
       await conversation.markRecalled(msg.chatId, mid, self)
       if (related) await logChat(msg.chatId, '系统', text)
       else await conversation.recordNotice(session.notice)
@@ -103,6 +103,12 @@ export function createIncomingMessages({
 
     const allowed = checkAllowed(cfg, msg)
     if (allowed.allowed && cfg.enabled) {
+      if (
+        !quoteDeleted &&
+        hooks?.attention?.observe(pnow(), msg.chatId, self, msg.userId, msg.messageId, now) === false
+      )
+        return
+      if (msg.kind === 'private') hooks?.attention?.focus(pnow(), msg.chatId, self, '', admin ? 9 : 6, true)
       account.assets?.remember(msg, session.elements || [], now)
       if (msg.kind === 'private') activity.lastPrivateAt.set(msg.userId, now)
       conversation.noteArrival?.(msg.chatId)
@@ -160,6 +166,59 @@ export function createIncomingMessages({
     if (!allowed.allowed) {
       log.debug(`忽略 ${msg.chatId}（${allowed.reason}）`)
       return
+    }
+    // Transcribe at most once, and only after the sender is eligible for the
+    // control decision or the ordinary conversation would have requested it.
+    let transcript: Promise<string> | undefined
+    const transcribeOnce = () => (transcript ??= transcribe(msg))
+    const canHear =
+      cfg.voice?.asr &&
+      msg.records.length &&
+      msg.forwardCaption == null &&
+      (msg.kind === 'private'
+        ? cfg.chat?.triggers?.private !== false
+        : groupResponseMode(cfg, msg.groupId, msg) === 'chat')
+    // Only words authored by this sender can control work. Forwarded bodies,
+    // recalled messages and bot relays never supply a control instruction.
+    const decision =
+      cfg.enabled &&
+      !quoteDeleted &&
+      !botSender &&
+      session.trigger !== 'poke' &&
+      conversation.control?.({
+        room: msg.chatId,
+        user: msg.userId,
+        login: self,
+        persona: pnow(),
+        mid: msg.messageId,
+        text: msg.authoredText,
+        quoted: !!msg.replyId,
+        addressedElsewhere: msg.atOthers && !msg.mentioned,
+        voice: canHear ? transcribeOnce : undefined,
+        valid: () =>
+          !isDisposed() &&
+          !wasCleared() &&
+          getConfig().enabled &&
+          !store.excluded?.(msg.chatId, msg.messageId) &&
+          checkAllowed(getConfig(), msg).allowed,
+      })
+    if (decision) {
+      const result = await decision
+      if (isDisposed() || wasCleared()) return
+      if (result?.handled) {
+        await logChat(msg.chatId, msg.nickname, msg.text, msg.userId, { at: now, mid: msg.messageId })
+        if (
+          result.message &&
+          !isMuted?.(msg.chatId) &&
+          getConfig().enabled &&
+          checkAllowed(getConfig(), msg).allowed
+        ) {
+          const send = () => conversation.sendText(msg.chatId, result.message)
+          if (hooks?.attention) await hooks.attention.speak(pnow(), msg.chatId, self, send)
+          else await send()
+        }
+        return
+      }
     }
     await refreshFriends()
     if (isDisposed() || wasCleared()) return
@@ -256,7 +315,7 @@ export function createIncomingMessages({
       cfg.voice.asr &&
       msg.records.length
     ) {
-      groupEntry.voicePromise = transcribe(msg)
+      groupEntry.voicePromise = transcribeOnce()
         .then((t) => {
           if (t) {
             groupEntry.text = groupEntry.text ? `${groupEntry.text} ${t}` : t
@@ -296,17 +355,6 @@ export function createIncomingMessages({
       await logIncoming()
       return
     }
-    const stop = !msg.atOthers && (!msg.replyId || quotedBot) &&
-      conversation.cancelTask?.(msg.chatId, msg.userId, msg.forwardCaption ?? msg.wakeText)
-    if (stop === 'cancelled') {
-      await logIncoming()
-      return
-    }
-    if (stop === 'clarify') {
-      await logIncoming()
-      await conversation.sendText(msg.chatId, '你有多个任务正在执行。请发「取消任务 任务编号」指定一个，也可以先问我任务进度。')
-      return
-    }
     const mode = msg.kind === 'group'
       ? await groupReply({
           cfg, msg, groupEntry, quotedBot, quoteDeleted, account, admin, botSender, pace, poke,
@@ -325,7 +373,7 @@ export function createIncomingMessages({
       conversation.outbox?.discardReplies?.(msg.chatId, msg.userId, self)
 
     return queueIncomingMessage({
-      msg, maybeReact, cfg, groupEntry, transcribe, isDisposed, wasCleared, senderAuthority,
+      msg, maybeReact, cfg, groupEntry, transcribe:transcribeOnce, isDisposed, wasCleared, senderAuthority,
       interaction, logIncoming, conversation, quoteDeleted, quotedInfo, personMeta, senderRole,
       session, now, imagesOf, poke, self, animatedNote, limits, quoteImages, activity, admin,
       onActivity, mode, enqueue,

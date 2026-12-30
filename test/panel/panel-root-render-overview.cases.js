@@ -426,10 +426,10 @@ export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }
       bots: '添加机器人',
       access: '平台白名单',
       voice: '说话（文字转语音）',
-      memory: '记忆条目',
+      memory: '记忆设置',
       manage: '聊天命令',
       connect: '会话工作区',
-      group: '群聊通用设置',
+      group: '未能在本地加载此插件',
       character: '新建人格',
       model: '分组模型',
     })) {

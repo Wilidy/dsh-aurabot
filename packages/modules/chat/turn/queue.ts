@@ -96,6 +96,22 @@ export function createTurnQueue({
     return head ? [head, ...(head.following || [])] : []
   }
 
+  function takeBatch(id: string, batch) {
+    const head = pending.get(id)
+    if (head !== batch) {
+      head.following = head.following.filter(row => row !== batch)
+      return
+    }
+    const next = batch.following?.shift()
+    if (next) {
+      next.following = batch.following
+      pending.set(id, next)
+      next.waiting = true
+    } else pending.delete(id)
+    delete batch.following
+    return next
+  }
+
   function recall(chat, mid: string, text: string) {
     const id = chat.chatId
     const token = busyTurns.get(id)
@@ -112,6 +128,25 @@ export function createTurnQueue({
     const uid = String(author)
     if (chat.kind === 'private' && uid !== String(chat.userId)) return false
     target.sourceMessages.delete(mid)
+    if (batch?.deferredPrivate) {
+      // This input has never reached the model. Remove its own attachments and
+      // notes without retracting either the running reply or the other inputs.
+      batch.messageIds.delete(mid)
+      const rows = batch.texts.filter(row => row.row.mid !== mid)
+      batch.count = rows.length
+      if (rows.length) {
+        batch.texts = rows
+        batch.images = rows.flatMap(row => row.images)
+        batch.queryTexts = rows.map(row => row.userText).filter(Boolean)
+        batch.turnNotes = [...new Set(rows.flatMap(row => row.turnNotes))]
+        batch.wantVoice = rows.findLast(row => row.wantVoice !== undefined)?.wantVoice
+      } else {
+        clearTimeout(batch.timer)
+        const next = takeBatch(id, batch)
+        if (next) scheduleGroup(id, next)
+      }
+      return 'queued'
+    }
     target.revoked.add(mid)
     if (token?.sourceIds?.includes(mid)) {
       token.sourceMessages.delete(mid)
@@ -137,7 +172,9 @@ export function createTurnQueue({
 
     if (!head.chat.replyTo && head.following?.length) {
       const batches = [head, ...head.following]
-      batch = batches.reduce((first, next) => (next.readyAt < first.readyAt ? next : first))
+      // A correction or recall aimed at the running turn goes before a parked topic.
+      batch = (batches.some(row => row.deferredPrivate) && batches.find(row => row.parent)) ||
+        batches.reduce((first, next) => (next.readyAt < first.readyAt ? next : first))
       if (batch !== head) {
         delete head.following
         batch.following = batches.filter((entry) => entry !== batch)
@@ -163,7 +200,7 @@ export function createTurnQueue({
     groupRefs, pending, getConfig, RANK, isDisposed, groupChatAllowed, isBusy, running, busyTurns,
     log, pushToSession, stats, canSteer, turnSignature, activeBatches, busySessions, clearRunning,
     busy, release, groups, groupMusts, groupInterjects, groupEngagedRun, groupPrompt, lastSpeaker,
-    groupAuthorization,
+    groupAuthorization, takeBatch,
   })
   function release(chatId, owner?) {
     if (isDisposed()) return

@@ -72,6 +72,8 @@ export interface ToolEntry {
 
 export interface ToolInfo {
   name: string
+  summary?: string
+  always?: boolean
   description?: string
   aliases?: string[]
   input?: Partial<ToolDefinition['parameters']>
@@ -147,6 +149,30 @@ function schema<T>(members: Member<T>[], read: (item: T) => {
   }
 }
 
+function groupSummary(size: number, first: Pick<ToolInfo, 'summary' | 'description'>, summary: string) {
+  return size === 1 ? first.summary || first.description?.split(/[。；\n]/u)[0] || summary : summary
+}
+
+// The panel needs the same grouped names and descriptions as a new turn, without creating
+// executable tools, advancing a room or retaining its most recently expanded schemas.
+export interface ToolBrief extends Pick<ToolInfo, 'name' | 'summary' | 'description' | 'always'> {
+  shortNames: string[]
+  modelBundle?: boolean
+}
+export function actionPreview(rec: ModuleRecord, items: ToolInfo[], publish: Publish) {
+  const briefs: ToolBrief[] = items.map(({ name, summary, description, always }) => ({
+    name, summary, description, always, shortNames: [stripAuraToolPrefix(name)],
+  }))
+  return groupTools<ToolBrief>(briefs, item => ({ rec, base: item.name }), publish,
+    (item, name) => ({ ...item, name }),
+    ({ name, members, summary }) => ({
+      name,
+      summary: groupSummary(members.length, members[0].entry, summary),
+      shortNames: members.flatMap(m => m.entry.shortNames),
+      modelBundle: !actions(rec).has(members[0].entry.name) && !!modelAction(rec, members[0].entry.name),
+    }), true)
+}
+
 export function actionCatalog(rec: ModuleRecord, items: ToolInfo[], publish: Publish) {
   return groupTools<ToolInfo>(items, item => ({ rec, base: item.name }), publish,
     (item, name) => ({ ...item, name }),
@@ -172,9 +198,8 @@ export function actionEntries(entries: ToolEntry[], publish: Publish, model = fa
       typeof args?.actions === 'string' ? byAction.get(args.actions) : undefined
     const tool = defineTool({
       name,
-      summary: members.length === 1
-        ? first.tool.summary || first.tool.description?.split(/[。；\n]/u)[0] || summary
-        : summary,
+      argumentDenial: args => select(args)?.tool.argumentDenial?.(args),
+      summary: groupSummary(members.length, first.tool, summary),
       ...schema(members, entry => entry.tool),
       slow: members.some(m => m.entry.tool.slow) ? args => {
         const slow = select(args)?.tool.slow

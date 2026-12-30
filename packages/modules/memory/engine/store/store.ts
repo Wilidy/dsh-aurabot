@@ -140,6 +140,53 @@ async function openScopedMemories(
       },
       load: () => structuredClone(drafts.getStore()?.state ?? current().state),
       snapshot: () => structuredClone(current().state),
+      // Project only explicitly shared topics from the latest committed state.
+      // This avoids loading other accounts' fact tables into a prompt turn.
+      sharedTopics(blocked: (user: string) => boolean) {
+        if (closed) return []
+        const state: MemoryState = current().state
+        const topics: { room: string; at: number; text: string }[] = []
+        for (const room of Object.keys(state.chats || {})) {
+          const chat = state.chats[room]
+          if (chat?.shareTopics !== true || !Array.isArray(chat.glimpses)) continue
+          for (const item of chat.glimpses.slice(0, 5)) {
+            if (
+              item?.kind !== 'topic' ||
+              !Array.isArray(item.speakers) ||
+              !item.speakers.length ||
+              item.speakers.some((id) => blocked(id) || state.profiles?.[id]?.noMemory)
+            )
+              continue
+            topics.push({ room, at: item.at, text: item.text })
+            break
+          }
+        }
+        return topics
+      },
+      // Read only the two small profiles needed to score a message, never clone the memory corpus.
+      attentionProfile(room: string, user: string) {
+        const state: MemoryState = drafts.getStore()?.state ?? current().state
+        const chat = state.chats?.[room]
+        const person = state.profiles?.[user]
+        return {
+          topics: chat?.topics,
+          group: chat?.affinity,
+          familiarity: chat?.visits,
+          user: person?.affinity,
+          tags: person?.tags,
+          hidden: person?.noMemory,
+        }
+      },
+      // Only the small per-room counters change on a delivered reply. Keep the
+      // same versioned transaction without copying the facts or invalidating search.
+      updateRhythms(update: (current: Readonly<Record<string, any>>) => Record<string, any> | undefined) {
+        const draft = drafts.getStore()
+        if (!draft || closed) throw Error('记忆写入缺少有效的操作上下文')
+        const next = update(draft.state.rhythms || {})
+        if (!next) return
+        draft.state = { ...draft.state, rhythms: next }
+        draft.changed = true
+      },
       save(state: MemoryState) {
         const draft = drafts.getStore()
         if (!draft || closed) throw Error('记忆写入缺少有效的操作上下文')

@@ -1,3 +1,4 @@
+import { normalizeStickerNaming } from '../sticker-naming.ts'
 import { normalizeVolcanoCloneModel } from '../shape/volcano.ts'
 import { normalizePools } from './key-pool.ts'
 import { DEFAULTS } from '../shape/defaults.ts'
@@ -146,10 +147,13 @@ export function normalizeVoice(c: AurabotConfig) {
     ? c.stickers.collectWho
     : 'trusted'
   delete (c.stickers as RawConfig).collectMode
+  c.stickers.autoPickImages = bool(c.stickers.autoPickImages, false)
+  c.stickers.syncImages = bool(c.stickers.syncImages, false)
   c.stickers.maxPerHour = num(c.stickers.maxPerHour, 5, 0, BIG)
   c.stickers.maxLibrary = num(c.stickers.maxLibrary, 300, 1, BIG)
   c.stickers.maxSide = num(c.stickers.maxSide, 1024, 80, 4096)
 
+  c.stickers.naming = normalizeStickerNaming(c.stickers.naming)
   c.stickers.captionModel = (() => {
     const m = isObj(c.stickers.captionModel) ? c.stickers.captionModel : ({} as RawConfig)
     const provider = String(m.provider || '').trim()

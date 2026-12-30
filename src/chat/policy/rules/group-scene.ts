@@ -402,6 +402,21 @@ export function createGroupScenes() {
     observe,
     deliver,
     context,
+    // Only discard unrequested interjections. A side remark or an ambiguous
+    // response is insufficient evidence that the original thread has moved on.
+    isRelevant(scope: string, sceneId: string) {
+      if (!scope || !sceneId) return true
+      const room = rooms.get(scope)
+      const scene = room?.scenes.get(sceneId)
+      if (!scene || scene.closed) return false
+      let other = 0
+      for (let i = room.rows.length - 1; i >= 0; i--) {
+        const row = room.rows[i]
+        if (row.scene === sceneId || row.candidates.includes(sceneId)) return true
+        if (!row.bot && row.scene && row.text.trim() && ++other >= 2) return false
+      }
+      return false
+    },
     close(scope: string, sceneId: string) {
       const room = rooms.get(scope)
       const scene = room?.scenes.get(sceneId)

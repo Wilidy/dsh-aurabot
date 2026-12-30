@@ -78,6 +78,7 @@ export function createModuleBindings(
   }
   const {
     toolCatalog,
+    modelToolCatalog,
     toolOwner,
     registeredNames,
     registeredToolNames,
@@ -100,7 +101,7 @@ export function createModuleBindings(
     instanceOf: (platform, id) => core.adapters?.instanceOf?.(platform, id),
     registeredToolNames,
     publishedName,
-    configured: id => !rootPolicies.has(id) && (id !== 'filter' || Boolean(getConfig().modules?.filter)),
+    configured: id => id !== 'chat' && !rootPolicies.has(id) && (id !== 'filter' || Boolean(getConfig().modules?.filter)),
     configError: access.error,
     installedDefinition,
     panelFile,
@@ -308,7 +309,7 @@ export function createModuleBindings(
   }
 
   return {
-    testedOnEnable, testEnabledServices, healthUpdates, toolCatalog, toolOwner, registeredNames,
+    testedOnEnable, testEnabledServices, healthUpdates, toolCatalog, modelToolCatalog, toolOwner, registeredNames,
     validateTools, buildTools, chatTools, toolCounts, promptBlocks, contextFor, clearTurnReminders,
     takeTurnReminders, rules, dshTools, status, summarizeModules, commands, disposeBotScopes,
     scheduler, makeApi, registerPage, exportsOf, pendingCleanups, draining, drain, cleanup, inside,

@@ -39,6 +39,9 @@ export interface MemoryItem {
   validUntil?: number
   invalidAt?: number
   archivedAt?: number
+  manualLock?: boolean
+  history?: Array<{ text: string; at: number }>
+  workAgreement?: { actor: string; scope: 'persona' | 'room'; created: number }
   supersededBy?: string
   kind?: string
   meta?: MemoryMeta

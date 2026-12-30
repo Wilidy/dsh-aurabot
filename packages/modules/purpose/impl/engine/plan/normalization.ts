@@ -1,3 +1,4 @@
+import { normalizeMotives } from '../state/motivation.ts'
 import {
   parseClock,
   normalizeCounts,
@@ -133,6 +134,9 @@ export function createPurposeState(now = Date.now()) {
     lastText: '',
     nextFireAt: 0,
     attempts: 0,
+    motives: normalizeMotives([], now),
+    lastDecision: '',
+    waitForInboundAt: 0,
 
     drives: { ...DEFAULT_DRIVES },
     drivesAt: now,
@@ -167,6 +171,7 @@ function normalizeHistoryEntry(raw) {
   if (!at) return null
   return {
     at,
+    decision: clip(raw.decision, 20),
     outcome: String(raw.outcome ?? '').slice(0, 20),
     kind: String(raw.kind ?? '').slice(0, 20),
     need: PURPOSE_NEEDS.includes(raw.need) ? raw.need : '',
@@ -206,6 +211,9 @@ export function normalizePurposeState(raw, now = Date.now()) {
   const base = createPurposeState(now)
   if (!isPlainObject(raw)) return base
   base.day = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.day ?? '')) ? String(raw.day) : localDateKey(now)
+  base.motives = normalizeMotives(raw.motives, now)
+  base.waitForInboundAt = Math.max(0, Math.min(now, Number(raw.waitForInboundAt) || 0))
+  base.lastDecision = clip(raw.lastDecision, 20)
   base.countToday = clampInt(raw.countToday, 0, 0, 99)
   base.lastRunAt = Number(raw.lastRunAt) || 0
   base.lastAttemptAt = Number(raw.lastAttemptAt) || 0

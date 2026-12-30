@@ -67,9 +67,75 @@ test('概览只预览五项，查看全部跳转到管理功能的 AI 工具标�
   button(preview, '查看全部 7 个工具').props.onClick()
   assert.deepEqual(routes, [['manage', 'ab-manage-tools']])
   assert.equal(rows(render()).length, 5)
+  render('manage')
+  await tick()
   const full = render('manage')
   assert.equal(rows(full).length, 7)
   assert.equal(button(full, '查看全部 7 个工具'), null)
+})
+
+test('管理功能默认只读取模型预览，可搜索子操作、切换完整目录、刷新当前模式', async () => {
+  const p = loadPanel(['ManageTools'])
+  const model = { resident: [{ name: 'send', instance: 'chat', plugin: '聊天', description: '发送消息' }],
+    groups: [{ instance: 'weather', plugin: '天气', description: '查询天气', names: ['forecast_today'] }] }
+  p.setReply({ ok: true, model })
+  const requests = []
+  const render = () => {
+    const tree = p.render('ManageTools', { st: {}, mods: [] }).tree
+    requests.push(...p.calls)
+    return tree
+  }
+  render()
+  await tick()
+  assert.match(text(render()), /常驻工具.*发送消息.*按需工具.*查询天气/s)
+  assert.match(requests[0].url, /tool-catalog\?view=model/)
+  assert.equal(requests.length, 1)
+  field(render(), '搜索 AI 工具').props.onChange({ target: { value: 'forecast_today' } })
+  assert.doesNotMatch(text(render()), /发送消息/)
+  assert.match(text(render()), /查询天气/)
+  field(render(), '搜索 AI 工具').props.onChange({ target: { value: '' } })
+  p.setReply({ ok: true, tools: [tool] })
+  button(render(), '切换完整列表').props.onClick()
+  render()
+  await tick()
+  assert.match(text(render()), /aura-tool-forecast.*调试/s)
+  assert.doesNotMatch(requests[1].url, /view=model/)
+  button(render(), '切换概览').props.onClick()
+  assert.match(text(render()), /查询天气/)
+  assert.equal(requests.length, 2)
+  p.setReply({ ok: true, model: { ...model, groups: [] } })
+  button(render(), '刷新').props.onClick()
+  render()
+  await tick()
+  assert.doesNotMatch(text(render()), /查询天气/)
+  assert.match(requests.at(-1).url, /view=model/)
+})
+
+test('工具概览随账号上下线更新，完整列表保留框架说明并隐藏无效的调试与设置入口', async () => {
+  const p = loadPanel(['ManageTools'])
+  const st = { connections: [{ id: 'one', platform: 'demo', status: 'offline' }] }
+  const render = () => p.render('ManageTools', { st, mods: [] }).tree
+  p.setReply({ ok: true, model: { offline: true, resident: [], groups: [] } })
+  render()
+  await tick()
+  assert.match(text(render()), /暂无在线账号/)
+  p.setReply({ ok: true, model: {
+    resident: [{ name: 'aura-tool-load_tools', plugin: '框架', instance: '', description: '展开工具' }], groups: [],
+  } })
+  st.connections[0].status = 'online'
+  render()
+  await tick()
+  const model = render()
+  assert.match(text(model), /常驻工具.*展开工具/s)
+  assert.ok(find(model, n => n.type === 'details' && n.props?.className === 'ab-tool-brief'))
+  p.setReply({ ok: true, tools: [{ name: 'aura-tool-load_tools', instance: '', plugin: '框架', readOnly: true, input }] })
+  button(model, '切换完整列表').props.onClick()
+  render()
+  await tick()
+  const full = render()
+  assert.match(text(full), /aura-tool-load_tools.*输入参数.*city/s)
+  assert.equal(button(full, '调试'), null)
+  assert.equal(button(full, '打开插件设置'), null)
 })
 
 test('调试页按会话判断可用性并能返回来源', async () => {

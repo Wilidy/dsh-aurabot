@@ -4,8 +4,6 @@ import { cx } from './ui/ui.ts'
 
 const MEMORY_CAPACITY_DEFAULT = { auto: 2000, event: 600, diary: 400 }
 
-const MEMORY_PAGE_SIZE = 60
-
 const memoryCapacity = (value) =>
   Object.fromEntries(
     Object.entries(MEMORY_CAPACITY_DEFAULT).map(([key, fallback]) => {
@@ -109,7 +107,6 @@ function PersonFace({ p, big = false }) {
 
 export {
   MEMORY_CAPACITY_DEFAULT,
-  MEMORY_PAGE_SIZE,
   memoryCapacity,
   resizeMemoryCapacity,
   SOURCE,

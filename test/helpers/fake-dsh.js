@@ -1,8 +1,10 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 
 process.env.AURABOT_REGISTRY_URL ||= 'http://127.0.0.1:9/index.json'
 
 export function createFakeDsh({ brain }) {
+  const toolProbe = new AsyncLocalStorage()
   const disposers = []
   const listeners = new Map()
   const routes = new Map()
@@ -128,19 +130,19 @@ export function createFakeDsh({ brain }) {
               .join('\n')
             const persona = variables.get('aurabot_persona')?.() || ''
             const calls = []
-            const offeredTools = () => {
+            const offeredTools = async (definitions = false) => {
               const request = { sessionId, messages: [], tools: [...tools.values()] }
               const hooks = [...(listeners.get('llm/stream') || [])]
-              let offered = request.tools
-              const original = ctx.llm.stream
-              try {
-                ctx.llm.stream = options => { offered = options.tools }
-                const next = () => hooks.shift()?.(request, next)
-                next()
-              } finally {
-                ctx.llm.stream = original
-              }
-              return offered.map(tool => tool.name)
+              const probe = { offered: request.tools }
+              await toolProbe.run(probe, async () => {
+                // The real host pulls the stream lazily. An unconsumed iterator never
+                // enters attention scheduling or forwards the filtered tool schema.
+                const next = () => hooks.shift()?.(request, next) ?? []
+                for await (const _chunk of next()) {
+                  /* consume the probe */
+                }
+              })
+              return definitions ? probe.offered : probe.offered.map((tool) => tool.name)
             }
             const callTool = async (name, args) => {
               const t = tools.get(name)
@@ -277,6 +279,11 @@ export function createFakeDsh({ brain }) {
         return ['fake-1', 'm-pdef', 'm-gdef', 'm-owner', 'm-g777'].map((id) => ({ id, name: id }))
       },
       async *stream(request = {}) {
+        const probe = toolProbe.getStore()
+        if (probe) {
+          probe.offered = request.tools
+          return
+        }
         const { system, sessionId } = request
         if (sessionId?.startsWith('system:')) {
           const blocks = request.messages.at(-1).content

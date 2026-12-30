@@ -1,0 +1,47 @@
+.ab-root {
+  --ab-fold-time: 340ms;
+  --ab-fold-ease: cubic-bezier(.24, .68, .24, 1);
+}
+.ab-root :is(.ab-fold-body, .ab-disclosure-body) {
+  display: grid;
+  overflow-anchor: none;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--ab-fold-time) var(--ab-fold-ease), opacity 190ms ease;
+}
+.ab-root :is(.ab-fold-body, .ab-disclosure-body)[aria-hidden="false"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.ab-root :is(.ab-fold-body, .ab-disclosure-body) > div {
+  min-height: 0;
+  min-width: 0;
+  overflow: clip;
+}
+.ab-root .ab-fold-trigger i::after {
+  transition: transform 280ms var(--ab-fold-ease);
+}
+
+/* Let the browser own details/summary activation, focus and find-in-page. */
+@supports selector(details::details-content) and (interpolate-size: allow-keywords) {
+  .ab-root details::details-content {
+    interpolate-size: allow-keywords;
+    block-size: 0;
+    overflow: clip;
+    opacity: 0;
+    transition: block-size var(--ab-fold-time) var(--ab-fold-ease), opacity 190ms ease,
+      content-visibility var(--ab-fold-time) allow-discrete;
+  }
+  .ab-root details[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ab-root :is(.ab-fold-body, .ab-disclosure-body),
+  .ab-root .ab-fold-trigger i::after,
+  .ab-root .ab-disclosure-toggle > svg { transition: none; }
+  .ab-root details::details-content { transition: none; }
+}

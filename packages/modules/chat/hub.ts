@@ -326,7 +326,15 @@ export function createHub({
     groupBuf,
   })
   const {
-    tasks, library, onMessage, subagent, background, directTurns, onSessionEvent, runSubagentTurn,
+    tasks,
+    library,
+    onMessage,
+    subagent,
+    background,
+    directTurns,
+    onSessionEvent,
+    runSubagentTurn,
+    disposeControl,
     subagentFor,
   } = createHubEvents({
     botOf, services, scope, dsh, log, getConfig, store, sessionToChat, turnState, bindings,
@@ -343,6 +351,7 @@ export function createHub({
   function dispose() {
     if (disposed) return
     disposed = true
+    disposeControl()
     subagent.dispose()
     tasks.dispose()
     deliveryLifetime.abort(disposedError())

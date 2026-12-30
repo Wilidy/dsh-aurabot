@@ -24,7 +24,7 @@ export function createFlush({
   groupRefs, pending, getConfig, RANK, isDisposed, groupChatAllowed, isBusy, running, busyTurns,
   log, pushToSession, stats, canSteer, turnSignature, activeBatches, busySessions, clearRunning,
   busy, release, groups, groupMusts, groupInterjects, groupEngagedRun, groupPrompt, lastSpeaker,
-  groupAuthorization,
+  groupAuthorization, takeBatch,
 }) {
   function retainSessionMessages(chatId, p, content) {
     if (p.chat.kind === 'group') {
@@ -46,7 +46,8 @@ export function createFlush({
       !p.chat.replyTo &&
       batches.find(
         (batch) =>
-          !batch.chat.replyTo && batch.policy === p.policy && batch.sceneId === p.sceneId && batch.sceneScope === p.sceneScope,
+          !batch.chat.replyTo && !batch.deferredPrivate && batch.policy === p.policy &&
+          batch.sceneId === p.sceneId && batch.sceneScope === p.sceneScope,
       )
     p.following = batches.filter((batch) => batch !== next)
     if (next) {
@@ -140,13 +141,8 @@ export function createFlush({
     }
     if (parent && !parent.superseded) p.chain.appended = true
     delete p.parent
-    const following = p.following?.shift()
-    if (following) {
-      following.following = p.following
-      pending.set(chatId, following)
-      following.waiting = true
-    } else pending.delete(chatId)
-    delete p.following
+    delete p.deferredPrivate
+    takeBatch(chatId, p)
     if (p.count > 1) log.info(`${chatId}：合并了 ${p.count} 条消息一起交给她`)
     let content
     const inputIds = new Set(p.messageIds)
@@ -201,6 +197,11 @@ export function createFlush({
       busy.set(chatId, Date.now())
     }
     try {
+      if (!append && interject && groups?.scenes?.isRelevant?.(p.sceneScope, p.sceneId) === false) {
+        turnToken.onDiscard('话题已切换')
+        release(chatId, turnToken)
+        return
+      }
       if (!append && interject && Date.now() >= p.firstAt + INTERJECTION_QUEUE_MS) {
         turnToken.onDiscard('排队超时')
         release(chatId, turnToken)

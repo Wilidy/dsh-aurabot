@@ -43,7 +43,20 @@ test('群内取消无需再次 @，只唤醒原主会话一次', async t => {
     if (action === 'send_group_msg') replies.push(JSON.stringify(params.message))
     return { message_id: replies.length + 10 }
   } }, '20002')
-  const hub = createHub({ bot: () => bot, dsh: fake.ctx, getConfig: () => cfg,
+  const controls = []
+  const hub = createHub({
+    askModel: async (request) => {
+      const input = JSON.parse(request.text)
+      controls.push({
+        text: input.当前发言,
+        noTools: request.noTools,
+        choices: input.任务.map((row) => row.id),
+      })
+      return JSON.stringify({ action: 'stop', ids: [input.任务[0].id] })
+    },
+    bot: () => bot,
+    dsh: fake.ctx,
+    getConfig: () => cfg,
     log: { debug() {}, warn: console.warn, info() {}, error: console.error },
     services: n => n === 'session-authority' ? { read: (_, x) => x.userId === '10001' ? 5 : 1 } : null,
   })
@@ -70,6 +83,7 @@ test('群内取消无需再次 @，只唤醒原主会话一次', async t => {
   await t.waitFor(() => assert.ok(activation))
   assert.equal(activation.agentPreset, 'aurabot-subagent')
   await say('算了吧 不做了')
+  assert.deepEqual(controls, [{ text: '算了吧 不做了', noTools: true, choices: [started.id] }])
   await t.waitFor(() => assert.equal(disposed, 1))
   pending.resolve({ stopReason: 'completed', output: [{ type: 'text', text: '迟到' }] })
   await t.waitFor(() => assert.equal(replies.length, 2))

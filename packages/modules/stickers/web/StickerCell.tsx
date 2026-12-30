@@ -79,7 +79,12 @@ export function StickerCell({
     try {
       const body = ai
         ? { hint: hint.trim(), expected: values.expected }
-        : { ...values, tags: values.tags.split(/[\s,，、#]+/).filter(Boolean) }
+        : {
+            expected: values.expected,
+            ...Object.fromEntries(Object.keys(fields)
+              .filter(key => values[key] !== original[key])
+              .map(key => [key, key === 'tags' ? values.tags.split(/[\s,，、#]+/).filter(Boolean) : values[key]])),
+          }
       const r = await post(scoped('/sticker/rename'), { md5: it.md5, ...body })
       if (!r.ok) return setError(r.message || '无法修改表情')
       if (onEdited) onEdited(it.md5, r.item)
@@ -159,7 +164,7 @@ export function StickerCell({
           <div className="sticker-detail-header">
             <span role="status">
               {captioning && <i className="ab-spin" />}
-              {status}
+              {it.personaNamed && !captioning ? '已按当前人格命名' : status}
             </span>
             <Button variant="plain"
               type="button"

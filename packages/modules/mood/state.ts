@@ -5,6 +5,7 @@ import { cleanText } from '../../../src/core/support/util/text.ts'
 import { parseMoodTag } from '../../../src/chat/reply/format/mood-tag.ts'
 import { inHourWindow } from '../../../src/core/support/time/time-window.ts'
 import { moodReason } from './context.ts'
+import { affectEffects } from './affect.ts'
 import {
   DEFAULT_EMOTIONS,
   FALLBACK_EMOTION_ICON,
@@ -54,6 +55,8 @@ export function decayed(value, at, halfLifeHours, now = Date.now(), base = MOOD_
 export function createMood({
   getConfig,
   getMoodConfig = () => getConfig().mood,
+  shared = undefined,
+  identity = undefined,
   filePath = undefined as (() => string) | undefined,
   legacyFilePath = undefined as (() => string) | undefined,
   dsh = undefined,
@@ -96,15 +99,25 @@ export function createMood({
     return readJson(target, defaultState)
   }
   const save = (s) => writeJson(file(), s)
-  const current = () => {
-    const s = load()
+  const current = (s = load()) => {
     return Math.round(decayed(s.value, s.at, getMoodConfig().halfLifeHours, Date.now(), base()))
   }
 
   const emotions = () => normalizeEmotions(getMoodConfig()?.emotions)
+  const common = (s = load()) => {
+    const a = shared?.()?.current(s)
+    return a && { ...a, label: moodLabel(a.value) }
+  }
+  function affect(s, event, now = Date.now()) {
+    if (!active() || !getMoodConfig().enabled || getConfig().debug) return
+    try {
+      shared?.()?.change(s, event, now)
+    } catch (e) {
+      log?.warn?.('保存人格情绪失败', e.message)
+    }
+  }
 
-  function emotionState(now = Date.now()) {
-    const s = load()
+  function emotionState(now = Date.now(), s = load()) {
     const list = emotions()
     const { vector, at } = deriveEmotionVector({
       vector: s.emotions,
@@ -121,13 +134,15 @@ export function createMood({
     if (getConfig().debug) return
     if (!active() || !getMoodConfig().enabled || !d) return
     const s = load()
-    const before = current()
+    const before = current(s)
+    affect(s, { delta: d })
     s.value = Math.max(5, Math.min(100, before + d))
     s.at = Date.now()
     reason = cleanText(reason)
     s.reason = reason
     s.reasonAt = s.at
     s.reasonChat = String(chatId || '')
+    if (identity) s.reasonPersona = identity()
 
     s.history = [
       { at: Date.now(), from: before, to: Math.round(s.value), reason, chatId: s.reasonChat },
@@ -161,6 +176,7 @@ export function createMood({
       emotions: list,
     })
     if (!silent) {
+      affect(s, { boost }, now)
       s.emotions = vector
       s.emotionsAt = at
       save(s)
@@ -189,6 +205,7 @@ export function createMood({
       if (!known.has(key)) continue
       if (!(Number(merged[key]) >= value)) merged[key] = value
     }
+    if (!cfg.debug) affect(s, { boost: incoming }, now)
     s.emotions = merged
 
     s.emotionsAt = Number(s.emotionsAt) || Number(at) || now
@@ -200,11 +217,12 @@ export function createMood({
     label: () => moodLabel(current()),
     state: () => {
       const s = load()
-      const es = emotionState()
+      const es = emotionState(Date.now(), s)
       return {
         ...s,
-        value: current(),
-        label: moodLabel(current()),
+        value: current(s),
+        ...(shared && { affect: common(s) }),
+        label: moodLabel(current(s)),
 
         emotions: es.vector,
         emotionsAt: es.at,
@@ -216,9 +234,13 @@ export function createMood({
         emotionTop: es.top,
       }
     },
-    effects: () => active() && getMoodConfig().enabled
-      ? moodEffects(current())
-      : { sticker: 1, voice: 1, delay: 1, chatty: 1 },
+    effects: () => {
+      if (!active() || !getMoodConfig().enabled) return { sticker: 1, voice: 1, delay: 1, chatty: 1 }
+      const persona = shared && common()
+      return persona ? affectEffects(moodEffects(persona.value), persona) : moodEffects(current())
+    },
+    common,
+    workOutcome: (outcome, duration) => affect(load(), { outcome, duration }),
     nudge,
     feel,
     importEmotions,
@@ -250,18 +272,21 @@ export function createMood({
     contextLine(chat) {
       if (!active() || !getMoodConfig().enabled) return ''
       const s = load()
-      const v = current()
+      const a = common(s)
+      const v = a?.value ?? current()
       const label = moodLabel(v)
       const style = MOOD_STYLE[label]
       const chatId = typeof chat === 'string' ? chat : chat?.chatId
       const reason =
-        chatId && s.reasonChat !== String(chatId)
+        (s.reasonPersona && identity && s.reasonPersona !== identity()) ||
+        (chatId && s.reasonChat !== String(chatId))
           ? ''
           : moodReason(s, v, base())
-      const es = emotionState()
+      const es = emotionState(Date.now(), s)
       const moodKeys = es.list.map((item) => item.key).join('/')
-      const statePart = style
-        ? `你现在心情 ${v}/100（${label}${es.top ? `·偏${es.top.label}` : ''}${reason}），这会自然地影响你说话：${style}。不用刻意说出来。`
+      const statePart = style || a?.nuance
+        ? '你现在心情 '+v+'/100（'+label+(a?.nuance ? '，'+a.nuance : !a && es.top ? '·偏'+es.top.label : '')+
+          reason+'）。'+(style ? style+'。' : '')+'延续你自己的说话习惯，不用报分数或刻意解释情绪。'
         : ''
       const tagGuide = `仅当本轮对话让你心情真的有变化时，在全部 </message> 之后另附一行 <mood delta="+4" mood="${es.list[0]?.key || 'happy'}" reason="简短原因" />（delta 取 -15~+15 整数，mood 从 ${moodKeys} 中选一；没明显波动就别写此标签，该标签不会发给对方）。`
       return `（${statePart ? statePart + ' ' : ''}${tagGuide}）`

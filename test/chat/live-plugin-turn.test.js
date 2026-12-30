@@ -23,13 +23,19 @@ test('群聊回复途中启用插件，同一会话下一轮获得工具和提�
   const fake = createFakeDsh({
     async brain({ inputText, offeredTools, ctxText, callTool }) {
       if (!inputText?.includes('轮次验证')) return '<message>收到</message>'
-      const round = { tools: offeredTools(), ctxText }
+      const definitions = await offeredTools(true)
+      const menu = definitions.find((tool) => tool.name === 'aura-tool-load_tools')?.description ?? ''
+      const round = { tools: definitions.map((tool) => tool.name), menu, ctxText }
       rounds.push(round)
       if (rounds.length === 1) {
         entered.resolve()
         await resume.promise
       }
       if (rounds.length === 2) {
+        round.load = await callTool('aura-tool-load_tools', { tools: ['meme_actions'] })
+        round.schema = (await offeredTools(true)).find(
+          (tool) => tool.name === 'aura-tool-meme_actions',
+        )?.parameters
         round.result = await callTool('aura-tool-record_meme', { title: '测试词条', summary: '群聊插件测试' })
       }
       return '<message>完成第' + rounds.length + '轮</message>'
@@ -95,8 +101,11 @@ test('群聊回复途中启用插件，同一会话下一轮获得工具和提�
   assert.equal(turns.length, 3)
   assert.equal(new Set(turns.map(turn => turn.sessionId)).size, 1)
   for (const [i, round] of rounds.entries()) {
-    assert.equal(round.tools.includes('aura-tool-lookup_meme'), i === 1)
-    assert.equal(round.tools.includes('aura-tool-record_meme'), i === 1)
+    assert.equal(round.menu.includes('meme_actions'), i === 1)
+    for (const name of ['lookup_meme', 'record_meme']) {
+      assert.equal(round.tools.includes('aura-tool-' + name), false)
+      if (i === 1) assert.ok(round.schema?.properties.actions.enum.includes(name), name)
+    }
     assert.equal(round.ctxText.includes('本轮知识库规则'), i === 1)
     assert.equal(round.ctxText.includes('本轮知识库资料'), i === 1)
   }

@@ -5,7 +5,8 @@ import { clientBundleText, injectExports } from './client-bundle.js'
 function makeReact() {
   let effects = null
   let hook = 0
-  const state = []
+  let state = []
+  let root
   return {
     beginRender() {
       effects = []
@@ -15,7 +16,10 @@ function makeReact() {
       effects = null
       for (const fn of pending) fn()
     },
-    reset() {
+    reset(component = root) {
+      // Switching root components remounts the hook list in React.
+      if (root !== undefined && component !== root) state = []
+      root = component
       hook = 0
     },
     createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
@@ -30,11 +34,12 @@ function makeReact() {
     Component: class {},
     useState(initial) {
       const i = hook++
-      if (!(i in state)) state[i] = typeof initial === 'function' ? initial() : initial
+      const slots = state
+      if (!(i in slots)) slots[i] = typeof initial === 'function' ? initial() : initial
       return [
-        state[i],
+        slots[i],
         (value) => {
-          state[i] = typeof value === 'function' ? value(state[i]) : value
+          slots[i] = typeof value === 'function' ? value(slots[i]) : value
         },
       ]
     },
@@ -62,6 +67,7 @@ export function loadPanel(names) {
   const env = {
     TextDecoder,
     TextEncoder,
+    AbortController,
     localStorage: {
       getItem: (k) => (store.has(k) ? store.get(k) : null),
       setItem: (k, v) => store.set(k, String(v)),
@@ -130,7 +136,7 @@ export function loadPanel(names) {
   }
 
   const render = (comp, props, children) => {
-    React.reset()
+    React.reset(comp)
     React.beginRender()
     calls.length = 0
     const merged = children !== undefined ? Object.assign({}, props, { children }) : props

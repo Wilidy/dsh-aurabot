@@ -17,7 +17,39 @@ export function stickerLabel(raw: unknown) {
   return text
 }
 
+export interface StickerSubject {
+  subject: string
+  traits: string[]
+  action: string
+  confidence: number
+  reference?: string
+}
+
+// 缓存只记录可见的画面证据。不能把整个角色的特征跨人物拼在一起。
+export function stickerSubjects(value: unknown, reference?: string): StickerSubject[] {
+  if (!Array.isArray(value) || value.length > 6) return []
+  const short = (s: unknown) => Array.from(stickerLabel(s)).slice(0, 24).join('')
+  // 任一主体无法保留时，不据此改写整张图的角色栏。
+  if (value.some(p => !short(p?.subject))) return []
+  return value.map(p => {
+    const subject = short(p.subject)
+    const traits = Array.isArray(p.traits) ? p.traits : []
+    const confidence = Number.isFinite(p.confidence) && p.confidence >= 0 && p.confidence <= 1
+      ? p.confidence : 0
+    return {
+      subject, confidence,
+      traits: [...new Set<string>(traits.slice(0, 16).map(short).filter(Boolean))],
+      action: short(p.action),
+      ...(reference !== undefined
+        ? reference && p.sameReference === true && { reference }
+        : typeof p.reference === 'string' && /^[a-f0-9]{64}$/.test(p.reference) && { reference: p.reference }),
+    }
+  })
+}
+
 export interface StickerLabel {
+  subjects?: StickerSubject[]
+  manual?: boolean
   title?: string
   name: string
   tags: string[]
@@ -35,6 +67,8 @@ export function createStickerLabels(file?: string) {
       if (!name || !/^[0-9a-f]{64}$/.test(row?.hash)) continue
       entries.set(row.hash, {
         name,
+        ...(Array.isArray(row.subjects) && { subjects: stickerSubjects(row.subjects) }),
+        ...(row.manual === true && { manual: true }),
         category: row.category,
         subject: row.subject,
         tags: Array.isArray(row.tags) ? row.tags : [],
@@ -51,7 +85,9 @@ export function createStickerLabels(file?: string) {
       if (file)
         writeJson(
           file,
-          Array.from(entries, ([hash, { name, category, subject, tags }]) => ({
+          Array.from(entries, ([hash, { name, category, subject, tags, subjects, manual }]) => ({
+            ...(subjects && { subjects }),
+            ...(manual && { manual }),
             hash,
             description: name,
             category,

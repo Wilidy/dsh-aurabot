@@ -1,3 +1,4 @@
+import { createPersonaLearning } from './social.ts'
 import { accountState } from '../../../src/core/module/context/bot-scope.ts'
 import { createHash } from 'node:crypto'
 import { botDataSegments } from '../../../src/core/module/context/bot-scope.ts'
@@ -10,6 +11,7 @@ import { Schema } from '../../../src/core/config/shape/schema.ts'
 import { roomKey, roomOf } from '../../../src/core/bot/room.ts'
 import { parseBotKey, resolveBotRef, type BotRef } from '../../../src/core/bot/ref.ts'
 import { createSuperAgent } from './super-agent.ts'
+import { createExperience } from './experience.ts'
 import { roomMemory } from './rooms.ts'
 import {
   createMemoryStore, parseMemoryCommand, NATIVE_MEMORY_VIEW,
@@ -26,7 +28,16 @@ export { looksLikeRuleMemory } from './engine/index.ts'
 type MemoryStore = ReturnType<typeof createMemoryStore>
 
 const replayable = new Set([
-  'recordGlimpse', 'nudgeAffinity', 'setAffinity', 'add', 'addEvent', 'touch', 'markFollowUpAsked',
+  'recordGlimpse',
+  'nudgeAffinity',
+  'setAffinity',
+  'add',
+  'addEvent',
+  'touch',
+  'markFollowUpAsked',
+  'saveLongTerm',
+  'setWorkAgreement',
+  'learnExchange',
 ])
 
 export const scoped = true
@@ -177,9 +188,12 @@ export async function apply(ctx, config) {
             resetPersonChat: { value: (id) => hub.resetPersonChat(id, scopedBot) },
           })
         : hub
+    const blocked = (id: string) => optOuts[JSON.stringify([part.botKey, part.self])]?.includes(id) || false
     const engine = createMemoryStore({
       storage,
-      blocked: id => optOuts[JSON.stringify([part.botKey, part.self])]?.includes(id) || false,
+      sheetAccount:
+        scopedBot && part.self ? { ...scopedBot, selfId: part.self, persona: part.persona } : undefined,
+      blocked,
       dsh: ctx.harness,
       generate: ctx.ask,
       getConfig: () => ({
@@ -227,7 +241,17 @@ export async function apply(ctx, config) {
         }
       },
     }) as MemoryStore
-    const entry = { store, dir: directory, scopeKey: key, botKey: part.botKey, self: part.self }
+    const topicPeer =
+      scopedBot && part.self && !isSandboxBot(scopedBot)
+        ? {
+            ...scopedBot,
+            self: part.self,
+            persona: part.persona,
+            login: () => ctx.bots?.get?.(scopedBot.botId, scopedBot.platform)?.selfId || '',
+            topics: () => storage.sharedTopics(blocked),
+          }
+        : undefined
+    const entry = { store, dir: directory, scopeKey: key, botKey: part.botKey, self: part.self, topicPeer }
     activeStores.set(key, entry)
     return entry
   }
@@ -291,8 +315,17 @@ export async function apply(ctx, config) {
     if (!bot || !self || !memoryConfig().enabled ||
         ctx.bots?.get(bot.botId, bot.platform)?.selfId !== self ||
         partition(resolveBotRef(room)).persona !== persona) return ''
-    return storeFor(room).groupNews(room, self, persona)
+    return storeFor(room).groupNews(room, self, persona, function* () {
+      for (const { topicPeer } of activeStores.values()) if (topicPeer) yield topicPeer
+    })
   }
+  const experience = createExperience(
+    () => ctx.database,
+    sharing,
+    (id, platform) => ctx.bots?.get?.(id, platform)?.selfId || '',
+    (room, persona, actor) => storeEntryFor(room, persona).store.remembers(actor),
+  )
+  ctx.on('dispose', () => experience.close())
   registerGroupMemory(ctx, { memoryConfig, news, activity, storeFor })
   const botFromReq = (req, body?: Record<string, any>): BotRef => {
     const q = http?.query?.(req) || {}
@@ -369,6 +402,7 @@ export async function apply(ctx, config) {
     else users.delete(String(qq))
     optOuts[key] = [...users]
     writeJson(blockedFile, optOuts)
+    if (enabled && ref) await experience.forget(ref.platform, ref.botId, partition(ref).self, String(qq))
     return results[0]
   }
 
@@ -384,6 +418,7 @@ export async function apply(ctx, config) {
       activeStores.delete(key)
     }
     if (purge) {
+      await experience.forget(ref.platform, ref.botId)
       for (const key of repository.scopes().filter(matches)) await repository.remove(key)
       delete claims[ref.key]
       writeJson(claimsFile, claims)
@@ -402,6 +437,12 @@ export async function apply(ctx, config) {
       await entry.store.tick()
     }
   }
+  const learning = createPersonaLearning({
+    config: () => ctx.root.config,
+    ask: ctx.ask,
+    active: () => ctx.scope.isActive,
+  })
+  ctx.on('dispose', () => learning.clear())
   const extra = {
     forBot: storeFor,
     forImport,
@@ -409,6 +450,30 @@ export async function apply(ctx, config) {
     add: (input, bot?: BotRef) => storeFor(bot ?? input?.bot ?? input?.chatId).add(input),
     addEvent: (input, bot?: BotRef) => storeFor(bot ?? input?.bot ?? input?.chatId).addEvent(input),
     topicScore: (text, bot?: BotRef) => storeFor(bot).topicScore(text),
+    groupInterest: (room, user) => {
+      const ref = resolveBotRef(room)
+      if (!ref || isSandboxBot(ref)) return
+      const id = personaScope.getStore() || partition(ref).persona
+      const p = storeEntryFor(room, id).store.groupInterest(room, user)
+      return p && { ...p, interests: learning.peek(id).interests }
+    },
+    privateContext: (room, user, persona) => {
+      const source = storeEntryFor(room, persona).store
+      const description = source.socialContext(room, user)
+      if (!description) return
+      const due = source.dueFollowUp(user)
+      return {
+        ...description,
+        ...learning.peek(persona),
+        followUp: due?.chatId === room ? due : null,
+        mark: (id: string) => source.markFollowUpAsked(id),
+      }
+    },
+    conversationWork: experience.forConversation,
+    recordWork: experience.record,
+    workAgreements: (room, actor, persona) => storeEntryFor(room, persona).store.workAgreements(room, actor),
+    setWorkAgreement: (room, actor, persona, input) =>
+      storeEntryFor(room, persona).store.setWorkAgreement(room, actor, input),
     dislikes: (qq, bot?: BotRef) => storeFor(bot).dislikes(qq),
     contextFor: (chat, sessionId?, bot?: BotRef) =>
       storeFor(bot ?? chat?.chatId ?? chat).contextFor(chat, sessionId),
@@ -450,10 +515,93 @@ export async function apply(ctx, config) {
   })
 
   registerMemoryChat(ctx, {
-    handleCommand, memoryConfig, storeFor, partition, hub, supervisor, news, activity, memory, activeStores,
+    handleCommand,
+    memoryConfig,
+    storeFor,
+    partition,
+    hub,
+    supervisor,
+    news,
+    activity,
+    memory,
+    activeStores,
+    experience,
+    learn: async (room, source, input, reply) => {
+      const bot = resolveBotRef(room)
+      if (
+        !bot ||
+        isSandboxBot(bot) ||
+        !ctx.scope.isActive ||
+        ctx.root.config.debug ||
+        !memoryConfig().enabled ||
+        memoryConfig().adaptStyle === false ||
+        ctx.bots?.get(bot.botId, bot.platform)?.selfId !== source.selfId
+      )
+        return
+      const active = storeEntryFor(room, source.persona).store
+      void learning.learn(source.persona, bot).catch((e) => ctx.logger.debug?.('人格兴趣暂不可用', e.message))
+      await active.learnExchange(room, source.speakers, input, reply, source.contextAt || Date.now())
+    },
   })
+  async function sheet(req, body?) {
+    const query = http.query(req) || {}
+    const ref = resolveBotRef(botFromReq(req, body) ?? defaultBotRef())
+    const current = partition(ref)
+    const personas = new Set([current.persona])
+    if (ref)
+      for (const key of [...repository.scopes(), ...activeStores.keys()]) {
+        const identity = storedScope(key, ref.key)?.identity
+        if (!identity) continue
+        try {
+          const [login, persona] = JSON.parse(identity)
+          if (login === current.self && typeof persona === 'string' && persona) personas.add(persona)
+        } catch {}
+      }
+    const persona = (body ?? query).persona || current.persona
+    if (!personas.has(persona)) throw Error('人格或登录账号已改变，请重新加载')
+    const part = partition(ref, persona)
+    const account = JSON.stringify([part.botKey, part.self, part.persona])
+    if (body && (body.account !== account || !Array.isArray(body.changes) || ctx.root.config.debug))
+      throw Error('当前档案不可写或登录账号已改变，请重新加载')
+    const target = storeEntryFor(ref, persona).store
+    const room = (body ?? query).kind === 'room'
+    // The legacy room table has no login column. Never expose it to a replacement login.
+    const legacy = claims[ref?.key]
+    const canRead = (where) => {
+      const channel = roomOf(where.room)
+      return (
+        ref &&
+        channel &&
+        channel.botId === ref.botId &&
+        channel.platform === ref.platform &&
+        (!legacy || JSON.parse(legacy)[0] === part.self) &&
+        target.remembers(where.user)
+      )
+    }
+    let related: Set<string> | undefined
+    if (!body && !room && query.similar === '1' && String(query.q || '').trim()) {
+      // Reuse the previous ranked search, then re-apply the sheet's scope and visibility checks.
+      const hits = await target.vectorHits(query.q).catch(() => [])
+      related = new Set(target.page(query.q, { limit: 100, offset: 0 }, hits).items.map((m) => m.id))
+    }
+    const result = room
+      ? await rooms.editFacts(persona, canRead, query, body?.changes)
+      : body
+        ? await target.saveLongTerm(body.changes)
+        : target.longTermPage(query, related)
+    if (partition(ref, persona).self !== part.self) throw Error('登录账号已更换')
+    return { ...result, persona, personas: [...personas], account }
+  }
   registerMemoryRoutes(ctx, {
-    listBots, http, storeFor, botFromReq, memoryConfig, loginStores, setNoMemory, defaultBotRef,
+    listBots,
+    http,
+    storeFor,
+    botFromReq,
+    memoryConfig,
+    loginStores,
+    setNoMemory,
+    defaultBotRef,
+    sheet,
   })
   return memory
 }

@@ -194,7 +194,7 @@ test('重启后淘汰旧的自动关系问题，保留主人话题、历史和�
     materials: [{ id: 'a', kind: 'video', source: 'feed', text: '机器人与自我意识', at: now }],
   })
   assert.ok(goals.some(g => g.domain === 'identity' && g.intent.includes('机器人与自我意识')))
-  assert.ok(goals.some(g => g.domain === 'play'))
+  assert.ok(goals.every(g => g.source !== 'persona'), '兴趣只影响相关事件，不凭空生成玩游戏的目标')
   assert.ok(goals.every(g => !g.intent.includes('算什么')))
 })
 

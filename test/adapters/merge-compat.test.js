@@ -181,7 +181,7 @@ test('按聊天选模与视觉降级共存（含模块覆盖、手动声明和�
     })
 })
 
-test('聊天选模后思考强度仍按实际模型能力收敛', async (t) => {
+test('聊天选模优先就近降档，切换到非推理模型时不沿用之前的思考强度', async (t) => {
   const s = setup(t, {
     config: {
       chatModels: {
@@ -190,6 +190,14 @@ test('聊天选模后思考强度仍按实际模型能力收敛', async (t) => {
     },
   })
   await s.send()
+  await settle()
+  assert.deepEqual(s.agent().selection, { provider: 'p', model: 'reason', reasoningEffort: 'high' })
+  s.set({
+    chatModels: {
+      privateDefault: { provider: 'p', model: 'reason', reasoningEffort: 'low' },
+    },
+  })
+  await s.send('现在用低档')
   await settle()
   assert.deepEqual(s.agent().selection, { provider: 'p', model: 'reason', reasoningEffort: 'low' })
   s.set({

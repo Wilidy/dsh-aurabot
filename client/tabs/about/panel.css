@@ -88,8 +88,7 @@
   }
 }
 .ab-root .canvas-about {
-  width: min(86%, 1110px);
-  margin: clamp(18px, 2.4vw, 40px) auto 0;
+  margin-top: clamp(18px, 2.4vw, 40px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: calc(var(--space) * 1.18);
@@ -230,7 +229,7 @@
 .ab-root .run-clock span {font-size: .88em;color: var(--acc)}
 .ab-root .run-clock b, .ab-root .plugin-count {font: 500 clamp(26px,2.4vw,40px)/1.2 var(--ab-mono);font-variant-numeric: lining-nums tabular-nums}
 @media (max-width: 1200px) {
-  .ab-root .canvas-about {width: 100%;margin-top: 0}
+  .ab-root .canvas-about {margin-top: 0}
   .ab-root .canvas-about header nav {gap: 6px}
 }
 @container ab-content (max-width: 680px) {

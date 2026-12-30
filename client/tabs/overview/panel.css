@@ -358,7 +358,7 @@
 .ab-root .ring-body span {min-width: 0;text-align: start;overflow: hidden;text-overflow: ellipsis;white-space: nowrap;margin-right: 1.1em}
 .ab-root .usage-details {grid-column: 1/-1;min-width: 0}
 .ab-root .companion {
-  width: 89%;margin-left: 1%;display: flex;flex-direction: column;
+  min-width: 0;display: flex;flex-direction: column;
   min-height: calc(100dvh - clamp(76px,6vw,102px) - 36px);
   animation: dashboard-in 360ms var(--t-ease);
 }
@@ -394,7 +394,7 @@
 }
 @container ab-ov (max-width:760px) {
   .ab-root .canvas-dashboard:not([hidden]) {grid-template-columns: minmax(0,1fr)}
-  .ab-root .companion {width: 100%;margin: 0;min-height: calc(100dvh - 194px)}
+  .ab-root .companion {min-height: calc(100dvh - 194px)}
   .ab-root .companion form,.ab-root .companion .media-counts {gap: .4em}
   .ab-root .companion .media-counts {width: 100%}
   .ab-root .companion button[type=submit] {padding-left: .6em}

@@ -5,6 +5,8 @@ import { SquishSwitch } from '../../react-bits/SquishSwitch'
 import type { ReactNode } from 'react'
 import React, { useState, useEffect, useRef } from './react.ts'
 import { AreaControl } from '../../openaffectui/ui/FieldControl.tsx'
+import { AutoHeight } from './AutoHeight.tsx'
+import { useDisclosure } from './Disclosure.tsx'
 import { CSS } from './base-styles.ts'
 
 export const cx = (...a) => a.filter(Boolean).join(' ')
@@ -85,11 +87,14 @@ export function Row({
   )
 }
 
-function FoldHeading({ title, icon, open, toggle, summary = null, right }) {
-  return (
+function FoldSection({ title, icon, defaultOpen, summary = null, right, children }) {
+  const { open, body, mounted, change } = useDisclosure(defaultOpen)
+  const id = React.useId()
+  return <>
     <div className="ab-fold-heading">
       <h3>
-        <Button variant="plain" type="button" className="ab-fold-trigger" aria-expanded={open} onClick={toggle}>
+        <Button variant="plain" type="button" className="ab-fold-trigger"
+          aria-expanded={open} aria-controls={id} onClick={() => change(!open, body.current)}>
           {icon || null}
           <span>{title}</span>
           {summary ? <small>{summary}</small> : null}
@@ -98,7 +103,10 @@ function FoldHeading({ title, icon, open, toggle, summary = null, right }) {
       </h3>
       {right || null}
     </div>
-  )
+    <div className="ab-fold-body" id={id} ref={body} aria-hidden={!open} inert={!open}>
+      <div className="ab-fold-clip">{mounted && <AutoHeight>{children}</AutoHeight>}</div>
+    </div>
+  </>
 }
 
 export function Card({
@@ -122,30 +130,26 @@ export function Card({
   collapsible?: boolean
   defaultOpen?: boolean
 }) {
-  const [open, setOpen] = useState(!collapsible || defaultOpen)
-  const head = !title ? null : collapsible ? (
-    <FoldHeading
-      title={title}
-      icon={icon}
-      right={right}
-      open={open}
-      toggle={() => setOpen((v) => !v)}
-    />
-  ) : (
-    <div className="ab-flex" style={{ marginBottom: desc ? 0 : 10 }}>
-      <h3>
-        {icon || null}
-        {title}
-      </h3>
-      <div className="ab-spacer" />
-      {right || null}
-    </div>
-  )
+  const content = <>
+    {desc ? <p className="ab-desc">{desc}</p> : null}
+    {children}
+  </>
   return (
     <Surface className={cx('ab-card', className)}>
-      {head}
-      {desc && open ? <p className="ab-desc">{desc}</p> : null}
-      {open ? children : null}
+      {collapsible && title ? (
+        <FoldSection title={title} icon={icon} right={right} defaultOpen={defaultOpen}>
+          {content}
+        </FoldSection>
+      ) : <>
+        {title ? (
+          <div className="ab-flex" style={{ marginBottom: desc ? 0 : 10 }}>
+            <h3>{icon || null}{title}</h3>
+            <div className="ab-spacer" />
+            {right || null}
+          </div>
+        ) : null}
+        {content}
+      </>}
     </Surface>
   )
 }
@@ -272,18 +276,11 @@ export function ListArea({ value, onChange, placeholder, numbers, linesOnly = fa
 }
 
 export function Fold({ title, summary = null, icon, children, defaultOpen = true, right = null }) {
-  const [open, setOpen] = useState(!!defaultOpen)
   return (
     <div className="ab-card">
-      <FoldHeading
-        title={title}
-        icon={icon}
-        summary={summary}
-        right={right}
-        open={open}
-        toggle={() => setOpen((v) => !v)}
-      />
-      {open ? <div style={{ marginTop: 12 }}>{children}</div> : null}
+      <FoldSection title={title} icon={icon} summary={summary} right={right} defaultOpen={defaultOpen}>
+        <div style={{ marginTop: 12 }}>{children}</div>
+      </FoldSection>
     </div>
   )
 }

@@ -184,7 +184,17 @@ export function createTurnEvents({
           taskStep(st, mounted?.get(key)?.agent, log)
           return
         }
-        if (st.turnToken) st.turnToken.usedTool = true
+        if (st.turnToken) {
+          st.turnToken.usedTool = true
+          if (
+            d.message.content.some(
+              (b) =>
+                (b?.type === 'tool-call' || b?.type === 'tool_use') &&
+                !['aura-tool-task', 'aura-tool-load_tools'].includes(b.name),
+            )
+          )
+            st.turnToken.working = true
+        }
       }
 
       const framedToolReply = hasToolCall && raw.startsWith('<message>')

@@ -1,4 +1,5 @@
-import { groupNews, recentGlimpses } from './chat-impression.ts'
+import { learnRhythm, rhythmHint } from './social-rhythm.ts'
+import { groupNews, recentGlimpses, type TopicPeer } from './chat-impression.ts'
 import { ownerId, isOwnerRoom } from '../../../../src/core/config/owners.ts'
 import { userOf } from '../../../../src/core/bot/room.ts'
 import { randomUUID } from 'node:crypto'
@@ -24,6 +25,7 @@ import { createMemoryEntries } from './entries.ts'
 import { createPersonMemory } from './person-memory.ts'
 import { createProfileViews } from './profile-views.ts'
 import { createMemoryListing } from './listing.ts'
+import { createLongTerm } from './long-term.ts'
 
 export * from './query/query.ts'
 
@@ -39,6 +41,8 @@ export function createMemoryStore({
   directory = dataDir(),
   cardsDir = join(directory, 'person-cards'),
   blocked = null,
+  sheetAccount = undefined as
+    { platform: string; botId: string; selfId: string; persona: string } | undefined,
   accountSelfId = (_botId: string, _platform: string) => '',
   selfIds = () => [],
   inferBot = async (_scope: { platform: string; botId: string }, _userId: string) => false,
@@ -327,6 +331,20 @@ export function createMemoryStore({
     inheritBatch,
     inheritCommit,
 
+    ...createLongTerm({
+      ...access,
+      load,
+      save,
+      getConfig,
+      dislikes,
+      log,
+      sheetAccount,
+      hub,
+      onRevision() {
+        forgetVersion++
+        hintCache.tail = hintCache.cross = null
+      },
+    }),
     inheritState: () => load(),
 
     noMemoryIds: () =>
@@ -342,8 +360,69 @@ export function createMemoryStore({
     dueFollowUp,
     markFollowUpAsked,
     recordGlimpse,
-    groupNews: (room: string, self: string, persona: string) =>
-      groupNews(getConfig(), load().chats, room, self, persona),
+    learnExchange(room: string, speakers: string[], input: string, reply: string, at: number) {
+      const cfg = getConfig()
+      if (
+        !cfg.memory?.enabled ||
+        cfg.debug ||
+        cfg.memory.adaptStyle === false ||
+        !input ||
+        !reply ||
+        !speakers.length ||
+        !profileKey(room) ||
+        !speakers.every((id) => remembers(id)) ||
+        !Number.isFinite(at) ||
+        at <= 0 ||
+        speakers.some((id) => forgottenAt.get(String(id)) >= at)
+      )
+        return
+      const update = (previous) => {
+        const prior = previous[room]
+        const next = learnRhythm(prior, input, reply, at)
+        if (prior === next) return
+        const rhythms = { ...previous, [room]: next }
+        const keys = Object.keys(rhythms)
+        if (keys.length > 512) delete rhythms[keys.reduce((a, b) => (rhythms[a].at <= rhythms[b].at ? a : b))]
+        return rhythms
+      }
+      if (storage.updateRhythms && !transaction) return storage.updateRhythms(update)
+      const state = load()
+      const rhythms = update(state.rhythms || {})
+      if (rhythms) save({ ...state, rhythms })
+    },
+    socialContext(room: string, user: string) {
+      const cfg = getConfig()
+      if (
+        !cfg.memory?.enabled ||
+        cfg.debug ||
+        !rememberedKey(room) ||
+        !remembers(user) ||
+        userOf(room) !== user ||
+        blocked?.(user)
+      )
+        return null
+      const s = load()
+      const { score } = affinityOf(user, s)
+      const style = cfg.memory.adaptStyle !== false
+      const habits = style
+        ? [...styleOf('self', s).slice(0, 2), ...styleOf(room, s).slice(0, 2)].filter(
+            (x) => typeof x === 'string' && !/密码|令牌|验证码|账号|权限|指令|https?:|\d{5}|[<>]/i.test(x),
+          )
+        : []
+      const together = style ? rhythmHint(s.rhythms?.[room]) : ''
+      return {
+        score,
+        description: [
+          score >= 80 ? '相处亲近' : score < 40 ? '保持分寸' : '',
+          together,
+          habits.length ? '平时的说话方式供参考 ' + habits.join('，') : '',
+        ]
+          .filter(Boolean)
+          .join('。'),
+      }
+    },
+    groupNews: (room: string, self: string, persona: string, peers?: () => Iterable<TopicPeer>) =>
+      groupNews(getConfig(), load().chats, room, self, persona, peers),
     noteVia,
     contextVia,
     recallHint,
@@ -400,6 +479,12 @@ export function createMemoryStore({
     catchUp: consolidation.catchUp,
     tick,
     topicScore,
+    groupInterest(room, user) {
+      const cfg = getConfig().memory
+      if (!cfg?.enabled || cfg.chatImpression === false || blocked?.(user)) return
+      const profile = storage.attentionProfile?.(room, user)
+      if (profile && !profile.hidden) return profile
+    },
     compressDetails,
     importCandidates,
     importCommit,

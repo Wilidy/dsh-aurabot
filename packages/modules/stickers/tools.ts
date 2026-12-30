@@ -1,6 +1,5 @@
 import { imageToolBlock } from '../../../src/core/message/media/img.ts'
-import { canCollectSticker } from '../../../src/chat/policy/rules/sticker.ts'
-import { readFileSync } from 'node:fs'
+import { createPictureOrder, saveStickerTool } from './save.ts'
 import {
   defineTool,
   int,
@@ -10,15 +9,12 @@ import {
   type ToolContentBlock,
   type ToolArgs,
 } from '../../../src/tools/index.ts'
-import { fileLimitBytes } from '../../../src/core/message/media/limits.ts'
-import { readSticker } from '../../../src/core/message/media/sticker.ts'
-import { imageSize } from '../../../src/core/message/media/inspect.ts'
 import type { stickerLibraries } from './library.ts'
 
 export function stickerTools(ctx, libraries: ReturnType<typeof stickerLibraries>) {
   const hub = ctx.chat
-  const resolvePainting = (chatId, ref): { path: string; prompt?: string } | null =>
-    ctx.get('paintings')?.resolve(chatId, ref) ?? null
+  const pickedRounds = new WeakSet<symbol>()
+  const pictureOrder = createPictureOrder()
   ctx.tool(
     ({ chat, sessionId, target, session, actors }) => {
       if (!target || chat.kind === 'system') return []
@@ -63,12 +59,6 @@ export function stickerTools(ctx, libraries: ReturnType<typeof stickerLibraries>
         return !!id && (!session?.userId || session.userId === id) &&
           session?.authority >= min && (levelOf(id) ?? session.authority) >= min
       }
-      const canCollect = (userId: string, manual = false) =>
-        canCollectSticker(
-          ctx.root.config,
-          { kind: chat.kind, userId, platform: bot.platform, botId: bot.id, authority: levelOf(userId) },
-          manual,
-        )
       const tools = []
       if (
         ctx.root.config.stickers.enabled &&
@@ -79,7 +69,7 @@ export function stickerTools(ctx, libraries: ReturnType<typeof stickerLibraries>
           accountTool({
             name: 'send_sticker',
             description:
-              '在当前聊天里单独发选中的表情原图。先查询本账号图库，按画面与当前角色选定 id。',
+              '在当前聊天里单独发选中的表情。先查询本账号图库，按画面与当前角色选定 id。',
             properties: { id: str('list_stickers 返回的素材 ID') },
             required: ['id'],
             execute: async ({ id, name }, { account }) => {
@@ -125,7 +115,7 @@ export function stickerTools(ctx, libraries: ReturnType<typeof stickerLibraries>
               const hit = (
                 q
                   ? items.filter((i) =>
-                      [i.name, i.description, i.subject, i.category, ...(i.tags || [])].some(
+                      [i.name, i.description, i.subject, i.category, ...(i.tags || []), ...(i.roleAliases || [])].some(
                         (v) => v && v.includes(q),
                       ),
                     )
@@ -238,132 +228,12 @@ export function stickerTools(ctx, libraries: ReturnType<typeof stickerLibraries>
         }))
       }
 
-      const saveProperties = {
-        index: int('从 1 开始，选最近一条含表情消息中的第几张。自主收藏时用，默认选第 1 张'),
-        latest_image: {
-          type: 'boolean' as const,
-          description:
-            '对方明确要求把普通图片当表情时，选择最近一张近方形、最长边不超过 1024 像素的图',
-        },
-        painting: str('当前聊天的画作编号，如 #1'),
-        name: str('表情备注（最多 12 字）'),
-        tags: {
-          type: 'array' as const,
-          items: { type: 'string' as const },
-          description: '最多三个标签',
-        },
-      }
-      function saveTool(legacy: boolean) {
-        return accountTool({
-          name: legacy ? 'collect_sticker' : 'save_sticker',
-          description: legacy
-            ? '旧版自主收藏入口'
-            : '收藏到当前机器人的表情库。主人让你存刚发的图片或表情时可只填备注。自主挑选聊天里的表情时填 index，按要求挑普通图片时填 latest_image，收藏自己的画作时填 painting。',
-          properties: saveProperties,
-          async execute(args, { store, connection, currentAccount }) {
-            if (Object.keys(args).some((key) => !Object.hasOwn(saveProperties, key)))
-              return {
-                ok: false,
-                message: '请直接在聊天里发送图片或表情，或指定当前聊天的画作编号',
-              }
-            const { index, latest_image, painting, name, tags } = args
-            const selectors = [index !== undefined, latest_image === true, painting !== undefined]
-            if (selectors.filter(Boolean).length > 1)
-              return { ok: false, message: '请只选一种图片来源' }
-            if (index !== undefined && !(Number.isSafeInteger(index) && Number(index) >= 1))
-              return { ok: false, message: '表情编号从 1 开始' }
-            if (latest_image !== undefined && typeof latest_image !== 'boolean')
-              return { ok: false, message: 'latest_image 需要布尔值' }
-            const autonomous = legacy || index !== undefined || latest_image === true
-            const ownerRequired = !autonomous && !painting
-            const authorized = () => !ownerRequired || ctx.turnFromOwner(sessionId)
-            if (!authorized()) return { ok: false, message: '只有主人能让我直接保存最近的图片' }
-            let element, sender, buf: Buffer
-            if (painting !== undefined) {
-              if (!/^#?\d{1,2}$/.test(String(painting)))
-                return { ok: false, message: '请使用当前聊天的画作编号，如 #1' }
-              const p = resolvePainting(current, painting)
-              if (!p) return { ok: false, message: '找不到画作 ' + painting + '（编号可能已过期）' }
-              try {
-                buf = readFileSync(p.path)
-              } catch (error) {
-                return { ok: false, message: '这张画的文件读不到了：' + error.message }
-              }
-            } else {
-              const recent = hub.recentImages(current)
-              let pick
-              if (latest_image === true) {
-                pick = recent.findLast((item) => !item.sticker)
-              } else if (autonomous) {
-                const stickers = recent.filter((item) => item.sticker)
-                const last = stickers.at(-1)
-                pick =
-                  last &&
-                  stickers.filter((item) =>
-                    last.messageId ? item.messageId === last.messageId : item.at === last.at,
-                  )[Number(index ?? 1) - 1]
-              } else {
-                const eligible = recent.filter((item) => canCollect(item.userId, true))
-                pick =
-                  eligible.findLast(
-                    (item) =>
-                      ctx.services.get('identity-directory')?.level({
-                        kind: 'user',
-                        id: item.userId,
-                        platform: bot.platform,
-                        botId: bot.id,
-                      }) >= 4,
-                  ) ?? eligible.at(-1)
-              }
-              if (!pick || !canCollect(pick.userId, !autonomous))
-                return {
-                  ok: false,
-                  message: '最近半小时这个聊天里没有符合收藏来源的图片或表情，请直接把图片发过来',
-                }
-              element = pick.element
-              sender = pick.userId
-              if (element?.type !== 'image') return { ok: false, message: '需要聊天中的图片或表情' }
-              try {
-                buf = await readSticker(element, fileLimitBytes(ctx.root.config), connection)
-              } catch (error) {
-                return { ok: false, message: '这张表情下载失败了：' + error.message }
-              }
-              if (latest_image === true) {
-                const { width, height } = imageSize(buf)
-                if (
-                  !(width / height >= 0.75 && width / height <= 4 / 3) ||
-                  Math.max(width, height) > 1024
-                )
-                  return {
-                    ok: false,
-                    message: '普通图片需要近方形且最长边不超过 1024 像素才能作为表情收藏',
-                  }
-              }
-            }
-            if (!currentAccount() || !authorized() || (sender && !canCollect(sender, !autonomous)))
-              return { ok: false, message: '接收账号或权限已改变' }
-            const r = await store.addFromBuffer(buf, {
-              name: String(name || '')
-                .trim()
-                .slice(0, 12),
-              tags: Array.isArray(tags)
-                ? tags.filter((tag) => typeof tag === 'string').slice(0, 3)
-                : [],
-              from: painting ? 'painting' : autonomous ? current : 'tool',
-              element,
-            })
-            if (!r.ok) return { ok: false, message: r.reason || '没存成' }
-            return {
-              ok: true,
-              message:
-                (r.existed ? '库里已经有这张了' : '存好了') +
-                '「' +
-                (r.item.name || '未命名') +
-                '」',
-            }
-          },
-        })
-      }
+      const order = session?.toolRound && ctx.turnFromOwner(sessionId)
+        ? pictureOrder(session, () => hub.recentImages(current) ?? [])
+        : undefined
+      const saveTool = (legacy: boolean) => accountTool(saveStickerTool({
+        ctx, bot, chat, sessionId, session, levelOf, pickedRounds, order,
+      }, legacy))
       tools.push(Object.assign(saveTool(false), { legacyTools: [saveTool(true)] }))
       if (libraries.source(bot)?.list && ctx.turnFromOwner(sessionId))
         tools.push(

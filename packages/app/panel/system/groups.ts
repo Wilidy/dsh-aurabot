@@ -60,6 +60,7 @@ export function registerGroupRoutes({ route, readBody }, mods) {
         await mods.reloadBranch(uuid(change.id), revision, pending)
       } else if (change?.type === 'instance') {
         if (typeof change.moduleId !== 'string' || !change.moduleId) throw Error('插件名称无效')
+        if (change.moduleId === 'chat') throw Error('聊天已并入适配器，请在「对话与回复」中设置。')
         // A market click can race another tab or a just-finished plugin install.
         // Ordinary picker actions still create a separate copy.
         if (change.reuse === true) {

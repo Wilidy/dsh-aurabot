@@ -4,7 +4,6 @@ import {
   DAY,
   clip,
   type MergeGoalOptions,
-  type PersonaGoalSpecOptions,
   type FormGoalHypothesesOptions,
 } from '../state/types.ts'
 import {
@@ -12,12 +11,11 @@ import {
   PURPOSE_NEEDS,
   findAffirmative,
   hoursSinceContact,
-  NEED_LABELS,
   normalizeDrives,
   GOAL_OWNER_LABELS,
 } from '../state/drives.ts'
 import { clamp01, analyzeEvent, observationKey, updateObservations } from './observations.ts'
-import { normalizeGoals, makeGoal, kindForAction } from './goal-model.ts'
+import { normalizeGoals, kindForAction } from './goal-model.ts'
 import { hypothesesForEvent } from './hypotheses.ts'
 
 export { clamp01, updateObservations } from './observations.ts'
@@ -145,67 +143,6 @@ export function pruneGoals(goals, now = Date.now()) {
   return kept
 }
 
-function personaGoalSpec(
-  need,
-  persona,
-  { now = Date.now(), hoursSinceMaster = 0 }: PersonaGoalSpecOptions = {},
-) {
-  const bias = Number(persona?.bias?.[need]) || 0
-  const specs = {
-    play: {
-      intent: '想玩点什么，想问问主人有没有好玩的',
-      action: 'ask',
-      risk: 0.1,
-      emotion: 'bored',
-    },
-    learn: {
-      intent: '最近想学点新东西，想跟主人说说',
-      action: 'share',
-      risk: 0.05,
-      emotion: 'curious',
-    },
-    install: {
-      intent: '想折腾点新东西，想问问主人',
-      action: 'ask',
-      risk: 0.45,
-      emotion: 'curious',
-    },
-    connect: {
-      intent: '想找主人说说话',
-      action: 'confide',
-      risk: 0.05,
-      emotion: hoursSinceMaster >= 12 ? 'lonely' : 'affectionate',
-    },
-    care: { intent: '想知道主人今天怎么样', action: 'ask', risk: 0.05, emotion: 'affectionate' },
-    share: {
-      intent: '脑子里冒出一个念头，想跟主人分享',
-      action: 'share',
-      risk: 0.05,
-      emotion: 'content',
-    },
-    create: { intent: '想给主人做/看点什么', action: 'share', risk: 0.1, emotion: 'curious' },
-    consume: { intent: '想吃点/想去哪，想跟主人说', action: 'ask', risk: 0.4, emotion: 'excited' },
-  }
-  const spec = specs[need]
-  if (!spec) return null
-  return makeGoal({
-    owner: 'self',
-    domain: need,
-    object: { type: 'persona', name: NEED_LABELS[need] || need },
-    intent: spec.intent,
-    action: spec.action,
-    evidence: [{ id: 'persona', text: clip(persona?.text ?? '', 120), source: 'persona', at: now }],
-    confidence: 0.3 + Math.min(0.15, bias * 0.8),
-    value: 0.42 + Math.min(0.2, bias),
-    urgency: 0.22 + Math.min(0.1, bias * 0.3),
-    risk: spec.risk,
-    emotion: spec.emotion,
-    now,
-    ttlDays: 30,
-    source: 'persona',
-  })
-}
-
 export function formGoalHypotheses({
   materials = [],
   goals = [],
@@ -215,7 +152,6 @@ export function formGoalHypotheses({
   lastMasterAt = 0,
   config = DEFAULT_PURPOSE_CONFIG,
   roleName = '',
-  persona = null,
 }: FormGoalHypothesesOptions = {}) {
   const query = normalizeDrives(drives)
 
@@ -251,36 +187,15 @@ export function formGoalHypotheses({
     }
   }
 
-  // 没有会话或素材时，让人格决定开场方式，不把卡片里的词当成刚发生的事。
-  if (!lastMasterAt && !materials.length) {
-    return { goals: pruneGoals(list.filter(g => g.source !== 'persona'), now), observations: obs, needFeedback: feedbackStats }
-  }
-  const personaTraits = Array.isArray(persona?.traits) ? persona.traits.slice(0, 3) : []
-  if (personaTraits.length) {
-    for (const trait of personaTraits) {
-      const goal = personaGoalSpec(trait.need, persona, { now, lastMasterAt, hoursSinceMaster })
-      if (goal) list = mergeGoal(list, goal, { fresh: false })
-    }
-  } else if (persona?.hasText) {
-    const goal = makeGoal({
-      owner: 'self',
-      domain: 'share',
-      object: { type: 'persona', name: '我自己' },
-      intent: '想跟主人聊聊我最近在想什么',
-      action: 'share',
-      evidence: [{ id: 'persona', text: clip(persona.text, 120), source: 'persona', at: now }],
-      confidence: 0.3,
-      value: 0.42,
-      urgency: 0.22,
-      risk: 0.05,
-      emotion: 'content',
+  // Personality shapes interest and expression. Only witnessed events can become goals.
+  return {
+    goals: pruneGoals(
+      list.filter((g) => g.source !== 'persona'),
       now,
-      ttlDays: 30,
-      source: 'persona',
-    })
-    list = mergeGoal(list, goal, { fresh: false })
+    ),
+    observations: obs,
+    needFeedback: feedbackStats,
   }
-  return { goals: pruneGoals(list, now), observations: obs, needFeedback: feedbackStats }
 }
 
 export function goalToCandidate(goal) {
@@ -306,6 +221,7 @@ export function goalToCandidate(goal) {
     text: goal.intent,
     source: 'goal',
     sourceId: goal.id,
+    evidenceId: latest?.id || '',
     at: latest?.at || 0,
     evidence: latest?.text || '',
     nextStep: goal.nextStep,

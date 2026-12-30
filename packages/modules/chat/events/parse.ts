@@ -39,6 +39,8 @@ export interface ParsedMessage {
   text: string
 
   forwardCaption?: string
+  /** Sender's own words, excluding quoted or forwarded content and attachment metadata. */
+  authoredText?: string
   body: Element[]
   wakeText: string
   mentioned: boolean
@@ -193,8 +195,11 @@ export function parseInbound(
           break
         case 'voice': {
           const heard = el.children?.find((child) => child.type === 'translateVoice')
-          if (heard) texts.push('[语音] ' + toText(heard))
-          else out.records.push(el)
+          if (heard) {
+            const words = toText(heard)
+            texts.push('[语音] ' + words)
+            if (!inForward) caption.push(words)
+          } else out.records.push(el)
           break
         }
         case 'video': {
@@ -261,7 +266,8 @@ export function parseInbound(
   walk(input.elements || [])
   const tidy = (list: string[]) => list.join('').replace(/\s+\n/g, '\n').trim()
   out.body = texts.flatMap((s, i) => (mentions.has(i) ? [mentions.get(i)!] : textElements(s)))
-  if (hasForward) out.forwardCaption = tidy(caption)
+  out.authoredText = tidy(caption)
+  if (hasForward) out.forwardCaption = out.authoredText
   out.text = tidy(texts)
   out.wakeText = allAt.size ? tidy(texts.filter((_, index) => !allAt.has(index))) : out.text
   return out

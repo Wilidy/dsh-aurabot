@@ -25,17 +25,19 @@ function image(width, height, options = {}) {
   }
 }
 
-function fixture(images, { isOwner = true, platformSource, items = [] } = {}) {
+function fixture(images, { isOwner = true, platformSource, items = [], settings = {}, group = false } = {}) {
   const saved = []
+  const options = []
   const config = normalize({
     owners: [{ platform: bot.platform, botId: bot.id, userId: owner }],
-    stickers: { enabled: true, collect: true, fromPrivate: true, collectWho: 'owner' },
+    stickers: { enabled: true, collect: true, fromPrivate: true, collectWho: 'owner', ...settings },
   })
   const store = {
     available: () => items,
     library: () => ({ items }),
     addFromBuffer: async (buf, item) => {
       saved.push(buf)
+      options.push(item)
       return { ok: true, item }
     },
   }
@@ -46,7 +48,7 @@ function fixture(images, { isOwner = true, platformSource, items = [] } = {}) {
       chat: { recentImages: () => images },
       bots: { get: () => bot },
       turnFromOwner: () => isOwner,
-      services: { get: () => undefined },
+      services: { get: () => ({ level: ({ id }) => id === owner ? 5 : 1 }) },
       tool: (factory) => {
         build = factory
       },
@@ -54,11 +56,14 @@ function fixture(images, { isOwner = true, platformSource, items = [] } = {}) {
     },
     { pick: () => bot, of: () => store, live: () => true, source: () => platformSource },
   )
-  const tools = build({ chat, target: stickerTarget(chat, bot), level: 'full', sessionId: 's' })
+  const room = group ? { kind: 'group', groupId: 'g', chatId: 'group:g#testing/first' } : chat
+  const tools = build({ chat: room, target: stickerTarget(room, bot), level: 'full', sessionId: 's' })
   return {
     tools,
     run: (args, name = 'save_sticker') => resolveTurnTool(tools, name).execute(args),
     saved,
+    options,
+    config,
   }
 }
 
@@ -75,17 +80,101 @@ test('表情按最后一条消息的编号选择，不跨到旧消息或其他�
   assert.equal(f.saved[0].readUInt32BE(16), 310)
 })
 
-test('普通图片须显式选择，过滤过宽和过大的图像', async () => {
-  for (const [w, h, expected] of [
-    [1024, 1024, true],
-    [1024, 320, false],
-    [1500, 1500, false],
+test('#829 主人指定普通图保留原始字节，旧选择器和省略选择器均不再限制比例或像素', async () => {
+  for (const [w, h] of [
+    [1024, 1024],
+    [2374, 584],
+    [1080, 1080],
   ]) {
-    const f = fixture([image(w, h, { sticker: false })])
+    const row = image(w, h, { sticker: false })
+    const f = fixture([row], { settings: { collect: false } })
     assert.equal((await f.run({ index: 1 })).ok, false)
-    assert.equal((await f.run({ latest_image: true })).ok, expected)
-    assert.equal(f.saved.length, Number(expected))
+    for (const args of [{}, { latest_image: true }, { image_no: 1 }]) {
+      const result = await f.run(args)
+      assert.equal(result.ok, true, result.message)
+      assert.deepEqual(f.saved.at(-1), Buffer.from(row.element.attrs.src.split(',')[1], 'base64'))
+      assert.equal(f.options.at(-1).upload, false)
+    }
   }
+})
+
+test('#829 普通图从后向前单独编号，穿插的表情不算，来源受限或超界时不换图', async () => {
+  const f = fixture([
+    image(200, 120, { sticker: false, messageId: 'A' }),
+    image(100, 100, { messageId: 'emoji' }),
+    image(310, 90, { sticker: false, messageId: 'B' }),
+  ])
+  assert.equal((await f.run({ image_no: 2 })).ok, true)
+  assert.equal((await f.run({ image_no: 1 })).ok, true)
+  assert.deepEqual(f.saved.map(b => b.readUInt32BE(16)), [200, 310])
+  assert.match((await f.run({ image_no: 3 })).message, /普通图.*2|2.*普通图/)
+  for (const args of [{ image_no: 0 }, { image_no: -2 }, { image_no: 1.2 }, { image_no: '1' },
+    { image_no: 1, index: 1 }, { image_no: 2, latest_image: true }, { image_no: 1, painting: '#1' },
+    { square: 'false' }, { auto_pick: 1 }, { square: true, index: 1 }])
+    assert.equal((await f.run(args)).ok, false)
+  assert.equal(f.saved.length, 2)
+  const denied = fixture([
+    image(200, 120, { sticker: false }),
+    image(110, 120, { sticker: false, userId: 'other' }),
+  ])
+  assert.match((await denied.run({ image_no: 1 })).message, /来源/)
+  assert.equal(denied.saved.length, 0)
+  const guest = fixture([image(140, 190, { sticker: false })], {
+    isOwner: false, settings: { collectWho: 'all' },
+  })
+  for (const args of [{}, { image_no: 1 }, { latest_image: true }]) {
+    assert.equal((await guest.run(args)).ok, false)
+  }
+  assert.equal(guest.saved.length, 0)
+})
+
+test('#829 普通图下载后复查来源、权限和有效期，不从变动后的队列重新选图', async () => {
+  for (const action of ['撤回', '改变权限', '新图到达']) {
+    const images = [image(113, 190, { sticker: false, messageId: 'a' })]
+    const pending = Promise.withResolvers()
+    const f = fixture(images, { platformSource: { active: () => true, read: () => pending.promise } })
+    const saving = f.run({ image_no: 1 })
+    const first = Buffer.from(images[0].element.attrs.src.split(',')[1], 'base64')
+    if (action === '撤回') images.splice(0)
+    if (action === '改变权限') f.config.stickers.fromPrivate = false
+    images.push(image(200, 120, { sticker: false, messageId: 'b' }))
+    pending.resolve(first)
+    const result = await saving
+    assert.equal(result.ok, action === '新图到达', result.message)
+    assert.deepEqual(f.saved, result.ok ? [first] : [])
+    if (action === '撤回') assert.match(result.message, /失效|撤回/)
+  }
+})
+
+test('#829 群聊含普通图时省略选择器就锁定最近一张，来源不允许时不能改存更早的主人图', async () => {
+  for (const sticker of [false, true]) {
+    const images = [
+      image(203, 70, { messageId: 'A', sticker: false }),
+      image(82, 82, { messageId: 'emoji' }),
+      image(171, 98, { messageId: 'B', sticker, userId: 'guest' }),
+    ]
+    const onlyOwner = fixture(images, { group: true })
+    const denied = await onlyOwner.run({})
+    assert.equal(denied.ok, false)
+    assert.match(denied.message, /来源/)
+    assert.equal(onlyOwner.saved.length, 0)
+    const all = fixture(images, { group: true, settings: { collectWho: 'all' } })
+    assert.equal((await all.run({})).ok, true)
+    assert.equal(all.saved[0].readUInt32BE(16), 171)
+    assert.equal((await all.run({ image_no: 1 })).ok, true)
+    assert.equal(all.saved[1].readUInt32BE(16), sticker ? 203 : 171)
+  }
+})
+
+test('#829 纯表情群聊仍优先主人，旧收藏入口和 index 继续只找最近一条表情消息', async () => {
+  const f = fixture([
+    image(130, 130, { messageId: 'owner' }),
+    image(250, 250, { messageId: 'other', userId: 'guest' }),
+  ], { group: true, settings: { collectWho: 'all' } })
+  assert.equal((await f.run({})).ok, true)
+  assert.equal((await f.run({}, 'collect_sticker')).ok, true)
+  assert.equal((await f.run({ index: 1 })).ok, true)
+  assert.deepEqual(f.saved.map(bytes => bytes.readUInt32BE(16)), [130, 250, 250])
 })
 
 test('访客可按标签查询当前库，工具清单仅公开一个收藏入口', async () => {

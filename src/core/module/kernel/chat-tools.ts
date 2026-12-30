@@ -1,4 +1,4 @@
-import { actionEntries, childNames, type ToolEntry as Entry } from './action-tools.ts'
+import { actionEntries, childNames, type ToolEntry as Entry, type ToolBrief } from './action-tools.ts'
 import { inspectName, inspectSettings } from './tool-instance.ts'
 import { isSchema } from '../../config/shape/schema.ts'
 import { defineTool, stripAuraToolPrefix, withAuraToolPrefix, type ToolDefinition } from '../../../tools/index.ts'
@@ -7,6 +7,31 @@ import type { ModuleRecord } from '../loader.ts'
 import { hasFullAccess, permits, permitsTool, toolFeature } from '../../config/permissions.ts'
 
 export const loaderName = withAuraToolPrefix('load_tools')
+export const inspectionHelp = '只读查看本轮工具所属实例的配置。遇到同名设备时先核对目标，无法确定时询问主人。'
+export function inspectionParameters(): ToolDefinition['parameters'] {
+  return {
+    type: 'object', additionalProperties: false, required: ['tool'],
+    properties: { tool: { type: 'string', description: '本轮工具的完整名称，保留实例后缀' } },
+  }
+}
+
+export function directoryParameters(): ToolDefinition['parameters'] {
+  return {
+    type: 'object', additionalProperties: false, required: [],
+    properties: {
+      tools: { type: 'array', items: { type: 'string' }, minItems: 1, uniqueItems: true, description: '按工具短名或全名展开' },
+      plugins: { type: 'array', items: { type: 'string' }, minItems: 1, uniqueItems: true, description: '或按插件 ID 整组展开' },
+    },
+  }
+}
+
+export function canInspectTools(where, config) {
+  return where.level === 'full' && where.target?.type === 'private' && where.session?.platformTurn &&
+    where.session.privateOwner === true && hasFullAccess(where.session.authority) &&
+    where.session.participantRanks?.length === 1 && (config.ownerLevel ?? 'full') === 'full' &&
+    permits(config, 5, 'management')
+}
+
 const bound = new WeakSet<object>()
 export function boundChatTool(tool: object) {
   return bound.has(tool)
@@ -67,6 +92,30 @@ export interface ToolCounts {
 function line(value: unknown) {
   return typeof value === 'string' ? value.replace(/\s+/gu, ' ').trim().slice(0, 200) : ''
 }
+
+export const deferredTool = (rec: ModuleRecord, tool: Pick<ToolBrief, 'always' | 'summary'>) =>
+  !tool.always && Boolean(tool.summary || rec.toolSummary || rec.def.toolSummary)
+
+export function toolDirectoryLine(rec: ModuleRecord, items: ToolBrief[], where, note) {
+  const shortNames = items.flatMap(t => t.shortNames)
+  const summary = rec.toolSummary ?? rec.def.toolSummary
+  let brief = ''
+  try {
+    brief = line(typeof summary === 'function' ? summary({ ...where, tools: shortNames }) : summary)
+  } catch (error) {
+    note(rec.key, '生成工具概览', error)
+  }
+  const actions = items.map(tool => {
+    const name = stripAuraToolPrefix(tool.name)
+    const effect = line(tool.summary) || line(tool.description).split(/[。；\n]/u)[0] || brief || name
+    return name + '（' + Array.from(effect).slice(0, 32).join('') + '）'
+  })
+  const intro = !items.some(item => item.modelBundle) && brief && !actions.join('').includes(brief) &&
+    brief !== shortNames.join('、') ? brief + ' ' : ''
+  return intro + actions.join('、')
+}
+
+export const directoryHelp = '折叠目录（插件 ID：工具短名及用途）。记得参数可直接调用 aura-tool-短名，无需先展开。不确定时先调用 aura-tool-load_tools 查看参数，不执行操作。'
 
 function identity(where) {
   return JSON.stringify([where.selfId, where.level, where.session?.authority,
@@ -154,8 +203,7 @@ export function createChatTools(getConfig, collect, note, publish) {
       options?.current?.() !== false
     const lazy = new Map<string, Entry[]>()
     const visible: any[] = []
-    const deferred = ({ rec, tool }: Entry) =>
-      !tool.always && Boolean(tool.summary || rec.toolSummary || rec.def.toolSummary)
+    const deferred = ({ rec, tool }: Entry) => deferredTool(rec, tool)
     function guarded({ rec, tool, active, members }: Entry, mode: 'resident' | 'loaded' | 'direct') {
       if (typeof tool.execute !== 'function') return tool
       return {
@@ -165,8 +213,11 @@ export function createChatTools(getConfig, collect, note, publish) {
             return { ok: false, message: '当前回合已改变，请重新加载工具。' }
           if (members && !tool.parameters.properties.actions.enum?.includes(args?.actions))
             return { ok: false, message: '本轮没有开放这项操作。' }
-          const live = read(rec).find(e => e.tool.name === tool.name)
-          if (!live || deferred(live) !== (mode !== 'resident')) return { ok: false, message: '工具已不可用。' }
+          const live = read(rec).find((e) => e.tool.name === tool.name)
+          if (!live || deferred(live) !== (mode !== 'resident'))
+            return { ok: false, message: '工具已不可用。' }
+          const denial = live.tool.argumentDenial?.(args || {})
+          if (denial) return { ok: false, message: denial }
           if (mode === 'direct') {
             const error = invalidArgument(live.tool, args)
             if (error) return { ok: false, message: error + '，请用 ' + loaderName + ' 加载 ' + rec.key + ' 查看用法。' }
@@ -195,18 +246,14 @@ export function createChatTools(getConfig, collect, note, publish) {
         lazy.get(key)!.push(entry)
       }
     }
-    const mayInspect = () => where.level === 'full' && where.target?.type === 'private' && where.session?.platformTurn &&
-      where.session.privateOwner === true && hasFullAccess(where.session.authority) &&
-      where.session.participantRanks?.length === 1 && (getConfig().ownerLevel ?? 'full') === 'full' &&
-      permits(getConfig(), 5, 'management') && options?.allowTool?.(inspectName) !== false
+    const mayInspect = () => canInspectTools(where, getConfig()) && options?.allowTool?.(inspectName) !== false
     if (mayInspect()) {
       const candidates = new Map(entries.filter(({ rec, uuid }) =>
         uuid && rec.moduleId !== 'filter' && isSchema(rec.def.config)).map(entry => [entry.tool.name, entry]))
       if (candidates.size) visible.push(defineTool({
         name: inspectName,
-        description: '只读查看本轮工具所属实例的配置。遇到同名设备时先核对目标，无法确定时询问主人。',
-        properties: { tool: { type: 'string', description: '本轮工具的完整名称，保留实例后缀' } },
-        required: ['tool'],
+        description: inspectionHelp,
+        ...inspectionParameters(),
         execute: ({ tool }) => {
           const refused = { ok: false, message: '当前无法查看此工具的配置。' }
           const entry = typeof tool === 'string' && candidates.get(withAuraToolPrefix(tool))
@@ -241,22 +288,14 @@ export function createChatTools(getConfig, collect, note, publish) {
           visible.push(wrapped)
         }
       if (!folded.length) continue
-      const tools = folded.map(e => stripAuraToolPrefix(e.tool.name))
-      const shortNames = folded.flatMap(childNames)
-      const summary = rec.toolSummary ?? rec.def.toolSummary
-      let brief = ''
-      try {
-        brief = line(typeof summary === 'function' ? summary({ ...where, tools: shortNames }) : summary)
-      } catch (error) {
-        note(id, '生成工具概览', error)
-      }
-
-      const actions = folded.map(({ tool }, i) => {
-        const effect = line(tool.summary) || line(tool.description).split(/[。；\n]/u)[0] || brief || tools[i]
-        return tools[i] + '（' + Array.from(effect).slice(0, 32).join('') + '）'
-      })
-      const intro = !folded.some(e => e.modelBundle) && brief && !actions.join('').includes(brief) && brief !== shortNames.join('、') ? brief + ' ' : ''
-      catalog.push(id + '：' + intro + actions.join('、'))
+      const entries = folded.map(entry => ({
+        name: entry.tool.name,
+        summary: entry.tool.summary,
+        description: entry.tool.description,
+        shortNames: childNames(entry),
+        modelBundle: entry.modelBundle,
+      }))
+      catalog.push(id + '：' + toolDirectoryLine(rec, entries, where, note))
       waiting.set(id, folded)
       for (const entry of folded) {
         byName.set(entry.tool.name, entry)
@@ -274,11 +313,8 @@ export function createChatTools(getConfig, collect, note, publish) {
     if (waiting.size) {
       const loader = defineTool({
         name: loaderName,
-        description: '折叠目录（插件 ID：工具短名及用途）。记得参数可直接调用 aura-tool-短名，无需先展开。不确定时先调用 aura-tool-load_tools 查看参数，不执行操作。\n' + overview,
-        properties: {
-          tools: { type: 'array', items: { type: 'string' }, minItems: 1, uniqueItems: true, description: '按工具短名或全名展开' },
-          plugins: { type: 'array', items: { type: 'string' }, minItems: 1, uniqueItems: true, description: '或按插件 ID 整组展开' },
-        },
+        description: directoryHelp + '\n' + overview,
+        ...directoryParameters(),
         execute: ({ plugins, tools }) => {
           const refused = { ok: false, message: '请使用当前目录中的插件 ID 或工具名。' }
           if (!options || !current() || (!plugins && !tools)) return refused

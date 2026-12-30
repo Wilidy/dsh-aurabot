@@ -179,9 +179,12 @@ test('群聊换人说话：本轮来源随消息变，上下文仍保持同一�
   assert.match(first.userText, /本轮来源：管理者/)
   assert.doesNotMatch(first.userText, /一级用户要求画图/)
   assert.doesNotMatch(second.userText, /本轮来源：管理者/)
-  assert.match(second.userText, /画图需要二级权限/)
+  assert.match(
+    second.userText,
+    /权限未开放：绘图（1 级权限矩阵）、视频生成（1 级权限矩阵）、翻唱（1 级权限矩阵）/,
+  )
   assert.match(second.userText, /【当前本机时间】2026-12-15 星期二 上午 10:0\d/)
-  assert.doesNotMatch(s.log.sent[0], /本轮来源|画图需要二级权限/)
+  assert.doesNotMatch(s.log.sent[0], /本轮来源|画图需要二级权限|权限未开放/)
 })
 
 test('轮次提醒：提交时整批带走，之后轮内新登记的留在单轮队列；模块上下文按 key 排序', () => {

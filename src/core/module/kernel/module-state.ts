@@ -171,7 +171,7 @@ export function createModuleState({
     return http?.networkPolicy?.()
   }
 
-  const coreModules = new Set(['chat-tools', 'image-recovery', ...rootPolicies.keys()])
+  const coreModules = new Set(['chat', 'chat-tools', 'image-recovery', ...rootPolicies.keys()])
   for (const [key, id] of rootPolicies) {
     const def = builtinDefs.get(id)
     if (def) builtinDefs.set(key, { ...def, id: key })
@@ -200,6 +200,15 @@ export function createModuleState({
   const modCfg = (id: string) => {
     const builtin = builtinDefs.get(id)
     const config = getConfig()
+    // 对话由适配器驱动。旧分组和多实例仅保留原来的会话边界、过滤器和启停状态。
+    if (id === 'chat' && builtin) {
+      const scoped = runtime.groups.placement.get(id)?.ancestors.length || config.ext?.chat?.instances?.length
+      return {
+        enabled: true,
+        ...(scoped && config.modules?.chat),
+        configured: false, useBuiltin: true, removed: false,
+      }
+    }
     const configured = !config.canvasInitialized || Object.hasOwn(config.modules ?? {}, id)
     const internal = !configured && frameworkDefault(id, builtin)
     const policy = rootPolicies.get(id)

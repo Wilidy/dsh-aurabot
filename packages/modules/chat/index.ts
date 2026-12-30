@@ -8,9 +8,8 @@ export { createHub } from './hub.ts'
 export const reusable = true
 export const scoped = true
 export const name = '对话引擎'
-export const usage = '控制上下文、多轮回复、工具调用和群聊接话。关闭全部聊天配置后，仅在私聊或群内直接提及时进行单次问答。'
 export const version = '2.0.0'
-export const description = '每份聊天配置独立处理通过所在分组过滤器的消息'
+export const description = '按适配器的「对话与回复」设置处理消息。'
 
 export type { RoomTimeline } from '../../../src/types/plugin/services.ts'
 

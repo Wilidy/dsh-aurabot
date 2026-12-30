@@ -11,6 +11,7 @@ import { consoleNetworkDefaults } from '../listen.ts'
 import { GLOBAL_CONFIG_DEFAULTS } from '../global.ts'
 import type { CommandOverrideConfig } from '../../../types/plugin/pipeline.ts'
 import { voiceDefaults } from './voice-defaults.ts'
+import type { StickerNamingRule } from '../sticker-naming.ts'
 
 export interface BaseUrlOption {
   name: string
@@ -208,6 +209,8 @@ export const DEFAULTS = {
     reactMaxPerHour: 10,
     collect: true,
     collectWho: 'trusted',
+    autoPickImages: false,
+    syncImages: false,
     fromGroups: true,
     fromPrivate: true,
     maxPerHour: 5,
@@ -215,6 +218,7 @@ export const DEFAULTS = {
     maxSide: 1024,
     caption: true,
 
+    naming: {} as Record<string, StickerNamingRule>,
     captionModel: { provider: '', model: '' },
   },
 

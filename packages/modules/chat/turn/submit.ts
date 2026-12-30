@@ -261,6 +261,17 @@ export function createTurnSubmission({
       origins.some((index) => index >= 0) &&
       content.filter((block) => block.type === 'image').length === imageReview.count
     const review = !switched && !opts.suppressDelivery && memory.pendingReview?.(chat.chatId)
+    if (getConfig().ext?.chat?.timeContext !== false && chat.kind !== 'system') {
+      const note = hooks?.attention?.timeNote(
+        archivePersona.id,
+        chat.chatId,
+        archiveSelf,
+        Date.now(),
+        senderId,
+      )
+      if (note) turnNotes.push(note)
+    }
+    if (turnToken) Object.assign(turnToken, { personaId: archivePersona.id, login: archiveSelf })
     if (review) turnNotes.push(review.text)
     if (classify) turnNotes.push(classifyImages)
     const notice = senderId && taskNotice?.(chat.chatId, senderId)

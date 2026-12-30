@@ -67,7 +67,28 @@ export function createHubDelivery({
     noteTurnActivity,
     isDisposed,
   })
-  const { deliver, setOutboundEngineResolver } = deliverMod
+  const { setOutboundEngineResolver } = deliverMod
+  function deliver(chatId, text, opts = {} as any) {
+    const token = opts.replyToken
+    const persona = token?.personaId || store.pnow()
+    const login = token?.login || botOf()?.selfId
+    const send = () => {
+      if (isDisposed() || botOf()?.selfId !== login || token?.superseded)
+        return Promise.resolve({ silent: true })
+      const state = hooks?.attention?.room(persona, chatId, login)
+      if (
+        token?.sceneMode === 'interject' &&
+        !token.sent &&
+        ((state?.scene && state.scene !== token.sceneId) ||
+          scenes?.isRelevant?.(token.sceneScope, token.sceneId) === false)
+      ) {
+        token.onDiscard?.('话题已切换')
+        return Promise.resolve({ silent: true })
+      }
+      return deliverMod.deliver(chatId, text, opts)
+    }
+    return hooks?.attention ? hooks.attention.speak(persona, chatId, login, send) : send()
+  }
 
   const media = createMessageMedia({
     quoteSource: hooks?.quoteSource,

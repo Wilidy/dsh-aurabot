@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { tmpdir } from 'node:os'
+import { request } from 'node:http'
 import { join } from 'node:path'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -8,7 +9,7 @@ import { tempV2Dir } from '../helpers/v2-data.js'
 import { createFakeDsh } from '../helpers/fake-dsh.js'
 import { loadConfig } from '../../src/core/config/index.ts'
 
-test('空档案只装入框架预设，按分组添加、删除本地配置，沙盒分别停用人格、聊天、模型', async (t) => {
+test('空档案只装入框架预设，按分组添加、删除本地配置，沙盒可停用人格和模型，聊天随适配器启用', async (t) => {
   const dir = tempV2Dir(join(tmpdir(), 'canvas-clean-'))
   const plugins = join(dir, '..', 'plugins')
   const repo = join(plugins, 'example', 'demo')
@@ -100,7 +101,7 @@ test('空档案只装入框架预设，按分组添加、删除本地配置，�
   const workingCopy = await call('/gallery/checkout?id=' + archive.id, {})
   assert.ok(workingCopy.ok, workingCopy.message)
   assert.match(workingCopy.path, /sample\.zip$/)
-  for (const id of ['llm', 'persona', 'chat']) {
+  for (const id of ['llm', 'persona']) {
     const capability = defaults.find(row => row.id === id)
     assert.equal(capability?.configured, false, id)
     assert.ok(capability?.running, id + ': ' + capability?.error + debug())
@@ -266,9 +267,16 @@ test('空档案只装入框架预设，按分组添加、删除本地配置，�
     const change = await call('/save', { modules, chat: { maxInputWaitSec: 1 } })
     assert.equal(change.ok, true, change.message)
   }
-  await change({ type: 'instance', moduleId: 'chat', groupId: root })
-  assert.equal((await tree()).instances.find(row => row.moduleId === 'chat').enabled, true)
-  assert.equal((await list()).find(row => row.id === 'chat').running, 'builtin')
+  const invalid = await call('/modules/tree/edit', {
+    change: { type: 'instance', moduleId: 'chat', groupId: root, reuse: true }, revision: (await tree()).revision,
+  })
+  assert.equal(invalid.ok, false)
+  assert.match(invalid.message, /对话与回复/)
+  await assert.rejects(app.modules.addGroupInstance('chat', root, (await tree()).revision), /不可添加/)
+  assert.equal((await call('/save', { modules: { chat: { enabled: false } } })).code, 'retired_settings')
+  assert.equal((await call('/save', { ext: { chat: { instances: [] } } })).code, 'retired_settings')
+  assert.equal((await list()).some(row => row.id === 'chat'), false)
+  assert.equal((await tree()).instances.some(row => row.moduleId === 'chat'), false)
   assert.equal(app.modules.chatInstances().length, 1)
   assert.equal(loadConfig().chat.maxInputWaitSec, 60)
   const reversible = ['stickers', 'gallery', 'mood', 'memory', 'purpose', 'autotelic']
@@ -287,39 +295,43 @@ test('空档案只装入框架预设，按分组添加、删除本地配置，�
       assert.equal(!!entry?.running, enabled, id + ' ' + entry?.error)
     }
   }
-  await set({ persona: { enabled: false }, chat: { enabled: true }, llm: { enabled: true } })
+  await set({ persona: { enabled: false }, llm: { enabled: true } })
   assert.equal(fake.variables.get('aurabot_persona')(), '')
-  let state
-  await wait(async () => (state = await call('/sandbox/status')).connected)
-  // 各阶段会重载插件，避免复用上一个阶段的空闲 HTTP 连接。发送失败不能自动重发。
-  const headers = { connection: 'close', 'content-type': 'application/json' }
-  const send = async (text) => {
-    const res = await fetch(state.url + '/_sandbox/send', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ kind: 'private', userId: '10001', userName: 'A', text }),
+  // 插件热重载会替换全局 fetch 的调度器。沙盒验收使用单次本机连接，发送失败不能自动重发。
+  const sandbox = async (action, body) => {
+    let state
+    await wait(async () => (state = await call('/sandbox/status')).connected)
+    return new Promise((resolve, reject) => {
+      const req = request(state.url + '/_sandbox/' + action, {
+        agent: false, method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json' },
+      }, res => {
+        let data = ''
+        res.setEncoding('utf8')
+        res.on('data', chunk => { data += chunk })
+        res.on('error', reject)
+        res.on('end', () => {
+          try {
+            assert.equal(res.statusCode, 200, data)
+            resolve(JSON.parse(data))
+          } catch (error) { reject(error) }
+        })
+      })
+      req.on('error', reject)
+      req.end(body && JSON.stringify(body))
     })
-    assert.ok(res.ok)
-    assert.equal((await res.json()).ok, true)
+  }
+  const send = async text => {
+    const sent = await sandbox('send', { kind: 'private', userId: '10001', userName: 'A', text })
+    assert.equal(sent.ok, true)
   }
   await send('没有人格')
-  await wait(() => seen.length)
+  const messages = async () => JSON.stringify((await sandbox('state')).messages)
+  await wait(async () => seen.length && (await messages()).includes('好的'))
   assert.equal(seen[0], '')
-  await set({ persona: { enabled: true }, chat: { enabled: false }, llm: { enabled: true } })
-  assert.equal(app.modules.chatInstances().length, 0, '停用显式聊天不应回退到内置聊天')
+  await set({ persona: { enabled: true }, llm: { enabled: true } })
+  assert.equal(app.modules.chatInstances().length, 1)
   assert.ok(fake.variables.get('aurabot_persona')())
-  const requests = []
-  fake.ctx.llm.stream = async function* (request) {
-    requests.push(request)
-    yield { type: 'text-delta', text: '单次回答' }
-    yield { type: 'finish', reason: { kind: 'stop' } }
-  }
-  await send('普通问答')
-  const messages = async () =>
-    JSON.stringify((await (await fetch(state.url + '/_sandbox/state', { headers })).json()).messages)
-  await wait(async () => (await messages()).includes('单次回答'))
-  assert.equal(requests.at(-1).messages.length, 1)
-  await set({ llm: { enabled: false }, chat: { enabled: true } })
+  await set({ llm: { enabled: false } })
   assert.ok((await call('/models')).list.length)
   await send('没有模型')
   await wait(() => JSON.stringify(fake.logs).includes('没有可响应的模型'))

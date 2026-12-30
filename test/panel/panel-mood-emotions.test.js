@@ -27,6 +27,8 @@ function makeReact() {
         },
       ]
     },
+    useId: () => 'mood-id-' + hook++,
+    useLayoutEffect(fn) { fn() },
     useEffect(fn) {
       try {
         fn()
@@ -43,7 +45,7 @@ function loadPanel() {
   const script = new PanelScript(
     injectExports(
       source,
-      '{ panelTest: { Mood, PurposeStatus, EmotionEditor, EMOTION_DEFAULTS, EMOTION_KEY_RE } }',
+      '{ panelTest: { Mood, PurposeStatus, EmotionEditor, EMOTION_DEFAULTS: DEFAULT_EMOTIONS, EMOTION_KEY_RE } }',
     ),
     { filename: 'dist/client.js' },
   )
@@ -51,6 +53,7 @@ function loadPanel() {
   let fetchReply = { ok: true }
   const React = makeReact()
   const env = {
+    AbortController,
     localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
     fetch: async (url, opts = {}) => {
       calls.push({
@@ -163,6 +166,7 @@ const st = (over = {}) => ({
     awakeTo: 23,
     status: {
       drives: { connect: 0.4, share: 0.3 },
+      motives: [{ id: 'e1', text: '想知道考试结果', phase: 'ready', reason: '昨晚提到考试', strength: 63 }],
 
       moods: { lonely: 0.9 },
       lastEmotion: 'lonely',
@@ -190,27 +194,28 @@ const draft = (over = {}) => ({
   ...over,
 })
 
-test('心情页：有「此刻的情绪」卡，逐项画进度条，最强项单独点出来', () => {
+test('心情页区分状态指标和当前情绪，不展示没有强度的预设项', () => {
   const { render } = loadPanel()
   const tree = render('Mood', { st: st(), draft: draft(), setDraft: () => {}, toast: () => {} })
   const all = text(tree)
   assert.match(all, /此刻的情绪/, '要有情绪卡')
   assert.match(all, /好笑/, '情绪项名字要出现')
   assert.match(all, /好奇/)
-  assert.match(all, /寂寞/)
+  assert.doesNotMatch(all, /寂寞/)
+  assert.match(all, /心情状态/)
   assert.match(all, /现在最明显/, '最强项要单独点出来')
   assert.match(all, /70%/, '情绪强度按百分比展示')
   const bars = findAll(tree, (n) => n.props && n.props.className?.split(' ').includes('ab-mood'))
-  assert.ok(bars.length >= 3, `至少要画出配置里那几项，实际 ${bars.length}`)
+  assert.equal(bars.length, 3, '一个总体心情值和两个活跃情绪')
 })
 
-test('心情页：心情项卡片就在心情页（折叠卡，标题常显，展开后是编辑器）', () => {
+test('心情页的自定义情绪编辑器默认收起', () => {
   const { render } = loadPanel()
   const tree = render('Mood', { st: st(), draft: draft(), setDraft: () => {}, toast: () => {} })
   const all = text(tree)
-  assert.match(all, /心情项/, '要有「心情项」卡（增删改情绪的入口）')
-  const trigger = findAll(tree, (n) => n.type === 'button' && text(n) === '心情项')[0]
-  assert.equal(trigger.props['aria-expanded'], true, '编辑器默认展开，可点击标题收起')
+  assert.match(all, /自定义情绪/)
+  const trigger = findAll(tree, (n) => n.type === 'button' && text(n) === '自定义情绪')[0]
+  assert.equal(trigger.props['aria-expanded'], false, '编辑器默认折叠')
 })
 
 test('心情项编辑器：能改名/调正负强弱/增删/恢复出厂（默认五项主情绪）', () => {
@@ -227,7 +232,7 @@ test('心情项编辑器：能改名/调正负强弱/增删/恢复出厂（默�
     disabled: false,
   })
   const all = text(tree)
-  for (const label of ['添加一项', '恢复出厂五项', '上移', '下移', '删除', '正负', '强弱']) {
+  for (const label of ['添加一项', '恢复默认情绪', '上移', '下移', '删除', '正负', '强弱']) {
     assert.match(all, new RegExp(label), `编辑器缺少「${label}」`)
   }
 
@@ -309,9 +314,12 @@ test('目的引擎页：不再画心情进度条，只留「上一轮的情绪�
   assert.doesNotMatch(all, /各种心情现在的强弱/, '旧的心情进度条说明要消失')
   assert.match(all, /寂寞/, '上一轮的瞬时情绪照常显示（提示词/桌宠辉光用）')
 
-  assert.match(all, /驱力/)
+  assert.match(all, /今日尝试.*1.*20/)
+  assert.match(all, /上轮已发送/)
+  assert.match(all, /最近惦记的事.*想知道考试结果/)
+  assert.doesNotMatch(all, /驱力|目标假设|置信/)
   React.reset()
   const off = text(expand(panelTest.PurposeStatus({ ...props, showMood: false })))
-  assert.match(off, /驱力/)
+  assert.match(off, /想知道考试结果/)
   assert.doesNotMatch(off, /上一轮的情绪|寂寞|心情/)
 })

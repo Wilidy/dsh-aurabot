@@ -108,6 +108,7 @@ export function createFactExtractor(deps: Record<string, any>, { dayKey, persist
     const canRevise = (target) => {
       if (
         !target ||
+        target.manualLock ||
         !rememberedItem(target) ||
         (!ownerScope && target.about && !canProfile(target.about)) ||
         target.source === 'panel'

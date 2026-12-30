@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createAuditor } from '../../packages/modules/autotelic/impl/observe/audit.ts'
 import { apply, config } from '../../packages/modules/autotelic/index.ts'
+import { createMood } from '../../packages/modules/mood/state.ts'
 import { cleanupDir } from '../helpers/cleanup.js'
 import { hostCtx } from '../helpers/chat-facade.js'
 
@@ -57,6 +58,67 @@ function contextFor(root, routes, enabled = false) {
     logger: { debug() {}, info() {}, warn() {} },
   }
 }
+
+async function collectEmotions(t, snapshots) {
+  const ctx = contextFor(tmpDir(t, 'emotion'), {})
+  const mood = {}
+  const get = ctx.get
+  ctx.get = (name) => (name === 'mood' ? mood : get(name))
+  let heartbeat
+  ctx.setInterval = (fn, ms) => {
+    if (ms === 60_000) heartbeat = fn
+  }
+  const { observe } = apply(ctx, ctx.config)
+  for (const snapshot of snapshots) {
+    mood.state = typeof snapshot === 'function' ? snapshot : () => snapshot
+    await heartbeat()
+  }
+  return observe.list({ source: 'emotion' })
+}
+
+test('#831 首次心跳忽略已经衰减到阈值以下的情绪残值', async (t) => {
+  const file = join(tmpDir(t, 'mood'), 'mood.json')
+  const mood = createMood({
+    filePath: () => file,
+    getConfig: () => ({ mood: { enabled: true, halfLifeHours: 5 } }),
+  })
+  t.mock.timers.enable({ apis: ['Date'], now: 1_700_000_000_000 })
+  mood.feel('happy', { weight: 0.45 })
+  t.mock.timers.tick(25 * 3_600_000)
+  assert.equal(mood.state().emotions.happy, 0.0140625)
+  assert.equal(mood.state().emotionTop, null)
+  assert.deepEqual(await collectEmotions(t, [mood.state]), [])
+})
+
+test('#831 连续的同一主情绪只记一次，消退后重现可再记', async (t) => {
+  const happy = { key: 'happy' }
+  const rows = await collectEmotions(t, [
+    { emotionsAt: 1, emotionTop: happy, emotions: { happy: 0.45 } },
+    { emotionsAt: 2, emotionTop: happy, emotions: { happy: 0.28 } },
+    { emotionsAt: 3, emotionTop: null, emotions: { happy: 0.01 } },
+    { emotionsAt: 4, emotionTop: happy, emotions: { happy: 0.45 } },
+  ])
+  assert.deepEqual(rows.map((r) => r.ts), [1, 4])
+  assert.ok(rows.every((r) => r.tag === '牵挂' && r.text.includes('「happy」')))
+})
+
+test('#831 旧快照、读取失败和无效时间戳不改变主情绪去重状态', async (t) => {
+  const warm = { key: 'warm' }
+  const calm = { key: 'calm' }
+  const rows = await collectEmotions(t, [
+    { emotionsAt: 10, emotionTop: warm },
+    { emotionsAt: 12, emotionTop: warm },
+    { emotionsAt: 11, emotionTop: null },
+    { emotionsAt: 12, emotionTop: calm },
+    () => { throw new Error('暂时读不到心情') },
+    { emotionsAt: 20 },
+    { emotionsAt: Infinity, emotionTop: null },
+    { emotionsAt: 13, emotionTop: warm },
+    { emotionsAt: 14, emotionTop: calm },
+  ])
+  assert.deepEqual(rows.map((r) => r.ts), [10, 14])
+  assert.match(rows[1].text, /「calm」/)
+})
 
 test('模块启动后公开状态路由与审计信息', async (t) => {
   const root = tmpDir(t, 'module')

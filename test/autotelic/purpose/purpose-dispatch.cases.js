@@ -54,12 +54,13 @@ export function registerDispatchTests({ nudgeScene, makePurpose, NUDGE_FILE, stu
     }
   })
 
-  test('追问：同一条消息决定不追问后，下次轮询不再抽签', async () => {
+  test('追问：符合条件必经模型，模型选择沉默后不重复决定', async () => {
     const restore = stubRandom([0.9, 0.9, 0.9])
     try {
-      const { hub, p } = nudgeScene()
+      const { hub, p } = nudgeScene({ reply: '' })
       await p.tick()
-      assert.equal(hub.chatTurns.length, 0, '抽空决定不发，这一分钟不该生成')
+      assert.equal(hub.chatTurns.length, 1)
+      assert.match(hub.chatTurns[0].prompt, /值得打扰/)
       const flag = existsSync(NUDGE_FILE()) ? JSON.parse(readFileSync(NUDGE_FILE(), 'utf8')) : {}
       assert.equal(
         flag.nudgedFor,
@@ -68,7 +69,7 @@ export function registerDispatchTests({ nudgeScene, makePurpose, NUDGE_FILE, stu
       )
       Math.random = () => 0
       await p.tick()
-      assert.equal(hub.chatTurns.length, 0)
+      assert.equal(hub.chatTurns.length, 1)
     } finally {
       restore()
     }

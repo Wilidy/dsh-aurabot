@@ -101,7 +101,7 @@ export function createModuleEdits(
     if (id === tree.rootId) throw Error('禁止重载根分组')
     const state = groupState(tree)
     const batch = new Map([...state.placement].filter(([key, row]) =>
-      (row.uuid === id || row.folders.includes(id)) && live.has(key) && !state.blocked.has(key)))
+      row.id !== 'chat' && (row.uuid === id || row.folders.includes(id)) && live.has(key) && !state.blocked.has(key)))
     if (!batch.size) throw Error('当前没有正在运行的实例')
     for (const row of batch.values())
       if (coreModules.has(row.id)) throw Error('不能重载此内核功能')
@@ -127,8 +127,7 @@ export function createModuleEdits(
       throw Error('此插件不可添加')
     const adapter = moduleId !== sandboxAdapterId && installedDefinition(moduleId, installed.get(moduleId)).kind === 'adapter'
     const wasInternal = !modCfg(moduleId).configured && live.has(moduleId)
-    const preserveRunningChat = moduleId === 'chat' && wasInternal && groupId === readGroups().rootId
-    const uuid = insertInstance({ moduleId, groupId, revision, adapter, preserveRunningChat }, isReusable)
+    const uuid = insertInstance({ moduleId, groupId, revision, adapter }, isReusable)
     if (wasInternal) stop(moduleId, { quiet: true })
     runtime.groups = groupState(readGroups())
     runtime.selectPolicy = undefined
@@ -145,7 +144,7 @@ export function createModuleEdits(
       if (catalog.has(id)) continue
       const def = live.get(id)?.def ?? definitions.get(id) ?? installedDefinition(id, installed.get(id))
       catalog.set(id, {
-        reusable: !rootSingleton(id) && def.reusable === true,
+        reusable: !coreModules.has(id) && !rootSingleton(id) && def.reusable === true,
         adapter: def.kind === 'adapter',
         fields: isSchema(def.config) ? schemaToSettings(def.config) :
           (def.settings ?? []).filter((item): item is SettingsField => !!item.key && !!item.type),

@@ -128,6 +128,7 @@ export function apply(ctx, config) {
       const tools = [
         defineTool({
           name: 'chat_history',
+          argumentDenial: ({ group }) => (group && !canRecall() ? '当前会话没有跨群读取权限' : undefined),
           description: '读取当前聊天的历史消息（只读，最多 50 条），可用 before 向前翻页。',
           properties: {
             count: int('条数，默认 20，最多 50'),

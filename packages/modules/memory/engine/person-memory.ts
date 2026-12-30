@@ -28,6 +28,8 @@ export function createPersonMemory({
     if (previous.some(g => g.kind === item.kind && at - g.at < 60_000)) return false
     state.chats ||= {}
     state.chats[chatId] = { ...chat, updatedAt: at,
+      visits: (chat.visits || 0) + 1, lastParticipated: at,
+      affinity: Math.min(100, (chat.affinity || 0) + (item.kind === 'friend' ? 1 : 0)),
       glimpses: [{ ...item, at, speakers }, ...previous].slice(0, 5) }
     state.rev = (state.rev || 0) + 1
     save(state)
@@ -65,7 +67,7 @@ export function createPersonMemory({
       (entry) => !relationHas(entry, id, names) && !(reset && fromPrivateChat(entry)),
     )
     for (const key of ['profiles', 'dirtyProfiles']) delete s[key]?.[id]
-    for (const table of [s.insights, s.insightNames, s.styles]) {
+    for (const table of [s.insights, s.insightNames, s.styles,s.rhythms]) {
       for (const key of Object.keys(table || {}))
         if (sameRoomKind(key, 'private', id)) delete table[key]
     }
