@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { imageSize } from '../../../src/core/message/media/inspect.ts'
 import type { VideoCue, VideoPlan, VideoPoint, VideoReading, VideoRequest, VideoUnderstanding } from '../../sdk/aurabot.js'
 import { invokeFfmpeg, type GifGridOptions, type Semaphore } from './engine.ts'
-import { layout, manifest, millis, planVideo, selectFrames } from './timeline.ts'
+import { cleanCues, layout, manifest, millis, planVideo, selectFrames } from './timeline.ts'
 import { labels } from './labels.ts'
 
 const maxSize = 60 * 1024 ** 2
@@ -64,8 +64,12 @@ export async function videoFrame(file: string, second: number, options: GifGridO
 export async function audioWindow(file: string, from: number, to: number, options: GifGridOptions) {
   if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || to <= from || to - from > 31)
     throw Error('转写时间无效')
+  // Decode through the packet straddling a chunk boundary. Seeking exactly to
+  // the start in Matroska can otherwise drop the first few milliseconds.
+  const seek = Math.max(0, from - 1)
   const { stdout } = await invokeFfmpeg([
-    ...base, ...input(file, from, millis(to - from)), '-map', '0:a:0', '-vn', '-dn', '-sn',
+    ...base, ...input(file, seek), '-ss', String(millis(from - seek)), '-t', String(millis(to - from)),
+    '-map', '0:a:0', '-vn', '-dn', '-sn',
     '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-f', 'wav', 'pipe:1',
   ], options)
   if (stdout.length < 80 || stdout.length > 1_000_000) throw Error('视频片段没有可用音轨')
@@ -175,12 +179,14 @@ export async function compose(
 }
 
 export async function readVideo(
-  file: string, info: VideoInfo, request: VideoRequest, options: GifGridOptions,
+  file: string, info: VideoInfo, request: VideoRequest, options: GifGridOptions, cropSubtitles = false,
 ): Promise<VideoReading> {
   const plan = planVideo(info.duration, request)
-  const points: VideoPoint[] = await scout(file, plan, options, request.cues).catch(() => [])
+  const cues = cleanCues(request.cues, plan.to)
+  const points: VideoPoint[] = await scout(file, plan, options, cues).catch(() => [])
+  options.signal?.throwIfAborted()
   const approximate = !points.length
-  if (approximate) points.push(...fallback(plan, request.cues))
+  if (approximate) points.push(...fallback(plan, cues))
   const frames: Shot[] = []
   let failures = 0
   for (const point of points) {
@@ -195,7 +201,7 @@ export async function readVideo(
     }
   }
   if (!frames.length) throw Error('视频没有可用画面')
-  const sheets = await compose(frames, plan.perSheet, options)
+  const sheets = await compose(frames, plan.perSheet, options, cropSubtitles)
   return { duration: info.duration, plan, frames, sheets, manifest: manifest(frames, plan.perSheet),
     approximate: approximate || frames.length < points.length }
 }
@@ -212,13 +218,16 @@ export function videoService(limiter: Semaphore, options: () => GifGridOptions):
     compose: (frames, n, signal) => limiter.run(() => compose(frames, n, settings(signal))),
     async read(media, request = {}) {
       if (!Buffer.isBuffer(media) || !media.length || media.length > maxSize) throw Error('视频大小无效')
+      planVideo(Number.MAX_SAFE_INTEGER, request)
       const opts = settings(request.signal)
       return limiter.run(() => temporary(async dir => {
         opts.signal.throwIfAborted()
         const file = join(dir, 'source.video')
         await writeFile(file, media)
         const info = await probeVideo(file, opts)
-        return readVideo(file, info, request, opts)
+        const cues = request.cues?.length || !info.subtitles ? request.cues :
+          await embeddedCues(file, opts).catch(() => [])
+        return readVideo(file, info, { ...request, cues }, opts)
       }))
     },
   }

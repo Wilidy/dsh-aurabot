@@ -13,7 +13,7 @@ import { imageToolBlock } from '../../../src/core/message/media/img.ts'
 import { defineTool, int, str, type ToolContentBlock } from '../../../src/tools/index.ts'
 import type { GifGridOptions, Semaphore } from './engine.ts'
 import type { VideoCue, VideoRequest } from '../../sdk/aurabot.js'
-import { audioWindow, compose, embeddedCues, probeVideo, readVideo, videoFrame, type VideoInfo } from './video.ts'
+import { audioWindow, embeddedCues, probeVideo, readVideo, videoFrame, type VideoInfo } from './video.ts'
 import { cleanCues, planVideo, timecode } from './timeline.ts'
 import { videoSheetName } from './offload.ts'
 import { biliShareUrl } from '../../../src/core/message/media/bili-link.ts'
@@ -118,6 +118,7 @@ export function videoReader(
       try {
         if (load) {
           const bytes = await load()
+          if (!bytes.length || bytes.length > limit) throw Error('视频为空或过大')
           const handle = await open(file, 'wx', 0o600)
           created = true
           try {
@@ -154,7 +155,6 @@ export function videoReader(
     }
   }
 
-
   const live = (clip: Clip) => enabled() && clip.active && clip.expires > now()
   const find = (scope: string, id: unknown) => {
     prune()
@@ -174,10 +174,10 @@ export function videoReader(
     if (clip.tasks.size >= 3) throw Error('视频处理繁忙')
     const job = limiter.run(async () => {
       if (!live(clip)) throw Error('分镜已失效')
-      const result = await readVideo(clip.file, clip.info, { ...plan, cues: clip.cues }, opts)
+      const result = await readVideo(clip.file, clip.info, { ...plan, cues: clip.cues }, opts, ocr)
       if (!live(clip)) throw Error('分镜已失效')
       const id = randomUUID()
-      const sheets = ocr ? await compose(result.frames, plan.perSheet, opts, true) : result.sheets
+      const { sheets } = result
       const hint = '视频分镜 ' + timecode(plan.from) + '–' + timecode(plan.to) + ' / ' +
         timecode(clip.info.duration) + '，' + sheets.length + ' 张，按图号从左到右逐行读。' +
         (result.approximate ? '镜头扫描不完整，以下仅为实际取样。' : '') +

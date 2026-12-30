@@ -1,4 +1,7 @@
+import { imageTargets } from '../../../src/core/message/media/offload.ts'
 import { roomOf } from '../../../src/core/bot/room.ts'
+
+export { imageTargets }
 
 export function isImageRejection(event) {
   const reason = event?.data?.reason
@@ -21,29 +24,6 @@ export function lastImageRejection(events) {
     if (e.type === 'turn/end') return isImageRejection(e) ? e : null
   }
   return null
-}
-
-export function imageTargets(session, events, cutoff) {
-  const current = new Set(session.surface.nodes)
-  const targets = []
-  for (const event of events) {
-    if (
-      event.seq > cutoff ||
-      !current.has(event.seq) ||
-      !['user/message', 'tool/result'].includes(event.type)
-    )
-      continue
-    const message = session.surface.deriveEventMessage(event)
-    const imageIndexes = []
-    let imageIndex = 0
-    for (const block of message?.content || []) {
-      if (block.type !== 'image') continue
-      if (block.offloaded !== true) imageIndexes.push(imageIndex)
-      imageIndex++
-    }
-    if (imageIndexes.length) targets.push({ seq: event.seq, imageIndexes })
-  }
-  return targets
 }
 
 export const name = '图片上下文恢复'
