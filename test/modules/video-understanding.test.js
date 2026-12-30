@@ -26,6 +26,21 @@ test('自动浏览、标准、精读按片段预算分镜，显式限制不超�
     assert.throws(() => planVideo(20, bad))
 })
 
+test('五分钟画面左上角的跳动计时器不挤占分镜，四帧预算仍包含前后两次短暂插镜', () => {
+  const samples = Array.from({ length: 1200 }, (_, i) => {
+    const second = i / 4
+    const color = second < 50 ? 30 : second < 52 ? 140 : second < 210 ? 30
+      : second < 251 ? 65 : second < 253 ? 150 : 65
+    const rgb = Buffer.alloc(32 * 24 * 3, color)
+    for (let y = 0; y < 4; y++) rgb.fill(color + i % 11, 32 * y * 3, (32 * y + 8) * 3)
+    return { second, rgb }
+  })
+  const plan = planVideo(300, { mode: 'deep', perSheet: 2 })
+  assert.deepEqual(selectFrames(samples, plan).map(f => f.from), [0, 50, 52, 210, 251, 253])
+  const tight = selectFrames(samples, { ...plan, frames: 4 })
+  assert.deepEqual(tight.map(f => f.from), [0, 50, 251, 253])
+})
+
 test('深色录屏仅局部文字变化也保留，静帧去重，时间清单按页标记，超出片段的字幕不泄漏', () => {
   const base = Buffer.alloc(32 * 24 * 3, 20)
   const typed = Buffer.from(base)

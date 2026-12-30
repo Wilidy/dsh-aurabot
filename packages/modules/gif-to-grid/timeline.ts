@@ -103,10 +103,15 @@ function spread(scenes: Scene[], plan: VideoPlan) {
   for (let i = 0; i < slots; i++) {
     const center = plan.from + (i + 0.5) * stride
     let best: Scene | undefined, high = -Infinity
-    for (const s of scenes) {
+    for (const [index, s] of scenes.entries()) {
       if (chosen.has(s)) continue
       const distance = Math.abs(midpoint(s) - center) / stride
-      const score = Math.min(0.55, s.strength) + 0.1 * Math.min(1, (s.to - s.from) / stride) - distance
+      // A short insert has a cut on both sides. Without the exit cut, the
+      // longer shot after it tends to win the same slot.
+      const duration = s.to - s.from
+      const insert = duration <= Math.min(5, stride / 3)
+        ? Math.min(0.4, s.strength, scenes[index + 1]?.strength ?? 0) : 0
+      const score = Math.min(0.55, s.strength) + insert + 0.1 * Math.min(1, duration / stride) - distance
       if (score > high) { best = s; high = score }
     }
     if (best) chosen.add(best)
@@ -135,7 +140,11 @@ export function selectFrames(
   for (let i = 1; i < samples.length; i++) {
     const step = visualChange(samples[i - 1].rgb, samples[i].rgb)
     const drift = start === i - 1 ? step : visualChange(samples[start].rgb, samples[i].rgb)
-    const slowChange = samples[i].second - samples[start].second >= interval && drift >= limit * 0.24
+    // Small running counters and cursors drift continuously but occupy very
+    // little of the frame. Let an actual local edit or broader motion through.
+    const slowChange = samples[i].second - samples[start].second >= interval &&
+      drift >= limit * 0.24 && (drift >= limit * 0.8 ||
+        difference(samples[start].rgb, samples[i].rgb) >= limit * 0.1)
     if (!slowChange && step < limit && drift < limit * 1.5) continue
     close(i)
     strength = 0.8 * step + 0.2 * drift
