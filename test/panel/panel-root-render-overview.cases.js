@@ -81,6 +81,9 @@ export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }
     const initial = render()
     assert.equal(buttons(initial).length, 2)
     assert.match(text(initial), /机器人当前离线重新连接/)
+    st.connections[1].reason = '未找到 QQ 进程，请先启动 QQ'
+    st.connections[3].reason = '未找到 QQ 进程，请先启动 QQ'
+    assert.equal(text(render()).split('未找到 QQ 进程，请先启动 QQ').length, 2)
     const click = buttons(initial)[0].props.onClick
     await Promise.all([click({ currentTarget: {} }), click({ currentTarget: {} })])
     assert.deepEqual(panel.calls.filter(c => c.method === 'POST'), [
@@ -89,6 +92,7 @@ export function registerOverviewTests({ loadPanel, text, minimalSt, readyPanel }
     assert.equal(refreshed, 1)
     assert.equal(notifications[0][1], 'ok')
     st.connections[1].status = 'online'
+    assert.doesNotMatch(text(render()), /未找到 QQ 进程/)
     st.modules.push({ id: 'purpose', running: 'builtin' })
     assert.equal(buttons(render()).length, 1)
   })

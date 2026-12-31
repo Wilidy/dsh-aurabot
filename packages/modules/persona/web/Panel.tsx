@@ -18,7 +18,7 @@ function Persona({ st, canvas, toast, personaId, navTabs = [], personaBindings =
     list, sel, current, editing, shelfError, refresh, importError, createCard, importInputRef,
     handleImportMarkdown, openCard, switching, chooseDefault, loaded, saving, showDeck, edit,
     idConflict, trimmedEditId, idInvalid, restore, restoreDraft, discardDraft, patch, look, setLook,
-    body, deleteCard, loadError, retryLoad,
+    body, deleteCard, resetCover, loadError, retryLoad,
   } = usePersonaEditor(st, toast, refreshConfig, personaId, go)
   const cards: PersonaCover[] = React.useMemo(() => {
     const counts = new Map()
@@ -70,8 +70,9 @@ function Persona({ st, canvas, toast, personaId, navTabs = [], personaBindings =
               renderCard={(card, near) => (
                 <span className="ab-persona-cover" data-default={current === card.id || undefined}>
                   <b aria-hidden="true">人格</b>
-                  {near && <img alt="" draggable={false} loading="lazy" decoding="async"
-                    src={API + '/persona/look/image?id=' + encodeURIComponent(card.id) + '&avatar=1'}
+                  {near && <img key={resetCover?.id === card.id ? resetCover.version : 0} alt="" draggable={false} loading="lazy" decoding="async"
+                    src={API + '/persona/look/image?id=' + encodeURIComponent(card.id) + '&avatar=1' +
+                      (resetCover?.id === card.id ? '&v=' + resetCover.version : '')}
                     onLoad={event => { event.currentTarget.dataset.ready = '' }}
                     onError={event => { event.currentTarget.hidden = true }} />}
                   {current === card.id && <span className="v2-sr">默认人格</span>}
@@ -82,7 +83,7 @@ function Persona({ st, canvas, toast, personaId, navTabs = [], personaBindings =
                   <div className="ab-persona-actions">
                     <Btn kind="ghost" onClick={createCard}>新建人格</Btn>
                     <Btn onClick={() => openCard(card)}>编辑人格</Btn>
-                    <Btn kind="danger" disabled={switching || current === card.id} onClick={() => deleteCard(card.id)}>删除人格</Btn>
+                    <Btn kind="danger" disabled={switching} onClick={() => deleteCard(card.id)}>删除人格</Btn>
                     <Btn kind="primary" disabled={switching || current === card.id} onClick={() => chooseDefault(card.id)}>设为默认人格</Btn>
                   </div>
                 </div>
@@ -290,8 +291,7 @@ function Persona({ st, canvas, toast, personaId, navTabs = [], personaBindings =
           </div>
           <div className="ab-flex" style={{ marginTop: 14 }}>
             <div className="ab-spacer" />
-            {!edit.isNew && edit.id === current && <span className="ab-muted ab-small">当前默认人格，切换后可删除</span>}
-            {!edit.isNew && edit.id !== current && (
+            {!edit.isNew && (
               <Btn kind="danger" disabled={saving || switching} onClick={() => deleteCard(edit.id)}>删除人格</Btn>
             )}
           </div>

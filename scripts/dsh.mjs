@@ -18,7 +18,7 @@ import { createRequire } from 'node:module'
 import { createInterface } from 'node:readline'
 import { colorReloadLine, shouldDisplayReloadLine } from '../src/core/support/log/dev-reload.ts'
 import { join } from 'node:path'
-import { AFFECT_FILE } from './client-options.mjs'
+import { AFFECT_FILE, MERGE_FILE } from './client-options.mjs'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 
@@ -79,7 +79,7 @@ async function hostArgs(bin) {
   args.unshift('--import', new URL('./builtin-resolution.mjs', import.meta.url).href)
   const root = join(import.meta.dirname, '..')
   const client = join(root, 'dist', 'client.js')
-  if (!existsSync(client) || !existsSync(join(root, 'dist', AFFECT_FILE))) {
+  if (!existsSync(client) || [AFFECT_FILE, MERGE_FILE].some(file => !existsSync(join(root, 'dist', file)))) {
     const { bundleClient } = await import('./bundle-client.mjs')
     await bundleClient(client)
   }

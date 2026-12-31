@@ -1,5 +1,5 @@
 import * as React from "react";
-import { cardIndex, COVER_RADIUS, coverOpacity, coverSlots, nearestCard, wheelCards } from "./cover-flow-position.ts";
+import { cardIndex, cardStep, COVER_RADIUS, coverOpacity, coverSlots, nearestCard, sampleCardStep, wheelCards } from "./cover-flow-position.ts";
 
 import {
   useCallback,
@@ -80,8 +80,9 @@ export function CoverFlow({
   const [scale, setScale] = useState(sizeRatio);
 
   const root = useRef<HTMLDivElement>(null);
+  const captionNode = useRef<HTMLDivElement>(null);
   const cards = useRef(new Map<number, HTMLDivElement>());
-  const m = useRef({ pos: start, target: start, vel: 0, raf: 0, last: 0, active: start });
+  const m = useRef({ pos: start, target: start, vel: 0, raf: 0, last: 0, active: start, step: null as ReturnType<typeof cardStep> });
   const opts = useRef({ angle, scale, itemWidth, onIndexChange, onTargetChange, count, circular });
   opts.current = { angle, scale, itemWidth, onIndexChange, onTargetChange, count, circular };
   const snapTimer = useRef(0);
@@ -104,7 +105,9 @@ export function CoverFlow({
       }
       const t = Math.min(ad, 1);
       const dir = Math.sign(d);
-      const x = dir * (t * gap + Math.max(ad - 1, 0) * step);
+      // Give the two rotating faces room to pass before the stacking order changes.
+      const clearance = circular && ad < 1 ? 0.085 * w * s * Math.sin(t * Math.PI) ** 2 : 0;
+      const x = dir * (t * gap + Math.max(ad - 1, 0) * step + clearance);
       el.style.visibility = "";
       el.style.opacity = opacity < 1 ? opacity.toFixed(3) : "";
       const k = 1 - t * 0.08 - Math.min(Math.max(ad - 1, 0), 4) * 0.015;
@@ -115,6 +118,11 @@ export function CoverFlow({
       el.dataset.side = d < 0 ? "left" : "right";
     });
     const now = Math.round(circular ? pos : Math.max(0, Math.min(pos, count - 1)));
+    if (captionNode.current && circular) {
+      const glide = m.current.step;
+      const outgoing = glide && Math.round(glide.from) === now;
+      captionNode.current.style.opacity = outgoing ? String(1 - (Math.abs(pos - now) * 2) ** 2) : "";
+    }
     if (now !== m.current.active) {
       setDir(now > m.current.active ? 1 : -1);
       m.current.active = now;
@@ -125,23 +133,35 @@ export function CoverFlow({
 
   const run = useCallback(() => {
     const s = m.current;
-    if (s.raf) return;
     if (root.current?.ownerDocument.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      cancelAnimationFrame(s.raf);
+      s.raf = 0;
+      s.step = null;
       s.pos = Math.round(s.target);
       s.vel = 0;
       paint();
       return;
     }
+    if (s.raf) return;
     s.last = performance.now();
     const frame = (now: number) => {
       const dt = Math.max(0, Math.min(now - s.last, 32)) / 1000;
       s.last = now;
-      const k = 190;
-      const c = 2 * Math.sqrt(k) * 0.92;
-      s.vel += (k * (s.target - s.pos) - c * s.vel) * dt;
-      s.pos += s.vel * dt;
+      if (s.step) {
+        s.step.elapsed += dt;
+        const next = sampleCardStep(s.step, s.step.elapsed);
+        s.pos = next.pos;
+        s.vel = next.vel;
+        if (next.done) s.step = null;
+      } else {
+        const k = 190;
+        const c = 2 * Math.sqrt(k) * 0.92;
+        s.vel += (k * (s.target - s.pos) - c * s.vel) * dt;
+        s.pos += s.vel * dt;
+      }
       if (Math.abs(s.target - s.pos) < 0.0006 && Math.abs(s.vel) < 0.002) {
         s.pos = s.target;
+        s.step = null;
         s.vel = 0;
         s.raf = 0;
         paint();
@@ -154,12 +174,14 @@ export function CoverFlow({
   }, [paint]);
 
   const goTo = useCallback(
-    (i: number) => {
+    (i: number, discrete = false) => {
       const s = m.current;
       const { count, circular } = opts.current;
       if (!count) return;
       window.clearTimeout(snapTimer.current);
       s.target = circular ? Math.round(i) : Math.min(Math.max(Math.round(i), 0), count - 1);
+      s.step = circular && discrete ? cardStep(s.pos, s.target, s.vel) : null;
+      if (s.step) s.last = performance.now();
       opts.current.onTargetChange?.(cardIndex(s.target, count));
       run();
     },
@@ -168,7 +190,7 @@ export function CoverFlow({
 
   const selectIndex = useCallback((index: number) => {
     const { circular, count } = opts.current;
-    goTo(circular ? nearestCard(index, m.current.pos, count) : index);
+    goTo(circular ? nearestCard(index, m.current.pos, count) : index, true);
   }, [goTo]);
 
   useEffect(() => () => {
@@ -216,6 +238,7 @@ export function CoverFlow({
       if (!delta) return;
       e.preventDefault();
       const s = m.current;
+      s.step = null;
       const step = wheelCards(delta, e.deltaMode, horizontal || e.shiftKey ? DRAG_PX * scale * 1.4 : 100);
       if (circular) {
         // Do not replay a long queue of wheel deltas after a fast spin or a reversal.
@@ -244,6 +267,7 @@ export function CoverFlow({
     const state = m.current;
     cancelAnimationFrame(state.raf);
     state.raf = 0;
+    state.step = null;
     state.vel = 0;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     const hit = (e.target as HTMLElement).closest<HTMLElement>("[data-cf-slot]");
@@ -293,7 +317,7 @@ export function CoverFlow({
       if (d.hit === Math.round(m.current.target) && Math.abs(d.hit - m.current.pos) < 0.06) {
         goTo(d.hit);
         if (items[index]) onSelect?.(items[index], index);
-      } else goTo(d.hit);
+      } else goTo(d.hit, true);
       return;
     }
     const lastS = d.samples[d.samples.length - 1];
@@ -312,7 +336,7 @@ export function CoverFlow({
     const cur = Math.round(m.current.target);
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
-      goTo(cur + (e.key === "ArrowLeft" ? -1 : 1));
+      goTo(cur + (e.key === "ArrowLeft" ? -1 : 1), true);
     } else if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
       selectIndex(e.key === "Home" ? 0 : last);
@@ -346,14 +370,14 @@ export function CoverFlow({
         <div className="ui-cf__footer">
           <div className="ui-cf__row">
           {controls && (
-            <button type="button" className="ui-cf__nav" aria-label={"上一张" + ariaLabel} disabled={!circular && active === 0} onClick={() => goTo(Math.round(m.current.target) - 1)}>
+            <button type="button" className="ui-cf__nav" aria-label={"上一张" + ariaLabel} disabled={!circular && active === 0} onClick={() => goTo(Math.round(m.current.target) - 1, true)}>
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M10 3.5 5.5 8l4.5 4.5" />
               </svg>
             </button>
           )}
           {caption && (
-            <div className="ui-cf__caption" aria-live="polite">
+            <div ref={captionNode} className="ui-cf__caption" aria-live="polite">
               <div key={current?.id} className="ui-cf__caption-in" data-dir={dir > 0 ? "next" : "prev"}>
                 {current &&
                   (renderCaption ? (
@@ -372,7 +396,7 @@ export function CoverFlow({
             </div>
           )}
           {controls && (
-            <button type="button" className="ui-cf__nav" aria-label={"下一张" + ariaLabel} disabled={!circular && active === last} onClick={() => goTo(Math.round(m.current.target) + 1)}>
+            <button type="button" className="ui-cf__nav" aria-label={"下一张" + ariaLabel} disabled={!circular && active === last} onClick={() => goTo(Math.round(m.current.target) + 1, true)}>
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M6 3.5 10.5 8 6 12.5" />
               </svg>

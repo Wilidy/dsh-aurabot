@@ -1,5 +1,6 @@
 import type { PluginContext } from '../../../../../src/types/plugin/ctx.ts'
 import { applyOneBotAdapter, createOneBotSchema, type OneBotRuntimeConfig } from './runtime.ts'
+import { probeLocalQQ } from './notrainmeow-accounts.ts'
 import { oneBotAddressError } from './endpoint.ts'
 
 import {
@@ -24,6 +25,7 @@ export function apply(ctx: PluginContext, config: Config) {
     return applyOneBotAdapter(ctx, { selfId, expandForwards, imageTransport, heartbeatSeconds }, {
       adapterName: name,
       mode: 'notrainmeow',
+      probeOffline: probeLocalQQ,
       onAcquire: (pluginCtx) => retainNotRainMeowRuntime(pluginCtx.instanceId),
       onRelease: (pluginCtx) => releaseNotRainMeowRuntime(pluginCtx.instanceId),
       prepare: (pluginCtx, activeConfig, signal) =>

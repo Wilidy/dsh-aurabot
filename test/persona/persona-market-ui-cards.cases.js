@@ -183,6 +183,34 @@ export function registerCardsTests({ mountMarket, flush, findAll, text }) {
     assert.ok(!ui.calls.some(({ path }) => path.startsWith('/modules/builtins')))
   })
 
+  test('本地编辑的人格在市场卡片和详情页提供对比入口，不能被批量更新覆盖', async () => {
+    const card = { id: 'sea', name: '海风', sha256: 'abc', installed: true, modified: true, update: false }
+    const ui = mountMarket(({ path }) => {
+      if (path.startsWith('/persona/market/preview')) return { ok: true, raw: '你喜欢看海。' }
+      if (path.startsWith('/persona/market')) return { ok: true, cards: [card] }
+      return { ok: true, list: [] }
+    })
+    ui.render()
+    await flush()
+    findAll(ui.render(), n => n.props?.role === 'tab' && text(n) === '人格市场')[0].props.onClick()
+    ui.render()
+    await flush()
+    let tree = ui.render()
+    const compare = root => findAll(root, n => n.type === 'button' && text(n) === '对比更改')
+    assert.equal(compare(tree).length, 1)
+    assert.ok(!compare(tree)[0].props.disabled)
+    assert.doesNotMatch(text(tree), /本地已修改|人格已修改/)
+    assert.equal(findAll(tree, n => n.type === 'button' && text(n) === '一键更新')[0].props.disabled, true)
+    await findAll(tree, n => n.type === 'button' && text(n) === '查看原文')[0].props.onClick()
+    await flush()
+    tree = ui.render()
+    const detail = findAll(tree, n => n.props?.className === 'ps-detail-bar')[0]
+    assert.ok(!compare(detail)[0].props.disabled)
+    assert.match(text(detail), /另存为副本/)
+    compare(detail)[0].props.onClick()
+    assert.ok(!ui.calls.some(c => c.path === '/persona/market/install'))
+  })
+
   test('Spec 65 & 64：顶部大标题切换无重复标题，详情页结构化展示、折叠原文与明显返回按钮', async () => {
     const cards = [
       {

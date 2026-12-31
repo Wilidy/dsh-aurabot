@@ -1,4 +1,6 @@
 import {
+  constants,
+  lstatSync,
   readdirSync,
   readFileSync,
   writeFileSync,
@@ -144,6 +146,13 @@ const previousBundledDigests: Record<string, string[]> = {
   ],
 }
 
+function seedBundledLook(id: string, folder: string, source: string) {
+  if (existsSync(join(folder, 'look.json')) || existsSync(join(folder, 'look.img'))) return
+  for (const image of bundledImages(id, source)) {
+    try { saveLookImage(id, readFileSync(image), { append: true }) } catch {}
+  }
+}
+
 export function seedPersonas(refreshDefault = false) {
   try {
     mkdirSync(dir(), { recursive: true })
@@ -189,14 +198,7 @@ export function seedPersonas(refreshDefault = false) {
         }
       }
       if (!isNew && whaleVariants.includes(id)) continue
-      const legacyLook = join(destFolder, 'look.img')
-      if (!existsSync(lookMeta) && !existsSync(legacyLook)) {
-        for (const imageFile of bundledImages(id, srcFolder)) {
-          try {
-            saveLookImage(id, readFileSync(imageFile), { append: true })
-          } catch {}
-        }
-      }
+      seedBundledLook(id, destFolder, srcFolder)
     }
   } catch (error) {}
 }
@@ -365,6 +367,35 @@ export function savePersona(
   writeFileSync(join(folder, `${sid}.md`), content, 'utf8')
   if (supplement !== undefined) savePersonaSupplement(sid, supplement)
   return readPersona(sid)
+}
+
+// Resolve the fallback before deleting the selected card. Never replace another
+// user's edits to the bundled card just because it becomes the default again.
+export function restoreBundledPersona(id: string, reset = false) {
+  if (!id || id !== safeId(id)) throw Error('默认人格 ID 无效')
+  const root = dir()
+  const folder = join(root, id)
+  const name = id + '.md'
+  const file = join(folder, name)
+  const source = bundledFolder(id)
+  if (!existsSync(join(source, name))) throw Error('缺少框架默认人格文件，请修复安装后重试')
+  if (existsSync(folder) && !lstatSync(folder).isDirectory()) throw Error('默认人格目录无效')
+  if (!reset && existsSync(file)) return
+  const previous = reset && existsSync(folder) ? join(root, '.reset-' + randomUUID()) : ''
+  if (previous) renameSync(folder, previous)
+  try {
+    mkdirSync(folder, { recursive: true })
+    copyFileSync(join(source, name), file, constants.COPYFILE_EXCL)
+    seedBundledLook(id, folder, source)
+    rmSync(join(root, '.deleted-' + id), { force: true })
+  } catch (error) {
+    if (previous) {
+      rmSync(folder, { recursive: true, force: true })
+      renameSync(previous, folder)
+    }
+    throw error
+  }
+  if (previous) rmSync(previous, { recursive: true, force: true })
 }
 
 export function deletePersona(id) {

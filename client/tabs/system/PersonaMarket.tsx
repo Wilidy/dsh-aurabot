@@ -1,3 +1,4 @@
+import { PersonaCompare } from './PersonaCompare.tsx'
 import { updateFiles } from './update-files.ts'
 import React, { useState } from '../../core/ui/react.ts'
 import { FieldControl } from '../../openaffectui/ui/FieldControl.tsx'
@@ -17,10 +18,25 @@ export function PersonaMarket({ toast, reload, go }) {
   const [preview, setPreview] = useState(null)
   const [working, setBusy] = useState(false)
   const [search, setSearch] = useState('')
+  const [comparison, setComparison] = useState(null)
   const [copy, setCopy] = useState(null)
   const { data: market, setData: setMarket, load, loading: refreshing } =
     useMarketCatalog('/persona/market', () => setPreview(null))
   const busy = working || refreshing
+
+  function updateStatus(id, status) {
+    const patch = card => card?.id === id
+      ? { ...card, modified: false, installedSha256: undefined, ...status } : card
+    setMarket(current => current?.ok ? { ...current, cards: current.cards.map(patch) } : current)
+    setPreview(patch)
+  }
+  function cardAction(card, detail = false) {
+    return <Button variant="plain" className={detail ? 'ps-button primary' : 'ps-button'}
+      disabled={busy || (card.installed && !card.update && !card.modified)}
+      onClick={() => card.modified ? setComparison(card) : download(card)}>
+      {card.modified ? '对比更改' : card.update ? '更新' : card.installed ? '已安装' : '下载'}
+    </Button>
+  }
 
   async function show(card) {
     setBusy(true)
@@ -43,6 +59,7 @@ export function PersonaMarket({ toast, reload, go }) {
         from: localId ? undefined : card.installedSha256,
       })
       if (!result.ok) {
+        if (result.code === 'LOCAL_MODIFIED') updateStatus(card.id, { modified: true, installed: true, update: false })
         toast(result.message, 'err')
         return
       }
@@ -125,7 +142,7 @@ export function PersonaMarket({ toast, reload, go }) {
             reload={reload}
             onImported={(id) => setMarket((current) => current?.ok ? {
               ...current,
-              cards: current.cards.map((card) => card.id === id ? { ...card, installed: true } : card),
+              cards: current.cards.map((card) => card.id === id ? { ...card, installed: true, modified: true, update: false } : card),
             } : current)}
             open={() => go('character')}
           />
@@ -156,9 +173,7 @@ export function PersonaMarket({ toast, reload, go }) {
                   <Button variant="plain" className="ps-link" disabled={busy} onClick={() => show(card)}>
                     查看原文
                   </Button>
-                  <Button variant="plain" className="ps-button" disabled={busy || (card.installed && !card.update)} onClick={() => download(card)}>
-                    {card.modified ? '本地已修改' : card.update ? '更新' : card.installed ? '已安装' : '下载'}
-                  </Button>
+                  {cardAction(card)}
                 </div>
               </div>
             </MarketCard>
@@ -210,14 +225,12 @@ export function PersonaMarket({ toast, reload, go }) {
               </div>
             ) : (
               <div className="ps-actions">
-                <Button variant="plain"
-                  type="button"
-                  className="ps-button primary"
-                  disabled={busy || (preview.installed && !preview.update)}
-                  onClick={() => download(preview)}
-                >
-                  {preview.modified ? '本地已修改' : preview.update ? '更新' : preview.installed ? '已安装' : '下载'}
-                </Button>
+                {cardAction(preview, true)}
+                {preview.installed && preview.update && !preview.modified && (
+                  <Button variant="plain" className="ps-button" disabled={busy} onClick={() => setComparison(preview)}>
+                    对比更改
+                  </Button>
+                )}
                 {preview.installed && (
                   <Button variant="plain"
                     type="button"
@@ -325,6 +338,10 @@ export function PersonaMarket({ toast, reload, go }) {
           </div>
         </section>
       )}
+      {comparison && <PersonaCompare card={comparison} close={() => setComparison(null)} saved={status => {
+        updateStatus(comparison.id, status)
+        void reload()
+      }} />}
     </section>
   )
 }

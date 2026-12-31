@@ -3,9 +3,20 @@ import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { buildSync } from 'esbuild'
-import { ROOT, AFFECT_ENTRY, baseOptions, wrapAffect } from '../../scripts/client-options.mjs'
+import { ROOT, AFFECT_ENTRY, MERGE_ENTRY, baseOptions, wrapAffect, wrapMerge } from '../../scripts/client-options.mjs'
 import { clientBundleText } from '../helpers/client-bundle.js'
 import { loadPanel } from '../helpers/panel-render.js'
+
+test('人格对比按需加载本地编辑器，常驻包不含 CodeMirror', async () => {
+  const { outputFiles } = buildSync({ ...baseOptions, entryPoints: [MERGE_ENTRY] })
+  const source = wrapMerge(outputFiles[0].text)
+  const host = clientBundleText()
+  assert.match(source, /cm-mergeView/)
+  assert.doesNotMatch(host, /cm-insertedLine|cm-deletedChunk|cm-cursorLayer/)
+  assert.match(host, /\/modules\/persona-merge\.js\?v=/)
+  const editor = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'))
+  assert.equal(typeof editor.openMerge, 'function')
+})
 
 test('本地组件包独立加载，沿用宿主 React 和主题，首页没有打入整套组件', async () => {
   const { outputFiles, metafile, warnings } = buildSync({

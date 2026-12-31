@@ -1,3 +1,4 @@
+import { qqNotRunning } from '../../../packages/adapters/qq/onebot-v11/src/login-hints.ts'
 import React, { useEffect, useRef, useState } from '../../core/ui/react.ts'
 import { Button } from '../../openaffectui/ui/Button.tsx'
 import { API, post } from '../../core/api/api.ts'
@@ -358,7 +359,7 @@ export function NotRainMeowSetup({
           </div>
           {processes.length === 0 ? (
             <div className="ab-note">
-              未检测到 QQ 进程，请先手动打开并登录本机 QQ 客户端，再点击「刷新进程」。
+              {qqNotRunning}，登录后点击「刷新进程」。
             </div>
           ) : (
             <div className="ab-nrm-list">

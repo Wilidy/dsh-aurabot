@@ -1,8 +1,40 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cardIndex, coverOpacity, coverSlots, nearestCard, wheelCards } from '../../client/affectui/cover-flow-position.ts'
+import { cardIndex, cardStep, coverOpacity, coverSlots, nearestCard, sampleCardStep, wheelCards } from '../../client/affectui/cover-flow-position.ts'
 import { edgePull, rubberBand } from '../../client/core/ui/scroll-edges.ts'
 import { find, loadPanel, text } from '../helpers/panel-render.js'
+
+test('人格卡按钮和侧卡单步缓入缓出，连续点击从当前帧接手，反向不越界', () => {
+  assert.equal(cardStep(3, 3, 0), null)
+  for (const direction of [-1, 1]) {
+    const start = direction > 0 ? 5 : 0
+    const target = start + direction
+    const step = cardStep(start, target, 0)
+    assert.equal(step.duration, .44)
+    assert.equal(sampleCardStep(step, 0).pos, start)
+    assert.ok(Math.abs(sampleCardStep(step, .11).pos - start) < .2)
+    assert.equal(sampleCardStep(step, .22).pos, start + direction * .5)
+    for (const hz of [30, 60, 90, 120, 144]) {
+      let last = start
+      for (let n = 1; n <= Math.ceil(step.duration * hz); n++) {
+        const sample = sampleCardStep(step, n / hz)
+        assert.ok((sample.pos - last) * direction >= 0)
+        assert.ok(Math.abs(sample.pos - last) < .13)
+        last = sample.pos
+      }
+      assert.equal(last, target)
+    }
+    const midway = sampleCardStep(step, .18)
+    const next = cardStep(midway.pos, target + direction, midway.vel)
+    assert.equal(sampleCardStep(next, 0).pos, midway.pos)
+    assert.ok(Math.abs(sampleCardStep(next, 0).vel - midway.vel) < 1e-8)
+    const reverse = cardStep(midway.pos, start, midway.vel)
+    assert.equal(sampleCardStep(reverse, 0).pos, midway.pos)
+    assert.ok(Math.abs(sampleCardStep(reverse, .1).pos - start) < Math.abs(midway.pos - start))
+    assert.equal(sampleCardStep(reverse, 1).pos, start)
+    assert.equal(sampleCardStep(reverse, 1).done, true)
+  }
+})
 
 test('人格卡首尾双向衔接，长卡组仅挂载附近的卡，回收的卡已离场', () => {
   assert.deepEqual(coverSlots(0, 0, false), [])

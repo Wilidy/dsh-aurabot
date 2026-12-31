@@ -391,10 +391,10 @@ export function registerModuleRoutes({
 
   registerSimulationRoutes({ mods, getConfig, hub, pipeline, bots, http })
 
-  route('/modules/affect.js', async (req, res) => {
+  const clientAsset = (file: string) => async (req, res) => {
     if (req.method !== 'GET') return send(res, 405, '')
     try {
-      const source = await readFile(join(ROOT, 'dist', 'openaffectui.js'))
+      const source = await readFile(join(ROOT, 'dist', file))
       const accepted = String(req.headers?.['accept-encoding'] || '').split(',')
       const gzipAllowed = accepted.some(item => /^\s*gzip\s*(?:;\s*q\s*=\s*(?!0(?:\.0*)?\s*$)[\d.]+)?\s*$/i.test(item))
       const body = gzipAllowed ? await compress(source) : source
@@ -404,7 +404,9 @@ export function registerModuleRoutes({
     } catch {
       send(res, 503, { ok: false, message: '本地组件包暂不可用。' })
     }
-  })
+  }
+  route('/modules/affect.js', clientAsset('openaffectui.js'))
+  route('/modules/persona-merge.js', clientAsset('persona-merge.js'))
   route('/modules/panel', async (req, res) => {
     const src = mods.panelSource(String(query(req).id || ''))
     if (src === null) return send(res, 404, '')

@@ -4,23 +4,24 @@ import { watchChanges } from '../src/core/support/changes.ts'
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { statSync } from 'node:fs'
 import { changedInputs, reloadLines } from '../src/core/support/log/dev-reload.ts'
-import { ROOT, AFFECT_ENTRY, AFFECT_FILE, baseOptions, wrap, wrapAffect } from './client-options.mjs'
+import { ROOT, AFFECT_ENTRY, AFFECT_FILE, MERGE_ENTRY, MERGE_FILE, baseOptions, wrap, wrapAffect, wrapMerge } from './client-options.mjs'
 
 function panelOptions(outFile) {
   return {
     ...baseOptions,
-    entryPoints: [...baseOptions.entryPoints, AFFECT_ENTRY],
+    entryPoints: [...baseOptions.entryPoints, AFFECT_ENTRY, MERGE_ENTRY],
     outdir: dirname(outFile),
   }
 }
 
 async function writeClient(outFile, { outputFiles }) {
   const files = new Map(outputFiles.map((file) => [basename(file.path), file.text]))
-  if (!files.has('index.js') || !files.has('catalog.js')) throw Error('前端构建产物不完整')
+  if (!files.has('index.js') || !files.has('catalog.js') || !files.has(MERGE_FILE)) throw Error('前端构建产物不完整')
   const dir = dirname(outFile)
   await mkdir(dir, { recursive: true })
   for (const [file, source] of [
     [join(dir, AFFECT_FILE), wrapAffect(files.get('catalog.js'))],
+    [join(dir, MERGE_FILE), wrapMerge(files.get(MERGE_FILE))],
     [outFile, wrap(files.get('index.js'))],
   ]) {
     const temporary = `${file}.${process.pid}.tmp`

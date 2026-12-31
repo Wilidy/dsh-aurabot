@@ -244,3 +244,8 @@
   from { opacity: 0; transform: translate(-14px, 4px); filter: blur(3px); }
   to { opacity: 1; transform: none; filter: none; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .ab-root .ui-cf__caption-in { animation: none; }
+  .ab-root .ui-cf__tick::before, .ab-root .ui-cf__nav { transition: none; }
+}

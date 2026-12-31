@@ -21,7 +21,7 @@ const offlineRoutes = new Set([
   '/state', '/save', '/usage', '/panel/bootstrap', '/panel/config', '/panel/state',
   '/panel/pulse', '/panel/machine', '/panel/browser', '/panel/secret', '/panel/bots',
   '/panel/connections', '/panel/adapters', '/panel/console-addresses', '/panel/lan-console',
-  '/modules', '/modules/builtins', '/modules/affect.js', '/logs', '/logs/files', '/logs/tail',
+  '/modules', '/modules/builtins', '/modules/affect.js', '/modules/persona-merge.js', '/logs', '/logs/files', '/logs/tail',
 ])
 const disabled = () => ({ ok: false, code: 'DISABLED', message: '机器人总开关已关闭，请先在概览中开启' })
 

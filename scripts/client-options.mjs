@@ -6,6 +6,19 @@ const PANEL_ID = 'dsh-aurabot-qq'
 export const AFFECT_FILE = 'openaffectui.js'
 export const AFFECT_ENTRY = join(ROOT, 'client', 'openaffectui', 'catalog.ts')
 
+export const MERGE_ENTRY = join(ROOT, 'client', 'tabs', 'system', 'persona-merge.ts')
+export const MERGE_FILE = 'persona-merge.js'
+
+export function wrapMerge(code) {
+  return `export const { openMerge } = (() => {
+  var module = { exports: {} }
+  var exports = module.exports
+${code}
+  return module.exports
+})()
+`
+}
+
 export function wrapAffect(code) {
   return `export default function createAffect(React) {
   const require = (id) => {

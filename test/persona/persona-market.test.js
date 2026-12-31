@@ -1,13 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtempSync } from 'node:fs'
+import fs, { mkdtempSync, readdirSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { cleanupDir } from '../helpers/cleanup.js'
 import { registerPersonaRoutes } from '../../packages/app/panel/agent/personas.ts'
 import { createCommunity } from '../../src/core/module/market/community.ts'
-import { currentPersonaText, readPersona, savePersona } from '../../src/persona/personas.ts'
+import { personaDir, currentPersonaText, readPersona, savePersona } from '../../src/persona/personas.ts'
 
 test('从市场预览、下载新卡，立即列出并切换，同时保留本机编辑', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'aura-persona-market-'))
@@ -63,6 +64,7 @@ test('从市场预览、下载新卡，立即列出并切换，同时保留本�
       route: (path, fn) => routes.set(path, fn),
       query: (req) => req,
       readBody: (req) => req,
+      readRaw: (req) => Buffer.from(JSON.stringify(req)),
     },
     community,
     bridge: {
@@ -130,6 +132,46 @@ test('从市场预览、下载新卡，立即列出并切换，同时保留本�
   for (const localId of ['../other', 'CON', 'nul', '']) {
     assert.equal((await call('/persona/market/install', { ...card, localId })).ok, false)
   }
+  const resolve = (revision, action, raw) =>
+    call('/persona/market/resolve', { id, sha256: card.sha256, revision, action, raw })
+  for (const wrong of ['../seabreeze', 'SeaBreeze', 'dafeiyu', 'NUL', '', null]) {
+    assert.equal((await call('/persona/market/compare', { ...card, id: wrong })).ok, false)
+  }
+  assert.equal((await resolve('anything', 'overwrite')).ok, false, '必须先读取校验过的市场版本')
+  file = raw + '被替换'
+  await assert.rejects(call('/persona/market/compare', card))
+  file = raw
+  const compared = await call('/persona/market/compare', card)
+  assert.equal(compared.local, readPersona(id).raw)
+  assert.equal(compared.market, raw)
+  assert.equal(compared.tracked, true)
+  const before = requests.length
+  for (const bad of [null, 6, '', '---\nname: 海风\n---\n\n', '\0', '\ud800', 'x'.repeat(1024 * 1024 + 1)]) {
+    assert.equal((await resolve(compared.revision, 'save', bad)).ok, false)
+  }
+  assert.equal((await resolve(compared.revision, 'publish', raw)).ok, false)
+  const draft = '\ufeff---\r\nname: 新海风\r\ncustom: 留下我\r\n---\r\n\r\n本机手改 🐳\r\n'
+  const saved = await resolve(compared.revision, 'save', draft)
+  assert.ok(saved.ok)
+  assert.equal(readPersona(id).raw, draft)
+  assert.equal(saved.status.modified, true)
+  assert.equal((await resolve(compared.revision, 'overwrite')).code, 'STALE')
+  assert.equal(readPersona(id).raw, draft)
+  const folder = join(personaDir(), id)
+  const supplement = join(folder, 'supplement.md')
+  writeFileSync(supplement, '群外补全')
+  const overwritten = await resolve(saved.revision, 'overwrite', '伪造的市场文本不会写入')
+  assert.ok(overwritten.synced)
+  assert.equal(readPersona(id).raw, raw)
+  assert.equal(readFileSync(supplement, 'utf8'), '群外补全')
+  assert.equal(overwritten.status.installedSha256, card.sha256)
+  assert.equal(requests.length, before, '本地编辑和覆盖不会向市场提交任何内容')
+  const reverted = await resolve(overwritten.revision, 'save', draft)
+  assert.equal(reverted.status.modified, true)
+  const aligned = await resolve(reverted.revision, 'save', raw)
+  assert.ok(aligned.synced)
+  assert.equal(aligned.status.update, false)
+  savePersona(id, { name: '海风', body: '本机修改' })
   const copy = { ...card, localId: 'seabreeze-copy' }
   const parallel = await Promise.all([
     call('/persona/market/install', copy),
@@ -137,10 +179,37 @@ test('从市场预览、下载新卡，立即列出并切换，同时保留本�
   ])
   assert.equal(parallel.filter((result) => result.ok).length, 1)
   assert.equal(readPersona(copy.localId).raw, raw)
-  assert.equal(currentPersonaText(id), '本机修改')
+  assert.equal(currentPersonaText(id), '本机修改\n\n## 人格补全\n群外补全')
   assert.equal((await call('/persona/market/preview', plain)).raw, plainText)
   assert.equal((await call('/persona/market/install', plain)).ok, true)
   assert.equal(readPersona(plain.id).name, '海岸')
   assert.equal(readPersona(plain.id).body, plainText)
+  const plainDiff = await call('/persona/market/compare', plain)
+  assert.equal(plainDiff.market, plainDiff.local, '市场自动补上的名称不得显示为差异')
+  // If metadata cannot be replaced, the old local file must survive intact.
+  const metadata = join(folder, '.aurabot-source.json')
+  rmSync(metadata)
+  mkdirSync(metadata)
+  const untracked = await call('/persona/market/compare', card)
+  assert.equal(untracked.tracked, false)
+  await assert.rejects(resolve(untracked.revision, 'overwrite'))
+  assert.equal(readPersona(id).raw, untracked.local)
+  const backups = () => readdirSync(folder).filter(file => file.endsWith('.previous'))
+  assert.deepEqual(backups(), [])
+  // A file lock can also block the rollback. Never discard the only copy of the user's draft.
+  const rename = fs.renameSync
+  const lock = t.mock.method(fs, 'renameSync', (from, to) => {
+    if (from.endsWith('.previous')) throw Error('locked')
+    return rename(from, to)
+  })
+  syncBuiltinESMExports()
+  try {
+    await assert.rejects(resolve(untracked.revision, 'overwrite'), /备份保留/)
+    assert.equal(backups().length, 1)
+    assert.equal(readFileSync(join(folder, backups()[0]), 'utf8'), untracked.local)
+  } finally {
+    lock.mock.restore()
+    syncBuiltinESMExports()
+  }
   assert.match(currentPersonaText(plain.id), /现在是 （见本轮【当前本机时间】中的星期）。/)
 })

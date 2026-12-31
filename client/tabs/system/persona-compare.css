@@ -1,0 +1,154 @@
+.ab-root .ab-persona-compare {
+  --pc-red: color-mix(in srgb, #f04455 68%, var(--ink));
+  --pc-green: color-mix(in srgb, #059760 68%, var(--ink));
+  --pc-font: ui-monospace, 'Cascadia Code', Menlo, Consolas, 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans CJK SC', monospace;
+  --pc-gap: 32px;
+}
+.ab-persona-compare .ui-dlg__card { overflow: hidden }
+.ab-persona-compare .ui-dlg__body {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px 16px;
+  overflow: hidden;
+}
+.ab-persona-compare .ui-dlg__foot { padding: 10px 10px 6px }
+.ab-persona-compare .pc-title, .ab-persona-compare .pc-labels > div,
+.ab-persona-compare .pc-error, .ab-persona-compare .pc-jumps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ab-persona-compare .pc-title { flex-wrap: wrap; font-weight: 600 }
+.ab-persona-compare .pc-title code {
+  font: 13px/1.5 var(--pc-font);
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+.ab-persona-compare .pc-note {
+  margin-right: auto;
+  color: var(--sub);
+  padding-inline: 6px;
+  font-size: 13px;
+}
+.ab-persona-compare .pc-pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: min(66dvh, 720px);
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--rim);
+  border-radius: 10px;
+}
+.ab-persona-compare .pc-labels {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  column-gap: var(--pc-gap);
+  border-bottom: 1px solid var(--rim);
+  background: color-mix(in srgb, var(--ink) 4%, var(--surface));
+}
+.ab-persona-compare .pc-labels > div {
+  min-width: 0;
+  padding: 6px 12px;
+  font-weight: 600;
+  min-height: 40px;
+}
+.ab-persona-compare .pc-labels small { font-size: 12px; color: var(--sub); font-weight: 400 }
+.ab-persona-compare .pc-labels b { font: 600 13px/1 var(--pc-font) }
+.ab-persona-compare .pc-remove { color: var(--pc-red) }
+.ab-persona-compare .pc-add { color: var(--pc-green) }
+.ab-persona-compare .pc-jumps { margin-left: auto; gap: 2px }
+.ab-persona-compare .pc-jumps button,
+.ab-persona-compare .cm-merge-revert button {
+  color: var(--sub);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  border-radius: 5px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+}
+.ab-persona-compare .pc-jumps button:disabled { opacity: .45; cursor: default }
+.ab-persona-compare .pc-jumps button:hover:enabled,
+.ab-persona-compare .cm-merge-revert button:hover {
+  background: var(--acc-wash);
+  color: var(--ink);
+}
+.ab-persona-compare .pc-editor { flex: 1; min-height: 0 }
+.ab-persona-compare .cm-mergeView {
+  height: 100%;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-behavior: auto;
+  color: var(--ink);
+}
+.ab-persona-compare .cm-mergeViewEditors { min-height: 100% }
+.ab-persona-compare .cm-merge-revert {
+  width: var(--pc-gap);
+  background: color-mix(in srgb, var(--ink) 3%, var(--surface));
+  border-inline: 1px solid var(--rim);
+}
+.ab-persona-compare .cm-merge-revert button {
+  width: calc(100% - 4px);
+  margin: 10px 2px 0;
+  height: 24px;
+  font: 16px/1 var(--pc-font);
+  color: var(--ink);
+}
+.ab-persona-compare .cm-editor {
+  min-height: 100%;
+  background: transparent;
+  color: var(--ink);
+  letter-spacing: normal;
+}
+.ab-persona-compare .cm-editor.cm-focused { outline: none }
+.ab-persona-compare .cm-editor .cm-scroller { font: 14px/24px var(--pc-font) }
+.ab-persona-compare .cm-editor .cm-content { caret-color: var(--ink); padding-block: 10px }
+.ab-persona-compare .cm-editor .cm-line { padding: 0 10px; word-break: normal }
+.ab-persona-compare .cm-editor .cm-gutters {
+  background: transparent;
+  color: var(--sub);
+  border-right: 1px solid var(--rim);
+}
+.ab-persona-compare .cm-editor .cm-lineNumbers .cm-gutterElement { padding-inline: 8px; min-width: 34px }
+.ab-persona-compare .cm-editor.cm-merge-a { --pc-mark: #ef4356; --pc-bar: var(--pc-red) }
+.ab-persona-compare .cm-editor.cm-merge-b { --pc-mark: #1cb474; --pc-bar: var(--pc-green) }
+.ab-persona-compare .cm-editor .cm-changedLine { background: color-mix(in srgb, var(--pc-mark) 13%, transparent) }
+.ab-persona-compare .cm-editor:is(.cm-merge-a,.cm-merge-b) .cm-changedText {
+  background: color-mix(in srgb, var(--pc-mark) 24%, transparent);
+  border-radius: 2px;
+}
+.ab-persona-compare .cm-editor:is(.cm-merge-a,.cm-merge-b) .cm-changedLineGutter { background: var(--pc-bar) }
+.ab-persona-compare .pc-loading {
+  position: absolute;
+  inset: 44px 0 0;
+  display: grid;
+  place-items: center;
+  color: var(--sub);
+}
+.ab-persona-compare .pc-error {
+  flex: none;
+  padding: 8px 12px;
+  justify-content: space-between;
+  background: color-mix(in srgb, var(--pc-red) 8%, var(--surface));
+}
+.ab-persona-compare .pc-error span { flex: 1; min-width: 0 }
+@container ui-dlg (max-width: 640px) {
+  .ab-persona-compare .ui-dlg__panel { --pc-gap: 26px }
+  .ab-persona-compare .ui-dlg__body { padding: 8px }
+  .ab-persona-compare .pc-labels > div { padding: 6px; gap: 5px; font-size: 13px }
+  .ab-persona-compare .pc-labels small { font-size: 11px }
+  .ab-persona-compare .cm-editor .cm-gutters { display: none }
+  .ab-persona-compare .cm-editor .cm-line { padding-inline: 6px }
+  .ab-persona-compare .cm-editor .cm-scroller { font-size: 13px }
+  .ab-persona-compare .pc-note { padding: 0; font-size: 12px }
+}
+@container ui-dlg (max-width: 355px) {
+  .ab-persona-compare .pc-labels > div:last-child small { display: none }
+  .ab-persona-compare .pc-note { flex-basis: 100% }
+  .ab-persona-compare .pc-jumps button { width: 19px }
+}

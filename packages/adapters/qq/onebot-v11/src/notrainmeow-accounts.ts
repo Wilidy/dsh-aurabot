@@ -1,3 +1,5 @@
+import { AdapterSetupError } from '../../../../../src/core/bot/adapter/setup-error.ts'
+import { qqNotRunning, qqNotLoggedIn, qqNotConnected, qqWrongAccount } from './login-hints.ts'
 import { randomBytes } from 'node:crypto'
 import { type GithubMirrorOptions } from '../../../../../src/core/config/github-mirrors.ts'
 import {
@@ -20,7 +22,7 @@ import {
   detectLoggedInQqUinsByPid,
 } from './notrainmeow-processes.ts'
 import { downloadAndInstallNotRainMeow } from './notrainmeow-install.ts'
-import { findFreeLocalPort, ensureNotRainMeowDaemon, daemonApi } from './notrainmeow-daemon.ts'
+import { daemonSingleton, findFreeLocalPort, ensureNotRainMeowDaemon, daemonApi } from './notrainmeow-daemon.ts'
 
 export function normalizeProcessInfo(raw: unknown): NotRainMeowProcessInfo | null {
   if (!raw || typeof raw !== 'object') return null
@@ -47,6 +49,27 @@ export function normalizeProcessInfo(raw: unknown): NotRainMeowProcessInfo | nul
   }
 }
 
+export function processRows(data: { list?: unknown[]; ok?: boolean; success?: boolean }) {
+  if (!Array.isArray(data?.list) || data.ok === false || data.success === false)
+    throw Error('无法读取本机 QQ 进程列表')
+  const rows = data.list.map(normalizeProcessInfo)
+    .filter((item): item is NotRainMeowProcessInfo => Boolean(item))
+  if (data.list.length && !rows.length) throw Error('未能识别本机 QQ 进程信息')
+  return rows
+}
+
+// On a dropped connection read the existing daemon only. A failed probe cannot
+// establish that QQ is absent and must not hide the actual gateway failure.
+export async function probeLocalQQ(signal: AbortSignal) {
+  const daemon = daemonSingleton
+  if (!daemon) return
+  const data = await daemonApi<{ list?: unknown[] }>(daemon, '/api/processes', {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(2000)]),
+  })
+  if (daemon !== daemonSingleton) return
+  return processRows(data).length ? '' : qqNotRunning
+}
+
 export async function listNotRainMeowProcesses(opts?: {
   baseDir?: string
   signal?: AbortSignal
@@ -59,9 +82,7 @@ export async function listNotRainMeowProcesses(opts?: {
     method: 'GET',
     signal: opts?.signal,
   })
-  const rows = (Array.isArray(data.list) ? data.list : [])
-    .map(normalizeProcessInfo)
-    .filter((item): item is NotRainMeowProcessInfo => Boolean(item))
+  const rows = processRows(data)
   if (rows.some((item) => !item.uin)) {
     const detected = detectLoggedInQqUinsByPid(
       rows.map((item) => item.pid),
@@ -352,7 +373,7 @@ export async function ensureNotRainMeowAccountReady(opts: {
     forceRefreshUin: true,
   })
   if (!processes.length) {
-    throw new Error('未检测到运行中的 QQ 进程，请先启动并登录本机 QQ 客户端')
+    throw new AdapterSetupError(qqNotRunning)
   }
 
   const expectedSelfId = String(opts.selfId || '').trim()
@@ -363,9 +384,7 @@ export async function ensureNotRainMeowAccountReady(opts: {
       (processes.length === 1 ? processes[0] : undefined)
 
   if (expectedSelfId && !target) {
-    throw new Error(
-      `未检测到已登录 QQ ${expectedSelfId} 的本机进程，请先在 QQ 客户端登录该账号后再启动适配器`,
-    )
+    throw new AdapterSetupError(qqNotLoggedIn)
   }
 
   if (target && (!target.injected || !target.connected)) {
@@ -394,15 +413,16 @@ export async function ensureNotRainMeowAccountReady(opts: {
         log: opts.log,
         forceRefreshUin: true,
       })
+      if (!refreshed.length) throw new AdapterSetupError(qqNotRunning)
       const match = refreshed.find((item) => item.pid === target?.pid)
       if (match) target = match
     }
   }
 
   if (!target?.connected || !target.uin || !/^\d+$/.test(target.uin))
-    throw new Error('内置协议端尚未连接已登录的 QQ，请确认客户端已登录后重试')
+    throw new AdapterSetupError(qqNotConnected)
   if (expectedSelfId && target.uin !== expectedSelfId)
-    throw new Error('内置协议端返回的 QQ 账号与配置不一致，请检查登录账号')
+    throw new AdapterSetupError(qqWrongAccount)
   const uin = target.uin
   const ws = await provisionNotRainMeowOneBotWs(daemon, uin, {
     baseDir: opts.baseDir,

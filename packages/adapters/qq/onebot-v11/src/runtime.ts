@@ -1,3 +1,4 @@
+import { adapterSetupHint } from '../../../../../src/core/bot/adapter/setup-error.ts'
 import { emitAdapterMessage } from '../../../../../src/core/message/satori/event.ts'
 import type { PluginContext } from '../../../../../src/types/plugin/ctx.ts'
 import { gatewayAddress } from './endpoint.ts'
@@ -70,6 +71,7 @@ export function createOneBotSchema(opts?: { wsDefault?: string; selfIdHint?: str
 export interface OneBotApplyOptions {
   adapterName: string
   mode: 'external' | 'notrainmeow'
+  probeOffline?: (signal: AbortSignal) => Promise<string | undefined>
   onAcquire?: (ctx: PluginContext) => void
   onRelease?: (ctx: PluginContext) => void
   prepare?: (
@@ -86,6 +88,7 @@ export function applyOneBotAdapter(
 ) {
   let connection: ReturnType<typeof createOneBotConnection> | undefined
   let daemonUrl = ''
+  let loginHint = ''
   let released = false
   const release = () => {
     if (released) return
@@ -121,6 +124,7 @@ export function applyOneBotAdapter(
     () => ({
       mode: options.mode,
       webuiUrl: daemonUrl,
+      loginHint,
     }),
   )
   if (options.mode === 'external' && !normalizedConfig.wsUrl) {
@@ -147,9 +151,14 @@ export function applyOneBotAdapter(
     name: options.adapterName,
     async connect(_, runtime) {
       let sn = 0
+      let generation = 0
+      loginHint = ''
       if (options.prepare) {
         runtime.statusChanged?.('正在启动内置协议端并检查本机 QQ 登录状态')
-        const prepared = await options.prepare(ctx, normalizedConfig, runtime.signal)
+        const prepared = await options.prepare(ctx, normalizedConfig, runtime.signal).catch(error => {
+          loginHint = adapterSetupHint(error)
+          throw error
+        })
         daemonUrl = prepared.daemonUrl || ''
         activeConfig = {
           ...normalizedConfig,
@@ -177,14 +186,27 @@ export function applyOneBotAdapter(
         enabled: () => true,
         log: ctx.logger,
         onOnline(bot) {
+          generation++
+          loginHint = ''
           runtime.statusChanged?.()
           ready.resolve(bot)
         },
         onOffline: (_, reason) => runtime.statusChanged?.(reason),
         onReady: async () => ctx.emit('onebot/ready', ctx.instanceId),
         onState(state, detail) {
-          if (state === 'disconnected') runtime.statusChanged?.(detail || 'QQ 网关连接中断，正在自动重试')
-          if (state === 'connected') runtime.statusChanged?.('已连接 QQ 网关，正在核对登录账号')
+          const attempt = ++generation
+          if (state === 'disconnected') {
+            const fallback = detail || 'QQ 网关连接中断，正在自动重试'
+            runtime.statusChanged?.(loginHint || fallback)
+            if (options.probeOffline && runtime.signal && !runtime.signal.aborted) {
+              void options.probeOffline(runtime.signal).catch(() => '').then(hint => {
+                if (attempt !== generation || runtime.signal?.aborted || conn.verified || loginHint === (hint || '')) return
+                loginHint = hint || ''
+                runtime.statusChanged?.(loginHint || fallback)
+              })
+            }
+          }
+          if (state === 'connected') runtime.statusChanged?.(loginHint || '已连接 QQ 网关，正在核对登录账号')
           warmup.state(state, detail)
           ctx.emit('onebot/connection', ctx.instanceId, state, detail)
           if (state === 'stopped')

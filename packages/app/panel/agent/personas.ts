@@ -1,3 +1,5 @@
+import { DEFAULTS } from '../../../../src/core/config/shape/defaults.ts'
+import { restoreBundledPersona } from '../../../../src/persona/persona-files.ts'
 import { personaGalleryDir } from '../../../modules/gallery/index.ts'
 import { readLocalFile } from '../local-file.ts'
 import {
@@ -15,7 +17,6 @@ import {
 import {
   readPersona,
   listPersonas,
-  parsePersona,
   savePersona,
   safeId,
   deletePersona,
@@ -26,11 +27,9 @@ import {
   isValidPersonaId,
   parseImportedPersonaMarkdown,
   normalizeReferenceImages,
-  personaHeader,
 } from '../../../../src/persona/frontmatter.ts'
 import { fileDigest } from '../../../../src/core/module/market/fingerprint.ts'
-import { existsSync, lstatSync, readFileSync, renameSync, linkSync, mkdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
-import { randomUUID } from 'node:crypto'
+import { cardStatus, conflict, registerPersonaComparison, storeCard } from './persona-market.ts'
 import { join } from 'node:path'
 
 export function registerPersonaRoutes({
@@ -115,100 +114,25 @@ export function registerPersonaRoutes({
       throw new Error('人设图已变化，请重新解析')
     return { ok: true, text, imageHash }
   })
-  function cardStatus(id: string, upstream: string) {
-    if (!isValidPersonaId(id)) return { installed: false, update: false }
-    const folder = join(personaDir(), id)
-    const file = join(folder, id + '.md')
-    if (!existsSync(folder)) return { installed: false, update: false }
-    try {
-      if (lstatSync(folder).isDirectory()) {
-        const source = JSON.parse(readFileSync(join(folder, '.aurabot-source.json'), 'utf8'))
-        const digest = fileDigest(file)
-        if (source.id === id && digest && source.localSha256 === digest && source.sha256)
-          return { installed: true, update: source.sha256 !== upstream, installedSha256: source.sha256 }
-      }
-    } catch {}
-    return { installed: true, update: false, modified: true }
-  }
+  registerPersonaComparison({ http, community, bridge, personaPost })
   route('/persona/market', async (req) => {
     const force = query(req).force === '1'
     const info =
       typeof community.listMarketPersonasInfo === 'function'
         ? await community.listMarketPersonasInfo(force)
         : { cards: await community.listMarketPersonas(force), generatedAt: '' }
-    listPersonas()
+    const root = personaDir()
     return {
       ok: true,
       current: getConfig().persona.current,
       generatedAt: info.generatedAt || '',
-      cards: info.cards.map((card) => ({ ...card, ...cardStatus(card.id, card.sha256) })),
+      cards: info.cards.map((card) => ({ ...card, ...cardStatus(card.id, card.sha256, root) })),
     }
   })
   route('/persona/market/preview', async (req) => {
     const { id, sha256 } = query(req)
     return { ok: true, raw: (await community.personaFile(id, sha256)).raw }
   })
-  const conflict = { ok: false as const, message: '本机已有这个 ID 的人格，请换一个 ID' }
-  function storeCard(base: string, raw: string, displayName: string, allowCopy: boolean, market?: { sha256: string; from?: string }) {
-    const parsed = parsePersona('', raw)
-    if (!parsed.body) throw Error('人格正文为空')
-    let installed = raw
-    if (!parsed.name && displayName) {
-      const name = displayName.replace(/[\r\n]+/g, ' ')
-      const text = raw.replace(/^\uFEFF/, '')
-      const header = personaHeader(text)
-      installed = header
-        ? '---\n' + header[1] + '\nname: ' + name + '\n---\n' + text.slice(header[0].length)
-        : '---\nname: ' + name + '\n---\n\n' + text
-    }
-    const root = personaDir()
-    let localId = base
-    let folder = join(root, localId)
-    const updating = !!market?.from
-    if (market) {
-      const state = cardStatus(base, market.sha256)
-      if (state.modified) return { ok: false as const, message: '本地人格已修改或同名，未覆盖。可另存为副本。' }
-      if (updating && state.installedSha256 !== market.from) return conflict
-      if (state.installed && !updating) return conflict
-    }
-    if (!updating) for (let number = 2; ; number++) {
-      try {
-        mkdirSync(folder)
-        break
-      } catch (error) {
-        if (error.code !== 'EEXIST') throw error
-        if (!allowCopy) return conflict
-        const suffix = '-' + number
-        localId = base.slice(0, 40 - suffix.length) + suffix
-        folder = join(root, localId)
-      }
-    }
-    const tmp = join(root, '.' + randomUUID() + '.tmp')
-    try {
-      writeFileSync(tmp, installed, { flag: 'wx' })
-      const file = join(folder, localId + '.md')
-      if (updating) renameSync(tmp, file)
-      else linkSync(tmp, file)
-      if (market) {
-        const metadata = join(folder, '.aurabot-source.json')
-        const source = { id: base, sha256: market.sha256, localSha256: fileDigest(file) }
-        writeFileSync(tmp + '.json', JSON.stringify(source), { flag: 'wx' })
-        renameSync(tmp + '.json', metadata)
-      }
-    } catch (error) {
-      try {
-        rmdirSync(folder)
-      } catch (cleanupError) {
-        if (cleanupError.code !== 'ENOTEMPTY') throw cleanupError
-      }
-      throw error
-    } finally {
-      rmSync(tmp, { force: true })
-      rmSync(tmp + '.json', { force: true })
-    }
-    return { ok: true as const, localId, parsed }
-  }
-
   route('/persona/import', async (req, res) => {
     if (!personaPost(req, res)) return
     const { filename, raw } = await readLocalFile(req, readRaw, /\.(?:md|markdown)$/i)
@@ -341,24 +265,52 @@ export function registerPersonaRoutes({
   })
   route('/persona/delete', async (req, res) => {
     if (!personaPost(req, res)) return
-    const { id } = await readBody(req)
-    if (typeof id !== 'string' || !id || safeId(id) !== id || !readPersona(id))
+    const { id, confirmDefault, expectDefault } = await readBody(req)
+    const cards = listPersonas()
+    if (typeof id !== 'string' || !id || safeId(id) !== id || !cards.some(p => p.id === id))
       return { ok: false, message: '没有这个人格' }
-    const others = listPersonas().filter(p => p.id !== id)
-    if (!others.length) return { ok: false, message: '至少保留一个人格' }
     const cfg = getConfig()
+    const active = id === safeId(cfg.persona.current)
+    const fallback = DEFAULTS.persona.current
+    const reset = active && id === fallback
+    if (!active && (expectDefault || confirmDefault !== undefined))
+      return { ok: false, message: '默认人格已变化，请刷新后重试' }
+    if (!active && cards.length < 2)
+      return { ok: false, message: '至少保留一个人格' }
     const settings = cfg.ext?.persona
     const references = (value: unknown) => typeof value === 'string' && value.trim() === id
-    if (Object.values(cfg.adapterChat ?? {}).some((row: { personaId?: string }) => references(row?.personaId)))
+    if (!reset && Object.values(cfg.adapterChat ?? {}).some((row: { personaId?: string }) => references(row?.personaId)))
       return { ok: false, message: '这张卡仍被适配器使用，请先在对应机器人的对话设置中更换人格卡' }
-    if (references(settings?.personaId) || (Array.isArray(settings?.instances) &&
-        settings.instances.some(row => references(row?.config?.personaId))))
+    if (!reset && (references(settings?.personaId) || (Array.isArray(settings?.instances) &&
+        settings.instances.some(row => references(row?.config?.personaId)))))
       return { ok: false, message: '这张卡仍被人格插件使用，请先在对应分组更换人格卡' }
-    if (usesPersona(id)) return { ok: false, message: '运行中的分组策略正在使用这张卡，请先更换人格卡' }
-    if (id === safeId(cfg.persona.current)) return { ok: false, message: '默认人格不能删除，请先切换默认人格' }
-
-    deletePersona(id)
-    return { ok: true, list: listPersonas(), current: getConfig().persona.current }
+    if (!reset && usesPersona(id)) return { ok: false, message: '运行中的分组策略正在使用这张卡，请先更换人格卡' }
+    if (active) {
+      if (hub.busy()) return { ok: false, message: '机器人正在回复或执行任务，请稍后再删除默认人格' }
+      const digest = fileDigest(join(personaDir(), id, id + '.md'))
+      if (!digest) return { ok: false, message: '无法核对人格文件，请刷新后重试' }
+      if (confirmDefault === undefined) {
+        const next = readPersona(fallback)
+        return { ok: false, code: 'CONFIRM_DEFAULT_DELETE', digest, reset,
+          message: reset
+            ? '这是框架默认人格。删除后将恢复内置原版，本地修改、人设图和人格补全将被重置。记忆和会话记录保留。'
+            : '这是当前默认人格。删除后将' + (next ? '切回「' + (next.name || fallback) + '」' : '恢复并使用框架默认人格') + '，记忆和会话记录保留。' }
+      }
+      if (confirmDefault !== digest) return { ok: false, message: '人格内容已变化，请重新核对后再删除' }
+      if (reset || !readPersona(fallback)) restoreBundledPersona(fallback, reset)
+      if (!reset) {
+        if (!readPersona(fallback)) throw Error('无法恢复框架默认人格')
+        setConfig({ ...cfg, persona: { ...cfg.persona, current: fallback } })
+      }
+    }
+    if (!reset) {
+      try { deletePersona(id) } catch (error) {
+        if (active && readPersona(id)) setConfig(cfg)
+        throw error
+      }
+    }
+    bridge.refresh()
+    return { ok: true, list: listPersonas(), current: getConfig().persona.current, reset }
   })
   route('/persona/use', async (req) => {
     const b = await readBody(req)

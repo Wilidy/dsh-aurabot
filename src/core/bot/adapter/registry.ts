@@ -14,6 +14,7 @@ import type { Login } from '../../../types/adapter/protocol.ts'
 import type { AdapterBot } from '../../../types/adapter/protocol.ts'
 import type { ConnectedBot as BotLike } from '../../../types/adapter/protocol.ts'
 import { redact } from '../../support/log/redact.ts'
+import { adapterSetupHint } from './setup-error.ts'
 import { startAdapter } from './contract.ts'
 import type { BotRegistry } from '../instance/registry.ts'
 import { botKey, findBot } from '../instance/registry.ts'
@@ -232,7 +233,7 @@ export class AdapterRegistry {
             id: '',
             selfId: '',
             status: 'error',
-            reason: '连接失败，请查看适配器日志',
+            reason: redact(adapterSetupHint(error)).slice(0, 400) || '连接失败，请查看适配器日志',
           }
           this.failures.set(instance, failure)
           signal.addEventListener(

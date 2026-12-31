@@ -6,9 +6,10 @@ import test from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { ROOT } from '../../scripts/client-options.mjs'
 
-test('Harness 从 GitHub 源码构建控制台时可安装数字动效运行依赖', () => {
+test('Harness 从 GitHub 源码构建控制台时可安装数字动效和对比编辑器的依赖', () => {
   const { dependencies } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
   assert.ok(dependencies['@number-flow/react'])
+  for (const name of ['commands', 'merge', 'state', 'view']) assert.ok(dependencies['@codemirror/' + name])
 })
 
 test('源码版按实际前端依赖复用缓存，失败时保留可用产物', async (t) => {
@@ -22,6 +23,9 @@ test('源码版按实际前端依赖复用缓存，失败时保留可用产物',
   const output = () => readFileSync(join(dir, 'dist/client.js'), 'utf8')
   write('package.json', '{"version":"2.0.0-beta.34"}')
   write('client/index.ts', "import css from '../packages/theme.css'\nexport default css")
+  mkdirSync(join(dir, 'client/tabs/system'), { recursive: true })
+  write('client/tabs/system/persona-merge.ts', "export const openMerge = () => 'persona diff'")
+  const editor = () => readFileSync(join(dir, 'dist/persona-merge.js'), 'utf8')
   mkdirSync(join(dir, 'client/openaffectui'))
   write('client/openaffectui/catalog.ts', "export const local = 'local-ui'")
   const catalog = () => readFileSync(join(dir, 'dist/openaffectui.js'), 'utf8')
@@ -30,7 +34,12 @@ test('源码版按实际前端依赖复用缓存，失败时保留可用产物',
   const { buildClient } = await import(pathToFileURL(join(dir, 'scripts/source-runtime.mjs')))
   assert.equal(await buildClient(), true)
   assert.match(output(), /\.first/)
-  assert.doesNotMatch(output(), /local-ui/)
+  assert.doesNotMatch(output(), /local-ui|persona diff/)
+  assert.match(editor(), /persona diff/)
+  assert.equal(await buildClient(), false)
+  write('dist/persona-merge.js', 'broken')
+  assert.equal(await buildClient(), true)
+  assert.match(editor(), /persona diff/)
   assert.match(catalog(), /export default function createAffect[\s\S]+local-ui/)
   assert.equal(await buildClient(), false)
   write('dist/openaffectui.js', 'truncated')

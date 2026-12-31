@@ -1,3 +1,4 @@
+import { oneBotLoginHint } from '../../../packages/adapters/qq/onebot-v11/src/login-hints.ts'
 import { personaBindingRoute } from '../../core/console-view.ts'
 import { platformSearch } from '../../core/canvas.ts'
 import { adapterLabel } from '../../core/ui/adapter-label.ts'
@@ -228,14 +229,16 @@ export function Overview({
                     const selectedOwner =
                       owners.find((item) => item.key === pickedKey) || owners[0] || null
                     const canBind = row.isOnline && row.connection && needsOwner(row.connection, cfg)
+                    const loginHint = !row.isOnline && row.instanceId?.split('@')[0] === 'adapter-onebot'
+                      ? oneBotLoginHint(row.connection?.reason) : undefined
                     const canReconnect = !row.isDisabled && cfg.enabled !== false && row.instanceId &&
                       row.connection && row.connection.configured !== false &&
-                      (row.status === 'offline' || row.status === 'error')
+                      (row.status === 'offline' || row.status === 'error' || !!loginHint)
                     const showPurpose = purposeEnabled && row.platform !== 'sandbox' && (selectedOwner || !canBind)
                     const resetDisabledReason = row.isDisabled
                       ? '机器人已停用'
                       : !row.isOnline
-                        ? '机器人当前离线'
+                        ? loginHint || '机器人当前离线'
                         : ''
                     const pokeDisabledReason = resetDisabledReason || (!selectedOwner ? '正在核对机器人账号' : '')
                     const moodLevel = row.mood.value

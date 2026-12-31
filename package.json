@@ -1,6 +1,6 @@
 {
   "name": "dsh-aurabot-qq",
-  "version": "2.0.0-dive.6",
+  "version": "2.0.0-dive.7",
   "description": "基于 DeepSeek Harness 的跨平台 AI 伙伴框架，提供 TypeScript 插件、平台适配器与人格和记忆服务",
   "license": "MIT",
   "private": true,
@@ -94,6 +94,10 @@
     "typescript": "^7.1.2"
   },
   "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/merge": "^6.13.0",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
     "@deepseek-ai/schemastery": "^3.21.0",
     "@minatojs/driver-memory": "^4.0.0",
     "@minatojs/driver-sqlite": "^5.0.3",

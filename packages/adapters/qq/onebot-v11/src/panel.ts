@@ -84,7 +84,7 @@ export function registerOneBotPanel(
   endpoint: () => Endpoint,
   connection: () => Connection | undefined,
   warmup: Warmup,
-  managedState?: () => { mode: 'external' | 'notrainmeow'; webuiUrl: string },
+  managedState?: () => { mode: 'external' | 'notrainmeow'; webuiUrl: string; loginHint?: string },
 ) {
   const view = () => oneBotState(connection(), warmup, endpoint())
   const bot = () => connection()?.bot
@@ -97,7 +97,7 @@ export function registerOneBotPanel(
       ...(managed
         ? { connectionMode: managed.mode, notRainMeowWebuiUrl: managed.webuiUrl || undefined }
         : {}),
-      problem: oneBotProblem(current, endpoint(), managed?.mode),
+      problem: managed?.loginHint || oneBotProblem(current, endpoint(), managed?.mode),
     }
   })
   ctx.server.get('/diagnose', async () => {
@@ -145,13 +145,13 @@ export function registerOneBotPanel(
       'gateway',
       'OneBot 网关',
       current.state === 'connected' && current.verified,
-      current.verified ? '登录核验成功' : oneBotProblem(current, ep, managed?.mode),
+      current.verified ? '登录核验成功' : managed?.loginHint || oneBotProblem(current, ep, managed?.mode),
       '连不上时看上面几项，或者点「重新连接」',
     )
     return {
       ok: items.every((item) => item.ok),
       items,
-      problem: oneBotProblem(current, ep, managed?.mode),
+      problem: managed?.loginHint || oneBotProblem(current, ep, managed?.mode),
     }
   })
   ctx.server.get('/test', async () => {

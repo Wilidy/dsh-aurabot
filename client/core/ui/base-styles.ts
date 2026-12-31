@@ -7,6 +7,7 @@ import guide from './guide.css'
 import theme from './console-theme.css'
 import controls from './console-controls.css'
 import fieldActions from './field-actions.css'
+import personaCompare from '../../tabs/system/persona-compare.css'
 import scopes from '../../tabs/system/scopes.css'
 import dependencies from '../../tabs/system/dependencies.css'
 import pathPicker from '../../tabs/system/schema-path.css'
@@ -68,5 +69,6 @@ export const CSS = [
   dependencies,
   folds,
   scopes,
+  personaCompare,
   typographyCss('.ab-root'),
 ].join('\n')

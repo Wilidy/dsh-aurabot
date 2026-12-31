@@ -1,3 +1,4 @@
+import { qqNotRunning } from './login-hints.ts'
 import dns from 'node:dns'
 import { type GithubMirrorOptions } from '../../../../../src/core/config/github-mirrors.ts'
 import {
@@ -215,7 +216,7 @@ export function createNotRainMeowController(opts?: {
     state = {
       ...state,
       phase: 'ready',
-      stage: list.length ? `已检测到 ${list.length} 个 QQ 进程` : '未检测到 QQ 进程，请先启动 QQ',
+      stage: list.length ? `已检测到 ${list.length} 个 QQ 进程` : qqNotRunning,
       progress: 100,
       error: '',
       webuiUrl: liveWebui.url,
@@ -300,7 +301,7 @@ export function createNotRainMeowController(opts?: {
           phase: 'ready',
           stage: list.length
             ? `已检测到 ${list.length} 个 QQ 进程`
-            : '未检测到 QQ 进程，请先启动 QQ',
+            : qqNotRunning,
           progress: 100,
           error: '',
           webuiUrl: liveWebui.url,

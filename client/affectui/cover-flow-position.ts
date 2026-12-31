@@ -32,3 +32,25 @@ export function wheelCards(delta: number, deltaMode: number, pixelsPerCard: numb
   const steps = deltaMode === 2 ? Math.sign(delta) : delta / (deltaMode === 1 ? 3 : pixelsPerCard)
   return Math.max(-3, Math.min(3, steps))
 }
+
+// Discrete steps ease in as well as out. Carry forward an in-flight velocity only if it still
+// points at the new destination. The limited tangent keeps the curve monotone.
+export function cardStep(from: number, to: number, velocity: number) {
+  const distance = to - from
+  if (Math.abs(distance) < 0.0006) return null
+  const duration = Math.min(.58, .44 * Math.sqrt(Math.abs(distance)) + .14 * Math.max(0, 1 - Math.abs(distance)))
+  const slope = Math.min(2.5, Math.max(0, velocity * duration / distance))
+  return { from, distance, duration, slope, elapsed: 0 }
+}
+
+export function sampleCardStep(step: NonNullable<ReturnType<typeof cardStep>>, elapsed: number) {
+  const t = Math.min(1, Math.max(0, elapsed / step.duration))
+  const rest = 1 - t
+  const blend = t * t * (3 - 2 * t) + step.slope * t * rest * rest
+  const speed = rest * (6 * t + step.slope * (1 - 3 * t))
+  return {
+    pos: step.from + step.distance * blend,
+    vel: step.distance * speed / step.duration,
+    done: t === 1,
+  }
+}

@@ -22,10 +22,11 @@ export function Deck<T extends Item>({
   const [current, setCurrent] = useState(initial)
   const [target, setTarget] = useState(initial)
   // While spinning, edit/delete must operate on the card currently in front.
-  const selected = items.find(item => item.id === (loop ? current : target)) ?? items[0]
+  const fallback = items.find(item => item.id === initial) ?? items[0]
+  const selected = items.find(item => item.id === (loop ? current : target)) ?? fallback
   const actions = React.useMemo(() => selected && renderActions?.(selected), [renderActions, selected])
   if (!items.length) return null
-  const index = Math.max(0, items.findIndex(item => item.id === current))
+  const index = items.indexOf(items.find(item => item.id === current) ?? fallback)
   return (
     <section className="ab-deck" data-ui="deck" aria-label={label}>
       <CoverFlow

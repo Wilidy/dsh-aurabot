@@ -1,3 +1,4 @@
+import { oneBotLoginHint } from '../../../adapters/qq/onebot-v11/src/login-hints.ts'
 import { onlineOwnerTargets } from '../../../../src/core/bot/owner-targets.ts'
 import { isOwnerOf } from '../../../../src/core/config/owners.ts'
 import { reallySent } from '../../../../src/core/message/receipt.ts'
@@ -28,13 +29,15 @@ export function registerDiagnostics({ http, getConfig, connections, mods, hub, r
     if (getConfig().modules?.[id]?.enabled === false)
       return { ok: false, message: '该适配器已停用' }
     await mods.reload(instance)
-    const ready = () =>
-      connections().some((row) => row.instance === instance && READY.has(row.status))
-    for (let i = 0; i < 16 && !ready(); i++)
+    for (let i = 0; ; i++) {
+      const rows = connections().filter(row => row.instance === instance)
+      if (rows.some(row => READY.has(row.status))) return { ok: true, message: '连上了' }
+      const reason = rows.find(row => row.reason)?.reason
+      const hint = id === 'adapter-onebot' && oneBotLoginHint(reason)
+      if (hint) return { ok: false, message: hint }
+      if (i >= 16) return { ok: false, message: '没连上：' + (reason || '该机器人还在连接中') }
       await new Promise((resolve) => setTimeout(resolve, 500))
-    return ready()
-      ? { ok: true, message: '连上了' }
-      : { ok: false, message: '没连上：' + (connections().find((row) => row.instance === instance)?.reason || '该机器人还在连接中') }
+    }
   })
 
   route('/test-send', async (req) => {

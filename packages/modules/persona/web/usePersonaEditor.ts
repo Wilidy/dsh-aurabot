@@ -49,6 +49,7 @@ export function usePersonaEditor(st, toast, refreshConfig, personaId = '', go?) 
   const [edit, setEdit] = useState(null)
   const [dirty, setDirty] = useState(false)
   const [restore, setRestore] = useState(null)
+  const [resetCover, setResetCover] = useState(null)
   const [look, setLook] = useState({})
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState('')
@@ -429,27 +430,47 @@ export function usePersonaEditor(st, toast, refreshConfig, personaId = '', go?) 
   }
 
   const deleteCard = async (id: string) => {
-    if (!id || current === id || saving || switching) return
-    if (!(await confirmAction('确认删除人格「' + id + '」？记忆和会话记录都会保留。', {
-      title: '删除人格', accept: '删除人格', destructive: true,
+    if (!id || saving || switching) return
+    const card = list.find(item => item.id === id)
+    const label = card?.name && card.name !== id ? card.name + '（' + id + '）' : id
+    if (!(await confirmAction('确认删除人格「' + label + '」？' +
+      (dirty ? '未保存的编辑也会丢失。' : '') + '记忆和会话记录都会保留。', {
+      title: '删除人格', accept: id === current ? '继续' : '删除人格', destructive: true,
     }))) return
-    const r = await post('/persona/delete', { id })
-    if (!r.ok) return toast(r.message, 'err')
-    try { localStorage.removeItem(personaDraftKey(id)) } catch {}
-    setList(r.list)
-    setCurrent(r.current)
-    setSel(r.current)
-    setEditing(false)
-    setEdit(null)
-    setDirty(false)
-    await refreshConfig?.()
-    if (personaId && go) await go('character')
+    setSwitching(true)
+    try {
+      let r = await post('/persona/delete', { id, ...(id === current && { expectDefault: true }) })
+      if (r.code === 'CONFIRM_DEFAULT_DELETE') {
+        if (!await confirmAction(r.message, { title: '确认删除默认人格',
+          accept: r.reset ? '删除并恢复原版' : '删除并切换', destructive: true })) return
+        r = await post('/persona/delete', { id, confirmDefault: r.digest })
+      }
+      if (!r.ok) return toast(r.message, 'err')
+      loadSeq.current++
+      revision.current++
+      try { localStorage.removeItem(personaDraftKey(id)) } catch {}
+      if (r.reset) setResetCover({ id, version: Date.now() })
+      setList(r.list)
+      setCurrent(r.current)
+      setSel(r.current)
+      setEditing(false)
+      setEdit(null)
+      setRestore(null)
+      setDirty(false)
+      await refreshConfig?.()
+      if (personaId && go) await go('character')
+      toast(r.reset ? '已恢复框架默认人格' : id === current ? '已删除并切回框架默认人格' : '已删除人格', 'ok')
+    } catch (error) {
+      toast(error.message || '删除失败，请刷新后重试', 'err')
+    } finally {
+      setSwitching(false)
+    }
   }
 
   return {
     list, sel, current, editing, shelfError, refresh, importError, createCard, importInputRef,
     handleImportMarkdown, openCard, switching, chooseDefault, loaded, saving, showDeck, edit,
     idConflict, trimmedEditId, idInvalid, restore, restoreDraft, discardDraft, patch, look, setLook,
-    body, deleteCard, loadError, retryLoad,
+    body, deleteCard, resetCover, loadError, retryLoad,
   }
 }
