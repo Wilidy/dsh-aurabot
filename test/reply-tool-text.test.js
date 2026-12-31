@@ -50,3 +50,26 @@ test('模型漏出的 output/results 信封结束标签不单独发成气泡', (
   assert.deepEqual(texts(parseReply('嗯 早上球场估计空着 下午人齐了再去 </output> </results>')), ['嗯 早上球场估计空着 下午人齐了再去'])
   assert.deepEqual(texts(parseReply('你好|||</output>|||</results>')), ['你好'])
 })
+
+
+test('工具标签名后面用冒号直接粘调用编号时也整段剥掉，不把残渣发出去', () => {
+  const tail = '</arg_value:a1b2c3d4> </tool_call:a1b2c3d4> </tool_calls:a1b2c3d4>'
+  assert.equal(stripToolText('下午好呀 哼~' + tail).trim(), '下午好呀 哼~')
+  assert.deepEqual(texts(parseReply('下午好呀 哼~' + tail)), ['下午好呀 哼~'])
+  assert.equal(stripToolText('开头</arg_value:abc123>中间</tool_call:abc123>结尾').trim(), '开头中间结尾')
+})
+
+test('冒号编号的成对工具调用连同里面的参数一起去掉', () => {
+  const paired = '<tool_calls:a1b2c3d4><tool_call:a1b2c3d4><arg_value:a1b2c3d4>正文参数</arg_value:a1b2c3d4></tool_call:a1b2c3d4></tool_calls:a1b2c3d4>'
+  assert.equal(stripToolText(paired).trim(), '')
+  assert.deepEqual(texts(parseReply(paired)), [])
+  const mixed = stripToolText('前面的话 ' + paired + ' 后面的话')
+  assert.match(mixed, /前面的话/)
+  assert.match(mixed, /后面的话/)
+  assert.doesNotMatch(mixed, /arg_value|tool_call|正文参数/)
+})
+
+test('正常文字里的冒号写法不被当成冒号编号的工具标签', () => {
+  for (const s of ['时间是 <12:30> 左右', '正常 <face:微笑> 表情', '<voice>你好</voice>', '<sticker:开心>', '<at:12345> 你好', '<reply:99> 嗯', '<3 和你', '<prompt: 这是啥'])
+    assert.equal(stripToolText(s), s)
+})

@@ -405,7 +405,9 @@ const FULLWIDTH = (s) => String(s || '').replace(/[！-～]/g, (c) => String.fro
 // 「解释格式/示例」的上下文：这类回答里的代码块/示例不该被工具删除掏空。
 const EXPLAIN_CONTEXT = /(?:例如|比如|示例|例子|举例|解释|说明|格式|写法|怎么写|怎样写|如何写|这样写|这么写|写成|教我|模板|代码如下|代码块|演示|demo|example|提示词|标签)/i
 const PROTO_ATTRS = /^(?:name|arguments?|input|id|callid|type|function|parameters?|parameter|prompt|content|text|json|args|new|old|value|tool|query|q)$/
-const PROTO_NAMES = ['functioncalls', 'functioncall', 'toolcalls', 'toolcall', 'tooloutputs', 'tooloutput', 'toolsection', 'tooluse', 'parameter', 'parameters', 'invoke', 'calls', 'call', 'prompt', 'outputs', 'output', 'results', 'result', 'observations', 'observation']
+// 模型有时把调用编号用冒号直接粘在标签名后：<tool_call:6124c78e>、<arg_value:6124c78e>；冒号后面只认 id 形状的一段
+const COLON_ID = /^[a-z0-9][a-z0-9_-]{2,63}$/i
+const PROTO_NAMES = ['functioncalls', 'functioncall', 'toolcalls', 'toolcall', 'tooloutputs', 'tooloutput', 'toolsection', 'tooluse', 'parameter', 'parameters', 'invoke', 'argkey', 'argvalue', 'calls', 'call', 'prompt', 'outputs', 'output', 'results', 'result', 'observations', 'observation']
 
 /** 代码围栏 / 行内代码范围：解释语境下里面的工具示例保留。 */
 function codeRanges (raw) {
@@ -483,11 +485,16 @@ function toolTag (token) {
   if (/^think(?:ing)?$/i.test(bare)) return { key: 'thinking', closing }
   // 标签名内部可能被插了全角空格/换行（<in　voke>、<in\nvoke>）；去掉属性部分再认协议名
   const eq = body.indexOf('=')
-  const head = FULLWIDTH(eq >= 0 ? body.slice(0, eq) : body).replace(/[\s\u3000_:-]+/g, '').toLowerCase()
+  const rawHead = FULLWIDTH(eq >= 0 ? body.slice(0, eq) : body)
+  const colonAt = rawHead.indexOf(':')
+  const colonHead = colonAt >= 0 ? rawHead.slice(0, colonAt).replace(/[\s\u3000_:-]+/g, '').toLowerCase() : ''
+  const colonTail = colonAt >= 0 ? rawHead.slice(colonAt + 1).trim().split(/[\s\u3000]+/)[0] : ''
+  const head = rawHead.replace(/[\s\u3000_:-]+/g, '').toLowerCase()
   for (const name of [...PROTO_NAMES].sort((a, b) => b.length - a.length)) {
     if (!head.startsWith(name)) continue
     const rest = head.slice(name.length)
     if (!rest || PROTO_ATTRS.test(rest)) return { key: name, closing }
+    if (colonHead === name && COLON_ID.test(colonTail)) return { key: name, closing }
   }
   if (hadPrefix) return { key: 'protocol:' + compact.toLowerCase(), closing }
   return null
