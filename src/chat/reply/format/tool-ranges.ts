@@ -49,6 +49,9 @@ export function hasInvalidVoiceMarkup(text) {
   return open
 }
 
+// 冒号后只认一段 id 形状的调用编号，避免把带冒号的正常文字当成协议标签
+const COLON_ID = /^[a-z0-9][a-z0-9_-]{2,63}$/i
+
 export function toolTag(token) {
   let body = FULLWIDTH(stripZeroWidth(token)).slice(1).replace(/>$/, '').trim()
   if (!body) return null
@@ -84,13 +87,17 @@ export function toolTag(token) {
   if (/^think(?:ing)?$/i.test(bare)) return { key: 'thinking', closing }
 
   const eq = body.indexOf('=')
-  const head = FULLWIDTH(eq >= 0 ? body.slice(0, eq) : body)
-    .replace(/[\s\u3000_:-]+/g, '')
-    .toLowerCase()
+  const rawHead = FULLWIDTH(eq >= 0 ? body.slice(0, eq) : body)
+  const colonAt = rawHead.indexOf(':')
+  const colonHead = colonAt >= 0 ? rawHead.slice(0, colonAt).replace(/[\s\u3000_:-]+/g, '').toLowerCase() : ''
+  const colonTail = colonAt >= 0 ? rawHead.slice(colonAt + 1).trim().split(/[\s\u3000]+/)[0] : ''
+  const head = rawHead.replace(/[\s\u3000_:-]+/g, '').toLowerCase()
   for (const name of [...PROTO_NAMES].sort((a, b) => b.length - a.length)) {
     if (!head.startsWith(name)) continue
     const rest = head.slice(name.length)
     if (!rest || PROTO_ATTRS.test(rest)) return { key: name, closing }
+    // 模型有时把调用编号用冒号直接粘在标签名后：<tool_call:6124c78e>、<arg_value:6124c78e>
+    if (colonHead === name && COLON_ID.test(colonTail)) return { key: name, closing }
   }
   if (hadPrefix) return { key: 'protocol:' + compact.toLowerCase(), closing }
   return null

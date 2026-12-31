@@ -107,6 +107,9 @@ export const PROTO_NAMES = [
   'parameter',
   'parameters',
   'invoke',
+  // 模型有时把参数写成 <arg_value>…</arg_value> 或 <arg_key>…</arg_key>
+  'argkey',
+  'argvalue',
   'calls',
   'call',
   'prompt',
